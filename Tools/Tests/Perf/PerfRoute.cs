@@ -673,6 +673,85 @@ namespace Heliopause
             yield return For(8,t=>Face(Mathf.Min(360,t*50),5));
         }
 
+        // Skip the cruise in daylight. Arrive high above the dark hemisphere
+        // before streaming the landing site, leaving the world clock alone.
+        IEnumerator Nightfall()
+        {
+            var home=LandingSite.Current;
+            float Sun(LandingSite site,double time) =>
+                Avionics.Daylight(0,site.Latitude,site.Longitude,time).elevation;
+            double now=BinarySystem.Time;
+            Debug.Log($"PERF home {home.East} {home.North} sun {Sun(home,now):F2} in one hour {Sun(home,now+3600):F2}");
+            Leg("survey");
+            var random=new System.Random(987735);
+            LandingSite target=default;
+            for(int i=0;i<20000;i++)
+            {
+                int x=random.Next(-50000,50001)*OceanWorld.Spacing;
+                int z=random.Next(-1500000,1500001)*OceanWorld.Spacing;
+                if(Avionics.Daylight(0,x/OceanWorld.Radius,z/OceanWorld.Radius,now).elevation > -20) continue;
+                if(LandingSite.Fits(x,z,out target)) break;
+                target=default;
+            }
+            if(!target.Valid) throw new InvalidOperationException("No night berth");
+            Debug.Log($"PERF berth {target.East} {target.North} sun {Sun(target,now):F2}");
+            Leg("lift");
+            Sit(Expedition.Station.Helm);
+            if(!game.EngineOn) game.HelmAction("Engine");
+            yield return For(DriveResponse.StartSeconds+1);
+            yield return For(1.5f,_=>Press(Key.Space));
+            Press();
+            if(!game.Hovering) throw new InvalidOperationException("Failed to lift");
+
+            void Approach(float height)
+            {
+                game.Local.ManualEntry(target.Latitude,target.Longitude,target.Deck+height,Vector3.zero);
+                game.StopTurn(target.Pose);
+            }
+            Leg("night transfer");
+            for(int i=0;i<180;i++) { Approach(2000); yield return null; }
+            if(Setting("RECORD","0")=="1")
+            {
+                states=new GraphicsStateCollection();
+                if(!states.BeginTrace()) throw new InvalidOperationException("Cannot trace descent");
+            }
+            void Snapshot(string name)
+            {
+                if(states && !states.SaveToFile(Path.Combine(Folder,name+".graphicsstate")))
+                    throw new InvalidOperationException("Cannot save "+name);
+            }
+            Leg("night descent");
+            int stage=0;
+            // Keep drawing every part of the descent even after a long frame.
+            for(float t=0;t<30;t+=Mathf.Min(.05f,Time.unscaledDeltaTime))
+            {
+                float remaining=1-t/30;
+                float height=8+1992*remaining*remaining;
+                if(stage==0 && height<500) { Snapshot("high"); stage++; }
+                if(stage==1 && height<100) { Snapshot("low"); stage++; }
+                Approach(height);
+                yield return null;
+            }
+            Snapshot("approach");
+            Leg("night landing");
+            Press(Key.C);
+            for(float t=0;game.Hovering && t<20;t+=Time.unscaledDeltaTime) yield return null;
+            Press();
+            if(game.Hovering) throw new InvalidOperationException("Night landing failed");
+            yield return For(3);
+            Snapshot("landed");
+            Leg("night exit");
+            Sit(Expedition.Station.Walking);
+            yield return For(1);
+            Stand(Ground(new Vector3(18,0,4))+Vector3.up*.05f,0);
+            for(float t=0;t<8;t+=Mathf.Min(.05f,Time.unscaledDeltaTime))
+            {
+                Face(t*45,6);
+                yield return null;
+            }
+            Debug.Log($"PERF touchdown sun {Avionics.Daylight(0,game.Latitude,game.SurfaceAngle,BinarySystem.Time).elevation:F2} epoch {BinarySystem.Time:F1} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate}");
+        }
+
         IEnumerator Route()
         {
             keys=InputSystem.AddDevice<Keyboard>();
@@ -702,9 +781,10 @@ namespace Heliopause
             }
             GraphicsSettings.logWhenShaderIsCompiled=Setting("RECORD","0")=="1";
             Leg("title");
-            if(Wants("journey"))
+            if(Wants("journey") || Wants("nightfall"))
             {
                 yield return NewJourney();
+                if(Wants("nightfall")) yield return Nightfall();
                 yield break;
             }
             // As long as a player takes to read the menu once it is drawn.

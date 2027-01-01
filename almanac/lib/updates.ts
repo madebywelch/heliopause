@@ -3,6 +3,7 @@ import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
   "0485": ["getting-started", "/drawing-0466-survey.webp"],
+  "0484": ["first-flight", "/ground-grid.webp"],
   "0483": ["vesper", "/0462-mist.webp"],
   "0482": ["getting-started", "/0458-craft.webp"],
   "0481": ["freight", "/tool-box-ground.webp"],
@@ -97,6 +98,8 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Tab shows the ground grid", "first-flight", "/ground-grid.webp"],
+  ["You can see copper fall", "furnace", "/0484-copper.webp"],
   ["Quests guide you from crafting", "getting-started", "/0458-craft.webp"],
   ["Wall thermometers", "room", "/0479-thermometer.webp"],
   ["Move Swift's roof window", "swift", "/swift-roof.webp"],

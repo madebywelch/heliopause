@@ -1,0 +1,6971 @@
+{
+  "m_Name": "",
+  "serializedVersion": "2",
+  "m_Version": 0,
+  "m_DeviceRenderer": 16,
+  "m_RuntimePlatform": 1,
+  "m_QualityLevelName": "PC",
+  "m_VariantInfoMap": [
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "a08038f3d17b6bf2fd2fac3de25be8d6"
+      },
+      "second": {
+        "shaderName": "Heliopause/Visor",
+        "shaderAssetGUID": "8a75e6a823d3416cb7e04fecd80f0acd",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "_MAIN_LIGHT_SHADOWS",
+        "subShaderIndex": 0,
+        "passIndex": 1,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 15807068410263000910,
+            "renderPass": 318726347645543605,
+            "renderState": 17623681824384884761,
+            "subPassIndex": -1,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "42522bd65acff632c5f4ed987548f709"
+      },
+      "second": {
+        "shaderName": "Heliopause/Bubble",
+        "shaderAssetGUID": "ac98ef01817847eba405bb7887084013",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "_CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS _REFLECTION_PROBE_ATLAS _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_BOX_PROJECTION",
+        "subShaderIndex": 0,
+        "passIndex": 0,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 3633328445689846823,
+            "renderPass": 17819115840614673134,
+            "renderState": 13168392849486009884,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "40b3caeb9a0f31df3c6ad23ce4d3b4e0"
+      },
+      "second": {
+        "shaderName": "Heliopause/Wet Basalt",
+        "shaderAssetGUID": "3bda467a3d1534697afc51f91297356d",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "_ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS",
+        "subShaderIndex": 0,
+        "passIndex": 3,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 11461844943005791128,
+            "renderPass": 16862079738348285526,
+            "renderState": 15649462741326987297,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "d11399b8ac374f24dafae572bcb9cad4"
+      },
+      "second": {
+        "shaderName": "Heliopause/Wet Basalt",
+        "shaderAssetGUID": "3bda467a3d1534697afc51f91297356d",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "_ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS _SCREEN_SPACE_OCCLUSION",
+        "subShaderIndex": 0,
+        "passIndex": 0,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 15779210570115689799,
+            "renderPass": 17819115840614673134,
+            "renderState": 17362284578857779077,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "7bc621f2851938103f64c6df0ebabdb3"
+      },
+      "second": {
+        "shaderName": "Universal Render Pipeline/Lit",
+        "shaderAssetGUID": "933532a4fcc9baf4fa0491de14d08ed7",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "DOTS_INSTANCING_ON FOG_EXP2 PROBE_VOLUMES_L1 USE_LEGACY_LIGHTMAPS _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _EMISSION _FOG_ANALYTIC _LIGHT_LAYERS _MAIN_LIGHT_SHADOWS _REFLECTION_PROBE_ATLAS _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_BOX_PROJECTION",
+        "subShaderIndex": 0,
+        "passIndex": 3,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 3830584980436641436,
+            "renderPass": 16862079738348285526,
+            "renderState": 14693167734986563443,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 14648934896272898408,
+            "renderPass": 16862079738348285526,
+            "renderState": 14693167734986563443,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "84b698e753f7ac816d4dae53f62e090d"
+      },
+      "second": {
+        "shaderName": "Heliopause/Dune rocks",
+        "shaderAssetGUID": "383dcee321554da2bc026f996eeb3cb8",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "_ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS",
+        "subShaderIndex": 0,
+        "passIndex": 2,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 15807068410263000910,
+            "renderPass": 16862079738348285526,
+            "renderState": 15649462741326987297,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "1f37f98e599a6f98963cb3b8e922da65"
+      },
+      "second": {
+        "shaderName": "Universal Render Pipeline/Lit",
+        "shaderAssetGUID": "933532a4fcc9baf4fa0491de14d08ed7",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "DOTS_INSTANCING_ON FOG_EXP2 PROBE_VOLUMES_L1 USE_LEGACY_LIGHTMAPS _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _EMISSION _FOG_ANALYTIC _LIGHT_LAYERS _MAIN_LIGHT_SHADOWS _REFLECTION_PROBE_ATLAS _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_BOX_PROJECTION _SCREEN_SPACE_OCCLUSION _SURFACE_TYPE_TRANSPARENT",
+        "subShaderIndex": 0,
+        "passIndex": 0,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 14648934896272898408,
+            "renderPass": 2976619084253659105,
+            "renderState": 6751775385459291671,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "8b2767cd4be5d4b4b48c41d6e08a4ef0"
+      },
+      "second": {
+        "shaderName": "Heliopause/Hull surface",
+        "shaderAssetGUID": "814a32fafcca4302afbf9a109c2d87a5",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "DOTS_INSTANCING_ON _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _FOG_ANALYTIC _LIGHT_LAYERS _MAIN_LIGHT_SHADOWS _REFLECTION_PROBE_ATLAS _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_BOX_PROJECTION _SCREEN_SPACE_OCCLUSION",
+        "subShaderIndex": 0,
+        "passIndex": 0,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 17015616620333849946,
+            "renderPass": 17819115840614673134,
+            "renderState": 13168392849486009884,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 18219092553113455876,
+            "renderPass": 17819115840614673134,
+            "renderState": 13168392849486009884,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 2002243699597225601,
+            "renderPass": 17819115840614673134,
+            "renderState": 13168392849486009884,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 5275912817003887966,
+            "renderPass": 17819115840614673134,
+            "renderState": 13168392849486009884,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 14648934896272898408,
+            "renderPass": 17819115840614673134,
+            "renderState": 13168392849486009884,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 16303280552405982358,
+            "renderPass": 17819115840614673134,
+            "renderState": 13168392849486009884,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "a238d6b6bc954acd38161a5ad9b87718"
+      },
+      "second": {
+        "shaderName": "Heliopause/Bubble",
+        "shaderAssetGUID": "ac98ef01817847eba405bb7887084013",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "_CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS _REFLECTION_PROBE_ATLAS _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_BOX_PROJECTION",
+        "subShaderIndex": 0,
+        "passIndex": 3,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 3633328445689846823,
+            "renderPass": 16862079738348285526,
+            "renderState": 14693167734986563443,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "3df9c828a2d5a1e4ba756b91b9350526"
+      },
+      "second": {
+        "shaderName": "Heliopause/Maker",
+        "shaderAssetGUID": "4757197d7ef64c9f8d4d11f594219105",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "_ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _FOG_ANALYTIC _LIGHT_LAYERS _MAIN_LIGHT_SHADOWS _REFLECTION_PROBE_ATLAS _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_BOX_PROJECTION _SCREEN_SPACE_OCCLUSION",
+        "subShaderIndex": 0,
+        "passIndex": 0,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 15356609372436288381,
+            "renderPass": 17819115840614673134,
+            "renderState": 13168392849486009884,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "709a052b7d236518c03beec19c662b2e"
+      },
+      "second": {
+        "shaderName": "Heliopause/Dune rocks",
+        "shaderAssetGUID": "383dcee321554da2bc026f996eeb3cb8",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "_ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS _SCREEN_SPACE_OCCLUSION",
+        "subShaderIndex": 0,
+        "passIndex": 0,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 15807068410263000910,
+            "renderPass": 17819115840614673134,
+            "renderState": 17362284578857779077,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "84acede093463d2bbf6860a3c82b455a"
+      },
+      "second": {
+        "shaderName": "Heliopause/Suit",
+        "shaderAssetGUID": "1bc5087ee9c34857a5872827f7ca483b",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "PROBE_VOLUMES_L1 _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _LIGHT_LAYERS _MAIN_LIGHT_SHADOWS _REFLECTION_PROBE_ATLAS _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_BOX_PROJECTION",
+        "subShaderIndex": 0,
+        "passIndex": 4,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 14604204505749427341,
+            "renderPass": 16862079738348285526,
+            "renderState": 15649462741326987297,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 16928818240120439963,
+            "renderPass": 16862079738348285526,
+            "renderState": 15649462741326987297,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 4064244619445015262,
+            "renderPass": 16862079738348285526,
+            "renderState": 15649462741326987297,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "ae7c7b18b3a12082ffc0517d1bc5a328"
+      },
+      "second": {
+        "shaderName": "Heliopause/Maker",
+        "shaderAssetGUID": "4757197d7ef64c9f8d4d11f594219105",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "_ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _FOG_ANALYTIC _LIGHT_LAYERS _MAIN_LIGHT_SHADOWS _REFLECTION_PROBE_ATLAS _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_BOX_PROJECTION",
+        "subShaderIndex": 0,
+        "passIndex": 2,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 15356609372436288381,
+            "renderPass": 16862079738348285526,
+            "renderState": 14693167734986563443,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "34eea761cf22c19b65920debee08eb23"
+      },
+      "second": {
+        "shaderName": "Heliopause/Suit",
+        "shaderAssetGUID": "1bc5087ee9c34857a5872827f7ca483b",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "PROBE_VOLUMES_L1 _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _LIGHT_LAYERS _MAIN_LIGHT_SHADOWS _REFLECTION_PROBE_ATLAS _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_BOX_PROJECTION _SCREEN_SPACE_OCCLUSION",
+        "subShaderIndex": 0,
+        "passIndex": 0,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 16928818240120439963,
+            "renderPass": 17819115840614673134,
+            "renderState": 17362284578857779077,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 14604204505749427341,
+            "renderPass": 17819115840614673134,
+            "renderState": 17362284578857779077,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 4064244619445015262,
+            "renderPass": 17819115840614673134,
+            "renderState": 17362284578857779077,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "c4deecd1c8fa96ffc4e0ac9124bd39ad"
+      },
+      "second": {
+        "shaderName": "Heliopause/Hull surface",
+        "shaderAssetGUID": "814a32fafcca4302afbf9a109c2d87a5",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "DOTS_INSTANCING_ON _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _FOG_ANALYTIC _LIGHT_LAYERS _MAIN_LIGHT_SHADOWS _REFLECTION_PROBE_ATLAS _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_BOX_PROJECTION",
+        "subShaderIndex": 0,
+        "passIndex": 3,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 4944023994933507972,
+            "renderPass": 16862079738348285526,
+            "renderState": 14693167734986563443,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 6088057597790293363,
+            "renderPass": 16862079738348285526,
+            "renderState": 14693167734986563443,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 2655274578388584954,
+            "renderPass": 16862079738348285526,
+            "renderState": 14693167734986563443,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 13024917624724505096,
+            "renderPass": 16862079738348285526,
+            "renderState": 14693167734986563443,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 3633328445689846823,
+            "renderPass": 16862079738348285526,
+            "renderState": 14693167734986563443,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 14648934896272898408,
+            "renderPass": 16862079738348285526,
+            "renderState": 14693167734986563443,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "e10e311b258852de1c5ad068d6bed653"
+      },
+      "second": {
+        "shaderName": "Universal Render Pipeline/Lit",
+        "shaderAssetGUID": "933532a4fcc9baf4fa0491de14d08ed7",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "DOTS_INSTANCING_ON FOG_EXP2 PROBE_VOLUMES_L1 USE_LEGACY_LIGHTMAPS _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _EMISSION _FOG_ANALYTIC _LIGHT_LAYERS _MAIN_LIGHT_SHADOWS _REFLECTION_PROBE_ATLAS _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_BOX_PROJECTION _SCREEN_SPACE_OCCLUSION",
+        "subShaderIndex": 0,
+        "passIndex": 0,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 3830584980436641436,
+            "renderPass": 17819115840614673134,
+            "renderState": 13168392849486009884,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          },
+          {
+            "vertexLayout": 14648934896272898408,
+            "renderPass": 17819115840614673134,
+            "renderState": 13168392849486009884,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "3c1fb00fc4f661502d46873fd526642f"
+      },
+      "second": {
+        "shaderName": "Universal Render Pipeline/Lit",
+        "shaderAssetGUID": "933532a4fcc9baf4fa0491de14d08ed7",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "DOTS_INSTANCING_ON FOG_EXP2 PROBE_VOLUMES_L1 USE_LEGACY_LIGHTMAPS _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _EMISSION _FOG_ANALYTIC _LIGHT_LAYERS _REFLECTION_PROBE_ATLAS _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_BOX_PROJECTION _SURFACE_TYPE_TRANSPARENT",
+        "subShaderIndex": 0,
+        "passIndex": 1,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 14648934896272898408,
+            "renderPass": 18054941987877862129,
+            "renderState": 5139698867707353204,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 1.0,
+            "slopeDepthBias": 2.5,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "0e1864b76cde59b4f52fcbf0621e1674"
+      },
+      "second": {
+        "shaderName": "Heliopause/Wet Basalt",
+        "shaderAssetGUID": "3bda467a3d1534697afc51f91297356d",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "_ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS",
+        "subShaderIndex": 0,
+        "passIndex": 4,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 15779210570115689799,
+            "renderPass": 9915619417620526987,
+            "renderState": 15649462741326987297,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    },
+    {
+      "first": {
+        "serializedVersion": "2",
+        "Hash": "d8d26edb823034996a3ace0a249b6f1d"
+      },
+      "second": {
+        "shaderName": "Heliopause/Wet Basalt",
+        "shaderAssetGUID": "3bda467a3d1534697afc51f91297356d",
+        "shaderAssetLocalIdentifierInFile": 4800000,
+        "keywordNames": "GROUND_KEPT _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS _SCREEN_SPACE_OCCLUSION",
+        "subShaderIndex": 0,
+        "passIndex": 0,
+        "graphicsStateInfoSet": [
+          {
+            "vertexLayout": 15779210570115689799,
+            "renderPass": 17819115840614673134,
+            "renderState": 17362284578857779077,
+            "subPassIndex": 0,
+            "topology": 0,
+            "forceCullMode": -1,
+            "shadingRateCombinerPrimitive": 0,
+            "shadingRateCombinerFragment": 0,
+            "baseShadingRate": 0,
+            "depthBias": 0.0,
+            "slopeDepthBias": 0.0,
+            "userBackface": false,
+            "appBackface": false,
+            "wireframe": false,
+            "invertProjectionMatrix": true,
+            "unfilterableTextureBindings": 0,
+            "nonfilteringSamplerBindings": 0
+          }
+        ]
+      }
+    }
+  ],
+  "m_VertexLayoutInfoMap": [
+    {
+      "first": 11461844943005791128,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 28,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 44,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 44,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          60,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    },
+    {
+      "first": 4064244619445015262,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          32,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    },
+    {
+      "first": 3830584980436641436,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          24,
+          4,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 2
+      }
+    },
+    {
+      "first": 5275912817003887966,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          32,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    },
+    {
+      "first": 18219092553113455876,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          28,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    },
+    {
+      "first": 16303280552405982358,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          24,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 2
+      }
+    },
+    {
+      "first": 4944023994933507972,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          24,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    },
+    {
+      "first": 14648934896272898408,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 32,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          48,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    },
+    {
+      "first": 13024917624724505096,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          28,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    },
+    {
+      "first": 15779210570115689799,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 28,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 44,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 44,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          60,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 2
+      }
+    },
+    {
+      "first": 6088057597790293363,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          40,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    },
+    {
+      "first": 17015616620333849946,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          40,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    },
+    {
+      "first": 14604204505749427341,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 40,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          52,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    },
+    {
+      "first": 15356609372436288381,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 40,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          56,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    },
+    {
+      "first": 2655274578388584954,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          24,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 2
+      }
+    },
+    {
+      "first": 15807068410263000910,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 0
+      }
+    },
+    {
+      "first": 3633328445689846823,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 2
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          32,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    },
+    {
+      "first": 2002243699597225601,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 1,
+            "offset": 0,
+            "format": 2,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          24,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 2
+      }
+    },
+    {
+      "first": 16928818240120439963,
+      "second": {
+        "vertexChannelsInfo": [
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 12,
+            "format": 0,
+            "dimension": 3
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 24,
+            "format": 0,
+            "dimension": 4
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          },
+          {
+            "stream": 0,
+            "offset": 0,
+            "format": 0,
+            "dimension": 0
+          }
+        ],
+        "vertexStrides": [
+          40,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "vertexStreamCount": 1
+      }
+    }
+  ],
+  "m_RenderPassInfoMap": [
+    {
+      "first": 318726347645543605,
+      "second": {
+        "attachments": [
+          {
+            "format": 74,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          }
+        ],
+        "attachmentCount": 1,
+        "subPasses": [
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1
+              ],
+              "activeAttachments": 1
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          }
+        ],
+        "subPassCount": 1,
+        "depthAttachmentIndex": -1,
+        "shadingRateIndex": -1,
+        "foveationImageIndex": -1,
+        "multiviewCount": 0,
+        "sampleCount": 1
+      }
+    },
+    {
+      "first": 2976619084253659105,
+      "second": {
+        "attachments": [
+          {
+            "format": 94,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 74,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          }
+        ],
+        "attachmentCount": 2,
+        "subPasses": [
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1
+              ],
+              "activeAttachments": 1
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          }
+        ],
+        "subPassCount": 1,
+        "depthAttachmentIndex": 0,
+        "shadingRateIndex": -1,
+        "foveationImageIndex": -1,
+        "multiviewCount": 0,
+        "sampleCount": 1
+      }
+    },
+    {
+      "first": 16862079738348285526,
+      "second": {
+        "attachments": [
+          {
+            "format": 94,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 1,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 12,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 1,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          }
+        ],
+        "attachmentCount": 2,
+        "subPasses": [
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1
+              ],
+              "activeAttachments": 1
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          }
+        ],
+        "subPassCount": 1,
+        "depthAttachmentIndex": 0,
+        "shadingRateIndex": -1,
+        "foveationImageIndex": -1,
+        "multiviewCount": 0,
+        "sampleCount": 1
+      }
+    },
+    {
+      "first": 17819115840614673134,
+      "second": {
+        "attachments": [
+          {
+            "format": 94,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 74,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 1,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          }
+        ],
+        "attachmentCount": 2,
+        "subPasses": [
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1
+              ],
+              "activeAttachments": 1
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          }
+        ],
+        "subPassCount": 1,
+        "depthAttachmentIndex": 0,
+        "shadingRateIndex": -1,
+        "foveationImageIndex": -1,
+        "multiviewCount": 0,
+        "sampleCount": 1
+      }
+    },
+    {
+      "first": 18054941987877862129,
+      "second": {
+        "attachments": [
+          {
+            "format": 90,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 1,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          }
+        ],
+        "attachmentCount": 1,
+        "subPasses": [
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          }
+        ],
+        "subPassCount": 1,
+        "depthAttachmentIndex": 0,
+        "shadingRateIndex": -1,
+        "foveationImageIndex": -1,
+        "multiviewCount": 0,
+        "sampleCount": 1
+      }
+    },
+    {
+      "first": 9915619417620526987,
+      "second": {
+        "attachments": [
+          {
+            "format": 93,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 1,
+            "storeAction": 3,
+            "sampleCount": 1
+          },
+          {
+            "format": 8,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 2,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 26,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 2,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 8,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 2,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 8,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 2,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 45,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 2,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 8,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 2,
+            "storeAction": 0,
+            "sampleCount": 1
+          },
+          {
+            "format": 0,
+            "needsResolve": false,
+            "canMultiview": false,
+            "loadAction": 0,
+            "storeAction": 0,
+            "sampleCount": 0
+          }
+        ],
+        "attachmentCount": 7,
+        "subPasses": [
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                -1,
+                -1
+              ],
+              "activeAttachments": 6
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          },
+          {
+            "inputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "colorOutputs": {
+              "attachments": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "activeAttachments": 0
+            },
+            "flags": 0
+          }
+        ],
+        "subPassCount": 1,
+        "depthAttachmentIndex": 0,
+        "shadingRateIndex": -1,
+        "foveationImageIndex": -1,
+        "multiviewCount": 0,
+        "sampleCount": 1
+      }
+    }
+  ],
+  "m_RenderStateMap": [
+    {
+      "first": 14693167734986563443,
+      "second": {
+        "renderState": {
+          "blendState": {
+            "rt": [
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              }
+            ],
+            "separateMRTBlend": 0,
+            "alphaToMask": 0
+          },
+          "rasterState": {
+            "cullMode": 0,
+            "depthBias": 0,
+            "slopeScaledDepthBias": 0.0,
+            "depthClip": 1,
+            "conservative": 0
+          },
+          "depthState": {
+            "depthWrite": 1,
+            "depthFunc": 4
+          },
+          "stencilState": {
+            "stencilEnable": 0,
+            "readMask": 255,
+            "writeMask": 255,
+            "padding": 0,
+            "stencilFuncFront": 8,
+            "stencilPassOpFront": 0,
+            "stencilFailOpFront": 0,
+            "stencilZFailOpFront": 0,
+            "stencilFuncBack": 8,
+            "stencilPassOpBack": 0,
+            "stencilFailOpBack": 0,
+            "stencilZFailOpBack": 0
+          },
+          "stencilRef": 0,
+          "mask": 15
+        }
+      }
+    },
+    {
+      "first": 6751775385459291671,
+      "second": {
+        "renderState": {
+          "blendState": {
+            "rt": [
+              {
+                "writeMask": 15,
+                "srcBlend": 5,
+                "dstBlend": 10,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              }
+            ],
+            "separateMRTBlend": 0,
+            "alphaToMask": 0
+          },
+          "rasterState": {
+            "cullMode": 0,
+            "depthBias": 0,
+            "slopeScaledDepthBias": 0.0,
+            "depthClip": 1,
+            "conservative": 0
+          },
+          "depthState": {
+            "depthWrite": 0,
+            "depthFunc": 4
+          },
+          "stencilState": {
+            "stencilEnable": 0,
+            "readMask": 255,
+            "writeMask": 255,
+            "padding": 0,
+            "stencilFuncFront": 8,
+            "stencilPassOpFront": 0,
+            "stencilFailOpFront": 0,
+            "stencilZFailOpFront": 0,
+            "stencilFuncBack": 8,
+            "stencilPassOpBack": 0,
+            "stencilFailOpBack": 0,
+            "stencilZFailOpBack": 0
+          },
+          "stencilRef": 0,
+          "mask": 15
+        }
+      }
+    },
+    {
+      "first": 13168392849486009884,
+      "second": {
+        "renderState": {
+          "blendState": {
+            "rt": [
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              }
+            ],
+            "separateMRTBlend": 0,
+            "alphaToMask": 0
+          },
+          "rasterState": {
+            "cullMode": 0,
+            "depthBias": 0,
+            "slopeScaledDepthBias": 0.0,
+            "depthClip": 1,
+            "conservative": 0
+          },
+          "depthState": {
+            "depthWrite": 0,
+            "depthFunc": 3
+          },
+          "stencilState": {
+            "stencilEnable": 0,
+            "readMask": 255,
+            "writeMask": 255,
+            "padding": 0,
+            "stencilFuncFront": 8,
+            "stencilPassOpFront": 0,
+            "stencilFailOpFront": 0,
+            "stencilZFailOpFront": 0,
+            "stencilFuncBack": 8,
+            "stencilPassOpBack": 0,
+            "stencilFailOpBack": 0,
+            "stencilZFailOpBack": 0
+          },
+          "stencilRef": 0,
+          "mask": 15
+        }
+      }
+    },
+    {
+      "first": 17362284578857779077,
+      "second": {
+        "renderState": {
+          "blendState": {
+            "rt": [
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              }
+            ],
+            "separateMRTBlend": 0,
+            "alphaToMask": 0
+          },
+          "rasterState": {
+            "cullMode": 2,
+            "depthBias": 0,
+            "slopeScaledDepthBias": 0.0,
+            "depthClip": 1,
+            "conservative": 0
+          },
+          "depthState": {
+            "depthWrite": 0,
+            "depthFunc": 3
+          },
+          "stencilState": {
+            "stencilEnable": 0,
+            "readMask": 255,
+            "writeMask": 255,
+            "padding": 0,
+            "stencilFuncFront": 8,
+            "stencilPassOpFront": 0,
+            "stencilFailOpFront": 0,
+            "stencilZFailOpFront": 0,
+            "stencilFuncBack": 8,
+            "stencilPassOpBack": 0,
+            "stencilFailOpBack": 0,
+            "stencilZFailOpBack": 0
+          },
+          "stencilRef": 0,
+          "mask": 15
+        }
+      }
+    },
+    {
+      "first": 15649462741326987297,
+      "second": {
+        "renderState": {
+          "blendState": {
+            "rt": [
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              }
+            ],
+            "separateMRTBlend": 0,
+            "alphaToMask": 0
+          },
+          "rasterState": {
+            "cullMode": 2,
+            "depthBias": 0,
+            "slopeScaledDepthBias": 0.0,
+            "depthClip": 1,
+            "conservative": 0
+          },
+          "depthState": {
+            "depthWrite": 1,
+            "depthFunc": 4
+          },
+          "stencilState": {
+            "stencilEnable": 0,
+            "readMask": 255,
+            "writeMask": 255,
+            "padding": 0,
+            "stencilFuncFront": 8,
+            "stencilPassOpFront": 0,
+            "stencilFailOpFront": 0,
+            "stencilZFailOpFront": 0,
+            "stencilFuncBack": 8,
+            "stencilPassOpBack": 0,
+            "stencilFailOpBack": 0,
+            "stencilZFailOpBack": 0
+          },
+          "stencilRef": 0,
+          "mask": 15
+        }
+      }
+    },
+    {
+      "first": 5139698867707353204,
+      "second": {
+        "renderState": {
+          "blendState": {
+            "rt": [
+              {
+                "writeMask": 0,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              }
+            ],
+            "separateMRTBlend": 0,
+            "alphaToMask": 0
+          },
+          "rasterState": {
+            "cullMode": 0,
+            "depthBias": 0,
+            "slopeScaledDepthBias": 0.0,
+            "depthClip": 1,
+            "conservative": 0
+          },
+          "depthState": {
+            "depthWrite": 1,
+            "depthFunc": 4
+          },
+          "stencilState": {
+            "stencilEnable": 0,
+            "readMask": 255,
+            "writeMask": 255,
+            "padding": 0,
+            "stencilFuncFront": 8,
+            "stencilPassOpFront": 0,
+            "stencilFailOpFront": 0,
+            "stencilZFailOpFront": 0,
+            "stencilFuncBack": 8,
+            "stencilPassOpBack": 0,
+            "stencilFailOpBack": 0,
+            "stencilZFailOpBack": 0
+          },
+          "stencilRef": 0,
+          "mask": 15
+        }
+      }
+    },
+    {
+      "first": 17623681824384884761,
+      "second": {
+        "renderState": {
+          "blendState": {
+            "rt": [
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              },
+              {
+                "writeMask": 15,
+                "srcBlend": 1,
+                "dstBlend": 0,
+                "srcBlendAlpha": 1,
+                "dstBlendAlpha": 0,
+                "blendOp": 0,
+                "blendOpAlpha": 0
+              }
+            ],
+            "separateMRTBlend": 0,
+            "alphaToMask": 0
+          },
+          "rasterState": {
+            "cullMode": 0,
+            "depthBias": 0,
+            "slopeScaledDepthBias": 0.0,
+            "depthClip": 1,
+            "conservative": 0
+          },
+          "depthState": {
+            "depthWrite": 0,
+            "depthFunc": 8
+          },
+          "stencilState": {
+            "stencilEnable": 0,
+            "readMask": 255,
+            "writeMask": 255,
+            "padding": 0,
+            "stencilFuncFront": 8,
+            "stencilPassOpFront": 0,
+            "stencilFailOpFront": 0,
+            "stencilZFailOpFront": 0,
+            "stencilFuncBack": 8,
+            "stencilPassOpBack": 0,
+            "stencilFailOpBack": 0,
+            "stencilZFailOpBack": 0
+          },
+          "stencilRef": 0,
+          "mask": 15
+        }
+      }
+    }
+  ]
+}

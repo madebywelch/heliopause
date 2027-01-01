@@ -40,21 +40,19 @@ const bindings =
 // In 0255 only test scenes assign HandsTools.cs's ChangeToolMode callback.
 export const deeds = bindings.filter((d) => d.id !== "foot.tools");
 
-// Runtime/Avionics.cs, KeyMap.cs, Hands.cs, SettingsTable.cs (padRadar), TerrainChart.cs and Shore/Resources/ShipRadar.shader.
-// Only publish the instructions in builds with the pilot's radar control.
-export const terrainRadar = deeds.some((d) => d.id === "ship.radar")
-  ? [
-      {
-        heading: "Land in the dark with terrain radar",
-        keywords: ["night landing", "can’t see the ground", "terrain radar"],
-        body: "At the helm near the surface, hold Alt or Option and click RADAR beside LANDING at the bottom of NAV. The default shortcut is the period key (.). On a controller, choose More > Terrain radar. In Settings, find “Terrain radar in flight”. Assign D-pad up, Cross or L3 to move landing gear, cruise or boost respectively into More. \nLook through the cockpit windows for an ivory grid on gentle ground. Amber marks slopes over 20° and outlines obstacles. Broken teal lines mark water. Hover below 80 m over land and check DRY PADS on NAV. Aim for 4 OF 4. Use the same control to switch radar off. Tab still sends a scan pulse.",
-        picture: {
-          src: "/terrain-radar.webp",
-          alt: "An ivory grid follows the ground beyond the windscreen at night. Amber outlines pick out trees.",
-        },
-      },
-    ]
-  : [];
+// GroundGrid.cs, Weather.Sight, ShipRadar.shader, KeyMap.cs and Hands.cs.
+// Swift uses the default ranges in ShipType.cs and LifeDetector.cs.
+export const terrainRadar = [
+  {
+    heading: "Land with the ground grid",
+    keywords: ["night landing", "can’t see the ground", "terrain radar", "scan pulse"],
+    body: "At the helm, press Tab or choose More > Scan pulse on a controller. A grid follows the scan ring across the ground. It stays for about 15 seconds, then fades. Fly within scan range first. On Swift, Wildlife reaches 200 m and Ore reaches 1.5 km.\nAim for pale lines on gentle ground. Amber marks slopes too steep to land on and outlines nearby homes. Broken teal lines mark water.\nBelow about 1 km, the grid appears on its own when darkness, heavy storms or fog hide the ground, even under a full moon. It fades when you can see again or land.",
+    picture: {
+      src: "/ground-grid.webp",
+      alt: "Through Swift’s windscreen at night, pale grid lines follow the hills and an amber outline marks a home.",
+    },
+  },
+];
 
 // What fits on a key cap.
 const short: Record<string, string> = {
@@ -97,7 +95,6 @@ const short: Record<string, string> = {
   "ship.warp": "Warp",
   "ship.time": "Time",
   "ship.stand": "Stand",
-  "ship.radar": "Radar",
   "ship.pulse": "Scan",
   "ship.scanMode": "Life, ore",
   "ship.point": "Pointer",

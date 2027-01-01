@@ -1,3 +1,9 @@
+0487
+- The quest shows how to fly Swift home, land and get out
+- Less stutter as your first shelter unfolds
+- Low flights along Vesper's rivers run more smoothly
+- Land Swift at night and step outside with fewer pauses
+
 0486
 - Plug your shelter into Swift and follow quests to your first steel
 - Brace an overturned Swift from the helm door

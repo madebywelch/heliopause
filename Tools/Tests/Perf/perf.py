@@ -426,6 +426,9 @@ def renew(state, asset):
         first = asset.with_name(Path(FIRST).name)
         if first.exists():
             keep_builder(found, json.loads(first.read_text()))
+        # The daylight walk misses Swift's night approach and exit. Keep the
+        # exact 35 states timed together in hp-8ph0j in both renewed lists.
+        merge_recording(found, Path(__file__).with_name("night.json"))
         result.write_text(json.dumps(found, indent=4))
         result.replace(state)
     with tempfile.TemporaryDirectory(dir=asset.parent) as tmp:
@@ -438,7 +441,14 @@ def add(state, asset):
     # Puts all that a short recorded route drew into a list without renewing it.
     # The doorway draws in Low what the survey in High never meets, like the
     # country in a helmet beside the door (hp-cli3r).
-    found, whole = aligned(json.loads(state.read_text())), json.loads(asset.read_text())
+    whole = json.loads(asset.read_text())
+    new = merge_recording(whole, state)
+    asset.write_text(json.dumps(whole, indent=4))
+    print(f"{new} states added to {asset.name}")
+
+
+def merge_recording(whole, state):
+    found = aligned(json.loads(state.read_text()))
     have = {e["first"]["Hash"]: e["second"]["graphicsStateInfoSet"] for e in whole["m_VariantInfoMap"]}
     new = 0
     for entry in found["m_VariantInfoMap"]:
@@ -454,10 +464,14 @@ def add(state, asset):
             kept.extend(fresh)
             new += len(fresh)
     for name in ("m_VertexLayoutInfoMap", "m_RenderPassInfoMap", "m_RenderStateMap"):
-        known = {e["first"] for e in whole[name]}
-        whole[name].extend(e for e in found[name] if e["first"] not in known)
-    asset.write_text(json.dumps(whole, indent=4))
-    print(f"{new} states added to {asset.name}")
+        known = {e["first"]: e["second"] for e in whole[name]}
+        for entry in found[name]:
+            key = entry["first"]
+            if key not in known:
+                whole[name].append(entry)
+            elif known[key] != entry["second"]:
+                raise ValueError(f"Conflicting {name} key {key} in {state}")
+    return new
 
 
 def drawn(state):

@@ -611,6 +611,8 @@ namespace Heliopause
                     }
                     spot = new Vector2(floorY, standing);
                 }
+                // Regrading changes only the bed. Fresh charts replace the water levels too.
+                if (fresh) stream.newWater |= WaterBit(x0, z0);
                 stream.atlasDirty = stream.recut = true;
             }
 

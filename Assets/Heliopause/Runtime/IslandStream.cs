@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
 using static Heliopause.OceanWorld;
 
 namespace Heliopause
@@ -639,7 +640,18 @@ namespace Heliopause
             if (dunes.Active) FollowDesert(east, north, altitude, observer, offset, x, z, radius);
             if (dunes.Active) crests.Update(east, north, altitude, inverse, observer, new Vector2(wind.x, wind.z), rain, radius);
             if (atlasDirty || x != riverX || z != riverZ)
+            {
+#if UNITY_EDITOR
+                bool crossing = x != riverX || z != riverZ;
+                ulong previous = wetSlots, published = newWater;
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
                 TraceWater(x, z);
+#if UNITY_EDITOR
+                WaterTiming?.Invoke(crossing, (previous ^ wetSlots) != 0 || (published & wetSlots) != 0,
+                    (System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency);
+#endif
+            }
             if (atlasDirty)
             {
                 floor.SetPixelData(atlas, 0);
@@ -653,77 +665,186 @@ namespace Heliopause
 
         // A sparse copy of the contact triangles. Use the published atlas so
         // the sheet and the bed arrive together, even during a fast approach.
+        // Keep one draw. Each atlas slot owns a stable vertex range, so a
+        // new tile never renumbers the others. 49 * 33 * 33 fits in ushort.
+        const int WaterCapacity = Stride * Stride;
+        struct WaterVertex
+        {
+            public Vector3 point;
+            public Vector2 slope;
+        }
+
+        sealed class WaterTile
+        {
+            public readonly WaterVertex[] vertices = new WaterVertex[WaterCapacity];
+            public readonly List<ushort> faces = new();
+            public readonly List<(int index, int i, int j)> edges = new();
+            public int count;
+            public Bounds bounds;
+        }
+
+#if UNITY_EDITOR
+        internal System.Action<bool,bool,double> WaterTiming;
+        internal int WaterBufferBytes()
+        {
+            int bytes = 2*waterFaces.Capacity + 4*waterIndex.Length;
+            foreach (var tile in waterTiles)
+                if (tile != null) bytes += 20*tile.vertices.Length + 2*tile.faces.Capacity + 12*tile.edges.Capacity;
+            return bytes;
+        }
+#endif
         Mesh river;
-        int riverX, riverZ;
-        readonly List<Vector3> channel = new();
-        readonly List<Vector2> slopes = new();
-        readonly List<int> waterFaces = new();
-        readonly int[] waterIndex = new int[Stride * Stride];
-        internal Mesh River => root.gameObject.activeSelf && waterFaces.Count != 0 ? river : null;
+        int riverX, riverZ, riverIndexCapacity;
+        ulong newWater, wetSlots;
+        readonly WaterTile[] waterTiles = new WaterTile[Width * Width];
+        readonly List<ushort> waterFaces = new();
+        readonly int[] waterIndex = new int[WaterCapacity];
+        internal Mesh River => root.gameObject.activeSelf && wetSlots != 0 ? river : null;
+        static ulong WaterBit(int x, int z) => 1UL << (Slot(z)*Width + Slot(x));
 
         void TraceWater(int x, int z)
         {
+            int shiftX = (riverX-x)*Side, shiftZ = (riverZ-z)*Side;
             (riverX, riverZ) = (x, z);
-            channel.Clear();
-            slopes.Clear();
-            waterFaces.Clear();
-            if (!RiverArea(World, (x-RadiusInCells)*(double)Side, (z-RadiusInCells)*(double)Side, Width*Side)) return;
-            foreach (var cell in cells)
+            ulong wet = 0;
+            if (RiverArea(World, (x-RadiusInCells)*(double)Side, (z-RadiusInCells)*(double)Side, Width*Side))
             {
-                int dx = cell.x-x, dz = cell.z-z;
-                if (!cell.Current || dx < -RadiusInCells || dx > RadiusInCells || dz < -RadiusInCells || dz > RadiusInCells) continue;
-                double east = cell.x*(double)Side, north = cell.z*(double)Side;
-                if (!cell.river || !RiverArea(World, east, north, Side)) continue;
-                int start = AtlasSlot(cell.x, cell.z);
-                System.Array.Fill(waterIndex, -1);
-                for (int j=0; j<Quads; j++)
-                for (int i=0; i<Quads; i++)
+                for (int k=0; k<cells.Length; k++)
                 {
-                    int n = start+j*AtlasSize+i;
-                    if (atlas[n].y <= 0 && atlas[n+1].y <= 0 &&
-                        atlas[n+AtlasSize].y <= 0 && atlas[n+AtlasSize+1].y <= 0) continue;
-                    int a = Vertex(i,j), b = Vertex(i+1,j), c = Vertex(i,j+1), d = Vertex(i+1,j+1);
-                    waterFaces.Add(a); waterFaces.Add(c); waterFaces.Add(b);
-                    waterFaces.Add(b); waterFaces.Add(c); waterFaces.Add(d);
-                }
-
-                int Vertex(int i, int j)
-                {
-                    ref int index = ref waterIndex[j*Stride+i];
-                    if (index >= 0) return index;
-                    index = channel.Count;
-                    float level = atlas[start+j*AtlasSize+i].y;
-                    channel.Add(new Vector3(dx*Side+i*Spacing, level, dz*Side+j*Spacing));
-                    // A dry neighbour is a bank, never a waterfall. Sample
-                    // across tile boundaries for a continuous lip and toe.
-                    float Stage(int u, int v)
-                    {
-                        int slot = start;
-                        if (u<0 || u>=Stride || v<0 || v>=Stride)
-                        {
-                            // Never run an off-stream terrain survey for a normal.
-                            int a = u<0 ? -1 : u>=Stride ? 1 : 0;
-                            int b = v<0 ? -1 : v>=Stride ? 1 : 0;
-                            int tx = cell.x+a, tz = cell.z+b;
-                            if (!cells[Slot(tz)*Width+Slot(tx)].Matches(tx,tz)) return level;
-                            slot = AtlasSlot(tx,tz);
-                            u -= a*Quads;
-                            v -= b*Quads;
-                        }
-                        float h = atlas[slot+v*AtlasSize+u].y;
-                        return h > 0 ? h : level;
-                    }
-                    slopes.Add(level > 0 ? new Vector2(Stage(i+1,j)-Stage(i-1,j),
-                        Stage(i,j+1)-Stage(i,j-1))/(2*Spacing) : Vector2.zero);
-                    return index;
+                    var cell = cells[k];
+                    int dx = cell.x-x, dz = cell.z-z;
+                    if (!cell.river || !cell.Current || dx < -RadiusInCells || dx > RadiusInCells ||
+                        dz < -RadiusInCells || dz > RadiusInCells) continue;
+                    if (RiverArea(World, cell.x*(double)Side, cell.z*(double)Side, Side)) wet |= 1UL << k;
                 }
             }
-            if (waterFaces.Count == 0) return;
-            if (!river) river = new Mesh { name = "Running water" };
-            river.Clear();
-            river.SetVertices(channel);
-            river.SetUVs(0, slopes);
-            river.SetTriangles(waterFaces, 0);
+            // A dry or absent neighbour contributes the same flat bank.
+            ulong changed = (wet ^ wetSlots) | (newWater & wet);
+            wetSlots = wet;
+            newWater = 0;
+            bool moved = shiftX != 0 || shiftZ != 0;
+            if (wet == 0 || (changed == 0 && !moved)) return;
+
+            if (!river)
+            {
+                river = new Mesh { name = "Running water" };
+                river.MarkDynamic();
+                river.SetVertexBufferParams(cells.Length*WaterCapacity,
+                    new VertexAttributeDescriptor(VertexAttribute.Position),
+                    new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2));
+            }
+            const MeshUpdateFlags flags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+            if (changed != 0) waterFaces.Clear();
+            Bounds bounds = default;
+            bool first = true;
+            for (int k=0; k<cells.Length; k++)
+            {
+                ulong bit = 1UL << k;
+                if ((wet & bit) == 0) continue;
+                var cell = cells[k];
+                var tile = waterTiles[k] ??= new WaterTile();
+                int tx = cell.x, tz = cell.z;
+                bool build = (changed & bit) != 0;
+                ulong neighbours = WaterBit(tx-1,tz) | WaterBit(tx+1,tz) | WaterBit(tx,tz-1) | WaterBit(tx,tz+1);
+                bool edge = (changed & neighbours) != 0;
+                if (build) TraceTile(tile, k, tx, tz);
+                else
+                {
+                    if (moved)
+                    {
+                        var shift = new Vector3(shiftX,0,shiftZ);
+                        for (int i=0; i<tile.count; i++) tile.vertices[i].point += shift;
+                        tile.bounds.center += shift;
+                    }
+                    if (edge)
+                    {
+                        foreach (var (index,i,j) in tile.edges)
+                        {
+                            ref var vertex = ref tile.vertices[index];
+                            vertex.slope = WaterSlope(tx,tz,i,j,vertex.point.y);
+                        }
+                    }
+                }
+                if (build || moved || edge)
+                    river.SetVertexBufferData(tile.vertices,0,k*WaterCapacity,tile.count,0,flags);
+                if (changed != 0) waterFaces.AddRange(tile.faces);
+                if (first) bounds = tile.bounds;
+                else bounds.Encapsulate(tile.bounds);
+                first = false;
+            }
+            if (changed != 0)
+            {
+                if (riverIndexCapacity < waterFaces.Count)
+                {
+                    riverIndexCapacity = waterFaces.Capacity;
+                    river.SetIndexBufferParams(riverIndexCapacity,IndexFormat.UInt16);
+                }
+                river.SetIndexBufferData(waterFaces,0,0,waterFaces.Count,flags);
+            }
+            river.subMeshCount = 1;
+            river.SetSubMesh(0,new SubMeshDescriptor(0,waterFaces.Count)
+                { bounds=bounds, vertexCount=river.vertexCount },flags);
+            river.bounds = bounds;
+        }
+
+        void TraceTile(WaterTile tile, int slot, int tx, int tz)
+        {
+            int start = AtlasSlot(tx,tz);
+            int dx = tx-riverX, dz = tz-riverZ;
+            tile.count = 0;
+            tile.edges.Clear();
+            var faces = tile.faces;
+            faces.Clear();
+            System.Array.Fill(waterIndex, -1);
+            for (int j=0; j<Quads; j++)
+            for (int i=0; i<Quads; i++)
+            {
+                int n = start+j*AtlasSize+i;
+                if (atlas[n].y <= 0 && atlas[n+1].y <= 0 &&
+                    atlas[n+AtlasSize].y <= 0 && atlas[n+AtlasSize+1].y <= 0) continue;
+                ushort a = Vertex(i,j), b = Vertex(i+1,j), c = Vertex(i,j+1), d = Vertex(i+1,j+1);
+                faces.Add(a); faces.Add(c); faces.Add(b);
+                faces.Add(b); faces.Add(c); faces.Add(d);
+            }
+
+            ushort Vertex(int i, int j)
+            {
+                ref int index = ref waterIndex[j*Stride+i];
+                if (index >= 0) return (ushort)index;
+                int local = tile.count++;
+                index = slot*WaterCapacity + local;
+                float level = atlas[start+j*AtlasSize+i].y;
+                ref var vertex = ref tile.vertices[local];
+                vertex.point = new Vector3(dx*Side+i*Spacing, level, dz*Side+j*Spacing);
+                vertex.slope = WaterSlope(tx,tz,i,j,level);
+                if (level > 0 && (i==0 || j==0 || i==Quads || j==Quads)) tile.edges.Add((local,i,j));
+                if (local == 0) tile.bounds = new Bounds(vertex.point,Vector3.zero);
+                else tile.bounds.Encapsulate(vertex.point);
+                return (ushort)index;
+            }
+        }
+
+        Vector2 WaterSlope(int tx, int tz, int i, int j, float level)
+        {
+            if (level <= 0) return Vector2.zero;
+            int start = AtlasSlot(tx,tz);
+            // A dry neighbour is a bank, never a waterfall.
+            float Stage(int u, int v)
+            {
+                int slot = start;
+                if (u<0 || u>=Stride || v<0 || v>=Stride)
+                {
+                    int a = u<0 ? -1 : u>=Stride ? 1 : 0;
+                    int b = v<0 ? -1 : v>=Stride ? 1 : 0;
+                    if (!cells[Slot(tz+b)*Width+Slot(tx+a)].Matches(tx+a,tz+b)) return level;
+                    slot = AtlasSlot(tx+a,tz+b);
+                    u -= a*Quads;
+                    v -= b*Quads;
+                }
+                float h = atlas[slot+v*AtlasSize+u].y;
+                return h > 0 ? h : level;
+            }
+            return new Vector2(Stage(i+1,j)-Stage(i-1,j),Stage(i,j+1)-Stage(i,j-1))/(2*Spacing);
         }
 
         internal (int ready, int all) Laid

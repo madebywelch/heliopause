@@ -130,31 +130,38 @@ namespace Heliopause
                     Place(e+ahead.x*forward-ahead.y*left,n+ahead.y*forward+ahead.x*left,level+rise);
                 var mesh=game.weather.Islands.River;
                 if(!mesh) throw new InvalidOperationException("Missing river strip");
-                Debug.Log($"LOOK reach {ahead} vertices {mesh.vertexCount} indices {mesh.GetIndexCount(0)} mesh bytes {Profiler.GetRuntimeMemorySizeLong(mesh)}");
+                Debug.Log($"LOOK reach {ahead} vertex capacity {mesh.vertexCount} indices {mesh.GetIndexCount(0)} mesh bytes {Profiler.GetRuntimeMemorySizeLong(mesh)}");
                 if(timing)
                 {
                     var islands=game.weather.Islands;
                     var flags=BindingFlags.Instance|BindingFlags.NonPublic;
                     T Field<T>(string key) => (T)typeof(IslandStream).GetField(key,flags).GetValue(islands);
-                    int bytes=12*Field<List<Vector3>>("channel").Capacity+8*Field<List<Vector2>>("slopes").Capacity+
-                        4*(Field<List<int>>("waterFaces").Capacity+Field<int[]>("waterIndex").Length);
-                    // Rebuild the published tiles in place. This is a publication
-                    // cost, measured separately from steady camera frame times.
+                    Debug.Log($"LOOK reach managed buffers {islands.WaterBufferBytes()} bytes");
+                    // Force fresh charts without moving the camera. Cycle through
+                    // all wet slots so the sample includes banks and open water.
+                    var pending=typeof(IslandStream).GetField("newWater",flags);
                     var trace=(Action<int,int>)typeof(IslandStream).GetMethod("TraceWater",flags)
                         .CreateDelegate(typeof(Action<int,int>),islands);
                     int x=Field<int>("riverX"), z=Field<int>("riverZ");
+                    ulong wet=Field<ulong>("wetSlots");
                     var watch=new System.Diagnostics.Stopwatch();
-                    var times=new List<double>();
-                    for(int k=0;k<32;k++)
+                    foreach(bool full in new[]{true,false})
                     {
-                        watch.Restart();
-                        trace(x,z);
-                        watch.Stop();
-                        times.Add(watch.Elapsed.TotalMilliseconds);
-                        yield return Frames(1);
+                        ulong remaining=wet;
+                        var times=new List<double>();
+                        for(int k=0;k<64;k++)
+                        {
+                            if(remaining==0) remaining=wet;
+                            pending.SetValue(islands,full ? wet : remaining & (~remaining+1UL));
+                            remaining &= remaining-1;
+                            watch.Restart();
+                            trace(x,z);
+                            watch.Stop();
+                            times.Add(watch.Elapsed.TotalMilliseconds);
+                            yield return Frames(1);
+                        }
+                        ReachTimes(full ? "forced full" : "one wet tile",times);
                     }
-                    times.Sort();
-                    Debug.Log($"LOOK reach managed buffers {bytes} bytes rebuild CPU median {times[16]:F3} p95 {times[30]:F3} ms");
                 }
                 IEnumerator View(string name,Vector3 from,Vector3 to,float fov)
                 {
@@ -166,7 +173,8 @@ namespace Heliopause
                 {
                     yield return View("river-bank",Along(-8,16,4),Along(53,0,0),61);
                     yield return View("river-flight",Along(-42,53,119),Along(252,0,0),55);
-                    if(!timing)
+                    if(timing) yield return MovingReach(e,n,level,ahead);
+                    else
                     {
                         var camera=game.eyes;
                         var home=(camera.transform.position,camera.transform.rotation,camera.fieldOfView);
@@ -185,6 +193,58 @@ namespace Heliopause
                 }
             }
             game.enabled=true;
+        }
+
+        static void ReachTimes(string label,List<double> times)
+        {
+            times.Sort();
+            int n=times.Count;
+            if(n==0) { Debug.Log($"LOOK reach {label} n=0"); return; }
+            Debug.Log($"LOOK reach {label} ms n={n} p50 {times[n/2]:F3} p95 {times[n*95/100]:F3} max {times[n-1]:F3}");
+        }
+
+        static IEnumerator MovingReach(double e,double n,float level,Vector2 ahead)
+        {
+            var islands=game.weather.Islands;
+            var crossings=new List<double>();
+            var publications=new List<double>();
+            var unchanged=new List<double>();
+            var updates=new List<double>();
+            var cpu=new List<double>();
+            var gpu=new List<double>();
+            var timing=new FrameTiming[1];
+            var watch=new System.Diagnostics.Stopwatch();
+            islands.WaterTiming=(crossing,changed,ms) =>
+                (crossing ? crossings : changed ? publications : unchanged).Add(ms);
+            try
+            {
+                // Two out-and-back passes at 120 m/s. Capture the synchronous
+                // update separately since Unity reports frame timings late.
+                for(int frame=0;frame<960;frame++)
+                {
+                    float distance=Mathf.PingPong(frame*2,480);
+                    var velocity=new Vector3(ahead.x,0,ahead.y)*(frame%480<240 ? 120 : -120);
+                    game.Local.ManualEntry((e+ahead.x*distance)/OceanWorld.Radius,
+                        (n+ahead.y*distance)/OceanWorld.Radius,level+118,velocity);
+                    watch.Restart();
+                    game.weather.Simulate(game,1f/60);
+                    watch.Stop();
+                    updates.Add(watch.Elapsed.TotalMilliseconds);
+                    FrameTimingManager.CaptureFrameTimings();
+                    yield return Frames(1);
+                    if(FrameTimingManager.GetLatestTimings(1,timing)==0) continue;
+                    cpu.Add(timing[0].cpuMainThreadFrameTime);
+                    if(timing[0].gpuFrameTime>0) gpu.Add(timing[0].gpuFrameTime);
+                }
+            }
+            finally { islands.WaterTiming=null; }
+            ReachTimes("TraceWater crossing",crossings);
+            ReachTimes("TraceWater wet publication",publications);
+            ReachTimes("TraceWater unchanged",unchanged);
+            ReachTimes("moving Weather.Simulate",updates);
+            ReachTimes("moving CPU main",cpu);
+            ReachTimes("moving GPU",gpu);
+            Debug.Log($"LOOK reach after motion managed buffers {islands.WaterBufferBytes()} bytes");
         }
 
         static IEnumerator MeasureReach(string name,Vector3 from,Vector3 to,float fov)

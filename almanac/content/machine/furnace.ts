@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0482",
+  changed: "0484",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -33,6 +33,16 @@ export default {
       picture: {
         src: "/0458-craft.webp",
         alt: "Furnace is highlighted in Craft. A copper coil wraps around the pot beside the power post’s cable reel.",
+      },
+    },
+    {
+      // Runtime/HomeBoard.cs (TipBox prompt), OreBox.cs (Pour, Tip).
+      heading: "Tip an ore box into the tray",
+      keywords: ["copper", "hands full", "no power"],
+      body: "Carry a loaded ore box up to the furnace. When you see “Tip in” and the weight, tap E or Square. In a crew, only the host can do this.\nWatch the ore fall beside your glove into the tray on the right. The message below the pot tells you how many kilograms went in. Any ore that won’t fit stays in the box. You can fill the tray even when the display says “No power”.",
+      picture: {
+        src: "/0484-copper.webp",
+        alt: "Green copper ore falls beside the glove into the right tray. The furnace reads “No power” and the message confirms 18 kg went in.",
       },
     },
     {

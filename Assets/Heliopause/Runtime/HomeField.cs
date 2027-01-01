@@ -185,8 +185,11 @@ namespace Heliopause
         // shader in blocks of a fixed size, written only when they change.
         sealed class Batch
         {
-            internal Matrix4x4[] Pose=new Matrix4x4[Batched];
-            internal Vector4[] Shift=new Vector4[Batched], Room=new Vector4[Batched];
+            // A shelter has only a few copies of each part. Keep the upload
+            // slice full sized even when the backing arrays start small.
+            const int Initial=8;
+            internal Matrix4x4[] Pose=new Matrix4x4[Initial];
+            internal Vector4[] Shift=new Vector4[Initial], Room=new Vector4[Initial];
             readonly List<MaterialPropertyBlock> blocks=new();
             static readonly Vector4[] slice=new Vector4[Batched];
             internal int Count;
@@ -347,9 +350,27 @@ namespace Heliopause
 
         // The world, as the ledger asks about it.
 
+        // Spans, bearing and legs ask for the same four corners. Share
+        // absolute heights only during one wake, even if the deck moves.
+        readonly (double east,double north,float height)[] wakeGround=new (double,double,float)[9];
+        int wakeSamples=-1;
+
         public bool Ground(int world,double east,double north,out float height)
         {
-            if(world==OceanWorld.World) return OceanWorld.TryGround(east,north,out height);
+            if(world==OceanWorld.World)
+            {
+                if(wakeSamples<0) return OceanWorld.TryGround(east,north,out height);
+                for(int i=0;i<wakeSamples;i++)
+                {
+                    var sample=wakeGround[i];
+                    if(sample.east!=east || sample.north!=north) continue;
+                    height=sample.height;
+                    return true;
+                }
+                if(!OceanWorld.TryGround(east,north,out height)) return false;
+                if(wakeSamples<wakeGround.Length) wakeGround[wakeSamples++]=(east,north,height);
+                return true;
+            }
             return TerrainHeight(world,east,north,out height);
         }
 
@@ -841,20 +862,14 @@ namespace Heliopause
                 // Seen from afar it still has to stay on its ground while the ship moves.
                 if(!wake && drawn && v.Root) Pose(v);
                 if(!wake) { v.Asleep+=dt; Run(v,dt); Robots(v,dt); v.Yard?.Hide(); continue; }
-                // A guest is told the level. Only the ledger's owner may change it.
-                if(v.Site.Unsettled && !(Host && Manned(v.Site)))
+                // One shelter kit has six panels and one nine-point deck span.
+                if(v.Site.Unsettled && !v.Root && Host && v.Site.Parts.Count<=6)
                 {
-                    if(Host && Ledger.Reseat(v.Site,this)) v.Stale=true;
-                    v.Site.Unsettled=false;
+                    wakeSamples=0;
+                    try { SettleView(v,local,dt); }
+                    finally { wakeSamples=-1; }
                 }
-                if(Host && local && OceanWorld.World==OchreStorms.World && (v.StormCheck-=dt)<=0)
-                {
-                    v.StormCheck=.5f;
-                    var anchor=v.Site.Anchor;
-                    var storm=OchreStorms.At(anchor.East,anchor.North,game.weather.Airflow.Seconds);
-                    Scour(v,storm.Tornado,storm.Wind);
-                }
-                if(v.Stale || v.Dark!=v.Site.Power.Dark) Rebuild(v);
+                else SettleView(v,local,dt);
                 Pose(v);
                 Doors(v,dt);
                 Harden(v);
@@ -919,6 +934,24 @@ namespace Heliopause
                     HomeShape.Beside(key,0,out var a) && Of(a) || HomeShape.Beside(key,1,out var b) && Of(b)) return true;
             }
             return false;
+        }
+
+        void SettleView(View v,bool local,float dt)
+        {
+            // A guest is told the level. Only the ledger's owner may change it.
+            if(v.Site.Unsettled && !(Host && Manned(v.Site)))
+            {
+                if(Host && Ledger.Reseat(v.Site,this)) v.Stale=true;
+                v.Site.Unsettled=false;
+            }
+            if(Host && local && OceanWorld.World==OchreStorms.World && (v.StormCheck-=dt)<=0)
+            {
+                v.StormCheck=.5f;
+                var anchor=v.Site.Anchor;
+                var storm=OchreStorms.At(anchor.East,anchor.North,game.weather.Airflow.Seconds);
+                Scour(v,storm.Tornado,storm.Wind);
+            }
+            if(v.Stale || v.Dark!=v.Site.Power.Dark) Rebuild(v);
         }
 
         // Same onset as airborne grit on a hull (StormExposure). One hit per
@@ -1460,12 +1493,15 @@ namespace Heliopause
                 drop[i]=0;
                 if(!Under(site,corner,out float y) || at.y-y>HomeShape.HighLeg+.3f) continue;
                 drop[i]=at.y-y;
-                // Stand the pad on the slope that is really there.
-                Under(site,corner+Vector3.right*.2f,out float right);
-                Under(site,corner+Vector3.forward*.2f,out float ahead);
-                var normal=new Vector3(y-right,.2f,y-ahead).normalized;
-                if(normal.y<.5f) normal=Vector3.up;
-                if(drop[i]>.24f) add(Part.Pad,new Vector3(corner.x,y+.012f,corner.z),Quaternion.FromToRotation(Vector3.up,normal),Vector3.one,Outdoors,key);
+                if(drop[i]>.24f)
+                {
+                    // Stand the pad on the slope that is really there.
+                    Under(site,corner+Vector3.right*.2f,out float right);
+                    Under(site,corner+Vector3.forward*.2f,out float ahead);
+                    var normal=new Vector3(y-right,.2f,y-ahead).normalized;
+                    if(normal.y<.5f) normal=Vector3.up;
+                    add(Part.Pad,new Vector3(corner.x,y+.012f,corner.z),Quaternion.FromToRotation(Vector3.up,normal),Vector3.one,Outdoors,key);
+                }
                 float length=drop[i]-.10f;
                 if(length>.12f) add(Part.Leg,corner-Vector3.up*.08f,Quaternion.identity,new Vector3(1,length,1),Outdoors,key);
             }
@@ -1693,11 +1729,11 @@ namespace Heliopause
             v.Baked=Time.time;
             v.Coming.Clear();
             foreach(var b in v.Blocks) if(b.Key==0 && b.Fitting!=0 || b.Kept || !v.Rising.ContainsKey(b.Key)) v.Coming.Add(b);
+            if(v.Coming.Count==0) { v.Shell.sharedMesh=null; Known(v); return; }
             var vertices=new Vector3[v.Coming.Count*8];
             var triangles=new int[v.Coming.Count*36];
             for(int i=0;i<v.Coming.Count;i++) Box(v.Coming[i],vertices,triangles,i);
             var mesh=new Mesh { name="Home shell", indexFormat=vertices.Length>65000?IndexFormat.UInt32:IndexFormat.UInt16 };
-            if(vertices.Length==0) { v.Shell.sharedMesh=null; Known(v); Object.Destroy(mesh); return; }
             mesh.SetVertices(vertices);
             mesh.SetTriangles(triangles,0);
             v.Hull=mesh;
