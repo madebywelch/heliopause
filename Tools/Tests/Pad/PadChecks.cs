@@ -1,4 +1,3 @@
-#if UNITY_EDITOR
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -6,8 +5,10 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+#if UNITY_EDITOR
 using UnityEditor;
 using UnityEditor.SceneManagement;
+#endif
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.DualShock;
@@ -72,7 +73,9 @@ namespace Heliopause
         }
 
         Expedition game;
+#if UNITY_EDITOR
         EditorWindow view;
+#endif
         Gamepad sony, plain, pad;
         Vector2 left, right;
         float l2, r2;
@@ -81,6 +84,7 @@ namespace Heliopause
         readonly HashSet<Act> reached=new();
         static readonly FieldInfo Fired=typeof(Hands).GetField("fired",Any), Kept=typeof(Hands).GetField("kept",Any);
 
+#if UNITY_EDITOR
         public static void StartTests()
         {
             if(!Application.isBatchMode || string.IsNullOrEmpty(Output) || Directory.Exists(Path.Combine(Output,"profile")))
@@ -101,16 +105,35 @@ namespace Heliopause
                 if(state==PlayModeStateChange.EnteredEditMode && SessionState.GetBool(Done,false)) EditorApplication.Exit(0);
                 if(state!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Key,false)) return;
                 SessionState.EraseBool(Key);
-                var check=new GameObject("Controller checks").AddComponent<PadChecks>();
-                DontDestroyOnLoad(check);
-                Application.logMessageReceived+=(message,stack,type)=>
-                {
-                    if(type is not (LogType.Exception or LogType.Assert or LogType.Error)) return;
-                    File.AppendAllText(Path.Combine(Output,"failure.txt"),message+"\n"+stack+"\n");
-                    EditorApplication.Exit(1);
-                };
-                check.StartCoroutine(check.Guard());
+                Install();
             };
+        }
+#else
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
+        static void Preferences()
+        {
+            if(!string.IsNullOrEmpty(Output)) FlightSettings.Fresh().Save();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+#endif
+        static void Install()
+        {
+            if(string.IsNullOrEmpty(Output)) return;
+            Application.runInBackground=true;
+            var check=new GameObject("Controller checks").AddComponent<PadChecks>();
+            DontDestroyOnLoad(check);
+            Application.logMessageReceived+=(message,stack,type)=>
+            {
+                if(type is not (LogType.Exception or LogType.Assert or LogType.Error)) return;
+                File.AppendAllText(Path.Combine(Output,"failure.txt"),message+"\n"+stack+"\n");
+#if UNITY_EDITOR
+                EditorApplication.Exit(1);
+#else
+                Application.Quit(1);
+#endif
+            };
+            check.StartCoroutine(check.Guard());
         }
 
         void Require(bool ok,string what)
@@ -185,7 +208,7 @@ namespace Heliopause
 
         IEnumerator Frames(int n)
         {
-            for(int i=0;i<n;i++) { view.Repaint(); yield return null; }
+            for(int i=0;i<n;i++) { Repaint(); yield return null; }
         }
 
         // The seconds have to pass on the clock and in the game. A busy machine
@@ -194,7 +217,7 @@ namespace Heliopause
         {
             double end=Time.realtimeSinceStartupAsDouble+seconds;
             int last=Time.frameCount+Mathf.CeilToInt(seconds*Rate);
-            while(!done() && (Time.realtimeSinceStartupAsDouble<end || Time.frameCount<last)) { view.Repaint(); yield return null; }
+            while(!done() && (Time.realtimeSinceStartupAsDouble<end || Time.frameCount<last)) { Repaint(); yield return null; }
             Require(done(),what);
         }
 
@@ -296,6 +319,15 @@ namespace Heliopause
 
         // --- pictures --------------------------------------------------------
 
+        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        void Repaint()
+        {
+#if UNITY_EDITOR
+            view.Repaint();
+#endif
+        }
+
+#if UNITY_EDITOR
         void SetView()
         {
             view=EditorWindow.GetWindow(Type.GetType("UnityEditor.GameView,UnityEditor"),false,null,false);
@@ -307,9 +339,11 @@ namespace Heliopause
             view.GetType().GetProperty("selectedSizeIndex",Any).SetValue(view,Array.FindIndex(labels,s=>s.Contains("1920x1080")));
         }
 
+#endif
         IEnumerator Shot(string label)
         {
             yield return Frames(6);
+#if UNITY_EDITOR
             var type=Type.GetType("UnityEditor.PlayModeView,UnityEditor");
             var target=(RenderTexture)type.GetField("m_TargetTexture",Any).GetValue(view);
             if(!target) yield break;
@@ -323,6 +357,11 @@ namespace Heliopause
             File.WriteAllBytes(Path.Combine(Output,label+".png"),pixels.EncodeToPNG());
             RenderTexture.active=prior;
             RenderTexture.ReleaseTemporary(copy);
+#else
+            yield return new WaitForEndOfFrame();
+            var pixels=ScreenCapture.CaptureScreenshotAsTexture();
+            File.WriteAllBytes(Path.Combine(Output,label+".png"),pixels.EncodeToPNG());
+#endif
             Destroy(pixels);
         }
 
@@ -332,7 +371,9 @@ namespace Heliopause
         {
             // In the background a device is switched off unless focus is ignored first.
             InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+#if UNITY_EDITOR
             InputSystem.settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
             InputSystem.settings.updateMode=InputSettings.UpdateMode.ProcessEventsManually;
             InputSystem.AddDevice<Keyboard>().MakeCurrent();
             InputSystem.AddDevice<Mouse>().MakeCurrent();
@@ -344,8 +385,10 @@ namespace Heliopause
             pad=sony;
             QualitySettings.vSyncCount=0;
             Time.captureDeltaTime=1f/Rate;
+#if UNITY_EDITOR
             ShaderUtil.allowAsyncCompilation=false;
             SetView();
+#endif
             yield return null;
             game=Object.FindAnyObjectByType<Expedition>();
             Table();
@@ -2133,6 +2176,10 @@ namespace Heliopause
             Require(Runs(),"it is felt before the window goes");
             Told("OnApplicationFocus",false);
             Require(hands.Motors==Vector2.zero,"and stops with it, without another frame");
+            // A windowed player also pauses on focus loss. Restore the flight
+            // before testing quit, which needs running motors of its own.
+            Told("OnApplicationFocus",true);
+            if(game.Paused) game.SetPaused(false);
             Require(Runs(),"it is felt before the game ends");
             Told("OnApplicationQuit");
             Require(hands.Motors==Vector2.zero,"and nothing runs on after quitting");
@@ -2141,6 +2188,9 @@ namespace Heliopause
 
         IEnumerator Pause()
         {
+            // Automatic locks sliders and Reset while measuring in a player.
+            // Use the editor's High preset for the controller settings checks.
+            if(game.Settings.Unmeasured) game.Settings.Choose("High");
             yield return Tap(Btn.Options);
             yield return Frames(6);
             Require(game.Paused && game.Hands.Context==Ctx.Menu,"Options pauses");
@@ -2343,7 +2393,9 @@ namespace Heliopause
             yield return Shot("25-quit");
             if(misses.Count>0) throw new InvalidOperationException($"{misses.Count} checks missed: "+string.Join(" | ",misses));
             Debug.Log("PASS controller checks completed");
+#if UNITY_EDITOR
             SessionState.SetBool(Done,true);
+#endif
             // The report button disappears on confirmation. Select the new last button.
             yield return Tap(Btn.Right);
             // The second press ends the flight and leaves play mode, which saves it.
@@ -2353,4 +2405,3 @@ namespace Heliopause
         }
     }
 }
-#endif

@@ -1,0 +1,72 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+
+namespace Heliopause
+{
+    public sealed partial class TwoPilots
+    {
+        IEnumerator JointFilm()
+        {
+            Screen.SetResolution(1920,1080,false);
+            yield return Connect();
+            yield return Wait("observer landed",()=>!game.Boarding && crew.Me.Frame.Landed,90);
+            if(game.Seat!=Expedition.Station.Walking) Take(Expedition.Station.Walking);
+            var site=LandingSite.Berths[0];
+            yield return StandAt(site.x,site.y+11);
+            LookAt(Spot(site.x,site.y+22,2));
+            File.WriteAllText(Path.Combine(Run,"ready"),"");
+            yield return Wait("nine remote pilots",()=>crew.Pilots.Length==10 &&
+                Array.TrueForAll(crew.Pilots,p=>p.Heard),90);
+            Application.targetFrameRate=60;
+            yield return new WaitForSecondsRealtime(10);
+            Debug.Log($"JOINT build {Instruments.BuildNumber} terrain {ReliefMap.Revision} {game.Settings.preset} {Screen.width}x{Screen.height} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate} {SystemInfo.graphicsDeviceName}");
+            var full=new RenderTexture(Screen.width,Screen.height,0);
+            var scaled=new RenderTexture(1920,1080,0);
+            var image=new Texture2D(1920,1080,TextureFormat.RGB24,false);
+            var end=new WaitForEndOfFrame();
+            var pending=new Queue<Task>();
+            int number=0;
+            double start=now;
+            using(var frames=new StreamWriter(Path.Combine(Run,"frames.tsv")))
+            {
+                while(now-start<24)
+                {
+                    double t=now-start;
+                    LookAt(Spot(site.x+1.6*Math.Sin(t*.31),site.y+22,2.1f+.8f*Mathf.Sin((float)t*.52f)));
+                    yield return end;
+                    frames.WriteLine(FormattableString.Invariant($"{number} {now-start:F6} {crew.Pilots.Length} {GroundLog.Order.Count}"));
+                    var prior=RenderTexture.active;
+                    ScreenCapture.CaptureScreenshotIntoRenderTexture(full);
+                    if(SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(full,scaled,new Vector2(1,-1),Vector2.up);
+                    else Graphics.Blit(full,scaled);
+                    RenderTexture.active=scaled;
+                    image.ReadPixels(new Rect(0,0,1920,1080),0,0,false);
+                    RenderTexture.active=prior;
+                    var pixels=image.GetRawTextureData();
+                    string file=Path.Combine(Run,"shots",$"{number++:D5}.jpg");
+                    if(pending.Count>=4) pending.Dequeue().Wait();
+                    pending.Enqueue(Task.Run(()=>File.WriteAllBytes(file,ImageConversion.EncodeArrayToJPG(
+                        pixels,GraphicsFormat.R8G8B8_UNorm,1920,1080,0,88))));
+                }
+            }
+            Task.WaitAll(pending.ToArray());
+            Destroy(image);
+            Destroy(full);
+            Destroy(scaled);
+            Debug.Log($"JOINT captured {number} frames");
+            while(!File.Exists(Path.Combine(Run,"finished")))
+            {
+                if(!crew.Active || crew.Returning) { Fail("observer disconnected"); yield break; }
+                yield return new WaitForSecondsRealtime(1);
+            }
+            Debug.Log($"JOINT final ground {GroundLog.Order.Count}");
+            finished=true;
+            Application.Quit();
+        }
+    }
+}

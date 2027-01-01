@@ -1,6 +1,6 @@
 """Run the title suite in a private test player.
 
-run.py [SHIP ...]                  run the release suite in the editor
+run.py [SHIP ...]                  build one temporary player and run the suite
 run.py --build APP                 make a Mac test player and APP.dylib
 run.py --player APP [SHIP ...]     use that player without an editor
 run.py --editor [SHIP ...]         compare with the original Game view
@@ -96,6 +96,20 @@ def check(command, logs, ships, **environment):
     print(f"Title checks took {(time.monotonic()-start)/60:.2f} minutes", flush=True)
 
 
+def play(app, logs, ships):
+    binary = app
+    environment = {}
+    if app.is_dir():
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        binary = app / "Contents/MacOS" / info["CFBundleExecutable"]
+        library = window_library(app)
+        if not library.is_file():
+            raise FileNotFoundError(f"Missing title window helper {library}")
+        environment["DYLD_INSERT_LIBRARIES"] = str(library)
+    return check([str(binary), "-screen-fullscreen", "0", "-screen-width", "1920", "-screen-height", "1080",
+                  "-job-worker-count", "3"], logs, ships, **environment)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = parser.add_mutually_exclusive_group()
@@ -112,23 +126,17 @@ def main():
     logs = Path(tempfile.mkdtemp(prefix="HeliopauseTitle.", dir=os.getenv("HELIOPAUSE_TITLE_OUTPUT"))).resolve()
     print(f"Title captures and logs at {logs}", flush=True)
     if args.player:
-        app = args.player.resolve()
-        binary = app
-        environment = {}
-        if app.is_dir():
-            info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-            binary = app / "Contents/MacOS" / info["CFBundleExecutable"]
-            library = window_library(app)
-            if not library.is_file():
-                parser.error(f"Missing title window helper {library}")
-            environment["DYLD_INSERT_LIBRARIES"] = str(library)
-        return check([str(binary), "-screen-fullscreen", "0", "-screen-width", "1920", "-screen-height", "1080",
-                      "-job-worker-count", "3"], logs, ships, **environment)
+        return play(args.player.resolve(), logs, ships)
     with tempfile.TemporaryDirectory(prefix="title-") as work:
         editor = prepare(Path(work))
+        if args.editor:
+            return check(editor + ["-executeMethod", "Heliopause.TitleChecks.StartTests"], logs, ships)
         if args.build:
             return build(editor, args.build.resolve(), logs)
-        check(editor + ["-executeMethod", "Heliopause.TitleChecks.StartTests"], logs, ships)
+        with tempfile.TemporaryDirectory(prefix="title-player-") as output:
+            app = Path(output).resolve() / "Title.app"
+            build(editor, app, logs)
+            play(app, logs, ships)
 
 
 if __name__ == "__main__":

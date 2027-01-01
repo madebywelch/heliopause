@@ -2,6 +2,7 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0504": ["getting-started", "/0504-launcher.webp"],
   "0503": ["vesper", "/0503-surf.webp"],
   "0502": ["getting-started", "/0437-copper.webp"],
   "0501": ["multi-tool", "/tool-ring.webp"],
@@ -122,6 +123,8 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Sign in from the Windows launcher", "getting-started", "/0504-launcher.webp"],
+  ["Report review", "first-flight", "/0504-report.webp"],
   ["Hold Dig on a copper vein", "getting-started", "/0437-copper.webp"],
   ["Air slows your ship", "swift", "/0503-coast.webp"],
   ["Smaller waves", "vesper", "/0503-surf.webp"],

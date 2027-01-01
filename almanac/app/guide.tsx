@@ -7,7 +7,7 @@ import { invite } from "./discord";
 export const download = "https://dl.playheliopause.com/HeliopauseSetup.exe";
 // Runtime/Snapshots.cs, ShotReview.cs and SettingsMenu.cs.
 export const shotReview =
-  "Press U or Create on a PlayStation controller. Middle-click or press Create again while the shot number is visible. You can also choose Report a problem in the pause menu. If you have no picture, the game takes one. When flying with friends, close chat first. Crew pictures hide chat and instrument text. Select Read everything to see the full report, including your position and frame times. Add a note if you like. Nothing leaves your computer until you press Send. The game confirms when the report arrives. We keep reports while we need them, then delete them. To finish later, add a note and choose Close.";
+  "Press U or Create on a PlayStation controller. Middle-click or press Create again while the shot number is visible. You can also choose Report a problem in the pause menu. If you have no picture, the game takes one. When flying with friends, close chat first. Crew pictures hide chat and instrument text. Select Read everything to see the full report, including your position and frame times. Add a note if you like. Nothing leaves your computer until you press Send. Look for “Arrived” to confirm delivery. We store reports privately and delete them when we no longer need them. To finish later, add a note and choose Close.";
 
 // Runtime/FlightOptions.cs, SettingsTable.cs and RenderScale.cs.
 export const refresh =
@@ -70,7 +70,8 @@ function Install() {
         <li>
           <h3>Install and play</h3>
           <p>
-            Click <b>Install</b>, wait for the download, then click <b>Play</b>. The first start
+            Click <b>Install</b>. When the download finishes, click <b>Play</b> to fly as a guest.
+            To use your reserved pilot name, choose <b>Sign in</b> before you play. The first start
             takes longer than later ones.
           </p>
         </li>

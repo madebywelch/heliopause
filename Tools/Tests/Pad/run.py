@@ -1,4 +1,10 @@
-"""Play the game with nothing but a controller, in an isolated, silent Editor."""
+"""Play with a controller in the editor (no arguments) or a test player.
+
+HELIOPAUSE_PAD_BUILD=1 HELIOPAUSE_PERF_RELEASE=1 python3 Tools/Tests/Perf/perf.py build SOURCE CACHE APP
+HELIOPAUSE_PAD_BUILD=1 bash Tools/Linux/build.sh FOLDER
+python3 Tools/Tests/Pad/run.py --player APP_OR_LINUX_EXECUTABLE
+"""
+import argparse
 import os
 from pathlib import Path
 import sys
@@ -11,27 +17,42 @@ import reads
 import verify
 
 
-def run():
-    found = list(reads.strays())
-    if found:
-        raise RuntimeError("Read outside Hands:\n" + "\n".join(found))
-    print("PASS every key, click and button is read by Hands", flush=True)
+def editor_command(project, log):
     files, digest = verify.snapshot(verify.ROOT, verify.revision(verify.ROOT))
     del files[verify.INJECT]
     files[Path("Assets/Heliopause/Runtime/PadChecks.cs")] = (HERE / "PadChecks.cs").read_bytes()
     files[Path("Assets/Heliopause/Runtime/FoulAir.cs")] = (HERE.parent / "Crew/FoulAir.cs").read_bytes()
     version = files[verify.VERSION].decode().splitlines()[0].split()[1]
     editor = os.environ.get("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")
+    print(f"Controller source {digest[:12]}", flush=True)
+    verify.mirror(project, files)
+    return [editor, "-batchmode", "-disable-audio", "-job-worker-count", "3", "-projectPath", str(project),
+            "-logFile", str(log), "-executeMethod", "Heliopause.PadChecks.StartTests"]
+
+
+def run():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--player", type=Path, help="Pad test app bundle or executable")
+    app = parser.parse_args().player
+    found = list(reads.strays())
+    if found:
+        raise RuntimeError("Read outside Hands:\n" + "\n".join(found))
+    print("PASS every key, click and button is read by Hands", flush=True)
     logs = Path(tempfile.mkdtemp(prefix="HeliopausePad.", dir=os.getenv("HELIOPAUSE_PAD_OUTPUT"))).resolve()
-    print(f"Controller captures and logs for {digest[:12]} at {logs}", flush=True)
+    print(f"Controller captures and logs at {logs}", flush=True)
+    log = logs / "Unity.log"
     with tempfile.TemporaryDirectory(prefix="pad-") as work:
-        project = Path(work)
-        verify.mirror(project, files)
-        log = logs / "Unity.log"
-        command = [editor, "-batchmode", "-disable-audio", "-job-worker-count", "3", "-projectPath", str(project),
-                   "-logFile", str(log), "-executeMethod", "Heliopause.PadChecks.StartTests"]
+        if app:
+            # ScreenCapture needs a window even with a graphics device in batch mode.
+            binary = next((app / "Contents/MacOS").iterdir()) if app.is_dir() else app
+            command = [str(binary.resolve()), "-disable-audio", "-job-worker-count", "3",
+                       "-logFile", str(log), "-screen-fullscreen", "0", "-screen-width", "1920", "-screen-height", "1080"]
+        else:
+            command = editor_command(Path(work), log)
         env = dict(os.environ, HELIOPAUSE_SHIP=os.getenv("HELIOPAUSE_SHIP", "Kestrel"), HELIOPAUSE_SITE_SEED="1", HELIOPAUSE_PAD_OUTPUT=str(logs),
                    HELIOPAUSE_SAVE_ROOT=str(logs / "profile"))
+        env.pop("HELIOPAUSE_PERF", None)
+        env.pop("HELIOPAUSE_LOOK", None)
         code = verify.unity(command, env, int(os.getenv("UNITY_TIMEOUT", "900")))
         checks, _, failure, last = verify.evidence(log)
         for line in log.read_text(errors="replace").splitlines():

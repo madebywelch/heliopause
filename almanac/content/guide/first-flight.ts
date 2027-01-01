@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0503",
+  changed: "0504",
   related: [
     "swift",
     "soil-press",
@@ -253,9 +253,18 @@ export default {
     },
     {
       // Runtime/ShotReview.cs (Dismiss), ShotDelivery.cs (Send, PollDelivery), SettingsMenu.cs.
+      heading: "Report a problem",
+      keywords: ["privacy", "delete", "screenshot", "bug report"],
+      body: "Pause and choose Report a problem. Check the picture and choose Read everything to see what you’ll send. The picture and your note can identify you or someone else.\nChoose Send and look for “Arrived”. The team stores your report privately and deletes it when they no longer need it. You won’t get a personal reply.",
+      picture: {
+        src: "/0504-report.webp",
+        alt: "“It arrived. Thank you.” appears above the notice about private storage and deletion.",
+      },
+    },
+    {
       heading: "Reopen a saved report",
       keywords: ["Send again", "screenshot", "no reply", "saved on this device"],
-      body: "In Report a problem, add a note and choose Close. The game keeps one draft on this device. Choose Review saved report in the pause menu to edit it and press Send. If you get no reply, the report may still have arrived. Even if delivery fails, a copy of your note stays beside the screenshot as a text file with the same number. Choose Send again to retry. Look for “Arrived” to confirm delivery. To remove the local report, choose Discard report and confirm. The picture stays in Shots.",
+      body: "To finish later, add a note and choose Close. The game keeps one draft on this device. Pause and choose Review saved report to edit it before sending.\n“No reply after a minute” means delivery is uncertain. Choose Send again to retry. Even if delivery fails, your note stays beside the screenshot as a text file with the same number. To remove the local report, choose Discard report and confirm. The picture stays in Shots.",
       picture: {
         src: "/0379-report.webp",
         alt: "The gold Send again button is to the right of Read everything.",
@@ -437,7 +446,7 @@ export default {
       // Tools/Updater/src/account/mod.rs and draw.rs.
       heading: "Use your reserved pilot name",
       keywords: ["account", "username", "nickname", "name above helmet", "change pilot name"],
-      body: "Choose Play in the launcher to fly as a guest. To use a reserved name, choose Sign in and finish in your browser. The launcher shows your pilot name. If you see “Choose a name”, select it to reserve one. To sign in from the game, open Multiplayer, choose Join mega server, then Sign in. Back on the title screen, your reserved name appears beside Multiplayer.\nFriends see that name when you host or join. In flight, the name of the nearest crewmate in view floats above their helmet. Sign out to go back to the name you typed before.",
+      body: "In the Windows launcher, choose Sign in below the logo and finish in your browser. Look for your pilot name beside Sign out. “This session only” means the launcher couldn’t save your sign-in. If you see “Choose a name”, select it to reserve one. To play as a guest again, choose Sign out, then Play.\nTo sign in from the game, open Multiplayer, choose Join mega server, then Sign in. Back on the title screen, your reserved name appears beside Multiplayer.\nFriends see that name when you host or join. In flight, the name of the nearest crewmate in view floats above their helmet. Sign out to go back to the name you typed before.",
       picture: {
         src: "/0496-name.webp",
         alt: "In Multiplayer, the pilot name Juniper is marked “Reserved name, signed in”.",

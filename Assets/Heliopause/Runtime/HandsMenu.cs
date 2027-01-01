@@ -174,10 +174,8 @@ namespace Heliopause
             press=step==Instruments.MenuStep.Use;
         }
 
-#if UNITY_EDITOR
         // Pilot and controller checks use the same targets as the player.
         internal Rect TitleTarget(string name) => spots.Find(s=>s.Name==name).Box;
-#endif
 
         int Under(Vector2 p) => spots.FindIndex(s=>s.Box.Contains(p));
 

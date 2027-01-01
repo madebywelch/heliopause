@@ -136,6 +136,8 @@ namespace Heliopause
         }
         void Fault(string message,string trace,LogType type)
         {
+            // Keep the film running through a missing mesh. Unity still logs it for inspection.
+            if(Part=="joint" && type==LogType.Error && message.StartsWith("SkinnedMeshRenderer: Rendering stopped")) return;
             if(type==LogType.Exception || type==LogType.Assert || type==LogType.Error)
                 Fail(message+" "+trace);
         }

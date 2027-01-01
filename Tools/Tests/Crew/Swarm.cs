@@ -30,7 +30,7 @@ namespace Heliopause
         IPEndPoint endpoint;
         int count,seconds;
         int[] mix;
-        bool spread,measuring;
+        bool spread,measuring,film;
         double next,start,origin=double.NaN,worst,distant,gap;
         long down,up,asked,receipts,moved;
         int Group(int i) => spread ? i/10 : 0;
@@ -70,6 +70,7 @@ namespace Heliopause
             seconds=int.Parse(Env("SECONDS"));
             mix=Array.ConvertAll(Env("MIX").Split(','),int.Parse);
             spread=Env("LAYOUT")=="spread";
+            film=Env("LAYOUT")=="film";
             next=Now;
         }
 
@@ -111,6 +112,7 @@ namespace Heliopause
         {
             const int Greeting=0x484C5002;
             static readonly int Gear=Array.FindIndex(CrewSession.Contract,c=>c.Name=="Gear");
+            static readonly int Hose=Array.FindIndex(CrewSession.Contract,c=>c.Name=="Hose");
             static readonly int Terrain=Array.FindIndex(CrewSession.Contract,c=>c.Name=="Terrain");
             readonly Swarm run;
             readonly int index,job,group;
@@ -193,6 +195,12 @@ namespace Heliopause
                 double angle=index*2.39996323,r=10+Math.Sqrt((run.spread?index%10:index)%100)*5;
                 x=centre.x+r*Math.Cos(angle);
                 z=centre.y+r*Math.Sin(angle);
+                if(run.film)
+                {
+                    // Three staggered lanes seen from the first berth, facing north.
+                    x=centre.x+(index/3-1)*(job==2?15:5);
+                    z=centre.y+(job==2?42:job==1?19:24);
+                }
                 baseY=Height(x,z)+1.2;
                 bool landed=true;
                 var cargo=Array.Empty<Shipment>();
@@ -216,6 +224,7 @@ namespace Heliopause
             void Equip()
             {
                 var gear=new CrewGear.State { Pack=new ItemStack[ItemStore.Pack] };
+                if(run.film) { gear.Outfit=Outfit.Field; gear.VisorNeeded=true; }
                 if(job==1)
                 {
                     gear.Equipped=gear.Held=Inventory.Tool.Grip;
@@ -242,6 +251,12 @@ namespace Heliopause
                 {
                     // A low circuit with a soft touchdown every 18 seconds.
                     double a=t*Math.PI/9+index,h=1-Math.Cos(a),s=Math.Sin(a);
+                    if(run.film)
+                    {
+                        f.Seated=true;
+                        f.Feet=ShipType.Swift.Deck.Helm;
+                        h*=.42;
+                    }
                     f.Landed=h<.003;
                     f.Engine=true;
                     f.Drive=f.Output=f.Limiter=(float)(h*.4);
@@ -249,17 +264,29 @@ namespace Heliopause
                     f.Longitude+=9*s*h/OceanWorld.RadiusOf(0);
                     f.Altitude+=14*h;
                     f.Velocity=new Vector3((float)(10*s),(float)(14*s),(float)(9*(Math.Cos(a)*h+s*s)))*(Mathf.PI/9);
+                    if(run.film) f.Velocity=new Vector3((float)(10*s),(float)(14*s),(float)(9*(Math.Cos(a)*(1-Math.Cos(a))+s*s)))*(.42f*Mathf.PI/9);
                     f.Rotation=Quaternion.Euler(0,(float)(-a*180/Math.PI),0);
                     return f;
                 }
-                double speed=job==0?4:1.3,turn=t*speed/9+index;
-                double e=x+9*Math.Cos(turn),n=z+9*Math.Sin(turn);
+                double speed=job==0?4:1.3;
+                if(run.film) f.Lost=true;
+                double radius=run.film?(job==0?3:1.6):9;
+                double turn=t*speed/radius+index;
+                double e=x+radius*Math.Cos(turn),n=z+radius*Math.Sin(turn);
                 f.Outside=f.Grounded=true;
                 f.Spot=new Place(0,e,n,Height(e,n));
                 f.Heading=Quaternion.Euler(0,(float)(-turn*180/Math.PI),0);
                 f.Stride=f.Heading*Vector3.forward*(float)speed;
                 if(job==1) f.Pitch=42;
                 return f;
+            }
+
+            void StreamTool(CrewFrame f)
+            {
+                var at=f.Spot.Tread(f.Heading*Vector3.forward*2);
+                var tool=new CrewHose.Record { At=new Place(0,at.East,at.North,Height(at.East,at.North)),
+                    Outward=Vector3.up,Level=.6f,Brush=.8f,Doing=GroundTool.Work.Take };
+                Replica(Hose,true,w=>w.Write(CrewHose.Record.Encode(tool)));
             }
 
             void Dig(CrewFrame f)
@@ -365,6 +392,7 @@ namespace Heliopause
                     frames.Observe(peer,f);
                     if(frames.Unfit!=0) throw new InvalidDataException("Pose");
                     Send(frames.Write(link,f.Epoch,(byte)Kind.Snapshot,0));
+                    if(run.film && job==1 && equipped) StreamTool(f);
                     if(job==1 && equipped && now>=bite) { Dig(f); bite=now+.5; }
                 }
                 catch(SocketException e) { Drop(e.SocketErrorCode.ToString()); }

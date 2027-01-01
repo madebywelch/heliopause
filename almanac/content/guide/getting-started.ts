@@ -7,7 +7,7 @@ import { highPort, photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0502",
+  changed: "0504",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -33,8 +33,17 @@ export default {
   // docs/download.html, HomeField.cs (rising walls), HomeWheel.cs.
   sections: [
     {
+      // Tools/Updater/src/account/mod.rs (Session), draw.rs and view.rs.
+      heading: "Install and play on Windows",
+      keywords: ["launcher", "guest", "sign in", "reserved pilot name"],
+      picture: {
+        src: "/0504-launcher.webp",
+        alt: "The Windows launcher shows Pilot and Sign out below the Heliopause logo. Play is at the bottom left.",
+      },
+      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. PlayerGames LLC signed the installer. If Windows warns you or blocks it, leave protection on and ask for help using the Discord link on the download page.\nCheck the download size above Install, then choose Install.\nWhen the launcher says “Ready to play”, choose Play to fly as a guest.\nTo fly under your reserved name, choose Sign in below the logo and finish in your browser. Wait for your name to appear in the launcher, then choose Play.",
+    },
+    {
       // SessionDisplay.cs, LoadingView.cs, WayIn.cs, Pipelines.cs, JourneyQuests.cs (BeginQuests, AdvanceQuestPin).
-      // Tools/Updater/src/account/mod.rs and draw.rs.
       heading: "Start a new journey",
       // Runtime/WayIn.cs (PrepareShaders), Tools/Windows/WindowsBuilder.cs.
       keywords: [
@@ -49,7 +58,7 @@ export default {
         src: "/0413-menu.webp",
         alt: "New journey is highlighted above Creative in the menu beside Kestrel on the dunes.",
       },
-      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. PlayerGames LLC signed the installer. If Windows warns you or blocks it, leave protection on and ask for help using the Discord link on the download page.\nCheck the download size above Install, then choose Install.\nChoose Play to fly as a guest. To see your reserved pilot name first, choose Sign in on the launcher and finish in your browser. Then choose Play.\nIn the game, choose New journey. On Windows your ship stays in view while the game loads. On Direct3D 12 and Vulkan, “Preparing shaders” gets the flight graphics ready before you enter the cabin. On Mac, New journey now skips the long pause just before you see the door.\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake inside Swift. Look at the top left of your visor for First iron. Your visor follows each unfinished quest automatically through “A light to carry”.",
+      body: "In the game, choose New journey. On Windows your ship stays in view while the game loads. On Direct3D 12 and Vulkan, “Preparing shaders” gets the flight graphics ready before you enter the cabin. On Mac, New journey now skips the long pause just before you see the door.\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake inside Swift. Look at the top left of your visor for First iron. Your visor follows each unfinished quest automatically through “A light to carry”.",
     },
     {
       // PlaceMarks.cs and QuestWindow.cs (FirstIronMark, StarterRock).

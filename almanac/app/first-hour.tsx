@@ -74,7 +74,7 @@ export function Walkthrough({ guide }: { guide: Entry }) {
                 <a href="/almanac/launch-help/">Trouble launching?</a>
               </div>
             )}
-            {i === 5 && <a href="/almanac/ores/">Read the ore scanner ↗</a>}
+            {heading === "Find graphite" && <a href="/almanac/ores/">Read the ore scanner ↗</a>}
             {heading === "Copper by air" && (
               <a href="/almanac/freight/">Ore boxes and Swift’s slings ↗</a>
             )}
