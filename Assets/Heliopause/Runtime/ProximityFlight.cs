@@ -971,7 +971,10 @@ namespace Heliopause
                 var course=target.normalized;
                 float alignment=Mathf.Clamp01(Vector3.Dot(velocity.normalized,course));
                 var extra=TrimDrag(-velocity,air,rotation,dragScale)-Drag(-velocity,air,rotation,dragScale);
-                force+=extra*(alignment*alignment);
+                // Lift alone leaves the ground track to the wind. Drifting
+                // with it must not cost the climb its reserve.
+                if(input.x==0 && input.z==0) force+=course*Mathf.Max(0,Vector3.Dot(extra,course));
+                else force+=extra*(alignment*alignment);
             }
             force.y+=reserve;
             return force*assist;
@@ -1229,7 +1232,7 @@ namespace Heliopause
             {
                 float step=Mathf.Min(left,1f/90);
                 var thrust=Thrust(game.Rotation,input,yielding ? 0 : limit,game.Holding,v,gravity,h,air,step,correction,
-                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.SoftSink,game.Steady,!game.GearDown,height);
+                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.SoftSink,game.Steady,game.SinkWaits,height);
                 var acceleration=gravity+thrust+Drag(wind-v,air,game.Rotation,dragScale,wind);
                 if(lifting)
                 {

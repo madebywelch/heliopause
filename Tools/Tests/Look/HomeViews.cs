@@ -336,6 +336,7 @@ namespace Heliopause
                 if(Wanted("home-thermometer-off")) yield return Thermometer(false);
                 yield break;
             }
+            if(only=="home-mend-film") { yield return MendFilm(); yield break; }
             if(only=="home-builder") { yield return BuilderFilm(); yield break; }
             if(Wanted("home-play")) yield return Play();
             if(Wanted("home-robots")) yield return Robots();

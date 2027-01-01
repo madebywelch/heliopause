@@ -1361,7 +1361,7 @@ namespace Heliopause
         }
 
         static readonly string closerToSocket=Expedition.StepCloser("ship socket");
-        (int left,string end,int distance,string turn) cableReading;
+        (bool tight,int left,int distance,string turn) cableReading;
         string cablePrompt;
 
         // Swift is fixed in deck coordinates. Allow room for the walking capsule
@@ -1391,16 +1391,18 @@ namespace Heliopause
             return forward?"Walk around Swift’s nose":"Walk around Swift’s tail";
         }
 
+        // The line under the aim: one thing, at most one short warning, 40 characters.
+        // No wide gaps, the visor cuts a prompt at the first one.
         internal string CarryPrompt()
         {
             if(Carried is not HomeSite site || !site.CableOutlet(out var outlet)) return "";
             bool shelter=outlet.Kind==HomeKind.FieldDoor;
             if(!game.Model && game.Crew?.Active!=true) return shelter?
-                "This ship has no power socket     E at the shelter to stow":"This ship has no power socket     E at the post to stow";
+                "No ship socket. Stow cable at shelter":"No ship socket. Stow cable at post";
             // The cover opens before the pilot can use the socket. Keep E at normal reach.
             var eye=game.eyes.transform;
             if(HighPort(site)) return shelter?
-                "Ship socket too high. Stow the cable at the shelter.":"Ship socket too high. Stow the cable at the post.";
+                "Socket too high. Stow cable at shelter":"Socket too high. Stow cable at post";
             if(AimPort(new Ray(eye.position,eye.forward),out int ship,PowerPort.Approach))
             {
                 var why=AtPort(game.FreightPeer,ship,site);
@@ -1410,10 +1412,7 @@ namespace Heliopause
             Drawn(site,Into(site,game.transform.position),out float length,out _);
             float left=HomeCable.Length-length;
             bool tight=left<.35f, swift=game.Hull==ShipType.Swift && game.Crew?.Visiting!=true;
-            int metres=tight?0:FloorToInt(Max(1,left)+.5f);
-            string end=!tight?null:swift?"Power cable tight":shelter?
-                "Cable is at its end     E at the shelter winds it in":"Cable is at its end     E at the post winds it in";
-            int distance=0;
+            int metres=0, distance=0;
             string turn=null;
             if(CableTarget(site,out var port,out int target))
             {
@@ -1422,27 +1421,28 @@ namespace Heliopause
                 if(swift && target==game.FreightPeer && game.transform.position.x>game.Hull.Port.Contact.x)
                 {
                     turn=AroundSwift(site,at,facing);
-                    if(turn==null) return "Power cable won’t reach around Swift. Park closer.";
+                    if(turn==null) return HomeLedger.Explain(HomeRefusal.SwiftTooFar);
                     distance=-1;
                 }
                 else
                 {
                     var bearing=game.BearingReading(at+facing*port);
                     distance=FloorToInt(bearing.distance+.5f);
-                    turn=bearing.turn;
+                    turn=bearing.turn switch { "Ahead"=>"ahead", "Behind"=>"behind you", "Left"=>"to the left", _=>"to the right" };
                 }
             }
-            else if(swift)
+            else
             {
-                if(Settled(game.FreightPeer) && CableReach(site,game.FreightPeer,out _)==HomeRefusal.ShortCable) return shelter?
-                    "Swift is too far. Stow the power cable at the shelter.":"Swift is too far. Stow the power cable at the post.";
-                if(tight) return shelter?
-                    "Power cable tight. Stow it at the shelter.":"Power cable tight. Stow it at the post.";
+                if(swift && Settled(game.FreightPeer) && CableReach(site,game.FreightPeer,out _)==HomeRefusal.ShortCable)
+                    return HomeLedger.Explain(HomeRefusal.SwiftTooFar);
+                if(tight) return shelter?"Cable tight. Stow it at the shelter":"Cable tight. Stow it at the post";
+                metres=FloorToInt(Max(1,left)+.5f);
             }
-            if(cableReading==(metres,end,distance,turn)) return cablePrompt;
-            cableReading=(metres,end,distance,turn);
-            cablePrompt=end??$"Power cable    {metres} m left";
-            if(turn!=null) cablePrompt+=distance<0?$"    Ship socket    {turn}":$"    Ship socket {distance} m    {turn}";
+            if(cableReading==(tight,metres,distance,turn)) return cablePrompt;
+            cableReading=(tight,metres,distance,turn);
+            string way=turn==null?$"{metres} m of power cable left":distance<0?turn:
+                tight?$"Ship socket {turn}":$"Ship socket {distance} m {turn}";
+            cablePrompt=tight?"Cable tight. "+way:way;
             return cablePrompt;
         }
 

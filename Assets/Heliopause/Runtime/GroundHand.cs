@@ -236,11 +236,6 @@ namespace Heliopause
             using var _=Cost.Auto();
             TreePrompt=null;
             FillingOil=!(Tripod?.PourTime>0) && Dip(hands,dt);
-            if(FillingOil)
-            {
-                double litres=game.Pack.Store.Slots[game.Pack.CanisterSlot].Charge/Pool.Density(Pool.Oil);
-                TreePrompt+=$"   {litres:0.0} L";
-            }
             dipped=Time.frameCount;
             if(!FillingOil) oilTime=0;
             GroundJudge.Tick();
@@ -441,6 +436,7 @@ namespace Heliopause
         float cutTime,lastCut,lastChip;
         Matter chipOre;
         internal float TreeProgress => cutting.HasValue ? cutTime/FellTime : 0;
+        internal float DigProgress => cutting.HasValue ? TreeProgress : mining.Progress;
         int cutFrame;
 
         // A cut belongs to one root, even across a brief release. Sweeping a dig past a trunk

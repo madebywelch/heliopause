@@ -219,7 +219,7 @@ namespace Heliopause
             {
                 string name=Items.Of(Stuff.Item(Furnace.Row(state).Makes)).Name;
                 if(dark) return (name+" needs power",PowerTip(site,creative));
-                return ("Making "+name,brief?"":state.Heat>0?$"{BatchSeconds(state)} s left":"Heating up");
+                return ("Making "+name,brief?"":state.Heat<=0?"Heating up":glass?$"{BatchSeconds(state)} s left":"");
             }
             if(state.Finished || furnace.Full)
             {

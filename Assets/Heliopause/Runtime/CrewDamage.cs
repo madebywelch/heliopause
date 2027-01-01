@@ -433,6 +433,7 @@ namespace Heliopause
             if(start==0 && applied!=null) ClearDamage();
             applied=state;
             if(state==null || state.Strikes.Length==start && state.Frames.Length==bent && state.Erosion==0 && !state.Scour.Any) return;
+            kestrel?.Complete();
             if(!remoteHull)
             {
                 // This component only deforms the peer's copied renderers.

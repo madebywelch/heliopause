@@ -200,7 +200,7 @@ namespace Heliopause
             }
         }
 
-        static IEnumerator ArrayFilm(string name="array",int count=168,Action<int> stepFrame=null)
+        static IEnumerator ArrayFilm(string name="array",int count=168,Action<int> stepFrame=null,int quality=90)
         {
             float step=Time.captureDeltaTime, volume=AudioListener.volume;
             Time.captureDeltaTime=1f/24;
@@ -234,7 +234,7 @@ namespace Heliopause
                     image.ReadPixels(new Rect(0,0,image.width,image.height),0,0);
                     RenderTexture.active=prior;
                     RenderTexture.ReleaseTemporary(copy);
-                    movie.Write(image.EncodeToJPG(90));
+                    movie.Write(image.EncodeToJPG(quality));
                 }
                 Debug.Log($"LOOK array {name} {AudioSettings.outputSampleRate} Hz peak {peak}");
             }

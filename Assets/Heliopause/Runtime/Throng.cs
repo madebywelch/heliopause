@@ -446,7 +446,7 @@ namespace Heliopause
         {
             int figure=Vessel(model.Type);
             // Its paints are not its own while the hull is being surveyed.
-            if(figures[figure]!=null || refused[figure] || game.damage.Surveying) return;
+            if(figures[figure]!=null || refused[figure] || game.damage.Surveying || game.Hulls?.Type==model.Type) return;
             var parts=new List<(Mesh,Matrix4x4,int,Material[])>();
             foreach(var part in model.Parts)
             {

@@ -80,7 +80,7 @@ namespace Heliopause
                     {
                         var ray=centre-eye+frame.up*(i*.35f*Mathf.Min(.6f,rock.size));
                         if(!Physics.Raycast(eye,ray,out var hit,nearest,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                            hit.collider.name!="Fractured basalt" || (Matter)Mathf.RoundToInt(hit.textureCoord.y)!=wanted || !Block(hit,out var face) ||
+                            !GroundBed.Stone(hit.collider) || (Matter)Mathf.RoundToInt(hit.textureCoord.y)!=wanted || !Block(hit,out var face) ||
                             face.ore!=wanted || face.Gone || (hit.point-bed).sqrMagnitude>around*around) continue;
                         if(tool!=null && hit.distance<=GroundTool.Range && !tool.CanReturn(hit)) continue;
                         // The claw retracts as the player turns into a wall.

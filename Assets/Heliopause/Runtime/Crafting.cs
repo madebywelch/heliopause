@@ -309,12 +309,8 @@ namespace Heliopause
             if(state.Waiting) return name+"    "+Benches.Missing(site.Lockers[machine],state)+"\n"+open;
             if(state.Starved || dark)
                 return name+(site==null?" needs ship power":" needs power. "+HomeField.PowerTip(site,game.Creative))+"\n"+open;
-            int left=Mathf.CeilToInt(Left(row,state));
-            return $"Printing {name}    {left/60}:{left%60:00} left\n"+open;
+            return $"Printing {name}\n"+open;
         }
-
-        // Seconds. A home may give less than it wants, and then it takes longer.
-        internal static float Left(in Print row,in MakerState state) => (1-state.Done)*row.Seconds/(state.Kind==MakerState.HomePrinter?Mathf.Max(.05f,state.Heat):1);
 
         internal string PromptAt(HomeField.View view,ushort machine) =>
             game.HandsFull?"Hands full":PrinterPrompt(Benches.State(view.Site,machine),view.Site,machine);

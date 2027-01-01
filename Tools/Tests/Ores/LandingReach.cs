@@ -7,7 +7,7 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    // Tools/Tests/Relief/run.py --reach. For every listed landing: the nearest wet seep, copper
+    // Tools/Tests/Relief/run.py --reach. For every listed landing: the nearest wet seep, graphite, copper
     // and quartz, and whether Swift can set down and work there. No scene, save or flight.
     // Berth is the straight way from the middle of Swift to the find, walk the way on foot.
     internal sealed class LandingReach
@@ -145,8 +145,16 @@ namespace Heliopause
             return spots;
         }
 
+        // A dry cell within arm's reach cannot rescue a submerged quest mark.
+        static bool Dry(double e,double n)
+        {
+            var mark=OceanWorld.RiverTriangle(e,n);
+            return mark.x>mark.y;
+        }
+
         Result Visit(double e,double n,bool seep)
         {
+            if(!Dry(e,n)) return new Result { Why="under water", Berth=-1, Tilt=-1, Walk=-1, Lead=-1 };
             Load(e,n);
             var result=new Result { Berth=-1, Tilt=-1, Walk=-1, Lead=-1 };
             var far=Walks();
@@ -197,7 +205,7 @@ namespace Heliopause
             return r.Ok?r:(wide??=new LandingReach(55)).Visit(e,n,seep);
         }
 
-        static readonly string[] Names={"seep","copper","quartz"};
+        static readonly string[] Names={"seep","copper","quartz","graphite"};
         static List<(float d,double e,double n)> Finds(LandingSite ship,string name)
         {
             float reach=ShipType.Swift.OreRange;
@@ -215,7 +223,7 @@ namespace Heliopause
             }
             else
             {
-                var ore=name=="copper"?Matter.Copper:Matter.Quartz;
+                var ore=name=="copper"?Matter.Copper:name=="graphite"?Matter.Graphite:Matter.Quartz;
                 var veins=new List<Lode>();
                 PulseVeins.Search(0,ship.East,ship.North,reach,veins);
                 foreach(var body in veins) if(body.ore==ore && PulseVeins.Outcrop(0,body,out double x,out double z)) Add(x,z);
@@ -224,11 +232,20 @@ namespace Heliopause
             return finds;
         }
 
-        // For the bake. One of each in the first scan must have room for Swift.
-        internal static bool Serves(LandingSite ship)
+        // The first mark must be dry even if another find offers a better berth.
+        internal static bool Serves(LandingSite ship,out string fault)
         {
             foreach(var name in Names)
-                if(!Finds(ship,name).Exists(f=>Reach(f.e,f.n,name=="seep").Ok)) return false;
+            {
+                var finds=Finds(ship,name);
+                fault=name+" missing from scan";
+                if(finds.Count==0) return false;
+                fault=name+" under water";
+                if(!Dry(finds[0].e,finds[0].n)) return false;
+                fault=name+" out of reach";
+                if(!finds.Exists(f=>Reach(f.e,f.n,name=="seep").Ok)) return false;
+            }
+            fault=null;
             return true;
         }
 
@@ -280,7 +297,7 @@ namespace Heliopause
                     if(seed%12==0) Debug.Log($"RELIEF reach {good}/{seed} in {watch.Elapsed.TotalSeconds:F0}s");
                 }
                 
-                Debug.Log($"RELIEF all three can be done at {good} of {count}");
+                Debug.Log($"RELIEF all four can be done at {good} of {count}");
                 if(count==0 || good<count) throw new Exception($"Only {good} of {count} landings serve");
                 Debug.Log("PASS completed");
             }

@@ -37,6 +37,10 @@ namespace Heliopause
             internal abstract void Pose(float distanceSquared,float fold,float door,float deployment,float pitch,
                 float extension,int lostGear);
             internal virtual void ParkedDetail() { }
+            // Drawn together with others of its class from afar, and the parts for
+            // close by only hung when somebody comes.
+            internal virtual bool Shared => false;
+            internal virtual void Complete() { }
             internal abstract void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage);
 
             // A leg on the ground, in the dent that it presses there.
@@ -129,7 +133,7 @@ namespace Heliopause
             readonly int storeSlot;
             float lastDrawer;
             float lastFold=-1;
-            int lastLost;
+            private protected int lastLost;
             readonly SillLamp sillLamp;
             bool powered;
 
@@ -248,15 +252,18 @@ namespace Heliopause
         sealed class ChannelPeer : PlanPeer
         {
             internal float StepLift => rig.Works["steps lift"];
-            readonly GroupDetail detail;
+            GroupDetail detail;
             readonly WellMotion wellMotion=new();
 
             readonly HeronModel.LinesOnDeck lines;
             readonly ShipCargo hold;
+            readonly HullCrowd crowd;
 
             internal ChannelPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
                 detail=new(rig.Works.Plan.levels);
+                crowd=HullCrowd.For(owner.game,model);
+                if(crowd!=null) return;
                 var drill=model.GetComponent<TurnstoneModel>();
                 var builder=model.Works as HeronModel;
                 if(builder)
@@ -269,37 +276,106 @@ namespace Heliopause
                 foreach(var part in model.Parts) known.Add(part.Renderer,part);
                 foreach(var shown in model.Works.All)
                 {
-                    var body=rig.Works.At(shown.Body);
-                    MeshRenderer renderer;
-                    if(copies!=null && copies.TryGetValue(shown.Skin,out renderer))
+                    if(copies!=null && copies.TryGetValue(shown.Skin,out var renderer))
                     {
-                        detail.Add(shown.Level,shown.Path,body,renderer);
+                        detail.Add(shown.Level,shown.Path,rig.Works.At(shown.Body),renderer);
                         continue;
                     }
-                    if(known.TryGetValue(shown.Skin,out var part))
-                    {
-                        renderer=Dress(part,body);
-                        owner.BindDamage(part,renderer,model.Type.Skin);
-                    }
-                    else
-                    {
-                        var shape=Child(body,shown.Skin.name).gameObject;
-                        shape.transform.SetLocalPositionAndRotation(shown.Skin.transform.localPosition,shown.Skin.transform.localRotation);
-                        var mesh=shown.Skin.GetComponent<MeshFilter>().sharedMesh;
-                        shape.AddComponent<MeshFilter>().sharedMesh=builder && mesh==builder.LinesMesh ? lines.cables : mesh;
-                        renderer=shape.AddComponent<MeshRenderer>();
-                        renderer.sharedMaterial=owner.game.damage.Finish(shown.Skin);
-                        renderer.shadowCastingMode=shown.Skin.shadowCastingMode;
-                    }
-                    renderer.gameObject.SetActive(shown.Skin.gameObject.activeSelf);
+                    renderer=Hang(shown,known,builder);
                     copies?.Add(shown.Skin,renderer);
-                    detail.Add(shown.Level,shown.Path,body,renderer);
                 }
                 if(drill) wellMotion.Remote=new TurnstoneModel.WellCopy(drill,rig,copies);
             }
 
+            MeshRenderer Hang(in ChannelHull.Shown shown,Dictionary<MeshRenderer,KestrelModel.Part> known,HeronModel builder=null)
+            {
+                var body=rig.Works.At(shown.Body);
+                MeshRenderer renderer;
+                if(known.TryGetValue(shown.Skin,out var part))
+                {
+                    renderer=Dress(part,body);
+                    owner.BindDamage(part,renderer,model.Type.Skin);
+                }
+                else
+                {
+                    var shape=Child(body,shown.Skin.name).gameObject;
+                    shape.transform.SetLocalPositionAndRotation(shown.Skin.transform.localPosition,shown.Skin.transform.localRotation);
+                    var mesh=shown.Skin.GetComponent<MeshFilter>().sharedMesh;
+                    shape.AddComponent<MeshFilter>().sharedMesh=builder && mesh==builder.LinesMesh ? lines.cables : mesh;
+                    renderer=shape.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial=owner.game.damage.Finish(shown.Skin);
+                    renderer.shadowCastingMode=shown.Skin.shadowCastingMode;
+                }
+                renderer.gameObject.SetActive(shown.Skin.gameObject.activeSelf);
+                detail.Add(shown.Level,shown.Path,body,renderer);
+                return renderer;
+            }
+
+            // A few parts a frame for all ships together, so nobody feels them come.
+            const int Batch=24;
+            [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+            static int batchFrame,batchLeft;
+            readonly HullCrowd.Berth berth=new();
+            readonly List<GameObject> hung=new();
+            int level=-1;
+            bool met;
+
+            internal override bool Shared => crowd!=null;
+            internal override void Complete() { if(crowd!=null) Hang(crowd.Close.Count); }
+
+            void Hang(int parts)
+            {
+                for(;parts>0 && hung.Count<crowd.Close.Count;parts--)
+                {
+                    var renderer=Hang(crowd.Close[hung.Count],crowd.Known);
+                    renderer.SetShaderUserValue(owner.coat?.Value??0);
+                    hung.Add(renderer.gameObject);
+                }
+            }
+
+            void Strip()
+            {
+                foreach(var part in hung) UnityEngine.Object.Destroy(part);
+                hung.Clear();
+                owner.damageParts.Clear();
+                detail=new(rig.Works.Plan.levels);
+            }
+
+            // Close by each group of parts chooses its level. From where one level does for
+            // the whole ship, she is a row in the table of her class.
+            void Share(Vector3 eye,float grain)
+            {
+                float metres=crowd.Distance(owner.root,eye);
+                int next=crowd.Choose(metres,grain,level);
+                // Dents and holes are in the full level alone.
+                if(detail.Torn && metres<(level<0 ? Simple : Simple-12)) next=-1;
+                if(next<0 && !met) Complete();
+                met=true;
+                if(next<0 || metres<crowd.Edge(grain)+HullCrowd.Ahead)
+                {
+                    if(batchFrame!=Time.frameCount) (batchFrame,batchLeft)=(Time.frameCount,Batch);
+                    int before=hung.Count;
+                    Hang(batchLeft);
+                    batchLeft-=hung.Count-before;
+                }
+                else if(metres>Simple && hung.Count>0 && !owner.remoteHull) Strip();
+                if(next<0 && hung.Count==crowd.Close.Count)
+                {
+                    detail.Refresh(eye,grain);
+                    next=detail.Whole;
+                }
+                else
+                {
+                    detail.Force(crowd.First);
+                    if(next<0) next=crowd.First;
+                }
+                level=next;
+                if(level>=0) crowd.Show(berth,owner.root,rig.Works,lastLost,level,owner.coat?.Value??0);
+            }
+
             public override void Dispose()
             {
+                crowd?.Leave(berth);
                 wellMotion.Dispose();
                 hold?.Dispose();
                 if(lines!=null) UnityEngine.Object.Destroy(lines.cables);
@@ -331,7 +407,9 @@ namespace Heliopause
             {
                 var eyes=owner.game.eyes;
                 detail.Torn=owner.applied is { } state && (state.Strikes.Length>0 || state.Frames.Length>0 || state.Scour.Any);
-                detail.Refresh(eyes.transform.position,2000*Mathf.Tan(.5f*Mathf.Deg2Rad*eyes.fieldOfView)/Mathf.Max(1,eyes.pixelHeight));
+                float grain=2000*Mathf.Tan(.5f*Mathf.Deg2Rad*eyes.fieldOfView)/Mathf.Max(1,eyes.pixelHeight);
+                if(crowd!=null) Share(eyes.transform.position,grain);
+                else detail.Refresh(eyes.transform.position,grain);
             }
         }
 

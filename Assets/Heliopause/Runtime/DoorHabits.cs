@@ -39,8 +39,8 @@ namespace Heliopause
             Control.Ramp when focus==Use.Roof=>(Skylight.Open?"Close":"Open")+(Power.Live?"":" by hand"),
             Control.Ramp=>ObservedRamp is SternGate ramp && ramp.Moving?"Reverse ramp":
                 (Crew.Visiting?ObservedRamp.Open:RampRequested)?"Raise ramp":"Lower ramp",
-            Control.Hatch=>open?"Close":!Aloft && !steps.CanOpen?"Lower steps":"Open",
-            _=>homeView.Site.Parts.TryGetValue(homeKey,out var part) && part.Is(HomePart.Open)?"Close":"Open"
+            Control.Hatch=>open?"Close door":!Aloft && !steps.CanOpen?"Lower steps":"Open",
+            _=>homeView.Site.Parts.TryGetValue(homeKey,out var part) && part.Is(HomePart.Open)?"Close door":"Open"
         };
 
         enum Alternative { None, Automatic, Brace, Winch, Shelf, Recover, Fill, Lash, Unlash, TakeIn, Cooler, Storage, Draw, Tip }
@@ -48,6 +48,9 @@ namespace Heliopause
         object actionTarget;
         int actionSlot;
         string usual,otherLabel;
+        internal bool BareHands => Pack.Held==Inventory.Tool.None && Home?.Carried==null;
+        internal bool HandChoices => PlantChoices || DoorChoices || second is Alternative.Brace or
+            Alternative.Shelf or Alternative.Recover or Alternative.Fill or Alternative.Lash or Alternative.Unlash;
         internal bool ActionChoices => PlantChoices || !Build.Active && Inventory.OnFoot(this) && focus!=Use.Return && second!=Alternative.None;
         internal int ActionCount => PlantChoices || third==Alternative.None?2:3;
         internal bool RepairOffered => second==Alternative.Brace || third==Alternative.Brace;

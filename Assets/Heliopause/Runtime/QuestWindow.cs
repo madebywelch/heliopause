@@ -837,6 +837,7 @@ namespace Heliopause
                 var ore=quest==Quest.Graphite?Matter.Graphite:plan.Gather;
                 if(done || ore==Matter.Air || game.Pack.ScannedOre!=Ore.Of(ore).Name) return;
             }
+            if(!done && plan.Stage==QuestStage.BrakeNow) game.avionics.BrakePrompt();
             float x=36,y=HelmGauge?137:36;
             const float width=342;
             string message=done?QuestResult(quest,plan):plan.Current;
@@ -937,6 +938,44 @@ namespace Heliopause
             return null;
         }
 
+        // Swift's printer is against the cable side. Guide a walker round the
+        // nearer end before showing the door, even when it is already open.
+        bool PrinterApproach(float w,float h,float scale)
+        {
+            var feet=game.transform.position;
+            var door=game.steps.HatchBounds;
+            if(feet.x>=door.min.x && Mathf.Abs(feet.z-door.center.z)<2)
+            {
+                if(game.HatchAperture>=.9f && Mathf.Abs(feet.z-door.center.z)<door.extents.z) return false;
+                if(!game.PointingAtDoor)
+                {
+                    if(!game.SideHatchOpen) game.MarkForUse(door.center,"door");
+                    Pin(door.center,"Side door");
+                }
+                return true;
+            }
+
+            // SwiftPlan spans x ±2.37 and z -5.055 to 4.466 in deck metres.
+            // Clear the engines before cutting across, then turn for the steps.
+            const float lane=3.4f;
+            float end=feet.z<-.3f?-5.055f:4.466f;
+            if(feet.x>=2.85f || feet.x>=door.min.x && Mathf.Abs(feet.z)<4)
+                Pin(new(lane,0,door.center.z),"Around Swift");
+            else
+            {
+                bool across=(feet.z-end)*Mathf.Sign(end)>.55f || feet.x>=0;
+                Pin(new(across?lane:-lane,0,end+Mathf.Sign(end)*1.2f),"Around Swift");
+            }
+            return true;
+
+            void Pin(Vector3 point,string label)
+            {
+                var mark=DrawPin(w,h,scale,point,label,Brass);
+                placeTags.Add(mark.icon);
+                placeTags.Add(mark.caption);
+            }
+        }
+
         void PrinterOrFurnitureMark(float w,float h,float scale)
         {
             if(!CanShowPin() || !Inventory.OnFoot(game) || game.Map.Guidance(OceanWorld.World)!=null) return;
@@ -946,6 +985,7 @@ namespace Heliopause
             {
                 if(game.Crew.Visiting || game.Hull!=ShipType.Swift || game.AtPrinter() ||
                     !MakerPlaces.Of(game.Hull,out var pose)) return;
+                if(game.Outside && !game.InOrbit && PrinterApproach(w,h,scale)) return;
                 point=pose.position+pose.rotation*new Vector3(.09f,.28f,.4f);
                 if(!game.Outside) game.MarkForUse(point,"printer");
             }

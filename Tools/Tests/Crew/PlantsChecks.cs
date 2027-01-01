@@ -34,11 +34,23 @@ namespace Heliopause
             mark.Begin(FloraPassage.Kind.Marks,wood.planet,wood.seed,32,-32,20);
             mark.steps[mark.count++]=new FloraPassage.Step {radius=8,press=FloraTread.Full};
             mark.Lay(host.tread);
-            var records=new List<byte[]>();
-            host.tread.Write(records,24,CrewTread.Limit);
-            foreach(var record in records)
+            // A newer trail elsewhere fills a whole page on its own.
+            for(int i=0;i<FloraTread.Bundle;i++)
+                host.tread.Disc(wood.planet,wood.seed,402+4*i,2,.5f,80,0,false,23);
+            var cursor=host.tread.NearFirst(new Place(wood.planet,1,-1,0),24);
+            var shared=new List<FloraTread.Page>();
+            var first=host.tread.Next(cursor,24,shared);
+            var beside=host.tread.NearFirst(new Place(wood.planet,1,-1,0),24);
+            var distant=host.tread.NearFirst(new Place(wood.planet,402,2,0),24);
+            if(host.tread.Next(beside,24,shared)!=first || !beside.More ||
+                host.tread.Next(distant,24,shared)==first)
+                throw new InvalidOperationException("Tread page sharing ignored arrival position");
+            if(!guest.tread.Read(first,24) || !cursor.More ||
+                !guest.tread.Look(wood.planet,wood.seed,1,-1,0).Live)
+                throw new InvalidOperationException("Nearby ground missing from first page");
+            while(host.tread.Next(cursor,24) is byte[] record)
                 if(!guest.tread.Read(record,24)) throw new InvalidOperationException("Invalid ground replay");
-            if(!guest.tread.Look(wood.planet,wood.seed,1,-1,0).Live ||
+            if(host.tread.Count!=guest.tread.Count || !guest.tread.Look(wood.planet,wood.seed,1,-1,0).Live ||
                 guest.tread.Look(0,OceanWorld.Seed(0),1,-1,0).Live)
                 throw new InvalidOperationException("Ground mark missing or on the wrong planet");
 

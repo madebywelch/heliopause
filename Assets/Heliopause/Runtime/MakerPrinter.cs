@@ -471,7 +471,7 @@ namespace Heliopause
             float lamps=lit*Max(work,Max(white,amber));
             var tone=Color.Lerp(Color.Lerp(Work,Amber,amber),White,white);
             Burn(room,lamps*Lerp(.24f,.5f,white),tone);
-            strip.SetColor(Emission,tone.linear*(lamps*Lerp(1.5f,2.8f,white)));
+            strip.SetColor(Emission,tone.linear*(lamps*Lerp(1.5f,2.8f,Max(made,white))));
             sound.Pour(state,busy,dt);
             if(!close) return;
 

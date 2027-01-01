@@ -1281,7 +1281,7 @@ namespace Heliopause
             float x=w*.5f;
             bool no=build.Aimed && build.Why!=HomeRefusal.None;
             Fill(x-2,h*.5f-2,4,4,no?Brass:Ivory);
-            HoldBar(x,h,build.Undoing);
+            if(game.Pack.Held==Inventory.Tool.Kit) HoldBar(x,h,build.Undoing);
             const float wide=740;
             float left=x-wide/2, y=h-162;
             if(game.Prompt.Length>0 || game.Target!=null) y-=46;
@@ -1289,7 +1289,7 @@ namespace Heliopause
             // A room says on one line what it takes and what there is.
             bool sized=build.Ready && build.Kind==HomeWheel.Room, scarce=build.Scarce;
             Text(left+16,y-17,build.Card,17,sized && scarce?Brass:Ivory,sized?wide-32:wide-190);
-            if(!sized && game.Pack.Held!=Inventory.Tool.Fitting) Text(left+wide-166,y-15,game.Creative?"Free":build.Cost>0 && !scarce && !build.Shutting?$"{build.Stock-build.Cost:N0} blocks left":$"{build.Stock:N0} blocks",15,scarce?Brass:SteelText,150,true);
+            if(!sized && !build.Shutting && game.Pack.Held!=Inventory.Tool.Fitting) Text(left+wide-166,y-15,game.Creative?"Free":build.Cost>0 && !scarce?$"{build.Stock-build.Cost:N0} blocks left":$"{build.Stock:N0} blocks",15,scarce?Brass:SteelText,150,true);
             Text(left+16,y+7,build.Note,14,no || sized && scarce?Brass:Ivory,wide-32);
             Text(left+16,y+28,build.Keys,13,SteelText,wide-32);
         }

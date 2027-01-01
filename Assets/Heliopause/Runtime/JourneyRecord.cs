@@ -142,6 +142,9 @@ namespace Heliopause
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
         public int Terrain;
+        // Missing on older journeys. Independent of the ground they started on.
+        public int GravityRevision;
+
         // Absent on older flights, even after they are saved again on the same land.
         public bool BaySchist, StandingSchist;
         public int Version;
@@ -208,6 +211,29 @@ namespace Heliopause
 
         // Null for a ship this build does not know.
         internal ShipType Hull => ShipType.Find(Ship==0 ? Sounder ? SounderId : ShipType.Kestrel.Id : Ship);
+
+        internal int GravityFor(int revision,bool ashore=false)
+        {
+            if(GravityRevision>=revision) return GravityRevision;
+            if(!ashore && !SafeForGravity(this)) return GravityRevision;
+            if(Parked!=null && Array.Exists(Parked,s=>!SafeForGravity(s))) return GravityRevision;
+            return revision;
+        }
+
+        static bool SafeForGravity(ShipRecord ship)
+        {
+            var flight=ship.Now;
+            // Before flight records, a save always woke at its last landing.
+            if(!flight.Present) return true;
+            var pilot=flight.Pilot;
+            if(pilot.Overboard is { Present:true, Afoot:false, Height:<BinarySystem.FadeTop } || pilot.Flying) return false;
+            if(flight.Course.Height>=BinarySystem.FadeTop) return true;
+            if(flight.Lies is not (FlightRecord.Rest.Landed or FlightRecord.Rest.Buried or FlightRecord.Rest.Wreck)) return false;
+            // A case or fitting hanging from a landed ship is still aloft.
+            if(ship.Vessel.Solar.Where==SolarPallet.Place.Hook || ship.Vessel.Greenhouse.State!=0) return false;
+            return ship.Cargo==null || !Array.Exists(ship.Cargo,job=>job!=null &&
+                (job.Stage==FreightStage.Hoisted || LoadSlings.Borne(job)));
+        }
 
         internal JourneyRecord Copy() => (JourneyRecord)MemberwiseClone();
 
@@ -713,6 +739,7 @@ namespace Heliopause
                         !ids.Add(reading.Id) || !(reading.Charge is >=0 and <=FuelCell.Capacity)) return false;
                 }
             }
+            if(GravityRevision is <0 or >BinarySystem.CurrentGravity) return false;
             if(Terrain is <0 or >ReliefMap.Current || Version<14 && Terrain!=0) return false;
             if(Version<1 || Version>LatestSchema || SchemaForOrders()!=Math.Max(Version,Schema) || (uint)Target>=OceanWorld.WorldCount ||
                 !GroundLog.Parse(Ground,null) ||

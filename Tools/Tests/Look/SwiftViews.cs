@@ -424,7 +424,8 @@ namespace Heliopause
             yield return Look("swift-belly",At(4.2f,.35f,3.4f),At(-.2f,.7f,-.4f),60);
             yield return Look("swift-top",At(6.5f,7.5f,7.5f),At(0,1.8f,0),36);
             // Once round her, three metres from the skin, door open. "swift-round" by day, "swift-round-dusk" with lamps.
-            IEnumerator Round(string label)
+            // "swift-round-10m" steps back to ten metres with a longer lens.
+            IEnumerator Round(string label,float back=0,float lens=68)
             {
                 if(!Asked(label)) yield break;
                 var stands=new (string side,float x,float z)[]
@@ -439,10 +440,12 @@ namespace Heliopause
                     rig.Set(state);
                     Open();
                     rig.Pose();
-                    yield return Photograph($"{label}-{side}",At(x,1.72f,z),At(0,1.35f,.35f*z),68,true);
+                    var eye=new Vector2(x,z)+new Vector2(x,z).normalized*back;
+                    yield return Photograph($"{label}-{side}",At(eye.x,1.72f,eye.y),At(0,1.35f,.35f*z),lens,true);
                 }
             }
             yield return Round("swift-round");
+            yield return Round("swift-round-10m",7,38);
             // Shape review
             foreach(float away in new[]{30f,80})
             {

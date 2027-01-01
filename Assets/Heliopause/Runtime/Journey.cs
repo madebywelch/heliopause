@@ -86,6 +86,8 @@ namespace Heliopause
         static FlightRecord Carry()
         {
             var data=Latest;
+            // Select the field before advancing even the preview behind the menu.
+            BinarySystem.GravityRevision=data.GravityFor(BinarySystem.DefaultGravity,ashore);
             if(saved!=data) (saved,carried)=(data,data.Now);
             return carried=carried.Present ? carried.At(FlightRecord.Now) : default;
         }
@@ -149,6 +151,7 @@ namespace Heliopause
         public static void Start(Expedition game,uint sessionSeed,bool poor=false)
         {
             if(!Solo(game)) return;
+            BinarySystem.GravityRevision=BinarySystem.DefaultGravity;
             Strata.StandingSchist=ReliefMap.Revision is 2 or 3;
             Strata.BaySchist=poor && ReliefMap.Revision is 2 or 3;
             game.ClearScan();
@@ -320,6 +323,9 @@ namespace Heliopause
             int target=game.Route.TargetWorld;
             if(target==port.World) target=OceanWorld.World;
             var state=Portrait(game);
+            // Landing triggers a checkpoint. Never switch a deferred flight
+            // just because it climbed through the top of the fade.
+            if(landed) BinarySystem.GravityRevision=state.GravityRevision=state.GravityFor(BinarySystem.DefaultGravity);
             Times.Capture(state);
             (state.Target,state.Plotted)=(target,target!=port.World);
             if(!(behind?store.Queue(state):store.Write(state))) game.CrewNotice(store.Problem);
@@ -355,7 +361,7 @@ namespace Heliopause
             var state=new JourneyRecord
             {
                 Version=JourneyRecord.Schema, Terrain=ReliefMap.Revision, Seed=seed, Port=port, BaySchist=Strata.BaySchist,
-                StandingSchist=Strata.StandingSchist,
+                StandingSchist=Strata.StandingSchist, GravityRevision=BinarySystem.GravityRevision,
                 Parked=game.Crew?.Active==true ? null : parked,
                 Satellites=game.Satellites.ConvertAll(s=>s.Capture()).ToArray(),
                 Placement=game.Crew?.Active==true?null:placement,

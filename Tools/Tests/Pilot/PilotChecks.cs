@@ -1125,7 +1125,7 @@ namespace Heliopause
                 yield return Shot("nose-and-port");
                 yield return Way(-4.2f,1,-3.9f,-1.4f);
                 yield return Aim(Ship.Port.Seat);
-                Note(game.Prompt.Contains("Ship socket"),"the cable socket takes precedence over the slings");
+                Note(game.Prompt.Contains("power cable"),"the cable socket takes precedence over the slings");
                 yield return Shot("socket");
                 yield return Way(-5,-6,0,-9);
                 yield return Aim(new Vector3(0,.8f,-3));

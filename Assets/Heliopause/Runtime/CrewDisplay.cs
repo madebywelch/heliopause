@@ -106,6 +106,7 @@ namespace Heliopause
         internal CrewDisplay(Expedition game)
         {
             this.game=game;
+            if(game.Model) HullCrowd.For(game,game.Model);
             crowd=game.Throng=Throng.Create(game);
             // Build one inactive hull during host loading. The first visible
             // frame still sets the entire pose before activating it.

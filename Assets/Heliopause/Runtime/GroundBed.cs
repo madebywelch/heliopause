@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -72,8 +73,28 @@ namespace Heliopause
                 soil<=.45f ? Kind.Gravel : water>.72f ? Kind.Mud : water<.54f ? Kind.Sand : Kind.Soil;
         }
 
-        internal static bool Terrain(Collider ground) => ground is MeshCollider &&
-            ground.name is "Tide pools" or "Ocean island" or "Lava benches" or "Fractured basalt";
+        enum Make : byte { Other, Land, Stone }
+        // Reading a name makes garbage, and a search for ore asks up to 88 times
+        // at once. Terrain is named when it is built and keeps that name while a
+        // dig, a fill or a new tile swaps its mesh, so ask every collider once.
+        static readonly Dictionary<Collider,Make> makes=new();
+        static Make Of(Collider ground)
+        {
+            if(ground is not MeshCollider) return Make.Other;
+            if(makes.TryGetValue(ground,out var make)) return make;
+            // Destroyed colliders stay in here until then.
+            if(makes.Count>=1024) makes.Clear();
+            return makes[ground]=ground.name switch
+            {
+                "Tide pools" or "Ocean island" or "Lava benches" => Make.Land,
+                "Fractured basalt" => Make.Stone,
+                _ => Make.Other
+            };
+        }
+
+        internal static bool Terrain(Collider ground) => Of(ground)!=Make.Other;
+        // Outcrops, seam blocks, loose stones and crags.
+        internal static bool Stone(Collider ground) => Of(ground)==Make.Stone;
 
         // From the climate alone, where no painted triangle is at hand.
         internal static GroundBed Of(in Habitat place) => new(place.Grass*place.Abundance(3),place.Bedrock,place.Soil,place.Moisture,
@@ -95,13 +116,13 @@ namespace Heliopause
             {
                 var layer=field.At(east,north);
                 // A stone that lies under the roof stays stone.
-                bool solid=hit.collider.name=="Fractured basalt" || height<layer.head && !field.Evaluate(east,height-.05f,north,layer).spoil;
+                bool solid=Stone(hit.collider) || height<layer.head && !field.Evaluate(east,height-.05f,north,layer).spoil;
                 return solid ? new(Kind.Rock) : new(0,0,1,0,0);
             }
             float rise=game.Waters.Rise(hit.point,out float reach);
             // The floor of a hole dug inland is dry, however deep it lies.
             if(rise<0 && OceanWorld.DryPit(east,north)) rise=100;
-            if(!mesh || hit.collider.name=="Fractured basalt" || !mesh.HasVertexAttribute(VertexAttribute.TexCoord1)) return new(rise<0 ? Kind.Shallow : Kind.Rock);
+            if(!mesh || Stone(hit.collider) || !mesh.HasVertexAttribute(VertexAttribute.TexCoord1)) return new(rise<0 ? Kind.Shallow : Kind.Rock);
             // Loose sand lies under the water. It takes a sole and not its tread.
             if(rise<0) return new(Kind.Shallow,.7f,.3f,.6f);
             var cover=hit.textureCoord2;

@@ -671,7 +671,7 @@ namespace Heliopause
             Require(site.Cable.Carrier==0 && game.Home.Carried==site && game.Tools.Current==Inventory.Tool.None,"E takes the plug and the tools go away");
             yield return Aim(World(site,column.Position+new Vector3(4,3,4)));
             yield return frames(6);
-            Require(game.Prompt.Contains("m left") && game.Prompt.Contains("Ship socket"),"the way to the port is shown, "+game.Prompt);
+            Require(game.Prompt.Length<=40 && (game.Prompt.StartsWith("Ship socket ") || game.Prompt.StartsWith("Walk around Swift")),"the way to the port is shown, "+game.Prompt);
             if(game.Hull==ShipType.Kestrel)
             {
                 place(World(site,column.Position+new Vector3(-24,0,24)),0);

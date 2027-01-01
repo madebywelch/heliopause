@@ -122,6 +122,7 @@ namespace Heliopause
             {
                 HeatCheckFiles();
                 OldSaveChecks.Files(dir.FullName);
+                Gravity(dir.CreateSubdirectory("Gravity").FullName);
                 Attributes(dir.CreateSubdirectory("Attributes").FullName);
                 SounderTransfer(dir.CreateSubdirectory("Loaded").FullName);
                 ParkedShips(dir.CreateSubdirectory("Parked").FullName);
@@ -140,6 +141,35 @@ namespace Heliopause
                 writer.Write(payload);
                 writer.Write(sha.ComputeHash(payload));
             }
+        }
+
+        static void Gravity(string root)
+        {
+            JourneyRecord OldFlight(int height,FlightRecord.Rest rest)
+            {
+                var data=Sample();
+                data.Now=new FlightRecord {
+                    Present=true, State=(int)rest,
+                    Course=new VesselCourse { Present=true, Position=new double3(0,OceanWorld.RadiusOf(0)+height,0), Pose=Quaternion.identity }
+                };
+                FileRecord(Path.Combine(root,"Journey.sav"),JsonUtility.ToJson(data).Replace("\"GravityRevision\":0,",""));
+                var saved=new JourneyStore(root).Latest;
+                Require(saved.Now.Present && saved.GravityFor(0)==0,"old flight retains catalogue gravity with the switch off");
+                return saved;
+            }
+
+            var ground=OldFlight(6,FlightRecord.Rest.Landed);
+            Require(ground.GravityFor(1)==1,"old landed flight adopts local gravity");
+            ground.Cargo[0].Stage=FreightStage.Hoisted;
+            Require(ground.GravityFor(1)==0,"suspended load delays the change");
+            Require(OldFlight(50000,FlightRecord.Rest.Flying).GravityFor(1)==1,"old high flight adopts local gravity at the fade boundary");
+            var low=OldFlight(49999,FlightRecord.Rest.Flying);
+            Require(low.GravityFor(1)==0,"old low flight keeps its pull");
+            low.Now.State=(int)FlightRecord.Rest.Landed;
+            low.Now.Course.Position.y=OceanWorld.RadiusOf(0)+6;
+            low.GravityRevision=low.GravityFor(1);
+            Require(low.GravityRevision==1 && new JourneyStore(root).Write(low) && new JourneyStore(root).Latest.GravityRevision==1,
+                "next landing saves the new pull");
         }
 
         static void Attributes(string root)

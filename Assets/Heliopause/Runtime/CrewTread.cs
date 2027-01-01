@@ -12,7 +12,7 @@ namespace Heliopause
     internal sealed class CrewTread : CrewReplica
     {
         const byte Snapshot=2;
-        internal const int Limit=192*1024;
+        readonly Queue<(int peer,FloraTread.Cursor cursor)> pending=new();
         const float Batch=.2f, Reach=16, Fastest=14;
         readonly FloraField field;
         readonly FloraTread tread;
@@ -149,9 +149,17 @@ namespace Heliopause
 
         internal override void Tick(float dt,bool publish)
         {
-            if((due-=dt)>0 || !publish) return;
-            due=Batch;
-            foreach(var p in outgoing) Flush(p);
+            due-=dt;
+            if(!publish) return;
+            if(due<=0)
+            {
+                due=Batch;
+                foreach(var p in outgoing) Flush(p);
+            }
+            // A page already includes the host's unsent steps. Flush those
+            // first so the receiver never applies them again over the page.
+            if(pending.Count==0 || outgoing[0].count+outgoing[1].count!=0) return;
+            CatchUp();
         }
 
         bool Spend(int peer,double way,double marks)
@@ -163,19 +171,56 @@ namespace Heliopause
             return left.way>=0 && left.marks>=0;
         }
 
-        internal override void Left(int peer) => allowance.Remove(peer);
+        void Forget(int peer)
+        {
+            for(int i=pending.Count;i>0;i--)
+            {
+                var item=pending.Dequeue();
+                if(item.peer!=peer) pending.Enqueue(item);
+            }
+        }
 
-        // Newest ground first. The rest has mostly grown over.
+        internal override void Left(int peer)
+        {
+            allowance.Remove(peer);
+            Forget(peer);
+        }
+
         internal override void Joined(int peer)
         {
-            var records=new List<byte[]>();
-            tread.Write(records,FloraTread.Tick(BinarySystem.Time),Limit);
-            foreach(var record in records)
+            Forget(peer);
+            if(tread.Count>0) pending.Enqueue((peer,null));
+        }
+
+        // Round robin. Bound the work of simultaneous arrivals and never
+        // build a second page while the first waits for upload budget.
+        void CatchUp()
+        {
+            int now=FloraTread.Tick(BinarySystem.Time);
+            int pages=4;
+            var shared=new List<FloraTread.Page>(pages);
+            for(int i=pending.Count;i>0 && pages>0;i--)
             {
+                var (peer,cursor)=pending.Dequeue();
+                if(Pilot(peer) is not CrewPilot pilot || pilot.Away) continue;
+                if(!crew.HistoryReady(peer,Channel))
+                {
+                    pending.Enqueue((peer,cursor));
+                    continue;
+                }
+                pages--;
+                if(cursor==null)
+                {
+                    Place? centre=Vessel(peer) is CrewPilot deck && pilot.Frame.Stands(deck.Frame,out var feet) ? feet : null;
+                    cursor=tread.NearFirst(centre,now);
+                }
+                var record=tread.Next(cursor,now,shared);
+                if(record==null) continue;
                 var payload=new byte[1+record.Length];
                 payload[0]=Snapshot;
                 record.CopyTo(payload,1);
-                Send(payload,peer);
+                crew.Publish(this,crew.Endpoint,payload,peer,history:true);
+                if(cursor.More) pending.Enqueue((peer,cursor));
             }
         }
 
@@ -266,6 +311,85 @@ namespace Heliopause
             incoming.Lay(tread);
             field?.RefreshPassage(incoming);
             return Verdict.Applied;
+        }
+    }
+
+    internal sealed partial class FloraTread
+    {
+        // Freeze only the addresses. Read current marks just before sending
+        // them, since live passages continue between pages.
+        internal sealed class Cursor
+        {
+            internal readonly List<(double distance,int last,(int world,uint seed,int x,int z) key)> entries=new();
+            internal int next;
+            internal bool More => next<entries.Count;
+        }
+
+        internal Cursor NearFirst(Place? centre,int now)
+        {
+            var cursor=new Cursor();
+            foreach(var pair in tiles)
+            {
+                var key=pair.Key;
+                if(now-pair.Value.last>=Lifetime(key.world)) continue;
+                double distance=double.PositiveInfinity;
+                if(centre is Place at && key.world==at.World)
+                {
+                    double x=(key.x+.5)*Side-at.East;
+                    double z=Math.IEEERemainder((key.z+.5)*Side-at.North,2*Math.PI*RadiusOf(key.world));
+                    distance=x*x+z*z;
+                }
+                cursor.entries.Add((distance,pair.Value.last,key));
+            }
+            cursor.entries.Sort((a,b)=>a.distance!=b.distance ? a.distance.CompareTo(b.distance) : b.last.CompareTo(a.last));
+            return cursor;
+        }
+
+        // Valid only within one CatchUp call, while marks and clock are fixed.
+        internal sealed class Page
+        {
+            internal (int world,uint seed,int x,int z)[] keys;
+            internal byte[] bytes;
+        }
+
+        internal byte[] Next(Cursor cursor,int now,List<Page> shared=null)
+        {
+            order.Clear();
+            Span<int> ends=stackalloc int[Bundle];
+            while(cursor.More && order.Count<Bundle)
+            {
+                var key=cursor.entries[cursor.next++].key;
+                if(!tiles.TryGetValue(key,out var tile) || now-tile.last>=Lifetime(key.world)) continue;
+                ends[order.Count]=cursor.next;
+                order.Add((tile.last,key));
+            }
+            if(order.Count==0) return null;
+            int count=order.Count;
+            if(shared!=null)
+            foreach(var page in shared)
+            {
+                int n=page.keys.Length;
+                if(n>count) continue;
+                int i=0;
+                while(i<n && page.keys[i]==order[i].key) i++;
+                if(i!=n) continue;
+                cursor.next=ends[n-1];
+                return page.bytes;
+            }
+            var bytes=Encode(0,count,now);
+            while(bytes.Length>Record && count>1)
+            {
+                count/=2;
+                bytes=Encode(0,count,now);
+            }
+            if(shared!=null)
+            {
+                var keys=new (int world,uint seed,int x,int z)[count];
+                for(int i=0;i<count;i++) keys[i]=order[i].key;
+                shared.Add(new Page {keys=keys,bytes=bytes});
+            }
+            cursor.next=ends[count-1];
+            return bytes;
         }
     }
 }

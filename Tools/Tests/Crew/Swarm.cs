@@ -30,10 +30,10 @@ namespace Heliopause
         IPEndPoint endpoint;
         // One crowd can be shared out between processes. Each drives pilots
         // first to first+count-1 of total, and all measure at the same time.
-        int first,count,total,seconds;
+        int first,count,total,seconds,lost;
         int[] mix;
         bool spread,measuring,film;
-        double next,start,origin=double.NaN,worst,distant,gap;
+        double next,start,end,origin=double.NaN,worst,distant,gap;
         long down,up,asked,receipts,moved,sends,late;
         int Group(int i) => spread ? i/10 : 0;
         static float Height(double x,double z) => OceanWorld.IntactHeight(0,x,z,0);
@@ -90,26 +90,31 @@ namespace Heliopause
                 next=now+.08;
                 start=now+15+(total-first-bots.Count)*.08;
             }
-            if(!measuring && bots.Count==count && now>=start)
+            if(!measuring && end==0 && bots.Count==count && now>=start)
             {
                 measuring=true;
                 start=now;
             }
-            foreach(var bot in bots) bot.Tick();
-            if(!measuring || now-start<seconds) return;
-            int lost=0;
-            foreach(var bot in bots)
+            if(measuring && now-start>=seconds)
             {
-                if(!bot.Ready) lost++;
-                else bot.Finish();
+                // Freeze the load window before waiting for the last dig replies.
+                end=now;
+                foreach(var bot in bots)
+                {
+                    if(!bot.Ready) lost++;
+                    else bot.Finish();
+                }
+                measuring=false;
             }
+            foreach(var bot in bots) bot.Tick();
+            if(end==0 || (receipts<asked && now-end<2)) return;
             if(Env("TRAFFIC") is string path)
             {
                 using var log=new StreamWriter(path);
                 log.WriteLine("pilot,down_KBps,up_KBps");
-                foreach(var bot in bots) log.WriteLine(bot.Traffic(1000*(now-start)));
+                foreach(var bot in bots) log.WriteLine(bot.Traffic(1000*(end-start)));
             }
-            Debug.Log(FormattableString.Invariant($"SWARM {start:F6} {now:F6} {down} {up} {worst:F6} {distant:F6} {asked} {receipts} {moved} {lost} {gap:F6} {sends} {late}"));
+            Debug.Log(FormattableString.Invariant($"SWARM {start:F6} {end:F6} {down} {up} {worst:F6} {distant:F6} {asked} {receipts} {moved} {lost} {gap:F6} {sends} {late}"));
             enabled=false;
             Application.Quit();
         }
@@ -135,7 +140,8 @@ namespace Heliopause
             int used,peer;
             bool greeted,dead,equipped;
             double due,bite,last,x,z,baseY;
-            uint serial;
+            readonly HashSet<uint> pendingDigs=new();
+            uint serial,acknowledged;
             internal bool Ready => equipped && !dead;
 
             internal Bot(Swarm run,int index,int job)
@@ -301,7 +307,27 @@ namespace Heliopause
                 var at=f.Spot.Tread(f.Heading*Vector3.forward*2);
                 var cut=new GroundChange(GroundKind.Dig,at.East,Height(at.East,at.North)-.3-.5*(serial/87),at.North,default,.8f);
                 Replica(Terrain,false,w=> { w.Write(++serial); w.Write((byte)0); cut.Write(w); w.Write((byte)0); });
-                if(run.measuring) run.asked++;
+                if(run.measuring)
+                {
+                    pendingDigs.Add(serial);
+                    run.asked++;
+                }
+            }
+
+            // CrewTerrain.Write follows the seven-byte replica header and version.
+            void Slip(byte[] packet)
+            {
+                uint request=BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(8));
+                uint number=BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(12));
+                if(number==0 || number>acknowledged+1) throw new InvalidDataException("Terrain receipt");
+                bool fresh=number>acknowledged;
+                if(fresh) acknowledged=number;
+                Replica(Terrain,false,w=>w.Write(acknowledged));
+
+                // Warm-up, repeated slips and crumbs all need the cumulative ack.
+                if(!fresh || (packet[16]&16)!=0 || !pendingDigs.Remove(request)) return;
+                run.receipts++;
+                if(BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(21))!=0) run.moved++;
             }
 
             CrewPilot Find(int id)
@@ -345,11 +371,8 @@ namespace Heliopause
                         break;
                     case Kind.Replica:
                         if(packet[1]==Gear && packet[7]==1 && !equipped) Equip();
-                        if(packet[1]==Terrain && packet[7]==(GroundChange.Version|128) && (packet[8]&16)==0 && run.measuring)
-                        {
-                            run.receipts++;
-                            if(packet[13]!=0 || packet[14]!=0) run.moved++;
-                        }
+                        if(packet[1]==Terrain && packet.Length>=7+20 && packet[7]==(GroundChange.Version|128))
+                            Slip(packet);
                         break;
                 }
             }
@@ -391,7 +414,7 @@ namespace Heliopause
                 {
                     Drain();
                     double now=Now;
-                    if(dead || peer==0 || now<due) return;
+                    if(dead || run.end!=0 || peer==0 || now<due) return;
                     if(run.measuring && last>0)
                     {
                         run.gap=Math.Max(run.gap,now-last);

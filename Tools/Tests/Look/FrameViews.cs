@@ -216,6 +216,7 @@ namespace Heliopause
             press(Array.Empty<Key>());
             Pointer(false);
             game.Pack.Reset();
+            Ledger.Creative=false; // HomeViews starts in free flight. These rooms must charge for steel.
             SupplyFrames(steel);
             Ledger.Provision(0,stock);
             yield return frames(3);
@@ -225,6 +226,51 @@ namespace Heliopause
             yield return Take(HomeWheel.Room);
         }
 
+        static IEnumerator MendFilm()
+        {
+            BinarySystem.Reset(0);
+            game.Settings=new FlightSettings { music=0, hud=true };
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            var draft=new HomeSite { Anchor=Find(4,4,1.4f,0,0,20,50) };
+            yield return Fresh(70,World(draft,new Vector3(3,0,-5)),7);
+            var floor=World(draft,new Vector3(0,-.2f,0));
+            yield return Aim(floor);
+            yield return frames(24);
+            HomeSite site=null;
+            ushort key=0;
+            string last="";
+            bool offer=false;
+            yield return ArrayFilm("home-mend",576,i=>
+            {
+                if(i==122)
+                {
+                    site=Ledger.Sites.Single();
+                    key=site.Parts.Keys.Single();
+                    floor=World(site,HomeShape.Centre(key));
+                    Look(floor);
+                }
+                if(i>=193 && i<=229)
+                    Look(floor+Vector3.up*(6*Mathf.Sin((i-193)*Mathf.PI/36)));
+                if(i==298)
+                {
+                    Require(site.Parts.Count==1 && FrameBars==2 && !game.Build.Keys.Contains("Hold click"),"refused retry leaves floor");
+                    SupplyFrames(25);
+                }
+                if(i==365) Require(game.Build.Keys.Contains("Hold click to draw"),"steel restores draw");
+                if(i==440) Require(site.Parts.Count==6 && site.Parts.ContainsKey(key) && FrameBars==0,"same floor and five new frames");
+                if(i==456 || i==457) press(new[]{Key.E});
+                if(i==490) press(Array.Empty<Key>());
+                if(i<=414) Pointer(i is >=60 and <120 or >=171 and <178 or >=250 and <257 or >=365 and <414);
+                offer|=game.Message.Contains("SITE") && game.Message.Contains("Helm map > Ship") && game.Message.Contains("300 blocks");
+                string shown=$"{game.Build.Card} | {game.Build.Note} | {game.Build.Keys} | {game.Message}";
+                if(last!=shown) Debug.Log($"LOOK mend {i} steel={FrameBars} parts={site?.Parts.Count} {shown}");
+                last=shown;
+            },quality:76);
+            Require(offer && site.Waiting(out _) is >0 and <6,"holding E stops at the block offer");
+        }
+
         // Rooms drawn too small, over steel, out of reach and with too little stock, and clicks that
         // come too fast.
         static IEnumerator Mended()
@@ -232,6 +278,7 @@ namespace Heliopause
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
             BinarySystem.Reset(0);
+            bool creative=Ledger.Creative;
             only+=",home-mend-first,home-mend-outline,home-mend-larger,home-mend-stands,home-mend-short,home-mend-door,home-mend-reach,home-mend-line";
             var anchor=Find(4,4,1.4f,0,0,20,50);
             var draft=new HomeSite { Anchor=anchor };
@@ -410,6 +457,7 @@ namespace Heliopause
             Require(game.Build.Why==HomeRefusal.Steel && game.Build.Note=="Steel for 0 of 6 frames. Your ship is too far away",$"far from the ship the card says why there is no stock, {game.Build.Note}");
             hud.enabled=false;
             Clear();
+            Ledger.Creative=creative;
             Ledger.Provision(0,50000);
         }
         static bool Inner(HomeSite site,ushort key) => HomeShape.Slot(key)!=0 && HomeShape.Beside(key,0,out var a) && site.Parts.ContainsKey(a) && HomeShape.Beside(key,1,out var b) && site.Parts.ContainsKey(b);

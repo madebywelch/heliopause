@@ -632,6 +632,11 @@ namespace Heliopause
             CheckDunes();
             CheckTrajectories();
             CheckMoon();
+            // Only verify.py supplies the landing survey. Other builds compile
+            // RunChecks too, but Smoke must fail if the survey is missing.
+            var survey = typeof(LandingSite).Assembly.GetType("Heliopause.LandingBake", throwOnError: true);
+            var checkRivers = (Action)Delegate.CreateDelegate(typeof(Action), survey, "CheckRivers");
+            checkRivers();
             SessionState.SetBool(Running, false);
             Debug.Log("PASS completed");
         }

@@ -47,7 +47,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0529",
+  changed: "0533",
   related: [
     "swift",
     "soil-press",
@@ -214,7 +214,7 @@ export default {
     {
       // Runtime/Expedition.cs (RiseFromSwiftHelm), KeeperSleep.cs (AimPair).
       heading: "Take a walk",
-      body: "After landing, press F or Triangle to stand. If you see “Still” and a height, Swift is hovering. Finish landing first. To stand up in the air, press F again or hold Triangle again. If you face a closed inner door, press E or Square to open it. Walk to Swift’s side door. If it’s closed, face it and tap or hold E or Square. At “Step closer”, walk up to the door and try again. Wait for the steps to unfold. On Vesper’s low ground you can breathe, so your visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
+      body: "After landing, press F or Triangle to stand. If you see “Still” and a height, Swift is hovering. Finish landing first. To stand up in the air, press F again or hold Triangle again. If you face a closed inner door, press E or Square to open it. If you’re facing a window, turn back into the cabin. Follow the Door mark to Swift’s side door. If it’s closed, face it and tap or hold E or Square. At “Step closer”, walk up to the door and try again. Wait for the steps to unfold. On Vesper’s low ground you can breathe, so your visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
       picture: {
         src: "/start-door.webp",
         alt: "Two orange-edged steps lead up to Swift’s open side door. A lamp lights the sill.",
@@ -225,7 +225,7 @@ export default {
       // Runtime/Instruments.cs (WindowMessages, Present), Messages.cs (Danger).
       heading: "Check your pack and belt",
       keywords: ["low air warning", "inventory", "stack weight", "quick access", "walking pace"],
-      body: "On foot, press Tab. Your pack sits above the eight belt slots. Watch the top of the screen for warnings such as low air, even with the pack, printer, map or Almanac open. Check your total load and walking pace at the top. Click a stack to see its weight below the belt. Drag a tool to the belt. Close the pack with Tab or Esc, then press the matching number key to equip it.",
+      body: "On foot, press Tab. Your pack sits above the eight belt slots. Watch the top of the screen for warnings such as low air, even with the pack, printer, map or Almanac open. Check your total load and walking pace at the top. Click a stack to see its weight below the belt. Drag a tool to the belt or select it and choose Add to quick access. Close the pack with Tab or Esc, then press the matching number key to equip it.",
       picture: {
         src: "/0417-pack.webp",
         alt: "The multi-tool in belt slot 1 weighs 9.7 kg. The pack shows 100% pace.",
@@ -320,7 +320,7 @@ export default {
       // Runtime/Inventory.cs (LoadBelt), JourneyStart.cs (Equip), HandsTools.cs.
       heading: "Find your multi-tool",
       keywords: ["tool wheel", "ring", "cancel"],
-      body: "New journey puts the multi-tool on 1, the Builder on 2, the building crate on 3 and spare air on 4. Creative puts the multi-tool on 7 and the Builder on 8. With the Builder in hand, hold Q or L1 for parts. On foot, hold the backtick key (`) just left of 1 on a US keyboard and move the mouse up for Dig, right for Scan or left for Look. Release to switch or press Esc to cancel.",
+      body: "New journey puts the multi-tool on 1, the Builder on 2, the building crate on 3 and spare air on 4. Creative puts the multi-tool on 7 and the Builder on 8. Step outside Swift to build. With the Builder in hand, hold Q or L1 for parts. On foot, hold the backtick key (`) just left of 1 on a US keyboard and move the mouse up for Dig, right for Scan or left for Look. Release to switch or press Esc to cancel. If the ring won’t open, check “Hold to choose a multi-tool mode” in Controls.",
       picture: {
         src: "/tool-ring.webp",
         alt: "The ring shows Dig above Cancel, Look on the left and Scan on the right.",

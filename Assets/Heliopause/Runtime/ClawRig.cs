@@ -15,7 +15,7 @@ namespace Heliopause
         ClawStock claw;
         ClawStock Claw => claw??=new ClawStock(finishes);
 
-        internal ClawRig TakeClaw(Transform parent) => new(Claw,Child(parent,"Multi-tool"));
+        internal ClawRig TakeClaw(Transform parent,bool batch=false) => new(Claw,Child(parent,"Multi-tool"),batch);
         // As it lies on the ground or in a tray.
         internal (Mesh mesh,Material[] finish) RealClaw(ClawMode mode,ClawFit fit=ClawFit.Original) => Claw.Figure(mode,fit);
         // What lies in the printer when it has made the upgrade.
@@ -201,6 +201,65 @@ namespace Heliopause
                 }
             }
 
+            // Unity culls a RenderMeshInstanced call as one unit. Keep the groups small
+            // and leave the glass, load and deforming hose on their own renderers.
+            const int Group=16;
+            readonly List<ClawRig> remote=new();
+            readonly Matrix4x4[] collars=new Matrix4x4[Group], blades=new Matrix4x4[6*Group], rods=new Matrix4x4[6*Group];
+            Material[] collarPaint, bladePaint, rodPaint, upgradedCollarPaint, upgradedBladePaint;
+
+            Material[] Instanced(Material[] finish)
+            {
+                var paint=new Material[finish.Length];
+                for(int i=0;i<paint.Length;i++)
+                {
+                    paint[i]=new Material(finish[i]) { enableInstancing=true };
+                    made.Add(paint[i]);
+                }
+                return paint;
+            }
+
+            internal void Register(ClawRig rig) => remote.Add(rig);
+            internal void Remove(ClawRig rig) => remote.Remove(rig);
+
+            internal void DrawRemote()
+            {
+                DrawFinish(false);
+                DrawFinish(true);
+            }
+
+            void DrawFinish(bool upgraded)
+            {
+                int count=0;
+                foreach(var rig in remote)
+                {
+                    if(rig.Upgraded!=upgraded || !rig.Root || !rig.Root.gameObject.activeInHierarchy) continue;
+                    rig.Place(count,collars,blades,rods);
+                    if(++count<Group) continue;
+                    DrawGroup(count,upgraded);
+                    count=0;
+                }
+                if(count>0) DrawGroup(count,upgraded);
+            }
+
+            void DrawGroup(int count,bool upgraded)
+            {
+                var band=upgraded?(upgradedCollarPaint??=Instanced(BrightCollar.finish)):(collarPaint??=Instanced(Collar.finish));
+                var blade=upgraded?(upgradedBladePaint??=Instanced(AmberBlade.finish)):(bladePaint??=Instanced(Blade.finish));
+                Draw(upgraded?BrightCollar.mesh:Collar.mesh,band,collars,count);
+                Draw(upgraded?AmberBlade.mesh:Blade.mesh,blade,blades,6*count);
+                Draw(Link.mesh,rodPaint??=Instanced(Link.finish),rods,6*count);
+
+                static void Draw(Mesh mesh,Material[] paint,Matrix4x4[] poses,int n)
+                {
+                    for(int i=0;i<paint.Length;i++)
+                    {
+                        var draw=new RenderParams(paint[i]) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true };
+                        Graphics.RenderMeshInstanced(draw,mesh,i,poses,n);
+                    }
+                }
+            }
+
             internal void Bend(Mesh mesh,Vector3 slack,Vector3 end,float travel,float pressure) =>
                 cast.BendHose(mesh,slack,end,travel,pressure);
 
@@ -217,8 +276,9 @@ namespace Heliopause
         internal sealed class ClawRig : System.IDisposable
         {
             readonly ClawStock stock;
-            readonly Transform collar, eye;
-            readonly Transform[] blades=new Transform[6], rods=new Transform[6];
+            readonly Transform eye;
+            readonly Transform[] noseParts;
+            readonly Matrix4x4[] nosePose;
             readonly MeshRenderer lamps, grate, halo, hose, earth;
             readonly Light glow;
             readonly Mesh soil;
@@ -238,7 +298,7 @@ namespace Heliopause
             // Degrees that the blades stand open.
             internal float Open { get; private set; }
 
-            internal ClawRig(ClawStock stock,Transform root)
+            internal ClawRig(ClawStock stock,Transform root,bool batch=false)
             {
                 this.stock=stock;
                 Root=root;
@@ -253,8 +313,21 @@ namespace Heliopause
                     return draw;
                 }
                 Part("Body",stock.Body);
-                collar=Part("Collar",stock.Collar).transform;
-                for(int i=0;i<6;i++) { blades[i]=Part("Blade",stock.Blade).transform; rods[i]=Part("Rods",stock.Link).transform; }
+                if(batch)
+                {
+                    nosePose=new Matrix4x4[13];
+                    stock.Register(this);
+                }
+                else
+                {
+                    noseParts=new Transform[13];
+                    noseParts[0]=Part("Collar",stock.Collar).transform;
+                    for(int i=0;i<6;i++)
+                    {
+                        noseParts[1+i]=Part("Blade",stock.Blade).transform;
+                        noseParts[7+i]=Part("Rods",stock.Link).transform;
+                    }
+                }
                 lamps=Part("Lamps",stock.Lamps);
                 grate=Part("Grate",stock.Grate);
                 foreach(var part in new[]{lamps,grate}) Set(part.transform,Casting.Throat);
@@ -287,6 +360,8 @@ namespace Heliopause
             static void Set(Transform t,Pose at) => t.SetLocalPositionAndRotation(at.position,at.rotation);
 
             ClawFit fit;
+            internal bool Upgraded => fit==ClawFit.Upgraded;
+
             internal void Fit(ClawFit next)
             {
                 if(next==fit) return;
@@ -296,10 +371,24 @@ namespace Heliopause
                     part.GetComponent<MeshFilter>().sharedMesh=look.mesh;
                     part.GetComponent<MeshRenderer>().sharedMaterials=look.finish;
                 }
-                Dress(collar,upgraded?stock.BrightCollar:stock.Collar);
-                foreach(var blade in blades) Dress(blade,upgraded?stock.AmberBlade:stock.Blade);
+                if(noseParts!=null && upgraded!=Upgraded)
+                {
+                    Dress(noseParts[0],upgraded?stock.BrightCollar:stock.Collar);
+                    for(int i=1;i<=6;i++) Dress(noseParts[i],upgraded?stock.AmberBlade:stock.Blade);
+                }
                 fit=next;
                 Rest(Mode);
+            }
+
+            internal void Place(int index,Matrix4x4[] collars,Matrix4x4[] cutters,Matrix4x4[] links)
+            {
+                var root=Root.localToWorldMatrix;
+                collars[index]=root*nosePose[0];
+                for(int i=0;i<6;i++)
+                {
+                    cutters[6*index+i]=root*nosePose[1+i];
+                    links[6*index+i]=root*nosePose[7+i];
+                }
             }
 
             // The nose as a mode wants it.
@@ -315,8 +404,17 @@ namespace Heliopause
                 Mode=mode;
                 open*=Casting.Spread(mode,fit);
                 Open=Clamp(open,0,88);
-                Set(collar,Casting.CollarAt(Open));
-                for(int i=0;i<6;i++) { Set(blades[i],Casting.BladeAt(i,Open)); Set(rods[i],Casting.RodAt(i,Open)); }
+                void Position(int part,Pose pose)
+                {
+                    if(nosePose!=null) nosePose[part]=Matrix4x4.TRS(pose.position,pose.rotation,Vector3.one);
+                    else Set(noseParts[part],pose);
+                }
+                Position(0,Casting.CollarAt(Open));
+                for(int i=0;i<6;i++)
+                {
+                    Position(1+i,Casting.BladeAt(i,Open));
+                    Position(7+i,Casting.RodAt(i,Open));
+                }
                 bool glass=extracting || mode is ClawMode.Scan or ClawMode.Look;
                 grate.enabled=mode==ClawMode.Dig && !extracting;
                 lamps.sharedMaterial=mode==ClawMode.Dig?stock.Lit:stock.Dark;
@@ -378,6 +476,7 @@ namespace Heliopause
 
             public void Dispose()
             {
+                if(nosePose!=null) stock.Remove(this);
                 if(pipe) Object.Destroy(pipe);
                 Object.Destroy(soil);
                 if(Root) Object.Destroy(Root.gameObject);

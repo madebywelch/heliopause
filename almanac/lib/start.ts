@@ -44,8 +44,15 @@ const beltSize = one("Inventory", /const int BeltSize=(\d+)/);
 export const flightCues = [
   {
     heading: "When Swift says BRAKE NOW",
-    keywords: ["terrain warning", "falling", "braking", "ore quest"],
-    body: "On the way to ore or home, the faster you fly, the sooner the quest tells you to brake. A brake warning takes priority over climb and landing cues. At BRAKE or BRAKE NOW, release thrust, including climb or descent. Tap X or Circle once.\nIf Swift already says BRAKING, leave the controls alone. A second tap on Circle releases the brake. Wait for the next quest instruction.",
+    keywords: [
+      "terrain warning",
+      "falling",
+      "braking",
+      "ore quest",
+      "overshoot",
+      "passed the mark",
+    ],
+    body: "On the way to ore or home, the faster you fly, the sooner the quest tells you to brake. At “Get ready”, release W or centre the left stick. If you see a countdown, coast until the quest says to tap X or Circle. A brake warning takes priority over climb and landing cues. At BRAKE or BRAKE NOW, release thrust, including climb or descent. Tap X or Circle once.\nIf Swift already says BRAKING, leave the controls alone. A second tap on Circle releases the brake. Wait for HOLD. If the distance to Home or the ore keeps growing as you fly, brake and turn toward the mark before pressing W again.",
     picture: {
       src: "/drawing-0491-brake.webp",
       alt: "At BRAKE NOW, release thrust and tap X or Circle once. At BRAKING, wait.",

@@ -197,7 +197,10 @@ def count_all(path, measure):
             for count in COUNT_SIZES:
                 try:
                     crowd = measure(layout, count)
-                    rows.append(table(crowd, out))
+                    row = table(crowd, out)
+                    if crowd.pilots <= 0:
+                        raise RuntimeError('no pilots present during measurement')
+                    rows.append(row)
                     crowds.append(crowd)
                 except (RuntimeError, OSError, subprocess.SubprocessError) as error:
                     out(f'\nCOUNT {layout} {count} pilots FAILED, not in the growth: {error}')

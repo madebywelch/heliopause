@@ -42,9 +42,9 @@ namespace Heliopause
             {
                 float most=ship.LiftKN*1000/Kilograms, strain=Strain;
                 if(strain<=0) return most;
+                // Swift already compensates for the extra pull in LiftReserve.
                 double r=OceanWorld.RadiusOf(0);
-                double mu=ship==ShipType.Swift ? VesperMuAtDelivery : BinarySystem.Mu(0);
-                float pull=(float)(mu/(r*r));
+                float pull=(float)(ship==ShipType.Swift ? VesperMuAtDelivery/(r*r) : BinarySystem.GravityAt(0,0));
                 return UnityEngine.Mathf.Min(most,strain>=1 ? .98f*pull : pull*(1+3*(1-strain)*(1-strain)));
             }
         }

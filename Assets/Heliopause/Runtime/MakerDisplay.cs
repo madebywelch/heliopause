@@ -13,8 +13,7 @@ namespace Heliopause
         (int used,int slots,string text) ovenSpace;
         (int recipe,bool full,bool shortfall,bool running,bool active) ovenHeadingKey;
         string ovenHeading;
-        (int recipe,int seconds,string text) ovenTime;
-        (int percent,string text) ovenProgress;
+        (int recipe,string text) ovenInput;
         (float kw,decimal shown,string text) ovenPower;
 
         void DrawOven(Inventory kit)
@@ -95,13 +94,10 @@ namespace Heliopause
             else if(!state.Running || kw<=0) detailLine="Starts when loaded";
             else
             {
-                int seconds=HomeField.BatchSeconds(state);
-                if(ovenTime.recipe!=recipe || ovenTime.seconds!=seconds)
-                    ovenTime=(recipe,seconds,$"{(row.Charcoal?"Charring":"Melting")} {row.Batch} {Items.Of(row.Input).Name}    {seconds} s left");
-                detailLine=ovenTime.text;
+                if(ovenInput.recipe!=recipe)
+                    ovenInput=(recipe,$"{(row.Charcoal?"Charring":"Melting")} {row.Batch} {Items.Of(row.Input).Name}");
+                detailLine=ovenInput.text;
             }
-            int percent=Mathf.FloorToInt(100*state.Done);
-            if(ovenProgress.text==null || ovenProgress.percent!=percent) ovenProgress=(percent,$"{percent}%");
             if(ovenPower.text==null || ovenPower.kw!=kw)
             {
                 // Generation can drift within the same displayed tenth of a kW.
@@ -111,10 +107,7 @@ namespace Heliopause
                 else ovenPower.kw=kw;
             }
             const float left=x+high, span=wide-high-14;
-            Text(left,y+4,ovenHeading,Fit(ovenHeading,18,span-64),Ivory,span-64);
-            Text(left+span-64,y+4,ovenProgress.text,17,water,64,true);
-            Fill(left,y+40,span,6,Lip);
-            Fill(left,y+40,span*state.Done,6,water);
+            Text(left,y+4,ovenHeading,Fit(ovenHeading,18,span),Ivory,span);
             Text(left,y+52,detailLine,14,shortfall || full?Brass:SteelText,span-113);
             Text(left+span-110,y+52,ovenPower.text,14,water,110,true);
             MachineQuest(HomeKind.Furnace,kit.LockerSite,new Rect(x,y+high+10,wide,72));
@@ -245,26 +238,8 @@ namespace Heliopause
             Plate(picture,CabinLight.Raised,7);
             PrintCard(picture,row);
             var icon=new Rect(860,87,132,100);
-            if(paid && !state.Finished)
-            {
-                // Reveal the fitted portrait from the foot up as the machine builds it.
-                var was=GUI.color;
-                GUI.color=new Color(1,1,1,.16f);
-                var image=game.Tools.Portrait(row.Thing);
-                if(image) GUI.DrawTexture(icon,image,ScaleMode.ScaleToFit);
-                GUI.color=was;
-                float height=icon.height*state.Done;
-                if(image && height>0)
-                {
-                    GUI.BeginGroup(new Rect(icon.x,icon.yMax-height,icon.width,height));
-                    GUI.DrawTexture(new Rect(0,height-icon.height,icon.width,icon.height),image,ScaleMode.ScaleToFit);
-                    GUI.EndGroup();
-                }
-                Fill(icon.x,icon.yMax-height,icon.width,2,state.Starved?Brass:water);
-            }
-            else KitImage(row.Thing,icon);
+            KitImage(row.Thing,icon);
             Text(995,96,row.Name,Measured(row.Name,17)>143?14:17,Ivory,144);
-            Text(995,130,game.Creative?"Instant":$"{row.Seconds:0} s",15,SteelText,139);
             Text(995,153,game.Creative?"Free":$"{row.KWh:0.##} kWh",15,water,139);
             bool shortfall=!busy && !goods.Affords(row);
             if(!game.Creative || state.Waiting) DrawNeeds(goods,row,paid,shortfall);
@@ -313,12 +288,8 @@ namespace Heliopause
             // Keep Print's place for Take until the pilot moves away.
             if(game.Hands.On(button)) game.Hands.Offer(button);
             Plate(button,Inset);
-            var fill=button;
-            fill.width*=Mathf.Max(.02f,state.Done);
-            Plate(fill,Burnished);
             Plate(button,Lip,5,1);
-            int left=Mathf.CeilToInt(Crafting.Left(row,state));
-            Text(button.x,button.y+6,state.Starved?goods.Yard!=null?"Waits for power":"Waits for ship power":$"Printing   {100*state.Done:0}%    {left/60}:{left%60:00}",17,state.Starved?Brass:Ivory,button.width,true);
+            Text(button.x,button.y+6,state.Starved?goods.Yard!=null?"Waits for power":"Waits for ship power":"Printing",17,state.Starved?Brass:Ivory,button.width,true);
         }
     }
 }

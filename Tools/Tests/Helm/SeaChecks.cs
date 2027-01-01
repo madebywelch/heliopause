@@ -27,6 +27,8 @@ namespace Heliopause
             yield return new WaitForSeconds(2);
             CheckSeaFloor(game,true,shoal:true);
 
+            SinkToWater();
+
             Reset(Quaternion.identity,East,North,.3f,Vector3.down*.3f);
             Sky(gale);
             game.HelmAction("Engine");
@@ -89,6 +91,31 @@ namespace Heliopause
             e.weather.Simulate(e,Dt);
             Check(Shader.GetGlobalFloat("_RainAmount")<.01f,"returning to the helm restores local weather");
             air.Seek(departure,e.Local.Position.y,origin);
+        }
+
+        // C held through the automatic stop must reach the water with the legs up too.
+        static void SinkToWater()
+        {
+            var gear=game.damage.skin.GetComponent<LandingGear>();
+            bool safe=game.Settings.safeAutopilot,stopped=false;
+            Put(game.Settings,"safeAutopilot",true);
+            Put(game,"GearDown",false);
+            gear.Restore(false);
+            Reset(Quaternion.identity,East,North,50,Vector3.zero);
+            Press(Key.C);
+            float speed=0;
+            for(int i=0;i<40/Dt && !game.Afloat;i++)
+            {
+                speed=-game.Local.Velocity.y;
+                Step();
+                stopped|=game.SafeBraking;
+            }
+            Check(stopped && game.Afloat && speed<=HullDamage.WaterLimit,
+                $"C held with the legs up, autopilot stop {stopped}, afloat {game.Afloat} at {speed:F1} m/s from 50 m");
+            Press();
+            Put(game,"GearDown",true);
+            gear.Restore(true);
+            Put(game.Settings,"safeAutopilot",safe);
         }
 
         static void FullLift(bool water)

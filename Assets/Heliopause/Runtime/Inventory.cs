@@ -39,7 +39,6 @@ namespace Heliopause
         // The numbers are saved and sent.
         public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Canister=27, HullPlate=28, Tripod=29, Grip=30, Satellite=31, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Dung=40, Cuttings=41, Compost=42, PaneSkin=43, Hay=44, Keepnut=45, Cellarbread=46, LeafturnerShell=47, Thread=48, CoatedThread=49, Fitting=50, OilPump=51, Ore=64 }
         internal string StoredCount { get; private set; }
-        internal string Weight { get; private set; }
         internal readonly ItemStore Store=new(ItemStore.Pack);
         // What lies open beside the pack: ship stores or a locker.
         internal ItemStore Beside { get; private set; }
@@ -194,7 +193,6 @@ namespace Heliopause
             int n=0, places=Outfits.Of(outfit).Pack;
             for(int i=BeltSize;i<SlotCount;i++) if(!Store.Slots[i].Empty) n+=Outfits.Is(Store.Slots[i].Item)?2:1;
             StoredCount=$"{n} / {places}";
-            Weight=$"{Store.Kg:0.0} kg";
         }
 
         internal void Hide()
@@ -1211,6 +1209,7 @@ namespace Heliopause
                 Fill(x+14*size,r.yMax-4,56*size,2,Lip);
                 Fill(x+14*size,r.yMax-4,56*size*shelf.Rest/Items.KitKg,2,water);
             }
+            if(visor) return;
             if(Items.Tank(item) is >0 and double tank)
             {
                 Fill(x+14*size,r.yMax-8,56*size,2,Lip);
@@ -1583,9 +1582,23 @@ namespace Heliopause
             Fill(24,68,563,1,Lip);
             Text(24,79,"Pack",19,Ivory,90);
             Text(92,82,kit.StoredCount,15,SteelText,100);
-            float pace=game.GroundPace();
-            Text(337,80,kit.Weight,17,Ivory,110,true);
-            Text(451,81,$"{100*pace:0}% pace",16,pace>.97f?SteelText:pace>.6f?Brass:CabinLight.Flare,136,true);
+            var load=game.Load;
+            float allowance=game.AttributeValue(PilotAttribute.Strength);
+            float pace=load.PaceAt(allowance);
+            int percent=Mathf.RoundToInt(100*pace);
+            Text(202,80,$"Total load   {load.Kg:0.0} kg",17,Ivory,245,true);
+            Text(451,81,$"{percent}% pace",16,pace>.97f?SteelText:pace>.6f?Brass:CabinLight.Flare,136,true);
+            if(percent<100)
+            {
+                float excess=load.Kg-allowance;
+                bool furnace=excess<=HomeCost.Of(HomeKind.Furnace).Kg &&
+                    Array.Exists(kit.Store.Slots,s=>!s.Empty && s.Fitting==HomeKind.Furnace);
+                string remedy=furnace?"Place the furnace":
+                    game.HandsKg>=excess?"Set down your cargo":
+                    $"Store {Mathf.Ceil(excess*10)/10:0.#} kg";
+                Text(370,10,$"Full pace up to {allowance:0} kg",15,SteelText,217,true);
+                Text(370,34,remedy,15,Brass,217,true);
+            }
             Text(24,334,"Belt",19,Ivory,100);
             if(kit.Dragging<0)
             {

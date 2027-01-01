@@ -172,7 +172,11 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used,bo
     // Veneers carry a mapped figure in UV0. Every other part carries one
     // batch number, so neighbouring castings never match exactly.
     half batch=_Veneer>.5 || uv.x==0 ? 0 : uv.x-.5;
+    #ifdef HULL_TABLE
+    half4 figure=1; // That texture is the picture of the hull, for all finishes of the mesh.
+    #else
     half4 figure=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,uv);
+    #endif
     // Or a painted hull: one picture along her and once round her axis, and a second
     // one with roughness, the height of joints and rivets, and bare metal.
     half3 make=half3(.42,.5,0);

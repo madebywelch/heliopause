@@ -195,6 +195,7 @@ namespace Heliopause
 
         Quest JoiningQuest()
         {
+            if(game==null) return Quest.Iron;
             var pin=game.QuestPin;
             return game.Hull==ShipType.Swift && !game.QuestsHidden && !game.QuestDone(pin)
                 ? CrewWelcome.StartingQuest(pin) : Quest.Iron;
@@ -729,7 +730,12 @@ namespace Heliopause
         internal void Present(float dt)
         {
             if(game!=null) PresentParked();
-            if(!Active) return;
+            if(!Active)
+            {
+                // Ships of his own that stand parked.
+                if(game!=null) game.Hulls?.Draw(game.eyes);
+                return;
+            }
             if(Me!=null) Record(Me,game.CaptureShip());
             SettleWalkers();
             if(IsHost)
@@ -747,6 +753,7 @@ namespace Heliopause
             Exchange(dt);
             work=CrewLimits.Learn(work,1000*(spent+CrewTransport.Now-begun),dt);
             display?.Crowd(dt);
+            game.Hulls?.Draw(game.eyes);
         }
         double spent;
 

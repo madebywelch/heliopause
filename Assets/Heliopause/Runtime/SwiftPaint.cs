@@ -37,7 +37,7 @@ namespace Heliopause
             hull.SetFloat("_Soil",.25f);
         }
 
-        // The side beams and lower engine arms are blasted, not polished, or a low sun draws a white line along them.
+        // The side beams, the lower engine arms and the clamp rings of the engines are blasted, not polished, or a low sun draws a white line along them.
         // Gives back the finish it made.
         internal static Material Beams(KestrelModel level)
         {
@@ -45,8 +45,9 @@ namespace Heliopause
             Material blasted=null;
             foreach(var part in level.Parts)
             {
-                // From 13 m the whole ship is one group, and the arms must not turn bright there.
-                if(!part.Path.StartsWith("Swift/Belly",StringComparison.Ordinal) && part.Path!="Swift/Afar") continue;
+                // From 13 m the whole ship is one group, and neither arms nor rings must turn bright there.
+                if(!part.Path.StartsWith("Swift/Belly",StringComparison.Ordinal) && !part.Path.StartsWith("Swift/Engines",StringComparison.Ordinal)
+                    && part.Path!="Swift/Afar") continue;
                 if(part.Material!=bare) continue;
                 if(!blasted)
                 {

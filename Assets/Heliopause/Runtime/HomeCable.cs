@@ -34,6 +34,7 @@ namespace Heliopause
         }
 
         internal bool Visible { set { if(body && body.activeSelf!=value) body.SetActive(value); } }
+        internal Bounds Bounds => skin.bounds;
         // Gone with the home that it lay in.
         internal bool Lost => !body;
         internal Pose? ShelterPlug;

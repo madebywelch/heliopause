@@ -978,7 +978,8 @@ namespace Heliopause
         // groundcover. A transplanted plug needs established turf.
         static bool WildSite(int world,int species,in Habitat habitat) =>
             habitat.Suitable(species) || species==3 && Highland(world) &&
-            habitat.Rock>.42f && habitat.Grass>.012f && habitat.Moisture>.60f && habitat.Suitable(2);
+            habitat.Suitable(2) && (habitat.Rock>.42f && habitat.Grass>.012f && habitat.Moisture>.60f ||
+                ReliefMap.Revision>=2 && habitat.Grass>.045f && habitat.Moisture>.52f && habitat.Rock<.58f);
 
         static bool GrassPocket(int world,Vector3 point,in Habitat habitat,uint lineageSite,uint state,
             bool meadow,bool flowers,ref float scale,out bool bloom)
@@ -989,11 +990,21 @@ namespace Heliopause
             // across patch seams and survive every camera or origin shift.
             float pocket=.54f*Noise(RotateBand(point)*.27f)+.46f*Noise(point*.93f)
                 +.18f*(habitat.Grass-.8f)+.20f*(habitat.Moisture-.64f);
+            // Damp hollows and the sheltered fringe keep short runners alive
+            // between clumps. Leave the flowering cores on their original sites.
+            float runners=0;
+            if(meadow && ReliefMap.Revision>=2)
+            {
+                float canopy=habitat.StandingCanopy;
+                float shelter=Mathf.Max(habitat.Fringe,4*canopy*(1-canopy));
+                float damp=Mathf.InverseLerp(.48f,.65f,habitat.Moisture+.08f*shelter);
+                runners=.24f*damp*Mathf.InverseLerp(.65f,.28f,habitat.Rock);
+            }
             // Only the denser fingers reach past the turf. Keep flowers
             // inside the stand and taper the blades as soil runs out.
             if(meadow && !habitat.Suitable(3))
             {
-                if(OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.43f,.56f,pocket)) return false;
+                if(OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.43f-runners,.56f,pocket)) return false;
                 scale*=Mathf.Lerp(.32f,.58f,Mathf.InverseLerp(.80f,.48f,habitat.Rock));
                 return true;
             }
@@ -1006,11 +1017,13 @@ namespace Heliopause
                 float wet=Mathf.InverseLerp(.80f,.87f,habitat.Moisture);
                 spread=.24f*wet;
             }
+            float heightSpread=Mathf.Max(spread,.5f*runners);
+            spread=Mathf.Max(spread,runners);
             if(meadow && OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.40f-spread,.61f,pocket)) return false;
             bloom=flowers && Knotbloom.Site(world,habitat.BiomeName,
                 habitat.Zone.Celsius,habitat.Soil,habitat.Abundance(0),pocket,lineageSite);
             if(bloom) scale=.84f+.32f*Hash01(state);
-            else if(meadow) scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket+spread));
+            else if(meadow) scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket+heightSpread));
             return true;
         }
 

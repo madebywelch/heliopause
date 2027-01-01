@@ -26,7 +26,8 @@ DRAY = Path("Tools/Tests/Dray/DrayChecks.cs")
 DRAY_INJECT = Path("Assets/Heliopause/Runtime/DrayChecks.cs")
 # These checks read game internals and compile in the runtime assembly.
 BESIDE = {Path("Tools/Tests")/folder/name: Path("Assets/Heliopause/Runtime")/name
-          for folder, name in (("Ores", "OreSurvey.cs"), ("Ores", "ReefChecks.cs"), ("Moon", "MoonChecks.cs"))}
+          for folder, name in (("Ores", "OreSurvey.cs"), ("Ores", "ReefChecks.cs"), ("Moon", "MoonChecks.cs"),
+                               ("Home", "FirstRoom.cs"), ("Ores", "LandingReach.cs"), ("Relief", "LandingBake.cs"))}
 AUDIO = Path("ProjectSettings/AudioManager.asset")
 SETTINGS = Path("ProjectSettings/ProjectSettings.asset")
 VERSION = Path("ProjectSettings/ProjectVersion.txt")

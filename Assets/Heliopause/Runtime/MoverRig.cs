@@ -101,7 +101,7 @@ namespace Heliopause
             return mesh;
         }
 
-        internal void Tick(GroundTool.Work doing,float level,Color tint,float dt)
+        internal void Tick(GroundTool.Work doing,float level,Color tint,float dt,float progress=0)
         {
             var at=game.Cutter.Place;
             shown=Lerp(shown,level,1-Exp(-9*dt));
@@ -119,6 +119,13 @@ namespace Heliopause
             // One lamp for each part of the load. A light runs round while it works.
             int full=CeilToInt(shown*Lamps-.05f), runner=(int)(Time.time*17)%Lamps;
             if(doing==GroundTool.Work.Give) runner=Lamps-1-runner;
+            // During a chip or cut the ring fills once per stroke. The chamber still shows the load.
+            if(progress>0)
+            {
+                full=CeilToInt(progress*Lamps);
+                runner=-1;
+                tint=CabinLight.Cabin;
+            }
             lit.SetColor("_Glow",tint*1.6f);
             for(int i=0;i<Lamps;i++)
             {

@@ -307,6 +307,9 @@ namespace Heliopause
         // For one that is drawn without a renderer of its own.
         internal static uint Loose(float depth) => Own | Machine | (uint)Mathf.RoundToInt(255*Mathf.Clamp01(depth/SnowCover.Deep));
 
+        // What its faces carry now, for one that is drawn without them.
+        internal uint Value => shown;
+
         // A ship keeps its hold dry. A trike has no inside.
         internal SnowCoat(Transform body,bool machine=false) => (this.body,bare)=(body,machine ? Own | Machine : Own);
         // Everything is seen from the deck, which moves with the player's ship.

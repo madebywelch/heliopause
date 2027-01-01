@@ -192,10 +192,14 @@ namespace Heliopause
 
         // A route is a chain of dry boot positions, not a straight sight line.
         // Search a metre grid, sampling every half step and the final approach.
-        bool Walk()
+        bool Walk(bool toIron=false)
         {
-            if(!HomeField.Flight(this,built,Vector3.back*1.5f,Vector3.back,out int steps,out _,out float going)) return false;
-            var end=At(built,Vector3.back*(1.64f+(steps+.35f)*going));
+            var end=iron;
+            if(!toIron)
+            {
+                if(!HomeField.Flight(this,built,Vector3.back*1.5f,Vector3.back,out int steps,out _,out float going)) return false;
+                end=At(built,Vector3.back*(1.64f+(steps+.35f)*going));
+            }
             var start=Flat(ship.Pose*(swift.Side.Sill+swift.Side.Out*4.1f));
             var seen=new HashSet<Vector2Int>();
             var open=new SortedSet<(float score,int x,int z,float height)>();
@@ -203,9 +207,13 @@ namespace Heliopause
             {
                 h=0;
                 if(Abs(p.x)<swift.Size.x/2+.3f && Abs(p.y)<swift.Size.z/2+.3f ||
-                    (p-post).sqrMagnitude<.8f || (p-iron*.5f).magnitude>iron.magnitude*.5f+24) return false;
-                var q=built.Local(ship.East+p.x,ship.North+p.y);
-                if(Abs(q.x)<1.8f && Abs(q.y)<1.8f && !(Abs(q.x)<.7f && q.y<=-1.5f)) return false;
+                    (p-iron*.5f).magnitude>iron.magnitude*.5f+24) return false;
+                if(!toIron)
+                {
+                    if((p-post).sqrMagnitude<.8f) return false;
+                    var q=built.Local(ship.East+p.x,ship.North+p.y);
+                    if(Abs(q.x)<1.8f && Abs(q.y)<1.8f && !(Abs(q.x)<.7f && q.y<=-1.5f)) return false;
+                }
                 double e=ship.East+p.x,n=ship.North+p.y;
                 if(Rock(p,.34f) || Tree(p,.34f) || !OceanWorld.TryLand(e,n,out float deck,out var up) || up.y<Cos(50*Deg2Rad)) return false;
                 h=deck+LandingGear.Feet[0].y;
@@ -217,7 +225,7 @@ namespace Heliopause
                 return Foot((p+q)/2,out float mid) && Abs(y-mid)<=SoilMotor.Step &&
                     Foot(q,out h) && Abs(mid-h)<=SoilMotor.Step;
             }
-            if(!Foot(end,out _) || !Foot(start,out float first)) return false;
+            if((!toIron && !Foot(end,out _)) || !Foot(start,out float first)) return false;
             open.Add((0,0,0,first));
             seen.Add(Vector2Int.zero);
             while(open.Count>0 && seen.Count<6000)
@@ -225,7 +233,8 @@ namespace Heliopause
                 var next=open.Min;
                 open.Remove(next);
                 var p=start+new Vector2(next.x,next.z);
-                if((end-p).sqrMagnitude<=1 && Cross(p,next.height,end,out _)) return true;
+                if(toIron && (end-p).sqrMagnitude<=9) return true;
+                if(!toIron && (end-p).sqrMagnitude<=1 && Cross(p,next.height,end,out _)) return true;
                 for(int k=0;k<4;k++)
                 {
                     var cell=new Vector2Int(next.x+(k==0?1:k==1?-1:0),next.z+(k==2?1:k==3?-1:0));
@@ -261,7 +270,7 @@ namespace Heliopause
             iron=Offset(ore.Rust.East,ore.Rust.North);
             port=ship.Pose*swift.Port.Contact+Vector3.up*ship.Deck;
             if((iron-Flat(port)).magnitude>MaxSpan) return false;
-            if(!Height(iron,out eye)) throw new InvalidOperationException($"No ground at {seed}");
+            if(!Height(iron,out eye) || eye<=OceanWorld.Waterline(ore.Rust.East,ore.Rust.North)) return false;
             eye+=1.7f;
             double e=ship.East+iron.x*.5,n=ship.North+iron.y*.5;
             float radius=ore.Iron*.5f+34;
@@ -269,6 +278,9 @@ namespace Heliopause
             FloraField.SolidTrunks(0,e,n,radius,history,(_,x,z,r)=>rocks.At(x,z,r),trees);
             trees.RemoveAll(t=>LandingSite.Clear(t.East,t.North,t.Radius));
 
+            // The pilot has to reach the mark before placing the shelter.
+            built=null;
+            if(!Walk(toIron:true)) return false;
             string prefix=FormattableString.Invariant($"{seed},{ship.East},{ship.North},{iron.x:F2},{iron.y:F2},{ore.Iron:F2}");
             best=prefix+",,,,,,,0,,,,0,,,,,0,0,no green preview";
             // Optimistic bound even if the player could aim the full 15 m. Add the

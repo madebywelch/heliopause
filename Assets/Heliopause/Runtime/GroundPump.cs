@@ -121,7 +121,7 @@ namespace Heliopause
                     if(kit.Plugged && peer!=game.FreightPeer && game.Crew?.Pilot(peer)?.Hull is ShipType hull &&
                         game.Crew.DeckPose(peer,out _,out var turn)) facing=turn*hull.Port.Facing;
                     var way=Quaternion.Inverse(pose.rotation)*facing*Vector3.forward;
-                    pumpView.Show(kit,pose,game.Drill.Drop,game.Drill.Shake,game.Drill.Lead,way);
+                    pumpView.Show(game.eyes,kit,pose,game.Drill.Drop,game.Drill.Shake,game.Drill.Lead,way);
                 }
                 else { pumpView?.Dispose(); pumpView=null; }
             }
@@ -166,7 +166,7 @@ namespace Heliopause
                 if(!site.Valid || !site.Locate(game,out var preview)) return;
                 pumpView??=new GroundPumpView(game.weather.transform);
                 pumpView.Visible=true;
-                pumpView.Show(new GroundPump { Set=true, Site=site },preview,0,false,default);
+                pumpView.Show(game.eyes,new GroundPump { Set=true, Site=site },preview,0,false,default);
                 TreePrompt="E   Place oil pump and pillow tank";
                 if(use) Operate(PumpAction.Place,site);
                 return;
@@ -203,10 +203,10 @@ namespace Heliopause
                     return;
                 }
             }
-            string load=$"Pillow tank   {kit.Grams/(float)Pool.Density(Pool.Oil):0.0} L";
+            const string load="Pillow tank";
             string status=kit.Grams==GroundPump.Capacity?"Tank full":
                 !kit.Laid?(kit.Grams>0?"Hose recovered":"Aim at a seep or hole"):
-                !kit.Plugged?"No power":game.Drill.PumpStatus;
+                !kit.Plugged?"No power":GroundPumpDrive.Status(game.Drill);
             if(tank)
             {
                 int slot=game.Pack.CanisterSlot;
@@ -251,6 +251,9 @@ namespace Heliopause
     // The same hose, head and tank limits apply with or without a scene.
     internal sealed class GroundPumpDrive
     {
+        static readonly string Rate=$"{GroundPump.Litres} L/s";
+        internal static string Status(Drilling drill) => drill.PumpStatus==Rate?"Pumping":drill.PumpStatus;
+
         int sampledCuts=-1;
         double sampledEast, sampledNorth;
         float sampledLift, sampledDepth;
@@ -303,7 +306,7 @@ namespace Heliopause
                     drill.Lead=lead.Value;
                     kit.Plugged=true;
                     Inspect(drill,storm);
-                    return drill.PumpStatus+$"   Pillow tank   {kit.Grams/(float)Pool.Density(Pool.Oil):0.0} L";
+                    return Status(drill);
                 case PumpAction.Lower when !kit.Laid: break;
                 default: return changed;
             }
@@ -386,7 +389,7 @@ namespace Heliopause
             if(openDepth+.08f<check) { drill.PumpStatus="No open hole to the oil"; return false; }
             if(!kit.Plugged) { drill.PumpStatus="No power"; return false; }
             tooDeep=lift>limit;
-            drill.PumpStatus=tooDeep?"Oil too deep. Try a wet seep":$"{GroundPump.Litres} L/s";
+            drill.PumpStatus=tooDeep?"Oil too deep. Try a wet seep":Rate;
             return true;
         }
     }

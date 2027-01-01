@@ -136,7 +136,7 @@ namespace Heliopause
                 }
             }
             face.fontSize=14;
-            Text(12,top+400,Hands.Sign(Btn.Down)+"  More actions. For Hold, wait for the bar to fill.",13,muted,RowsWidth-20);
+            Text(12,top+400,Hands.Sign(Btn.Down)+"  More actions",13,muted,RowsWidth-20);
         }
 
         // A plain outline with the signs where the fingers find them.
@@ -239,6 +239,7 @@ namespace Heliopause
             else if(game.damage.Surveying && pad.Staying) Strip($"{Hands.Sign(Btn.Circle)}   Close the scan",h-57,w);
             if(pad.Charging<0) return;
             var row=Hands.Rows[pad.Charging];
+            if(!game.BareHands || row.Act is not (Act.Mount or Act.Lash)) return;
             string held=$"{Hands.Sign(game.Settings.Physical(pad.Context,row.Btn))}   {row.Label}   {row.Hold:0.##}s";
             Strip(held,h*.5f+48,w);
             Fill(w*.5f-70,h*.5f+87,140,4,line);

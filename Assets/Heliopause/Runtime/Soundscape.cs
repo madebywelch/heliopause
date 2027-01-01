@@ -159,7 +159,7 @@ namespace Heliopause
         readonly (float snow,float loose)[] plots=new (float,float)[Plots];
         Surroundings here;
         Vector3 rapidsAt, plungeAt;
-        float rapidsRange, plungeRange;
+        float rapidsRange, plungeRange, rapidsNarrow, plungeNarrow;
         Vector3 surfAt, windward=Vector3.forward;
         float scan, lee=1, cover, spread, nextIce=90, iceGain;
         int plot, bearing, world=-1;
@@ -435,8 +435,8 @@ namespace Heliopause
             here.Rapids=run.gain;
             here.Plunge=fall.gain;
             // Keep the last bearing through the fade at the edge of earshot.
-            if(run.gain>0) (rapidsAt,rapidsRange)=(ear+inverse*run.offset,run.range);
-            if(fall.gain>0) (plungeAt,plungeRange)=(ear+inverse*fall.offset,fall.range);
+            if(run.gain>0) (rapidsAt,rapidsRange,rapidsNarrow)=(ear+inverse*run.offset,run.range,run.narrow);
+            if(fall.gain>0) (plungeAt,plungeRange,plungeNarrow)=(ear+inverse*fall.offset,fall.range,fall.narrow);
         }
 
         // Only the nearest four can join. On a walk keep looking for a
@@ -734,6 +734,7 @@ namespace Heliopause
                     source.transform.position=layer==Layer.Rapids ? rapidsAt : plungeAt;
                     metres=layer==Layer.Rapids ? rapidsRange : plungeRange;
                     blend=1;
+                    pitch+=.12f*(layer==Layer.Rapids ? rapidsNarrow : plungeNarrow);
                     wide=Mathf.Lerp(125,35,metres/35);
                     break;
                 case Layer.Surf:

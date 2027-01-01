@@ -476,6 +476,8 @@ namespace Heliopause
             }
             game.weather.Minerals.Tick(game);
             if(game.Halted) return;
+            // A terrain call can replace BRAKE NOW for the middle of the same approach.
+            if(game.Warning is { } risk && (risk.Seconds>0 || risk.Calling)) brakeRearm=Time.time+BrakeClear;
             Ground.Tick(game,LandInSight);
             if(board==null && game.ObservedHull.Boards.Length>0)
             {
@@ -1233,6 +1235,19 @@ namespace Heliopause
             return drop+VerticalBrakeDistance(velocity.magnitude,velocity.y,scale);
         }
 
+        // The quest and the panel refresh independently. As with terrain and gear,
+        // require three clear seconds before treating a prompt as a new approach.
+        const float BrakeClear=3;
+        float brakeRearm;
+        internal void BrakePrompt()
+        {
+            if(game.Hull!=ShipType.Swift || game.Seat!=Expedition.Station.Helm || game.Halted || AudioListener.pause ||
+                !game.EngineOn || game.Holding || game.SafeBraking || !game.Power.Live) return;
+            bool entering=Time.time>=brakeRearm;
+            brakeRearm=Time.time+BrakeClear;
+            if(entering && game.Warning.Seconds<=0 && !game.Warning.Calling) game.sounds.BrakeWarning();
+        }
+
         void Flight(Panel p)
         {
             bool takeover=game.SafeBraking && game.Crew?.Visiting!=true;
@@ -1265,6 +1280,9 @@ namespace Heliopause
                     game.Local.Aground?"AGROUND":game.Afloat?game.Translation.sqrMagnitude>.01f?"UNDER WAY":"AFLOAT":"LANDED";
                 if(!space && !flying && !game.WaterSite && game.Crew?.Visiting!=true && !game.steps.Laddered)
                     state=game.steps.FlightState;
+                var hands=game.Hands;
+                int hold=hands.Charging;
+                bool pending=hold>=0 && Hands.Rows[hold].On==Ctx.Flight;
                 if(takeover)
                 {
                     // The lower row can be below the windscreen during a dive.
@@ -1272,7 +1290,17 @@ namespace Heliopause
                     p.Text(68,115,"AUTOPILOT ENGAGED",24,CabinLight.Hull,true,320);
                     p.Bar(-237,100,474,1.5f,Grid);
                 }
-                else Header(p,Driller || AirOnFlight?"":"FLIGHT",state);
+                else
+                {
+                    if(pending) state=Hands.Rows[hold].Act switch
+                    {
+                        Act.Engine=>"ENGINE CUT",
+                        Act.Warp=>"WARP",
+                        _=>"LEAVE HELM"
+                    };
+                    Header(p,Driller || AirOnFlight?"":"FLIGHT",state,pending);
+                }
+                if(pending) p.Bar(-237,100,474*hands.Charge,7,Gold);
                 if(AirOnFlight) Tab(p,FlightAirTab,AirFocus,"AIR + H2O");
                 if(Driller) Tab(p,WellTab,WellFocus,"WELL >");
                 string gear=game.GearDown || game.GearBlocked ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
@@ -1391,6 +1419,7 @@ namespace Heliopause
             }
             else if(urgent)
             {
+                if(engine && !game.Holding) BrakePrompt();
                 string action=game.Holding?"BRAKING":"BRAKE NOW";
                 cue=engine?$"{action}    /    EST DROP  {Distance(drop)}":"ENGINE OFF";
                 color=Red;

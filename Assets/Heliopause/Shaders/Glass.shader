@@ -7,13 +7,17 @@ Shader "Heliopause/Pressure glass"
         Pass
         {
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
+            #pragma multi_compile_local _ _HULL_CROWD
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "MarineSky.hlsl"
+            #ifdef _HULL_CROWD
+            #include "HullCrowd.hlsl"
+            #endif
             #include "../Shore/Immersion.hlsl"
             #include "../Shore/ShipVolume.hlsl"
             TEXTURECUBE(_CabinRadiance); SAMPLER(sampler_CabinRadiance);
@@ -24,6 +28,18 @@ Shader "Heliopause/Pressure glass"
             float4 _Faults[12];
             float _FaultCount, _PaneWet;
             float4 _SnowCoat; // w: flakes melting on the pane
+            #ifdef _HULL_CROWD
+            Varyings Vert(float3 p : POSITION, float3 n : NORMAL, float4 tag : TEXCOORD0, uint id : SV_InstanceID)
+            {
+                HullStand at = HullPose(tag,id);
+                Varyings o;
+                o.pane = 0;
+                o.world = HullWorld(at,p);
+                o.pos = TransformWorldToHClip(o.world);
+                o.normal = HullTurn(at.turn,n);
+                return o;
+            }
+            #else
             Varyings Vert(float3 p : POSITION, float3 n : NORMAL, float3 pane : TEXCOORD0)
             {
                 Varyings o;
@@ -33,6 +49,7 @@ Shader "Heliopause/Pressure glass"
                 o.normal = TransformObjectToWorldNormal(n);
                 return o;
             }
+            #endif
 
             float2 Hash(float2 p)
             {

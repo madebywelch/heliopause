@@ -198,6 +198,9 @@ namespace Heliopause
                 // Keep submission and the flower handoff at their old distances.
                 if(meadow && !plant.bloom) coverage*=1-.62f*Blend(.48f,1,reach);
                 float metres=math.sqrt(distance);
+                // Short sedge runners occupy fewer pixels. Keep the same
+                // crossfades at the same apparent blade size.
+                if(meadow && !plant.bloom) metres/=math.clamp(plant.scale,.42f,1);
                 // Resolve the individual succulent leaves only inside a few
                 // strides. Their dense skin becomes relief a little farther out.
                 float closeUp=plant.ecology.Role==FloraRole.Cushion?near*(4f/18f):near;

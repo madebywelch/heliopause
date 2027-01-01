@@ -406,6 +406,7 @@ namespace Heliopause
         MeshRenderer[] shell;
         internal void Simplify(Throng crowd,int peer,Vector3 position,Quaternion rotation,ShipType type,bool gear)
         {
+            if(kestrel?.Shared==true) return;
             int figure=Throng.Vessel(type);
             float range=(game.eyes.transform.position-position).magnitude;
             bool simple=kestrel!=null && crowd?.Ready(figure)==true && range>(shell!=null?Simple-12:Simple);

@@ -191,7 +191,13 @@ float SnowStuck(float4 sides, float3 p, float3 n, float3 dx, float3 dy, float3 n
 // belongs to a room, or the back of a plate that somebody sees from inside.
 void SnowOnHull(uint tag, float3 p, float3 local, float3 n, bool dry, float wetness, inout SurfaceData s, inout float3 normal)
 {
+#ifdef HULL_TABLE
+    // All of them travel. Chosen by the tag, the next line makes a cast that Metal refuses,
+    // and the hulls come out in one flat blue.
+    const bool own = true;
+#else
     bool own = (tag>>30)&1;
+#endif
     [branch] if ((own ? (tag&0xfffffff)!=0 : any(float4(_Snow.x,_SnowCoat.xy,_HullHoar.x+_HullHoar.y)>.004) || any(_HullDrift+_LandDrift>.004))==false) return;
     float3 up = _SnowUp.xyz, way = _SnowWay.xyz;
     float depth, stuck = 0, hoar = 0;

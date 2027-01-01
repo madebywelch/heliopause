@@ -177,6 +177,7 @@ namespace Heliopause
         readonly HashSet<ushort> stuck=new();
         const int Lot=4; // Faces that a guest asks for at once.
         internal bool Shutting => shut>0;
+        internal int FramesLeft { get; private set; }
 
         void StopClosing()
         {
@@ -603,10 +604,11 @@ namespace Heliopause
         {
             bool painted=!Kit && (HomeShape.Painted(Kind) || Drawing);
             var near=Aimed && site!=draft?site:view?.Site;
-            int wait=near?.Waiting(out _) ?? 0;
+            int wait=(Shutting?closing:near)?.Waiting(out _) ?? 0;
+            FramesLeft=wait;
             Card=shut>0?wait>0?"Closing":"Closed":PreviewCard(painted);
             string detail=null;
-            Note=shut>0 && wait>0?$"{wait} frame{(wait==1?"":"s")} left":
+            Note=shut>0 && wait>0?"":
                 hinders?HomeLedger.Explain(HomeRefusal.Framed):
                 already && just==0?"This one stands already. For one inside look at its line on the floor":
                 already && wait==0?"This one stands already":
@@ -614,7 +616,8 @@ namespace Heliopause
                 !Aimed?Drawing?"Aim at open ground or at a floor":Kit || HomeShape.Legged(Kind)?onDeck?"Aim past the edge of your deck":"Aim at open ground":HomeShape.Yard(Kind)?"Aim at the ground near your home":Kind==HomeKind.Shelf?"Aim at a wall of your home":
                     Kind==HomeKind.Furnace && !game.Creative?"Aim at a finished floor":
                     HomeShape.Fitted(Kind)?"Aim at a floor or a wall of your home":Kind==HomeKind.Roof?"Aim over the top of a wall":"Aim at the edge of a deck":
-                Drawing && Why is HomeRefusal.Stock or HomeRefusal.Steel?Sketch():
+                Drawing && Why==HomeRefusal.Steel?(detail=Sketch()):
+                Drawing && Why==HomeRefusal.Stock?Sketch():
                 Why==HomeRefusal.Far && Kind==HomeKind.PowerPost?(detail=PostShortfall()):
                 Why==HomeRefusal.Far?(detail=$"Too far from the home. {site.Lead(spot.Position,out _):0} m, cable is {HomeShape.Reach:0} m"):
                 Why==HomeRefusal.Hung && Hanging(site,key) is string thing?(detail=$"Take the {thing} down first"):
@@ -754,7 +757,7 @@ namespace Heliopause
                 if(crateState!=(place,take))
                 {
                     crateState=(place,take);
-                    crateHint=place+"     "+take;
+                    crateHint=place+"     "+take+$"   {Lifting:0.0}s";
                 }
                 return crateHint;
             }
@@ -776,9 +779,9 @@ namespace Heliopause
             return hintText=FormatHints();
         }
 
-        static readonly string FoldHint=$"Hold X fold up   {Lifting:0.0}s";
-        static readonly string PadHint=$"Hold X take up   {Lifting:0.0}s";
-        static readonly string RemoveHint=$"Hold X take down   {Lifting:0.0}s";
+        const string FoldHint="Hold X fold up";
+        const string PadHint="Hold X take up";
+        const string RemoveHint="Hold X take down";
         (string place,string take) crateState;
         string crateHint;
         (string start,string option,bool waiting,bool drawing,bool paint,char colour,bool undo,bool next,
@@ -790,10 +793,12 @@ namespace Heliopause
         {
             var h=hintState;
             var line=new System.Text.StringBuilder(h.start);
-            void Add(string hint) => line.Append(line.Length>0?"     ":"").Append(hint);
+            bool compact=h.drawing && h.take!=null;
+            string gap=compact?"   ":"     ";
+            void Add(string hint) => line.Append(line.Length>0?gap:"").Append(hint);
             if(h.option!=null) Add(h.option);
             if(h.waiting) Add("Hold E close");
-            Add(h.drawing?"Hold Q parts and robots":"Hold Q parts");
+            Add(h.drawing && !compact?"Hold Q parts and robots":"Hold Q parts");
             if(h.paint) Add(h.colour!='\0'?$"Tap {h.colour} More / Colour":"R colour");
             if(h.undo) Add("Z take back");
             if(h.next) Add("T next place");

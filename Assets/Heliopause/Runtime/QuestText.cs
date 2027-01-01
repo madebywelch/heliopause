@@ -4,7 +4,7 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
-    internal enum QuestStage { None, Supplies, Craft, Belt, Stow, Select, Place, Connect, Melt, PickBox, LowerBox, HangBox }
+    internal enum QuestStage { None, Supplies, Craft, Belt, Stow, Select, Place, Connect, Melt, PickBox, LowerBox, HangBox, BrakeNow }
     internal enum OilTarget { None, Seep, Inlet, Pump }
 
     // The display can match the active control without parsing translated instructions.
@@ -532,8 +532,14 @@ namespace Heliopause
                     return $"Hold {FlightKey("C",Btn.L2)} to land on flat ground.";
                 return $"Tap {FlightKey("C",Btn.L2)} to descend over flat ground.";
             }
-            string SurfaceFlight(string target,Vector2 course,bool returning=false)
+            QuestStep SurfaceFlight(string target,Vector2 course,bool returning=false,Matter gather=Matter.Air)
             {
+                string text=SurfaceInstruction(target,course,returning,out var stage);
+                return new QuestStep(text,gather:gather,stage:stage);
+            }
+            string SurfaceInstruction(string target,Vector2 course,bool returning,out QuestStage stage)
+            {
+                stage=QuestStage.None;
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
                 if(Settled || Local.Lifting) return $"Hold {FlightKey("Space",Btn.R2)} to lift off.";
                 float distance=course.magnitude;
@@ -571,7 +577,10 @@ namespace Heliopause
                         float tap=ProximityFlight.LevelBrakeDistance(speed,Altitude,scale)+stop+MathF.Min(30,.5f*speed);
                         tap=MathF.Max(tap,returning?HomeCable.Length:nearOre);
                         if(!countdown || distance<=tap)
+                        {
+                            stage=QuestStage.BrakeNow;
                             return $"Tap {key} to brake near {target}.";
+                        }
                         if(ReleaseThrust() is string letGo) return $"{letGo}. Get ready to brake with {key}.";
                         float seconds=MathF.Ceiling(10*(distance-tap)/closing)/10;
                         return $"Coast. Brake with {key} in {seconds:0.0} s.";
@@ -620,7 +629,7 @@ namespace Heliopause
                 if(Local.Embedded) return Flight(!EngineOn?$"{FlightKey("I",Btn.Left)}   Start the engines.":$"Hold {FlightKey("Space",Btn.R2)} to pull free.");
                 if(!avionics.OreMode) return Flight(pad?$"{more}   Choose More, then Scanner mode.":$"{mode}   Switch the scanner to Ore.");
                 if(!float.IsPositiveInfinity(distance))
-                    return Flight(guided && !InOrbit?SurfaceFlight("the "+Crafting.Plain(ore).ToLowerInvariant(),course):Land(ore));
+                    return guided && !InOrbit?SurfaceFlight("the "+Crafting.Plain(ore).ToLowerInvariant(),course,gather:ore):Flight(Land(ore));
                 string name=Crafting.Plain(ore);
                 return Flight(Map.FollowedName(OceanWorld.World)==name?$"Fly to {name}.":sweepStep);
             }

@@ -14,6 +14,28 @@ namespace Heliopause
         public static double Time { get; private set; }
         public static double Mu(int world) => OceanWorld.Mu(world);
 
+        // Revision zero is the catalogue field. Only local objects feel the
+        // extra pull, never the worlds, the frame selection or the tide.
+        internal const int CurrentGravity=1;
+        internal const int DefaultGravity=0;
+        internal const int FadeTop=50000;
+        internal static int GravityRevision { get; set; } = DefaultGravity;
+        internal static bool LocalGravity => DefaultGravity!=0 && GravityRevision!=0;
+
+        static double ExtraGravity(int world,double height)
+        {
+            if(!LocalGravity || world!=0 || height>=FadeTop) return 0;
+            double t=Math.Max(0,(height-10000)/(FadeTop-10000));
+            double surface=OceanWorld.RadiusOf(world), scale=surface/(surface+height);
+            return 8*(1-t)*(1-t)*(1+2*t)*scale*scale;
+        }
+
+        internal static double GravityAt(int world,double height)
+        {
+            double radius=OceanWorld.RadiusOf(world)+height;
+            return Mu(world)/(radius*radius)+ExtraGravity(world,height);
+        }
+
         // Mean separations over the century of the table. Planets on different
         // rings pass one another and stand behind the star in turn, which fees
         // and safe orbits must not follow. The last row is the star's.
@@ -144,6 +166,15 @@ namespace Heliopause
         // difference between its pull on the ship and its pull on the world.
         internal static double3 Acceleration(int world,double3 position,double epoch,out int dominant)
         {
+            var field=CatalogueAcceleration(world,position,epoch,out dominant);
+            if(!LocalGravity || world!=0) return field;
+            double radius=math.max(1,math.length(position));
+            double extra=ExtraGravity(world,radius-OceanWorld.RadiusOf(world));
+            return extra==0 ? field : field-position*(extra/radius);
+        }
+
+        static double3 CatalogueAcceleration(int world,double3 position,double epoch,out int dominant)
+        {
             var at=Ephemeris.Places(epoch);
             var centre=at[world];
             double near=math.max(1,math.lengthsq(position)),pull=1.1*Claim(world)*Mu(world)/near;
@@ -174,7 +205,7 @@ namespace Heliopause
         internal static double3 Tide(int world,double3 position,double epoch)
         {
             double r=math.max(1,math.length(position));
-            return Acceleration(world,position,epoch,out _)+position*(Mu(world)/(r*r*r));
+            return CatalogueAcceleration(world,position,epoch,out _)+position*(Mu(world)/(r*r*r));
         }
     }
 }

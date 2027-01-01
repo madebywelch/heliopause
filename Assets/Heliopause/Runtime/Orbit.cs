@@ -47,11 +47,8 @@ namespace Heliopause
 
         public Vector3 LocalGravity => Local(BinarySystem.Acceleration(World,position,Epoch,out _));
 
-        public static float GravityAt(double altitude)
-        {
-            double radius=OceanWorld.Radius+altitude;
-            return (float)(BinarySystem.Mu(OceanWorld.World)/(radius*radius));
-        }
+        public static float GravityAt(double altitude) =>
+            (float)BinarySystem.GravityAt(OceanWorld.World,altitude);
 
         // Everything that pulls on a thing near the ground, in its east, up and
         // north. The other worlds and the star add up to one per cent.

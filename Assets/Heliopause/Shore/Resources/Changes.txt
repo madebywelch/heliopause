@@ -1,3 +1,24 @@
+0535
+- Tools, machines and the flight panel show their own progress
+- Fixed a crash that stopped players from joining a dedicated server
+- Swift avoids flooded ports and has room to land near graphite
+- Swifts of other players keep their paint and lamps from afar
+- The Almanac shows how to plug in, brake and board Swift
+- Swift's fans have clamp rings and doors, her stern shows its pipes
+- Nearby tracks appear first when you join a busy world
+- Nearby miners' multi-tools take fewer draw calls to render
+- Hold C to settle Swift on the water with her legs up
+- Short power cable prompts guide you around Swift to the socket
+- Vesper's grass spreads farther in damp hollows and along woods
+- Swift sounds a warning when it's time to brake on approach
+- Fine crash dust hangs above Swift longer on Vesper
+- Holding Space in strong wind, your ship climbs straighter and faster
+- Your pack shows how to get back to full walking pace
+- The shelter and Swift now say "Close door" at the entrance
+- Printer quests guide you around Swift to the side door
+- The Builder clears the steel warning when you can draw a room again
+- Narrow streams sound quieter and brighter than broad rivers
+
 0534
 - Big groups of friends at work near you are lighter to draw
 - Press E anywhere on Swift's helm door to open or close it

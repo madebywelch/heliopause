@@ -49,12 +49,61 @@ namespace Heliopause
             }
         }
 
+        // The river mesh continues under the bank. Keep the ship's socket
+        // outside that strip and every collision triangle under Swift dry.
+        static bool DryBerth(LandingSite ship)
+        {
+            var port = ship.Pose * ShipType.Swift.Port.Contact;
+            if (Waterline(ship.East+port.x,ship.North+port.z)>0) return false;
+            for (int j=-8;j<=8;j+=Spacing)
+            for (int i=-4;i<=8;i+=Spacing)
+            {
+                var point = RiverTriangle(ship.East+i,ship.North+j);
+                if (point.x<=point.y) return false;
+            }
+            return true;
+        }
+
         internal static bool FitsCrew(LandingSite host, uint seed)
         {
             var sites = new LandingSite[FirstBerths];
             sites[0] = host;
             (range, cell, survey) = (NearRange, 0, seed);
-            return SurveyGroup(sites, 1) == sites.Length;
+            return SurveyGroup(sites, 1) == sites.Length && DryBerth(sites[1]);
+        }
+
+        // Check the actual list, without SurveyHome silently choosing the
+        // next slot or the bake writing replacement files into the project.
+        internal static void CheckListedStarts()
+        {
+            var room = new FirstRoom();
+            int failures = 0;
+            for (int i=0;i<places.Length;i++)
+            {
+                var (x,z) = places[i];
+                Reserve(null);
+                if (!Fits(x,z,out var site))
+                {
+                    Debug.LogError($"Landing {i+1} at {x},{z} fails Swift touchdown");
+                    failures++;
+                    continue;
+                }
+                Current = site;
+                void Require(bool ok,string what)
+                {
+                    if (ok) return;
+                    Debug.LogError($"Landing {i+1} at {x},{z} fails {what}");
+                    failures++;
+                }
+                Require(DryBerth(site),"dry ship and port");
+                Require(FitsCrew(site,(uint)i+1),"crew berths");
+                var ore = Strata.AroundLanding(x,z);
+                Require(ore.Ready,"first scan");
+                if (ore.Iron<=150) Require(room.PoweredStart(site),"iron and powered shelter");
+                Require(LandingReach.Serves(site,out string fault),fault);
+            }
+            if (failures>0 || places.Length==0) throw new InvalidOperationException($"{failures} faults in {places.Length} Swift landings");
+            Debug.Log($"PASS {places.Length} Swift landings, shelter, crew, ore and oil");
         }
 
         internal static IEnumerable<(LandingSite site, (float score,string row) rating)> Candidates()
@@ -83,7 +132,7 @@ namespace Heliopause
                 rating = default;
                 if (x < -edge || x >= edge || z < -edge || z >= edge || x%Spacing != 0 || z%Spacing != 0) return false;
                 refusal = "level ground";
-                if (used.Contains((x >> 8, z >> 8)) || !Fits(x, z, out site)) return false;
+                if (used.Contains((x >> 8, z >> 8)) || !Fits(x, z, out site) || !DryBerth(site)) return false;
                 refusal = "ore in reach";
                 var ore = Strata.AroundLanding(x,z);
                 if (!ore.Ready || ore.Iron>reach) return false;
@@ -94,8 +143,7 @@ namespace Heliopause
                 if (score<=0) return false;
                 refusal = "powered start";
                 if (!room.PoweredStart(site)) return false;
-                refusal = "room near the finds";
-                if (!LandingReach.Serves(site)) return false;
+                if (!LandingReach.Serves(site,out refusal)) return false;
                 refusal = "crew berths";
                 if (!FitsCrew(site, SiteSeed(0,x,z))) return false;
                 used.Add((x >> 8, z >> 8));
@@ -329,6 +377,30 @@ namespace Heliopause
             }
             float score=3*Math.Min(water,4)+Math.Min(far,6)+Math.Min(closeWood,4)+Math.Min(filled,12)+Math.Min(middle,5)+bed.Grass;
             return (score,FormattableString.Invariant($"{x},{z},{y:F2},{left},{right},{open},{near},{wood},{far},{water},{closeWood}"));
+        }
+
+        public static void CheckRivers()
+        {
+            var world = World;
+            var ship = Fleet.Chosen;
+            var trial = CragRule.Trial;
+            int revision = ReliefMap.Revision;
+            try
+            {
+                World = 0;
+                Fleet.Select(ShipType.Swift);
+                ReliefMap.Use(LandingSite.PreviewTerrain);
+                CragRule.Trial = (0,0,200000);
+                LandingSite.CheckListedStarts();
+            }
+            finally
+            {
+                CragRule.Trial = trial;
+                GroundLedger.Release();
+                ReliefMap.Use(revision);
+                Fleet.Select(ship);
+                World = world;
+            }
         }
 
         // Give the old Sounder record a mooring on each previous terrain.

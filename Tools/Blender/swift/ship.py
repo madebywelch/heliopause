@@ -68,6 +68,7 @@ BELL = dict(y=-4.47, z=2.02, r=.445, long=.92)
 # The cowl grows out of the shoulder of the stern and ends beyond the lip of the bell, so the drive sits in a pocket.
 # Half width, height above and below the axis: of its outer face at the rim, of the pocket at the rim and at its floor.
 COWL = dict(root=(-4.385, .085), end=.585, outer=(.80, .765, .745), mouth=(.725, .69, .67), floor=(.80, .765, .745))
+WEBS = (36, 144, 216, 324)                                           # the four that carry the collar of the bell, degrees up from starboard
 SOCKET = dict(y=-1.50, z=1.25)
 EYE = dict(y=3.13)
 
@@ -388,6 +389,7 @@ def engines():
             n = f"Engine {('fore', 'aft')[k]} {'starboard' if s > 0 else 'port'}"; fan = "Fan" + n[6:]; q = l.surf(); q.cut(lambda X, Y, Z: lo(Y + A_ - .004, F - .004 - Y))
             yoke(s, y, n)
             for g in strip(q, (F - .17, -A_ + .15), w=.004): g.emit("pod", n, "Pod skin"); g.rim(.012, "dark2", n, "Pod edge")
+            hullwork.pod_shell(l, n, s, (F - .17, -A_ + .15))
             [band(l, j, n) for j in (F - .17, -A_ + .15)]; p, f, b_ = Bit("Engine rings", .005, 2, n), Bit("Engine small", .002, 1, n), Bit("Fan", .002, 1, fan)
             p.lathe((0, F, 0), Y, [(r * .66, -.05), (r * .815, -.035), (r * .795, .018), (r * .72, .032), (r * .655, .004), (r * .635, -.08), (r * .63, -.30), (r * .66, -.30)], "bright", 72, True); p.lathe((0, F - .30, 0), Y, [(.002, -.012), (r * .66, -.012), (r * .66, .0), (.002, .0)], "black", 72); collar(p, l, F - .020, r * .70); collar(p, l, -A_ + .022, r * .60); p.lathe((0, -A_ + .10, 0), Y, [(.002, 0), (r * .60, 0), (r * .60, .010), (.002, .010)], "throat", 72); b_.lathe((0, F - .20, 0), Y, [(.088, -.10), (.086, .0), (.070, .07), (.036, .12), (.002, .135)], "orange2", 48)
             for i in range(17):
@@ -421,7 +423,7 @@ def stern_bell():
     c.lathe(o, -Y, [(.221, -.072), (.83, -.135), (.83, -.034), (.786, .021), (.708, .045),
                     (.64, .045), (.588, .018), (.235, .018)], "dark2", 96, True)
     c.ring(o, -Y, .593, .623, .008, .035, "blade", 84)
-    for angle in (36, 144, 216, 324):
+    for angle in WEBS:
         a = radians(angle)
         u, v = V((cos(a), 0, sin(a))), V((-sin(a), 0, cos(a)))
         def web(profile, half, mat):
@@ -430,6 +432,7 @@ def stern_bell():
         web([(.546, .006), (.80, .006), (.80, .335), (.466, .246), (.415, .246), (.415, .178)], .030, "bare")
         web([(.80, .322), (.80, .352), (.470, .265), (.424, .265), (.424, .238)], .070, "bare")
 
+    hullwork.stern_pocket(o, WEBS)
     hullwork.stern_cowl(hull, o, COWL)
 
 

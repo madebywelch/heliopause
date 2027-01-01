@@ -224,7 +224,7 @@ def tally(window, elapsed):
 
 def growth(pilots, values):
     """The power of the crowd that a counter follows over the three largest crowds."""
-    points = [(math.log(n), math.log(v)) for n, v in sorted(zip(pilots, values))[-3:] if v > 0]
+    points = [(math.log(n), math.log(v)) for n, v in sorted(zip(pilots, values))[-3:] if n > 0 and v > 0]
     if not any(values):
         return None, 'never happened'
     if len(points) < 2 or points[0][0] == points[-1][0]:

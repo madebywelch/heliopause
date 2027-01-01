@@ -243,7 +243,7 @@ namespace Heliopause
         }
 
         // A remote instrument shares the casting but no local scanner readings.
-        internal ClawMotion Remote(GripMode mode,Transform grip) => new(TakeClaw(grip),(ClawMode)mode);
+        internal ClawMotion Remote(GripMode mode,Transform grip) => new(TakeClaw(grip,SystemInfo.supportsInstancing),(ClawMode)mode);
 
         // The pump mesh starts at its feet. Both gloves meet the lifting bar.
         static void FitPump(Transform root)
@@ -604,6 +604,8 @@ namespace Heliopause
 
         public void Tick(float dt)
         {
+            // Crew.Present has settled the grips and the ore catches for this frame.
+            claw?.DrawRemote();
             PrepareRecipes();
             // Hand over one finished drawing a frame, normally behind the title.
             for(int i=1;i<drawings.Length;i++)
@@ -943,7 +945,7 @@ namespace Heliopause
             mount.localScale=left.Mount.localScale;
             mount.localPosition=grip*(mount.localScale.x/scale);
             hand.Pose((int)Tool.Mover,raised,scale,placed:true);
-            mover.Tick(game.Cutter.Doing,game.Cutter.Level,game.Cutter.Tint,dt);
+            mover.Tick(game.Cutter.Doing,game.Cutter.Level,game.Cutter.Tint,dt,game.Cutter.DigProgress);
         }
 
         // The builder's own small screen: the part, its weight and the stock.
@@ -955,6 +957,18 @@ namespace Heliopause
             Reading=build.DrawingSurvey?build.SurveySize:HomeWheel.Name(build.Kind);
             p.Text(-47,20,sized?$"ROOM  {build.Size.w} x {build.Size.d}":Reading.ToUpperInvariant(),10,White,false,94);
             p.Bar(-47,14,94,.5f,Grid);
+            if(build.Active && (build.Undoing>0 || build.Shutting))
+            {
+                bool removing=build.Undoing>0;
+                p.Text(-47,-1,removing?"REMOVING":$"{build.FramesLeft} LEFT",11,White);
+                if(removing)
+                {
+                    p.Bar(-47,-18,94,7,Grid);
+                    p.Bar(-47,-18,94*build.Undoing,7,Amber);
+                }
+                p.Present();
+                return;
+            }
             if(!game.Outside || game.InOrbit) p.Text(-47,-1,game.InOrbit?"LAND FIRST":"STEP OUTSIDE TO BUILD",9,Cyan,false,94);
             else if(build.DrawingSurvey) p.Text(-47,-1,game.Creative?"FREE":$"{build.SurveyKg:N0} kg",9,tint);
             else

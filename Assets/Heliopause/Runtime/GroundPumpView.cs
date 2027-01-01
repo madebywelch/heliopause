@@ -18,7 +18,8 @@ namespace Heliopause
         readonly List<Vector3> path=new(), inlet=new();
         Perch site;
         Vector3 intake, end;
-        float depth, level=-1;
+        readonly Plane[] frustum=new Plane[6];
+        float depth, level=-1, shaken;
         bool laid, plugged, shaking, surface;
 
         internal GroundPumpView(Transform parent)
@@ -65,7 +66,17 @@ namespace Heliopause
 
         bool Sunk(Vector3 p) => Floor(p)<Whole(p)-.15f;
 
-        internal void Show(GroundPump kit,Pose pose,float drop,bool shake,Vector3 port,Vector3 facing=default)
+        // Wider than the hose by more than it jumps, for its shadow and for a
+        // head that still turns in this frame.
+        bool Seen(Camera eyes)
+        {
+            var bounds=suction.Bounds;
+            bounds.Expand(4);
+            GeometryUtility.CalculateFrustumPlanes(eyes,frustum);
+            return GeometryUtility.TestPlanesAABB(frustum,bounds);
+        }
+
+        internal void Show(Camera eyes,GroundPump kit,Pose pose,float drop,bool shake,Vector3 port,Vector3 facing=default)
         {
             root.SetPositionAndRotation(pose.position,pose.rotation);
             bool moved=!site.Same(kit.Site);
@@ -129,7 +140,9 @@ namespace Heliopause
                     strainer.localPosition=tip;
                 }
             }
-            if(laid && (redraw || shake || shaking))
+            // A new route, the first jump and coming to rest are always drawn. In
+            // between it jumps only for eyes that see it, and not in a pause.
+            if(laid && (redraw || shake!=shaking || shake && shaken!=Time.time && Seen(eyes)))
             {
                 path.Clear();
                 for(int i=0;i<inlet.Count;i++)
@@ -142,6 +155,7 @@ namespace Heliopause
                 suction.Add(path,GroundKit.HoseRadius);
                 suction.Present();
                 shaking=shake;
+                shaken=Time.time;
             }
         }
 

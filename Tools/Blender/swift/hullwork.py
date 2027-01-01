@@ -63,16 +63,40 @@ def frame_point(hull, station, fraction, height):
     return V(((w + height) * r * cos(angle), y, zc + (up + height) * r * sin(angle)))
 
 
+def frame_profile(depth, sunk):
+    """Half of it from the edge to the middle of the cap: foot flange, web, rolled shoulder, then the cap, pressed in by `sunk` between its two rims."""
+    if kit.SLACK[0] >= .03: half = [(0, -.018), (.10, depth)]
+    elif kit.SLACK[0] >= .013: half = [(0, -.018), (.10, depth), (.25, depth), (.29, depth - sunk)]
+    else: half = [(0, -.018), (0, .025), (.09, .025), (.09, depth - .018), (.16, depth), (.25, depth), (.28, depth - sunk)]
+    return half + [(1 - f, h) for f, h in reversed(half)]
+
+
 def engine_frame(hull, seat, crown, depth):
-    """Boxed seat and continuous pressed cap. The returns bury in the shell on both sides."""
+    """Boxed seat and continuous pressed cap. The returns bury in the shell on both sides. The cap is stiffened by a pressed channel,
+    spliced where two lengths meet, and its foot is screwed down along both edges."""
     b = Bit("Pressings", .004, 1)
-    profile = [(0, -.018), (0, .025), (.09, .025), (.09, depth - .018),
-               (.16, depth), (.84, depth), (.91, depth - .018), (.91, .025), (1, .025), (1, -.018)]
-    if kit.SLACK[0] >= .013:
-        profile = [(0, -.018), (.10, depth), (.90, depth), (1, -.018)]
-    loops = [[frame_point(hull, station, f, h) for f, h in profile]
-             for station in frame_path(seat, crown, stations(36))]
+    path = list(frame_path(seat, crown, stations(36)))
+    middle = np.array([frame_point(hull, q, .5, depth) for q in path]); run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(middle, axis=0), axis=1))]
+    # Flat where the leg web and the engine arm run into the foot
+    loops = [[frame_point(hull, q, f, h) for f, h in frame_profile(depth, .018 * min(1, max(0, d - .10) / .16))] for q, d in zip(path, run)]
     b.loft(loops + [[V((-p.x, p.y, p.z)) for p in row] for row in reversed(loops[:-1])], "hull")
+    if kit.SLACK[0] > .01: return
+    def at(d, f, h):
+        rail = np.array([frame_point(hull, q, f, h) for q in path]); return V([np.interp(d, run, rail[:, k]) for k in range(3)])
+    screws = Bit("Frame screws", 0)
+    def screw(side, d, f, h):
+        if kit.SLACK[0] > .003: return
+        a, c = at(d, f, h - .004), at(d, f, h + .007); bolt(screws, V((side * a.x, a.y, a.z)), V((side * c.x, c.y, c.z)), .0095)
+    joints = [run[-1] * k for k in (.40, .78)]
+    for side in (1, -1):
+        for d in joints:
+            rows = [[at(d + m, f, h) for f, h in ((.12, depth - .030), (.12, depth - .003), (.17, depth + .008), (.83, depth + .008), (.88, depth - .003), (.88, depth - .030))] for m in (-.055, .055)]
+            b.loft([[V((side * p.x, p.y, p.z)) for p in row] for row in rows], "hull")
+            for m in (-.033, .033):
+                for f in (.22, .5, .78): screw(side, d + m, f, depth + .008)
+        count = round((run[-1] - .16) / .15)
+        for d in .10 + (np.arange(count) + .5) * (run[-1] - .10) / count:
+            for f in (.045, .955): screw(side, d, f, .025)
 
 
 def side_beams(hull, belly, aft, fore, stair, channel, neck, clearance):
@@ -160,6 +184,68 @@ def stern_cowl(hull, o, size):
             h = .040 * min(1, .25 + k / .16, .10 + (.97 - k) / .22); w = .085 - .020 * k
             loops.append([skin(t + e * w, k, r) for e, r in ((-1, -.014), (-1, .008), (-.66, .008), (-.50, h), (.50, h), (.66, .008), (1, .008), (1, -.014))])
         b.loft(loops, "hull")
+
+
+def stern_pocket(o, webs):
+    """What fills the pocket between the bell and its cowl: shields over the seat, each a casting with a raised plate screwed on it, and the
+    ring that feeds coolant into the wall of the bell. Distances run aft from the end plate. Everything stays outside the bore and clear of the webs."""
+    if kit.SLACK[0] > .03: return
+    far = kit.SLACK[0] >= .013; b, small = Bit("Stern bell", .003, 1), Bit("Stern bell", 0)
+    at = lambda t, r, depth: o + V((cos(t) * r, -depth, sin(t) * r))
+    def sector(t0, t1, gap, profile, mat):
+        """A piece of a ring. Its ends stand square to the joint, so that the joint is as wide outside as inside."""
+        n = max(2, round((t1 - t0) / radians(14 if far else 7))); ends = lambda r: (t0 + gap / r, t1 - gap / r)
+        b.loft([[at(e0 + (e1 - e0) * k, r, d) for r, d in profile for e0, e1 in (ends(r),)] for k in np.linspace(0, 1, n + 1)], mat)
+    turns = [radians(a) for a in webs]
+    for t0, t1 in zip(turns, turns[1:] + [turns[0] + tau]):
+        t0, t1 = t0 + .050 / .47, t1 - .050 / .47; count = 1 if far else round((t1 - t0) / radians(30))
+        for i in range(count):
+            a, c = (t0 + (t1 - t0) * k / count for k in (i, i + 1))
+            sector(a, c, .005, [(.668, .025), (.668, .060), (.655, .105), (.600, .135), (.500, .165), (.462, .155), (.462, .005)], "blade")
+            sector(a, c, .024, [(.618, .115), (.610, .142), (.508, .176), (.498, .155)], "yoke web")          # a matt coat: bare metal in there mirrors the dark
+            if kit.SLACK[0] > .003: continue
+            for r, d in ((.590, .1485), (.528, .1695)):
+                for t in (a + .046 / r, c - .046 / r): bolt(small, at(t, r, d - .008), at(t, r + .002, d + .006), .009)
+    ring, depth, r = .474, .318, .020
+    n = kit.sides(r, 14); small.loft([[at(t, ring + r * cos(q), depth + r * sin(q)) for q in np.arange(n) * tau / n] for t in np.arange(stations(72)) * tau / stations(72)], "bright", closed=True)
+    if far: return
+    for t in turns: small.beam(at(t, .458, .255), at(t, .472, .322), .034, .020, "dark2", V((cos(t), 0, sin(t))))          # saddles on the webs
+    for t in (np.arange(20) + .5) * tau / 20: small.cyl(at(t, .466, .322), at(t, .411, .332), .009, "bright", 10)
+    for t in (radians(a) for a in (78, 192, 258, 12)):
+        small.tube([at(t, .585, .11), at(t, .585, .20), at(t, .570, .275), at(t, .530, .312), at(t, ring, depth)], .015, "bright", 12, 5)
+        small.cyl(at(t, .585, .125), at(t, .585, .166), .030, "dark2", 20); small.cyl(at(t, .505, depth - .001), at(t, .495, depth), .024, "dark2", 16)
+
+
+def pod_shell(l, name, side, joints):
+    """What holds the skin of an engine together: a clamp ring round each joint, drawn tight by a bolt, and two hinged doors to its works on the side
+    away from the hull, where the bush of the yoke leaves room. side says where outboard is."""
+    if kit.SLACK[0] > .03: return
+    b, small = Bit("Pod plates", .002, 1, name), Bit("Pod plates", 0, 1, name)
+    def skin(y, t, proud):
+        """A point of the skin at an angle up from outboard, and the way out."""
+        zc, w, up, dn, nu, nd = l.row(y); c, s = cos(t), sin(t); r = ((abs(c) / w) ** nu + (abs(s) / up) ** nu) ** (-1 / nu)
+        p = V((side * r * c, y, zc + r * s)); n = V((side * np.sign(c) * abs(r * c / w) ** (nu - 1) / w, 0, np.sign(s) * abs(r * s / up) ** (nu - 1) / up)).normalized(); return p + n * proud, n
+    for y in joints:
+        profile = ((-.022, -.005), (-.022, .006), (-.011, .007), (-.007, .012), (.007, .012), (.011, .007), (.022, .006), (.022, -.005)) if kit.SLACK[0] < .003 else ((-.022, -.005), (-.020, .009), (.020, .009), (.022, -.005))
+        b.loft([[skin(y + m, t, h)[0] for m, h in profile] for t in np.arange(stations(96)) * tau / stations(96)], "bare", closed=True)
+        if kit.SLACK[0] > .003: continue
+        t = radians(-40); lugs = [skin(y, t + e * .050, .016) for e in (1, -1)]
+        for p, n in lugs: small.beam(p - n * .012, p + n * .012, .030, .012, "bare", lugs[0][0] - lugs[1][0])
+        d = (lugs[0][0] - lugs[1][0]).normalized(); small.cyl(lugs[1][0] - d * .016, lugs[0][0] + d * .016, .006, "bright", 8)
+    if kit.SLACK[0] > .01: return
+    lid = Loft(l.K, 48, 110, 0, 1); ym, hy, hu = (joints[0] + joints[1]) / 2, abs(joints[0] - joints[1]) / 2 - .060, .145
+    for t in (radians(52), radians(-52)):
+        door = lambda X, Y, Z, t=t: where(X * side > 0, rect((np.arctan2(Z, X * side) - t) * POD_R, Y, 0, ym, hu, hy, .045))
+        g = lid.surf(-.0015); g.cut(lambda *p: door(*p) + .007); g.cut(lambda *p: .010 - door(*p)); sheet(b, g, .0015, "black", .002)          # not as deep as the door, or their undersides share a plane
+        g = lid.surf(-.007); g.cut(door); sheet(b, g, .007, "pod")
+        if kit.SLACK[0] > .003: continue
+        up = 1 if t > 0 else -1                                      # hinged on the edge by the bush, opened at the far one
+        for y in (ym - hy * .55, ym + hy * .55):
+            p, _ = skin(y, t - up * hu / POD_R, .006); small.cyl(p - Y * .032, p + Y * .032, .008, "bare", 10)
+            p, n = skin(y, t + up * (hu - .024) / POD_R, .0); bolt(small, p + n * .003, p + n * .0095, .011)
+
+
+POD_R = .415                                                         # the doors are measured along the skin
 
 
 def silhouette(hull, arches, hoop, ends):

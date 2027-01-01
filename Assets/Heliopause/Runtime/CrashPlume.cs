@@ -17,6 +17,7 @@ namespace Heliopause
         {
             internal Vector3 p, v;
             internal float age, life, size, seed, load;
+            internal bool burst;
         }
 
         readonly Parcel[] dust=new Parcel[Puffs], clods=new Parcel[Clods];
@@ -173,7 +174,7 @@ namespace Heliopause
                 var out_=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
                 dust[dustCount++]=new Parcel { p=mouth+out_*(ring*(.6f+.7f*Unit()))+Vector3.up*(.4f+Unit()),
                     v=out_*(lift*(.25f+.55f*u))+Vector3.up*(lift*(.2f+1.0f*Unit()*Unit()))+course*(.12f*Unit()),
-                    life=(9+17*Unit())/Mathf.Sqrt(Mathf.Max(.4f,Orbit.GravityAt(0)/1.8f)), size=2.6f+6*Unit()+.10f*lift, seed=Unit(), load=load*(.55f+.45f*Unit()) };
+                    burst=true, life=(9+17*Unit())/Mathf.Sqrt(Mathf.Max(.4f,Orbit.GravityAt(0)/1.8f)), size=2.6f+6*Unit()+.10f*lift, seed=Unit(), load=load*(.55f+.45f*Unit()) };
             }
             for(int i=0;i<lumps && clodCount<Clods;i++)
             {
@@ -509,6 +510,9 @@ namespace Heliopause
             crust.Tick(game,echoed ? 1-split.enter : flight.Given,echoed ? 0 : flight.Leaping,dt);
             Stream(dt);
             var g=Vector3.down*Orbit.GravityAt(0);
+            // Above Vesper's original pull, burst lifetime shrinks with the square
+            // root of gravity. Speed up settling by the same factor over that fade.
+            var burstPull=OceanWorld.World==0 && -g.y>1.8f ? g/Mathf.Sqrt(-g.y/1.8f) : g;
             bool open=!OceanWorld.HasAir(OceanWorld.World);
             float air=Mathf.Max(.03f,Squall.DensityAt(0));
             var wind=game.weather.Airflow.Wind*.55f;
@@ -529,7 +533,7 @@ namespace Heliopause
                 }
                 // Fine soil gives up its speed to the air, then only sinks.
                 float slow=1-Mathf.Exp(-dt*1.5f*air);
-                puff.v+=slow*(wind+g*(.22f/air)-puff.v);
+                puff.v+=slow*(wind+(puff.burst ? burstPull : g)*(.22f/air)-puff.v);
                 puff.p+=puff.v*dt;
                 if(OceanWorld.TryFloor(east+puff.p.x,north+puff.p.z,out float floor) && puff.p.y+height<floor+.5f)
                 {

@@ -72,7 +72,7 @@ namespace Heliopause
         Matter Face(RaycastHit hit,out double3 probe,out bool block)
         {
             block=false;
-            if(hit.collider.name=="Fractured basalt" && game.weather.Islands.Block(hit,out var rock))
+            if(GroundBed.Stone(hit.collider) && game.weather.Islands.Block(hit,out var rock))
             {
                 probe=default;
                 if(rock.Gone) return Matter.Air;
@@ -96,7 +96,7 @@ namespace Heliopause
                 Strata.Near(World,point.x,point.z,7,faces);
             }
             if(faces.Count==0) return Matter.Air;
-            bool cap=hit.collider.name=="Fractured basalt";
+            bool cap=GroundBed.Stone(hit.collider);
             var block=cap?(Matter)Mathf.RoundToInt(hit.textureCoord.y):Matter.Air;
             if(cap && block<Matter.Quartz) return Matter.Air;
             var inward=(float3)(game.Rotation*-hit.normal);
@@ -150,7 +150,7 @@ namespace Heliopause
         {
             if(uncovering!=Matter.Air && !InSight(Scene(lipAt)-eye.position,eye.forward,false))
                 uncovering=Matter.Air;
-            if(mineral==Matter.Air && hit.collider && hit.collider.name!="Fractured basalt" && faces.Count>0)
+            if(mineral==Matter.Air && hit.collider && !GroundBed.Stone(hit.collider) && faces.Count>0)
             {
                 var point=Planet(hit.point);
                 mineral=Strata.Identify(World,point.x,point.z,(float)point.y,faces,out _);

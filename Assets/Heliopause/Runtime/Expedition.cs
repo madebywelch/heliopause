@@ -495,6 +495,7 @@ namespace Heliopause
             Map.Dispose();
             Marine?.Dispose();
             Crew?.Leave();
+            Hulls?.Dispose();
             Tools?.Dispose();
             Board?.Dispose();
             Home?.Dispose();
@@ -1121,8 +1122,8 @@ namespace Heliopause
             doorAimed=null;
             // Full hands have a line of their own, and it must not hide this one.
             CallingShip=called>0 || !Fall.AtDoor(out boardingDeck);
-            string action=!CallingShip ? "E   Climb aboard" : ShipComing ? "The ship is coming for you" : PickupPrompt;
-            if(called>0 && !ShipComing) action+=$"   {Mathf.FloorToInt(100*(float)called/CallHold)}%";
+            string action=!CallingShip ? "E   Climb aboard" : ShipComing ? "The ship is coming for you" : BareHands ? PickupPrompt : "Hold E   Call the ship to pick you up";
+            if(BareHands && called>0 && !ShipComing) action+=$"   {Mathf.FloorToInt(100*(float)called/CallHold)}%";
             if(Home.Carried!=null) action+="    Boarding drops the plug";
             Prompt=action+(Prompt.Length>0 ? "     "+Prompt : "");
         }
@@ -1821,6 +1822,8 @@ namespace Heliopause
         bool brakeUntilNeutral,waitForRollRelease;
         internal bool SafeBraking { get; private set; }
         internal bool SoftSink { get; private set; }
+        // With the legs up she waits above land until they are down. On water she floats without them.
+        internal bool SinkWaits => !GearDown && !WaterSite;
         bool LandingApproach => Fleet.Active==ShipType.Swift && !InOrbit && Hovering &&
             !WaterSite && !Local.Lifting && !Local.Tumbling && damage.LegsIntact>=3;
         internal bool LandingHoldAvailable => LandingApproach && GearDown;

@@ -144,7 +144,7 @@ const flight: { name: string; keys: string[]; does: string; sign: string; draw: 
   {
     name: "Fly",
     keys: ["W", "Mouse"],
-    does: "Hold W to go and turn with the mouse. Scroll the wheel down if it is too fast.",
+    does: "Turn with the mouse. Hold W to fly toward the mark. Release W before braking.",
     sign: "Release W and the ship coasts.",
     draw: (
       <>
@@ -155,8 +155,8 @@ const flight: { name: string; keys: string[]; does: string; sign: string; draw: 
   },
   {
     name: "Stop over open ground",
-    keys: ["X", "H"],
-    does: "Press X or H to brake above a flat clearing.",
+    keys: ["X"],
+    does: "At the brake cue, tap X once. If BRAKING already shows, wait.",
     sign: "Speed falls to zero and the ship holds position.",
     draw: (
       <>
@@ -169,7 +169,7 @@ const flight: { name: string; keys: string[]; does: string; sign: string; draw: 
   {
     name: "Land",
     keys: ["L", "C"],
-    does: "If GEAR UP shows, press L. Tap C to descend. You keep sinking, so brake early with X or H and tap C again.",
+    does: "At GEAR UP, lower the legs with L when prompted. At GEAR 4/4, leave them down. Follow the visor to tap C or hold C to land.",
     sign: "The legs take the weight. You have landed.",
     draw: (
       <>
@@ -185,8 +185,8 @@ function Flight() {
     <section className="chart" id="flight">
       <h2>Up and down again</h2>
       <p className="mb-6">
-        You wake up in the cabin. Look with the mouse and walk with <Key>W</Key> <Key>A</Key>{" "}
-        <Key>S</Key> <Key>D</Key>. If a wooden door is shut, look at it and press <Key>E</Key>.
+        Press <Key>E</Key> to leave the bunk. Look with the mouse and walk with <Key>W</Key>{" "}
+        <Key>A</Key> <Key>S</Key> <Key>D</Key>. To open a closed door, face it and tap <Key>E</Key>.
       </p>
       <svg width="0" height="0" className="absolute" aria-hidden="true">
         <marker

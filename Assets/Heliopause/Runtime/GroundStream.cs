@@ -50,7 +50,7 @@ namespace Heliopause
             internal float4? Load;
         }
 
-        internal static bool Iron(RaycastHit hit) => hit.collider.name=="Fractured basalt" &&
+        internal static bool Iron(RaycastHit hit) => GroundBed.Stone(hit.collider) &&
             (Matter)Mathf.RoundToInt(hit.textureCoord.y)==Matter.Iron;
 
         readonly Expedition game;
