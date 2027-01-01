@@ -39,7 +39,7 @@ Shader "Heliopause/Horizon"
             float4 _TerrainFocus;
             float _GroundRise;
             float4 _GroundObserver;
-            float _GroundCoverage;
+            float _GroundCoverage, _RiverTreeOn, _RiverActive;
             #include "../Shore/SeaOptics.hlsl"
             #include "../Shore/Relief.hlsl"
 
@@ -77,6 +77,17 @@ Shader "Heliopause/Horizon"
                 [branch] if (coast.x<44 && charted>0)
                 {
                     Lather rows = Foam(SurfFoam(ShoreWave(p,depth,coast),p,1,-depth),q,sun,pixel);
+                    // A crest crossing the submerged bank loses support along
+                    // its length. Sample both shoulders on the contact bed,
+                    // across the crest rather than up the beach.
+                    [branch] if (_RiverTreeOn>.5 && _RiverActive>.5 && rows.cover>0)
+                    {
+                        float2 away = Seaward(p);
+                        float2 along = 7*float2(-away.y,away.x)*rsqrt(max(.04,dot(away,away)));
+                        float deep = -min(SeaBed(p+along).x,SeaBed(p-along).x)-_SurfDomain.x;
+                        float drop = deep+SeaBed(p).x+_SurfDomain.x;
+                        rows.cover *= 1-charted*smoothstep(.12,1.25,drop)*smoothstep(.35,1.25,deep);
+                    }
                     surf.cover = lerp(surf.cover,rows.cover,charted);
                     surf.pile = lerp(surf.pile,rows.pile,charted);
                     surf.lit = lerp(surf.lit,rows.lit,charted);

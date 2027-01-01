@@ -16,6 +16,16 @@ namespace Heliopause
         static string Root=>Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
         static Expedition previous;
         static LandingSite exploration;
+        static float[] ground;
+
+        // Recover may reuse the saved deck. Sample the land independently.
+        static float[] Heights(LandingSite site)
+        {
+            var heights=new float[9];
+            for(int i=0;i<heights.Length;i++)
+                heights[i]=OceanWorld.IntactHeight(site.World,site.East+32*(i%3-1),site.North+32*(i/3-1),0);
+            return heights;
+        }
 
         public static void Run()
         {
@@ -60,8 +70,8 @@ namespace Heliopause
                 Expect(!game.AtTitle && string.IsNullOrEmpty(game.JourneyError),$"Entered flight {step} on {game.Hull.Name}");
                 Journey.Save(game);
                 var record=new JourneyStore(Root).Latest;
-                Expect(record!=null && record.Terrain==ReliefMap.Revision && record.Version==JourneyRecord.Schema,
-                    $"Flight {step} saved its terrain revision {ReliefMap.Revision}");
+                Expect(record!=null && record.Terrain==ReliefMap.Revision && record.Version==record.SchemaForOrders(),
+                    $"Flight {step} expected terrain {ReliefMap.Revision}, read {record?.Terrain} with schema {record?.Version}");
                 if(step==2)
                 {
                     Expect(game.Hull==ShipType.Dray && !OceanWorld.Highland(0),"The old flight resumed in Dray on the old terrain");
@@ -72,29 +82,41 @@ namespace Heliopause
                 if(step==3)
                 {
                     Expect(record.Terrain==2,$"New journeys should start on Vesper revision 2, got {record.Terrain}");
-                    // Recreate a journey started on the short-lived default in builds 0460 and 0461.
-                    ReliefMap.NewFlight=3;
+                    // Make a revision 2 fixture even after the shipping default moves on.
+                    ReliefMap.NewFlight=2;
                     game.OpenTitle();
                     game.NewJourney();
                     return;
                 }
-                if(step==4)
+                if(step==4 || step==6)
                 {
-                    Expect(record.Terrain==3,"The 0460 flight saved revision 3");
-                    ReliefMap.NewFlight=2;
+                    int terrain=step==4 ? 2 : 3;
+                    Expect(record.Terrain==terrain,$"Swift saved revision {terrain}");
                     exploration=LandingSite.Current;
                     Expect(game.Hull==ShipType.Swift && OceanWorld.Highland(0) && exploration.Valid,"Opening exploration replaced the old terrain");
+                    ground=Heights(exploration);
+                    ReliefMap.NewFlight=4;
                     game.OpenTitle();
                     game.ContinueJourney();
                     return;
                 }
-                if(step==5)
+                if(step==5 || step==7)
                 {
-                    Expect(record.Terrain==3,"Continue kept revision 3 after the new flight default changed");
+                    int terrain=step==5 ? 2 : 3;
+                    Expect(record.Terrain==terrain,$"Continue kept revision {terrain} with new flights set to 4");
                     var site=LandingSite.Current;
-                    Expect(exploration.Valid && site.Valid && Math.Abs(site.East-exploration.East)<.1 &&
-                        Math.Abs(site.North-exploration.North)<.1 && Mathf.Abs(site.Deck-exploration.Deck)<.15,
-                        "The repeated exploration kept its clearing and height");
+                    Expect(exploration.Valid && site.Valid && Math.Abs(site.East-exploration.East)<.001 &&
+                        Math.Abs(site.North-exploration.North)<.001 && Mathf.Abs(site.Deck-exploration.Deck)<.001,
+                        $"Revision {terrain} kept its clearing and height at {site.East},{site.North} deck {site.Deck:R}");
+                    Expect(Heights(exploration).AsSpan().SequenceEqual(ground),$"Revision {terrain} kept all nine ground heights");
+                    if(step==5)
+                    {
+                        // Recreate the short-lived default from builds 0460 and 0461.
+                        ReliefMap.NewFlight=3;
+                        game.OpenTitle();
+                        game.NewJourney();
+                        return;
+                    }
                     ReliefMap.NewFlight=1;
                     game.OpenTitle();
                     game.SettleOut();

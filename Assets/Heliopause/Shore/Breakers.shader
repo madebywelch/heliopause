@@ -169,7 +169,8 @@ Shader "Heliopause/Breakers"
                 float range = SeaRange();
                 // The outer band draws after the spherical sea in the skybox.
                 // Keep the close water opaque for cockpit glass and reflections.
-                float fade = smoothstep(.48*range,range,dist);
+                float oceanFade = smoothstep(.48*range,range,dist);
+                float fade = oceanFade;
                 bool river = _RiverSurface>.5;
                 if (river)
                 {
@@ -211,6 +212,15 @@ Shader "Heliopause/Breakers"
                 #endif
                 float2 coast = Coast(i.seaUV);
                 float column = standing-_SurfDomain.x-bed.x;
+                // Beyond the displaced grid the sky already draws the sea.
+                // Meet its coverage before the last river triangle, but only
+                // where the bed is submerged even without the river.
+                if (river && _RiverTreeOn>.5)
+                {
+                    float outlet = (1-smoothstep(.001,.45,standing))*smoothstep(0,.35,column-standing);
+                    fade = max(fade,oceanFade*outlet);
+                    clip(.99999-fade);
+                }
                 float pixel = max(length(ddx(i.seaUV)),length(ddy(i.seaUV)));
                 // The grid is too coarse for the front of a breaker. Take the
                 // shore wave from the exact place, as the ground does.

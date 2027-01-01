@@ -37,9 +37,9 @@ export default {
       picture: photos.builder,
     },
     {
-      // Runtime/CrewHomes.cs (InDoor, Doors), HomeField.cs (DoorMotion, Linger).
+      // Runtime/CrewHomes.cs (InDoor, Doors), HomeField.cs (DoorMotion, Linger), HomePower.cs (Closes).
       heading: "Set a door to close behind you",
-      body: "Stow the Builder and face a finished door. E opens or shuts it even during a blackout. Auto-close needs power. Hold E and point down, then release over “Auto-close on”. Repeat to turn it off. On a local crew server, the door waits for everyone. Move at least 1.5 m from the centre of the doorway. Once the last person steps clear, the door starts to shut after 1.6 seconds.",
+      body: "Stow the Builder and face a finished door from either side. Tap E to open or close it. Without power, you move it by hand. It slides more slowly and the motor stays silent.\nAuto-close needs power. Hold E and point down, then release over “Auto-close on”. Repeat to turn it off.\nMove at least 1.5 m from the centre of the doorway. On a local crew server, the door waits for everyone. Once the last person steps clear, the door starts to shut after 1.6 seconds.",
       picture: photos.yard,
     },
     {
