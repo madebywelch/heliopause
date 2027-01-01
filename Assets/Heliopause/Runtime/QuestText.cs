@@ -240,7 +240,7 @@ namespace Heliopause
                 if(quest==(int)Quest.Power && room && !away)
                 {
                     if(Build.StopJets(site) is string stop) return stop+".";
-                    if(!EngineOn && Local.Sprung) return "Wait for Swift to settle.";
+                    if(!EngineOn && (Local.Sprung || Local.Clearance<=1 && !WaterSite)) return "Wait for Swift to settle.";
                 }
                 if(InOrbit || WaterSite) return "Land Swift on solid ground.";
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
@@ -261,9 +261,61 @@ namespace Heliopause
                 return input.Go!=0 || input.Side!=0?"Release thrust":null;
             }
             string Braking() => ReleaseThrust() is string action?$"{action} while Swift brakes.":"Wait for Swift to slow down.";
+            string BrakeStep(bool landing)
+            {
+                if(SafeBraking) return Braking();
+                float limit=Local.Clearance<40 && WaterSite?HullDamage.WaterLimit:HullDamage.GearLimit;
+                bool falling=Local.Active && VerticalSpeed< -limit;
+                // Over the mark allow a controlled descent until the panel calls BRAKE NOW.
+                if(landing && falling)
+                {
+                    var mass=Mass;
+                    float drop=Avionics.VerticalBrakeDistance(PilotVelocity,Altitude,Rotation,
+                        mass.AccelerationScale*BoostGain,mass.Lift,mass.DragScale,EngineSpool);
+                    falling=Local.Clearance<=drop-VerticalSpeed*3;
+                }
+                if(Warning is { Seconds: >0 } || falling)
+                {
+                    if(Holding) return Braking();
+                    string brake=$"Tap {FlightKey("X",Btn.Circle)} to brake.";
+                    return ReleaseThrust() is string action?$"{action}. {brake}":brake;
+                }
+                return null;
+            }
+            string LevelStep()
+            {
+                // Steering cancels leveling, and a second press toggles it off.
+                if(Leveling) return "Wait for Swift to level out.";
+                if(UpsideDown && !Local.Sprung && !Local.Tumbling && !Waterborne)
+                    return pad?$"{more}   Choose More, then Level the ship.":$"{FlightKey("R",Btn.List)}   Level Swift.";
+                return null;
+            }
             string LandingStep()
             {
-                if(SafeBraking || !SoftSink && !Local.Sprung && (PilotSpeed>HullDamage.GearLimit || LandingHoldAvailable && !Holding))
+                if(BrakeStep(true) is string brake) return brake;
+                if(LevelStep() is string level) return level;
+                // Gear down from a hover puts Swift into the 1.8 m/s final descent.
+                // Leave a second to react and stop above the 40 m gear warning.
+                if(Fleet.Active==ShipType.Swift && Hovering && !InOrbit && !WaterSite &&
+                    !Local.Sprung && !Local.Lifting && !Local.Tumbling)
+                {
+                    var v=PilotVelocity;
+                    float down=MathF.Max(0,-v.y);
+                    float stop=40+down+ProximityFlight.BrakeDistance(down,Mass.AccelerationScale);
+                    bool stopped=PilotSpeed<=HullDamage.GearLimit;
+                    bool descending=!Holding && !GearDown && down>HullDamage.GearLimit &&
+                        v.x*v.x+v.z*v.z<=HullDamage.GearLimit*HullDamage.GearLimit;
+                    if(Local.Clearance>stop && (descending || stopped && Local.Clearance>65))
+                    {
+                        if(GearDown && !GearBlocked)
+                            return $"{FlightKey("L",Btn.Up)}   Raise the landing gear.";
+                        if(down>=8 && Hands.Climb>=0) return "Coast down over flat ground.";
+                        if(down>=15)
+                            return $"Release {FlightKey("C",Btn.L2)} to coast down.";
+                        return $"Hold {FlightKey("C",Btn.L2)} to descend.";
+                    }
+                }
+                if(!SoftSink && !Local.Sprung && (PilotSpeed>HullDamage.GearLimit || LandingHoldAvailable && !Holding))
                     return Holding?Braking():$"Tap {FlightKey("X",Btn.Circle)} to brake before landing.";
                 if(!GearDown && !GearBlocked)
                     return $"{FlightKey("L",Btn.Up)}   Lower the landing gear.";
@@ -275,20 +327,11 @@ namespace Heliopause
             {
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
                 if(Settled || Local.Lifting) return $"Hold {FlightKey("Space",Btn.R2)} to lift off.";
-                if(SafeBraking) return Braking();
-                // Match the flight panel's TERRAIN and descent brakes, including BRAKE NOW
-                // after the terrain forecast clears. They take priority even over landing.
-                float limit=Local.Clearance<40 && WaterSite?HullDamage.WaterLimit:HullDamage.GearLimit;
-                if(Warning is { Seconds: >0 } || Local.Active && VerticalSpeed< -limit)
-                {
-                    if(Holding) return Braking();
-                    string brake=$"Tap {FlightKey("X",Btn.Circle)} to brake.";
-                    return ReleaseThrust() is string action?$"{action}. {brake}":brake;
-                }
                 float distance=course.magnitude;
                 // Leave room for the power cable between Swift and the post.
                 float stop=returning?HomeCable.Length/2:25;
                 if(distance<(returning?HomeCable.Length-5:nearOre)) return LandingStep();
+                if(BrakeStep(false) is string brake) return brake;
 
                 var velocity=PilotVelocity;
                 float speed=MathF.Sqrt(velocity.x*velocity.x+velocity.z*velocity.z);
@@ -303,10 +346,7 @@ namespace Heliopause
                     float approach=ProximityFlight.LevelApproachDistance(speed,Altitude,Mass.AccelerationScale);
                     if(distance<=approach+stop) return $"Tap {FlightKey("X",Btn.Circle)} to brake near {target}.";
                 }
-                // Steering cancels leveling, and a second press toggles it off.
-                if(Leveling) return "Wait for Swift to level out.";
-                if(UpsideDown && !Local.Sprung && !Local.Tumbling && !Waterborne)
-                    return pad?$"{more}   Choose More, then Level the ship.":$"{FlightKey("R",Btn.List)}   Level Swift.";
+                if(LevelStep() is string level) return level;
                 string destination=returning?target:target+" mark";
                 float bearing=Mathf.Atan2(course.x,course.y)*Mathf.Rad2Deg;
                 float turn=Mathf.DeltaAngle(Attitude.x,bearing);
@@ -463,11 +503,28 @@ namespace Heliopause
             QuestStep ReturnHome()
             {
                 if(!room) return "Place the building.";
+                // HOLD can keep flight active at zero clearance. Finish the landing
+                // before judging the cable, even outside the usual approach radius.
+                if(home && idQuest==Quest.Power && Seat==Station.Helm && !InOrbit && !WaterSite)
+                {
+                    if(Settled && !site.Cable.Plugged && site.CableOutlet(out var postOutlet) &&
+                        Home.CableReach(site,FreightPeer,postOutlet,out _)==HomeRefusal.ShortCable && !Home.CableTarget(site,out _))
+                    {
+                        string move=EngineOn?$"Hold {FlightKey("Space",Btn.R2)} to lift off.":$"{FlightKey("I",Btn.Left)}   Start the engines.";
+                        return $"The {HomeCable.Length} m cable can’t reach Swift. Park closer to the {(shelter?"shelter":"power post")}. {move}";
+                    }
+                    if(!Local.Lifting && (Local.Sprung || Local.Clearance<=1)) return LeaveShip();
+                }
                 if(!away && (Settled || Seat!=Station.Helm)) return LeaveShip();
                 string name=Map.HomeLabel(site);
                 if(Seat!=Station.Helm || InOrbit) return $"Fly back to {name}.";
                 if(FrameStep() is string repair) return new QuestStep(repair,brace:true);
                 var course=FreightRoute.Offset(this,site.Anchor.East,site.Anchor.North);
+                if(idQuest==Quest.Power && site.CableOutlet(out var outlet))
+                {
+                    site.Plan(HomeField.Outlet(outlet),out double east,out double north);
+                    course=FreightRoute.Offset(this,east,north);
+                }
                 return SurfaceFlight(name,course,returning:true);
             }
             QuestStep Connect()

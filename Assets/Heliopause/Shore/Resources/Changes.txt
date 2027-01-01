@@ -1,3 +1,8 @@
+0493
+- Power the furnace warns when Swift is beyond cable reach
+- Swift's quests guide you down before you lower the landing gear
+- Swift's first low flight over Vesper runs more smoothly
+
 0492
 - Ferns and bushes leave paths through Vesper's preview woods
 

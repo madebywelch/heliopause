@@ -1799,7 +1799,7 @@ namespace Heliopause
             // at once. Plant one forecast patch per lower layer per frame.
             // Keep the full queue through any patch touching the visible
             // circle, even when the flight lead ranked a farther patch first.
-            if(world==0 && terrain==4 && species is >=1 and <=3 && draw && !firstView && !Nursed)
+            if(world==0 && terrain is 2 or 4 && species is >=1 and <=3 && draw && !firstView && !Nursed)
             {
                 float edge=reach+.71f*side;
                 while(queued>1)
