@@ -52,7 +52,8 @@ namespace Heliopause
         internal float OnFoot {get; private set;}
         float dangerLevel;
         float downpour, rumble, visor;
-        internal float HeelGain => Mathf.Lerp(1,.15f,OnFoot)*(1-rumble);
+        internal float ThunderGain => 1-rumble;
+        internal float HeelGain => Mathf.Lerp(1,.15f,OnFoot)*ThunderGain;
         float WeatherGain => 1-.8f*dangerLevel;
         internal float RainGain => WeatherGain*(1-.4f*rumble);
 

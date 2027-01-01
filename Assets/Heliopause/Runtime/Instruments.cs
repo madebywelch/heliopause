@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0526";
+        public const string BuildNumber="0527";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -361,6 +361,13 @@ namespace Heliopause
             if(!first.Success)
             {
                 Line(prompt,15,y,Ivory);
+                return;
+            }
+            // Printer and furnace put their reading before the action. Keep both on the aim line.
+            if(first.Index>0 && prompt[first.Index]=='\n' &&
+                (game.AtPrinter() || game.AtFurnace(out _,out _)))
+            {
+                Line(prompt[(first.Index+1)..]+"    "+prompt[..first.Index],17,y,Ivory);
                 return;
             }
             var next=first.NextMatch();

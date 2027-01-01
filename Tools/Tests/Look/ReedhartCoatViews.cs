@@ -50,6 +50,33 @@ namespace Heliopause
             finally { skin.SetFloat("_Locks",shipped); }
         }
 
+        // The same animal standing with its head up, as the game ships it, from 3 and 10 m.
+        [LookView("reedhart-stand")]
+        static IEnumerator ReedhartStand(Vector3 spot,Vector3 light)
+        {
+            deadline+=600;
+            using var s=new Scene();
+            yield return Settle(s,0,0,(float)(SunAt(24,true)-BinarySystem.Time));
+            Direct(s,LifeSeason.Plenty,new RunChecks.Leg(LifeStation.Lookout,s.E(58,0),s.N(58,0),9999,FaunaAct.Watch));
+            RunChecks.Family(s.Field,904,s.Kind,s.E(58,0),s.N(58,0),7,1);
+            yield return s.Until(()=>false,45,lives);
+            light=-RenderSettings.sun.transform.forward;
+            game.eyes.fieldOfView=50;
+            foreach(int metres in new[]{3,10})
+            {
+                var eye=CoatSeat(s,light,metres,out int who);
+                uint id=s.Field[who].Id;
+                for(int i=0;i<30 || ShaderUtil.anythingCompiling;i++)
+                {
+                    var aim=Mid(s,Mathf.Max(0,Find(s,id)),-1,.85f);
+                    game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye));
+                    yield return s.Frame(1f/240,lives);
+                }
+                Save($"reedhart-stand-{metres}m");
+                Debug.Log($"LOOK reedhart-stand {metres} m, {s.Field[Mathf.Max(0,Find(s,id))].Act}");
+            }
+        }
+
         // When the sun next passes this height over the shore that Settle takes.
         static double SunAt(float degrees,bool rising)
         {

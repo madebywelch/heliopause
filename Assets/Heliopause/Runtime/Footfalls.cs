@@ -251,10 +251,24 @@ namespace Heliopause
             // Bring out the contact in quiet stretches without crowding Landfall.
             if (game.sounds) loud *= 1 + .5f * game.sounds.Others;
             loud *= Outfits.Of(game.Outfit).Loud;
-            // Keep the heel under the rain and lose the toe in a full storm.
+            // Lift only the heel. Leave the toe under the rain.
             var storm = indoors ? null : game.weather.StormSound;
+            float dry = bank.gain * loud;
             loud *= storm?.HeelGain ?? 1;
-            voice.volume = bank.gain * loud;
+            float heel = bank.gain * loud;
+            if (game.Hull == ShipType.Swift && game.sounds && game.sounds.WorkshopLift > 0 &&
+                (bank == grass || bank == soil || bank == rock || bank == cabin))
+            {
+                float bed = WeatherBed(bank);
+                // A settled walk has about .30 gain against full rain (.29).
+                // Grass has a softer attack. Leave room for the working beam
+                // even when a pack hit halves its level.
+                float lift = bank == grass ? 14 : 11;
+                float ceiling = Mathf.Min(1, 1.6f * cues * game.sounds.GripLevel);
+                float contact = Mathf.Min(ceiling, dry * lift * bed) * (storm?.ThunderGain ?? 1);
+                heel = Mathf.Lerp(heel, Mathf.Max(heel, contact), game.sounds.WorkshopLift);
+            }
+            voice.volume = heel;
             voice.clip = clip;
             voice.timeSamples = bank.lead;
             voice.Play();
@@ -270,6 +284,19 @@ namespace Heliopause
             drag = (drag + 1) % scuffs.Length;
             Follow(toe, grit, side, loud * dragGain, Mathf.Lerp(.13f, .07f, pace));
             return clip;
+        }
+
+        float WeatherBed(Bank bank)
+        {
+            var weather = game.weather;
+            var storm = weather.StormSound;
+            if (storm == null) return 0;
+            // Air is 6 dB quieter than Rain. A closed visor replaces the wash
+            // with helmet drops, a sealed cabin hears rain through its skin.
+            float bed = Mathf.Max(.5f * storm.Wind.volume, storm.Rain.volume);
+            if (bank == cabin && !game.Outside)
+                return Mathf.Max(bed, game.sounds.Rooms?.RainAt(game.eyes.transform.position) ?? 0);
+            return Mathf.Max(bed, weather.Surroundings?.HelmetRain ?? 0);
         }
 
         void Follow(AudioSource voice, Bank bank, float pan, float gain, float delay)

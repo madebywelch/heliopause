@@ -25,23 +25,71 @@ namespace Heliopause
 
         // The quest mark on screen that E works on. A press that reaches nothing
         // near it says why.
-        const float MarkNear=3.5f, MarkAim=.35f;
-        (Vector3 at,string name,int frame) useMark;
-        bool idleHand;
+        const float MarkNear=3.5f;
+        (Vector3 at,string name,int frame,HomeField.View view,ushort fitting,bool helm) useMark;
+        string missedMark;
+        float missedUntil;
         internal static string StepCloser(string name) => "Step closer to the "+name;
-        internal void MarkForUse(Vector3 at,string name) => useMark=(at,name,Time.frameCount);
+        internal void MarkForUse(Vector3 at,string name,HomeField.View view=null,ushort fitting=0,bool helm=false) =>
+            useMark=(at,name,Time.frameCount,view,fitting,helm);
 
-        void AnswerMissedUse()
+        // Probe the same surfaces as E, without changing focus or extending the hand.
+        bool MeetsMark(Ray ray)
+        {
+            if(useMark.name=="printer") return !Full && Goods.Aim(ray,MarkNear);
+            if(useMark.helm) return !Outside && Feet.Grounded && Bay.Door.Aim(ray,MarkNear);
+            bool solid=Physics.Raycast(ray,out var hit,MarkNear,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            float clear=solid?hit.distance:MarkNear;
+            var view=useMark.view;
+            if(view==null) return MeetsHatch(ray,MarkNear,solid,hit);
+            if(!Outside || !view.Root || !view.Awake) return false;
+            if(useMark.name=="power cable")
+                return !Full && Home.AimPlug(ray,Mathf.Min(MarkNear,clear+.25f),out var plug) && plug==view;
+            if(useMark.name=="shelter socket")
+            {
+                var local=new Ray(view.Root.InverseTransformPoint(ray.origin),view.Root.InverseTransformDirection(ray.direction));
+                return view.Site.CableOutlet(out var post) && !view.Rising.ContainsKey(post.Id) &&
+                    PowerPort.Hit(HomeField.DoorPort(post),local,clear,out _);
+            }
+            if(useMark.name=="door")
+                foreach(var door in view.Doors)
+                    if(door.Key==useMark.fitting && door.Fitting==0 && InDoorGap(view,door,ray,clear)) return true;
+            if(!solid || !Home.Struck(hit,out var found,out var key,out var fitting) || found!=view) return false;
+            if(useMark.name=="door")
+                return fitting==0 && key==useMark.fitting && view.Site.Parts.TryGetValue(key,out var part) && HomeShape.Doorway(part.Kind) && !part.Framed;
+            return fitting==useMark.fitting && (useMark.name!="furnace" || !HandsFull);
+        }
+
+        void AnswerMissedUse(bool pressed)
         {
             // The display draws after this update, so its last mark is a frame old.
-            if(useMark.name==null || Time.frameCount-useMark.frame>1) return;
+            // Keep the answer in the aim slot only while the same miss still applies.
+            if(Time.frameCount-useMark.frame>1) useMark=default;
+            if(pressed) { missedMark=useMark.name; missedUntil=Time.time+3; }
+            if(missedMark==null) return;
+            if(Time.time>=missedUntil || missedMark!=useMark.name ||
+                focus!=Use.None || Prompt.Length!=0 || Target!=null || Build.Active ||
+                !Inventory.OnFoot(this) || Feet.OnBack || Walk.Floating || Fall.Loose)
+            {
+                missedMark=null;
+                return;
+            }
             var eye=eyes.transform;
             var way=useMark.at-eye.position;
-            if(way.sqrMagnitude>MarkNear*MarkNear) return;
-            bool aimed=Vector3.Dot(eye.forward,way)>0 && Vector3.Cross(eye.forward,way).sqrMagnitude<MarkAim*MarkAim;
-            // Elsewhere the same press was meant for the lamp in the hand.
-            if(CanSwitchLamp && !aimed) return;
-            Notify(aimed || way.sqrMagnitude>HandReach*HandReach ? StepCloser(useMark.name) : "Aim at the "+useMark.name);
+            if(way.sqrMagnitude<=MarkNear*MarkNear)
+            {
+                if(MeetsMark(new Ray(eye.position,eye.forward)))
+                {
+                    Prompt=StepCloser(missedMark);
+                    return;
+                }
+                if(!CanSwitchLamp && MeetsMark(new Ray(eye.position,way)))
+                {
+                    Prompt="Aim at the "+missedMark;
+                    return;
+                }
+            }
+            missedMark=null;
         }
 
         internal Quest QuestPin;
@@ -439,8 +487,8 @@ namespace Heliopause
                     firstStep=Mathf.Clamp(firstStep+(e.delta.y>0?1:-1),0,lastStep);
                     e.Use();
                 }
-                if(KitButton(new Rect(1020,y-37,100,34),"Earlier",focus:false)) firstStep=Mathf.Max(0,firstStep-1);
-                if(KitButton(new Rect(1130,y-37,100,34),"Later",focus:false)) firstStep=Mathf.Min(lastStep,firstStep+1);
+                if(KitButton(new Rect(1020,y-37,100,34),"Previous",focus:false)) firstStep=Mathf.Max(0,firstStep-1);
+                if(KitButton(new Rect(1130,y-37,100,34),"Next",focus:false)) firstStep=Mathf.Min(lastStep,firstStep+1);
                 Text(920,y-34,$"{firstStep+1} / {steps}",14,SteelText,90,true);
             }
             for(int i=firstStep;i<steps && y+heights[i]<=536;i++)
@@ -823,7 +871,8 @@ namespace Heliopause
         void DoorMark(float w,float h,float scale)
         {
             var point=game.steps.HatchBounds.center;
-            if(visorPlan.Brace && game.MarkHelmDoor)
+            bool helmDoor=visorPlan.Brace && game.MarkHelmDoor;
+            if(helmDoor)
             {
                 var helm=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Engineering));
                 foreach(var panel in helm.panels)
@@ -835,7 +884,7 @@ namespace Heliopause
                 foreach(var panel in hatch.panels)
                     if(panel.normal.x<0) { point=panel.position; break; }
             }
-            game.MarkForUse(point,"door");
+            game.MarkForUse(point,"door",helm:helmDoor);
             var mark=DrawPin(w,h,scale,point,"Door",Brass);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
@@ -1049,10 +1098,11 @@ namespace Heliopause
             return postGround;
         }
 
-        bool FurnaceEntrance(HomeField.View view,Vector3 furnace,out Vector3 at,out string name)
+        bool FurnaceEntrance(HomeField.View view,Vector3 furnace,out Vector3 at,out string name,out ushort key)
         {
             at=default;
             name=null;
+            key=0;
             if(game.Home.Here==view.Site || view.Site.RoomAt(furnace+Vector3.up*.35f) is not HomeShape.Room room) return false;
             var eye=view.Root.InverseTransformPoint(game.eyes.transform.position);
             float nearest=float.PositiveInfinity;
@@ -1063,6 +1113,7 @@ namespace Heliopause
                 var local=door.Pose.inverse.MultiplyPoint3x4(eye);
                 if(local.sqrMagnitude>=nearest) continue;
                 nearest=local.sqrMagnitude;
+                key=door.Key;
                 var target=Vector3.up*1.05f;
                 name=HomeShape.Name(view.Site.Parts[door.Key].Kind);
                 // A door projected through the back wall looks like an entrance there.
@@ -1088,17 +1139,19 @@ namespace Heliopause
                 game.Home.Of(site) is not { Awake:true } view || !view.Root) return;
             Vector3 at;
             string name,use=null;
+            ushort fitting=0;
             bool droppedCable=false,entrance=false;
             if(visorPlan.OvenId!=0)
             {
                 ushort id=visorPlan.OvenId;
                 if(!view.Stoves.TryGetValue(id,out var stove) || !stove.root || stove.model is not MakerFurnace ||
                     game.AtFurnace(out var aimed,out var fit) && aimed==view && fit.Id==id) return;
-                entrance=FurnaceEntrance(view,stove.root.localPosition,out at,out name);
+                entrance=FurnaceEntrance(view,stove.root.localPosition,out at,out name,out fitting);
                 // The mark at the corner only leads around it.
                 use=!entrance?"furnace":name=="Door around corner"?null:"door";
                 if(!entrance)
                 {
+                    fitting=id;
                     at=stove.root.TransformPoint(visorPlan.Output?stove.model.Tray:stove.model.Mouth);
                     name=visorPlan.Output?"Bars out":"Furnace";
                 }
@@ -1111,6 +1164,7 @@ namespace Heliopause
             }
             else
             {
+                fitting=post.Id;
                 bool free=visorPlan.Stage==QuestStage.Stow;
                 if(!free && (!HomeField.Cold(site) || game.PointingAtCable(site,post.Id))) return;
                 bool stow=game.Home.Carried==site && (free || game.Home.HighPort(site));
@@ -1119,7 +1173,7 @@ namespace Heliopause
                     if(!game.Home.CableTarget(site,out var port)) return;
                     at=view.Root.TransformPoint(port);
                     name="Ship socket";
-                    use="ship socket";
+                    // CarryPrompt owns the approach and the bearing.
                 }
                 else if(!stow && (site.Cable.Lies || site.Cable.Carrier>=0))
                 {
@@ -1142,7 +1196,7 @@ namespace Heliopause
                     use=post.Kind==HomeKind.FieldDoor?"shelter socket":"power post";
                 }
             }
-            if(use!=null) game.MarkForUse(at,use);
+            if(use!=null) game.MarkForUse(at,use,view,fitting);
             var mark=DrawPin(w,h,scale,at,name,Brass,top:178,keepLabel:droppedCable || entrance);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);

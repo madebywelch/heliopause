@@ -431,6 +431,12 @@ namespace Heliopause
             Expect(game.Walk.Floating && game.Walk.Position.magnitude>before+40 && game.Cruising && game.Prompt.Contains("Call the ship"),
                 $"after 6 s it is {game.Walk.Position.magnitude:F0} m away under cruise, and there is a way back, \"{game.Prompt}\"");
             Expect(game.Prompt.Contains("Hold E for 1s"),"the pickup says how long to hold");
+            if(game.Hull==ShipType.Swift)
+            {
+                var square=Array.FindAll(Heliopause.Hands.Rows,r=>(r.On & Ctx.Space)!=0 && r.Btn==Btn.Square && r.When?.Invoke(game)!=false);
+                Expect(square.Length==1 && square[0].Act==Act.Use && square[0].Hold==0,
+                    "adrift after Swift leaves, Square calls immediately without firing the down jets");
+            }
             Call(game,"Call",true,.75f);
             Call(game,"Focus");
             Expect(game.Prompt.Contains("75%"),"the call shows progress before it is sent");

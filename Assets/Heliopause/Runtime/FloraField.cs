@@ -802,7 +802,8 @@ namespace Heliopause
         {
             bool lichen=World==2 && species==2;
             return RootBed(x,z,species,lichen,-1,out y,out normal) &&
-                !OverlapsRock(x,z,species==0?TreeRockClearance:lichen?Raintripe.Reach:.16f);
+                !OverlapsRock(x,z,species==0?TreeRockClearance:lichen?Raintripe.Reach:.16f) &&
+                (World!=0 || species!=3 || !OverlapsLooseStone(x,z,.16f));
         }
 
         static bool RootBed(double x,double z,int species,bool lichen,int survey,out float y,out Vector3 normal) =>

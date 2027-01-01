@@ -159,6 +159,8 @@ namespace Heliopause
         static Material Surface(string name,Kind kind,uint low,uint high,float rough)
         {
             var m=HullFinish.Create(name,kind,HullFinish.Place.Home,HullFinish.Rgb(low),HullFinish.Rgb(high),0,rough,0);
+            // Even low wear can chip through the paint where the grunge map peaks.
+            m.SetFloat("_Wear",0);
             m.enableInstancing=true;
             return m;
         }

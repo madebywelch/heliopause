@@ -171,10 +171,10 @@ namespace Heliopause
         static Material[] Coatings()
         {
             if(coats!=null && coats[0]) return coats;
-            Material Make(string name,Kind kind,uint hex,float roughness,float coat=0,float wear=1,float soil=.5f)
+            Material Make(string name,Kind kind,uint hex,float roughness,float coat,float soil)
             {
                 var m=HullFinish.Create("Robot "+name,kind,HullFinish.Place.Case,HullFinish.Rgb(hex),HullFinish.Rgb(hex),0,roughness,coat);
-                if(m.GetFloat("_Wear")>0) m.SetFloat("_Wear",wear);
+                m.SetFloat("_Wear",0);
                 m.SetFloat("_Soil",soil);
                 m.SetFloat("_Handled",1);
                 return m;
@@ -182,15 +182,15 @@ namespace Heliopause
             // In the order of FINISH in robot.py. The ring and the lamp belong to one robot each.
             coats=new[]
             {
-                Make("rubber",Kind.Rubber,0x343230,.62f,0,0,.8f), Make("iron",Kind.Paint,0x3b4042,.52f,0,.22f,.6f), Make("steel casting",Kind.Metal,0x5d6263,.46f,0,0,.7f),
-                Make("ochre",Kind.Paint,0xc48724,.44f,.12f,.38f,.6f), Make("dull ochre",Kind.Paint,0xa37224,.50f,.04f,.38f,.6f), Make("orange",Kind.Paint,0xd0591a,.42f,.16f,.18f,.35f),
-                Make("bright steel",Kind.Metal,0xb4b2aa,.28f,0,0,.3f), Make("window",Kind.Glaze,0x07090b,.14f,.6f,0,.1f), Make("copper",Kind.Metal,0xa4592c,.32f,0,0,.3f),
-                Make("scoured steel",Kind.Metal,0x807d76,.36f,0,0,.5f), Make("ceramic",Kind.Paint,0xb9a68c,.60f,0,.2f,.4f), null, null,
-                Make("zinc",Kind.Metal,0x85867f,.42f,0,0,.6f), Make("tread plate",Kind.Metal,0x7d7b74,.42f,0,.5f,.55f)
+                Make("rubber",Kind.Rubber,0x343230,.62f,0,.8f), Make("iron",Kind.Paint,0x3b4042,.52f,0,.6f), Make("steel casting",Kind.Metal,0x5d6263,.46f,0,.7f),
+                Make("ochre",Kind.Paint,0xc48724,.44f,.12f,.6f), Make("dull ochre",Kind.Paint,0xa37224,.50f,.04f,.6f), Make("orange",Kind.Paint,0xd0591a,.42f,.16f,.35f),
+                Make("bright steel",Kind.Metal,0xb4b2aa,.28f,0,.3f), Make("window",Kind.Glaze,0x07090b,.14f,.6f,.1f), Make("copper",Kind.Metal,0xa4592c,.32f,0,.3f),
+                Make("scoured steel",Kind.Metal,0x807d76,.36f,0,.5f), Make("ceramic",Kind.Paint,0xb9a68c,.60f,0,.4f), null, null,
+                Make("zinc",Kind.Metal,0x85867f,.42f,0,.6f), Make("tread plate",Kind.Metal,0x7d7b74,.42f,0,.55f)
             };
             // Blasted castings. The brushed grain is cut for sheets a metre wide.
             foreach(int i in new[]{2,6,9,13}) coats[i].SetFloat("_Relief",.035f);
-            Wire=Make("wire",Kind.Rubber,0xc4541a,.55f,0,0,.3f);
+            Wire=Make("wire",Kind.Rubber,0xc4541a,.55f,0,.3f);
             var grip=coats[14];
             grip.SetFloat("_Grain",HullFinish.Lozenges);
             grip.SetFloat("_Pitch",3.4f);

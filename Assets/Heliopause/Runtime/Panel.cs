@@ -123,7 +123,7 @@ namespace Heliopause
             }
         }
 
-        public void Text(float x,float y,string text,float size,Color c,bool center=false,float width=0)
+        public void Text(float x,float y,string text,float size,Color c,bool center=false,float width=0,bool keepHeight=false)
         {
             if(translateHints) text=Hands.Print(text);
             float scale=size/64;
@@ -135,13 +135,15 @@ namespace Heliopause
                 if(width>0 && advance>0) scale=Mathf.Min(scale,width/advance);
                 if(center) x-=advance*scale*.5f;
             }
+            // Condense long instrument readings without shrinking their digits.
+            float vertical=keepHeight?size/64:scale;
             foreach(var ch in text)
             {
                 if(!font.GetCharacterInfo(ch,out var g,64)) continue;
                 // A blank has a place in the atlas too, and its neighbours showed there as dots.
                 if(ch==' ') { x+=(g.advance+2)*scale; continue; }
                 float x0=x+g.minX*scale, x1=x+g.maxX*scale;
-                float y0=y+g.minY*scale, y1=y+g.maxY*scale;
+                float y0=y+g.minY*vertical, y1=y+g.maxY*vertical;
                 Quad(new(x0,y1),new(x1,y1),new(x1,y0),new(x0,y0),c);
                 // Carry the opposite corner too. The shader can then confine its
                 // filter to this glyph even when Unity rotates it in the atlas.

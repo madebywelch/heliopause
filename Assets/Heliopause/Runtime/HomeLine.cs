@@ -281,6 +281,8 @@ namespace Heliopause
                 var middle=v.Root.TransformPoint(at)-ray.origin;
                 float d=Vector3.Dot(middle,ray.direction);
                 if(d<=0 || d>reach || (middle-ray.direction*d).sqrMagnitude>.2f*.2f) continue;
+                // The aim tolerance may cross the floor beside the plug, never a wall in front of it.
+                if(Physics.Raycast(ray.origin,middle,middle.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
                 view=v;
                 return true;
             }

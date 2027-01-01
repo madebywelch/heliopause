@@ -1003,7 +1003,7 @@ namespace Heliopause
 
         // Lists that walk by line supply their own focus and handle the
         // confirm step once. Other windows use the Hands pointer as usual.
-        bool KitButton(Rect r,string label,bool primary=false,bool? focus=null,bool warn=false,bool? first=null,string name=null)
+        bool KitButton(Rect r,string label,bool primary=false,bool? focus=null,bool warn=false,bool? first=null,string name=null,int size=17)
         {
             if(!focus.HasValue) game.Hands.Offer(r,first ?? primary,name);
             bool hover=focus ?? game.Hands.On(r);
@@ -1012,7 +1012,7 @@ namespace Heliopause
             Plate(r,CabinLight.Alpha(fill,fill.a*presence));
             if(!primary) Plate(r,CabinLight.Alpha(hover || warn?accent:SteelText,presence),5,1);
             if(focus==true || hover && game.AtTitle && game.Hands.Directional) KitFocus(r);
-            Text(r.x,r.y+(r.height-31)*.5f,label,17,primary?Graphite:warn?accent:Ivory,r.width,true);
+            Text(r.x,r.y+(r.height-size-14)*.5f,label,size,primary?Graphite:warn?accent:Ivory,r.width,true);
             return focus.HasValue ? GUI.Button(r,GUIContent.none,GUIStyle.none) : game.Hands.Push(r);
         }
 
@@ -1575,7 +1575,13 @@ namespace Heliopause
             Text(337,80,kit.Weight,17,Ivory,110,true);
             Text(451,81,$"{100*pace:0}% pace",16,pace>.97f?SteelText:pace>.6f?Brass:CabinLight.Flare,136,true);
             Text(24,334,"Belt",19,Ivory,100);
-            if(!game.Hands.OnPad) Text(348,337,"Number keys equip belt items",14,SteelText,240,true);
+            if(kit.Dragging<0)
+            {
+                string hint=game.Hands.OnPad?
+                    $"Press {Hands.Sign(game.Settings.Physical(Ctx.Pack,Btn.Cross))} to take the selected belt item in hand":
+                    "Press a belt number to take that item in hand";
+                Text(216,337,hint,14,SteelText,371,true);
+            }
             Fill(24,457,563,1,Lip);
         }
 

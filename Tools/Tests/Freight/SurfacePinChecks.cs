@@ -70,6 +70,12 @@ namespace Heliopause
             bool course=game.Route.DestinationSet;
             var freight=game.Manifest.Count;
             PlaceNames();
+            Vector3 beside=Quaternion.Euler(0,3.1f,0)*Vector3.forward*82300;
+            Vector3 nearAim=Quaternion.Euler(-2.9f,0,0)*Vector3.forward*82300;
+            Require(Instruments.SmallHome(true,true,beside),"a quest mark leaves only the small house on foot");
+            Require(Instruments.SmallHome(true,false,nearAim) && !Instruments.SmallHome(true,false,beside),
+                "the Home caption returns beyond three degrees without a quest mark");
+            Require(!Instruments.SmallHome(false,false,nearAim),"aiming at Home keeps the helm caption");
             var shapes=new HashSet<string>();
             void CheckSign(PlaceKind kind,string name)
             {

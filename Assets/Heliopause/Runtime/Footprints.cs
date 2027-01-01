@@ -309,7 +309,10 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(!game || Count==0 && kept.Count==0 && !ruts.Any && !dents.Any) return;
+            // A settling shoe may have discarded the last provisional dent.
+            bool cleared=near!=null && !dents.Any && dents.Version!=dentSeen;
+            if(!game || Count==0 && kept.Count==0 && !ruts.Any && !dents.Any && !cleared) return;
+            dirty|=cleared;
             Tide();
             float dt=game.Halted ? 0 : Time.deltaTime;
             refresh+=dt;
@@ -374,7 +377,7 @@ namespace Heliopause
             if(under!=below) { below=under; dirty=true; }
             // A fresh ribbon starts under the wheels, where only the near map
             // is read. The broad maps take turns to catch up behind the rider.
-            bool close=near.Follow(x,z), broad=far.Follow(x,z), wide=ruts.Follow(x,z) || bare;
+            bool close=near.Follow(x,z), broad=far.Follow(x,z), wide=ruts.Follow(x,z) || bare || cleared;
             // Someone riding past at a distance needs them under the wheels.
             wait-=Time.deltaTime;
             late+=Time.deltaTime;

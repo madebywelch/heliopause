@@ -193,7 +193,7 @@ namespace Heliopause
                 Moving=aloft=false;
             }
 
-            internal float Press(Expedition game,in Sole sole,float kilograms,float dt)
+            internal float Press(Expedition game,in Sole sole,float kilograms,float dt,bool soilOnly=false)
             {
                 if(game.InOrbit || !float.IsFinite(sole.Position.sqrMagnitude) || !(kilograms>0)) return Lift(game,1);
                 if(!game.TryGetComponent<Footprints>(out var land)) land=game.gameObject.AddComponent<Footprints>();
@@ -203,8 +203,10 @@ namespace Heliopause
                 // A parked ship asks every frame and gets the same answer.
                 var tilt=game.Rotation*(sole.Rotation*Vector3.one);
                 float level=p.y+game.Local.Position.y;
-                if(floorRevision==RobotYard.FloorRevision && (alive || mark<0 && Time.time<review) && !Moving && Math.Abs(x0-restEast)+Math.Abs(z0-restNorth)+Mathf.Abs(level-restLevel)<.0005 &&
-                    (tilt-lean).sqrMagnitude<1e-7f && Mathf.Abs(kilograms-restLoad)<1) return Depth;
+                bool samePose=floorRevision==RobotYard.FloorRevision && (tilt-lean).sqrMagnitude<1e-7f &&
+                    Math.Abs(x0-restEast)+Math.Abs(z0-restNorth)+Mathf.Abs(level-restLevel)<.0005;
+                if(samePose && (alive || mark<0 && Time.time<review) && !Moving && Mathf.Abs(kilograms-restLoad)<1) return Depth;
+                bool inspect=soilOnly && (!alive || !samePose || review>0 && Time.time>=review);
                 floorRevision=RobotYard.FloorRevision;
                 (restEast,restNorth,restLevel,restLoad,lean)=(x0,z0,level,kilograms,tilt);
 
@@ -223,9 +225,28 @@ namespace Heliopause
                         if(steel) return Lift(game,1);
                         gaps[i]=.4f;
                     }
-                    else if(gaps[i]<near) (near,ground)=(gaps[i],hit);
+                    else
+                    {
+                        // Swift's rigid plate bridges a seam. A ledge within its
+                        // stroke supports the whole shoe, even if soil came first.
+                        if(inspect && gaps[i]<=sole.Rim)
+                        {
+                            var sample=GroundBed.Read(game,hit);
+                            if(sample.Surface==GroundBed.Kind.Rock || (sample.Hard>.5f && sample.Surface!=GroundBed.Kind.Shallow))
+                            {
+                                // Streamed ground can replace a provisional soft
+                                // contact during the settling review.
+                                if(alive && review>0 && Math.Abs(x0-east)+Math.Abs(z0-north)<.06)
+                                    land.dents.Discard(mark);
+                                Release(game);
+                                review=Time.time+2;
+                                return 0;
+                            }
+                        }
+                        if(gaps[i]<near) (near,ground)=(gaps[i],hit);
+                    }
                 }
-                if(near>.05f) return Lift(game,near);
+                if(near>(soilOnly ? sole.Rim : .05f)) return Lift(game,near);
 
                 // Along the longer side. On a hillside the other one is not
                 // square to it when both are seen from above.
@@ -428,6 +449,14 @@ namespace Heliopause
                 d.kilograms=Mathf.Max(d.kilograms,kilograms);
                 if(same) return;
                 (d.east,d.north,d.drift,d.yaw,d.front,d.back,d.slip)=(east+drift.x,north+drift.y,drift,yaw,front,back,slip);
+                Version++;
+            }
+
+            internal void Discard(int mark)
+            {
+                if(!Holds(mark)) return;
+                serials[mark%Capacity]=-1;
+                Count--;
                 Version++;
             }
 

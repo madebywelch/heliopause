@@ -38,7 +38,7 @@ namespace Heliopause
         Vector3 tip;
         protected override float Voice => .92f+.16f*Sin(share*2*PI)*Sin(share*2*PI);
 
-        internal MakerPrinter(Transform root,Pose? stand=null) : base(root,new(new(0,.335f,.205f),new(.82f,.67f,.41f)),false)
+        internal MakerPrinter(Transform root,Pose? stand=null,bool home=false) : base(root,new(new(0,.335f,.205f),new(.82f,.67f,.41f)),false)
         {
             this.stand=stand.GetValueOrDefault();
             if(stand is {} place) sound.FitCanister(place.position,Way[^1]*.001f);
@@ -52,6 +52,8 @@ namespace Heliopause
             finishes[Liner]=Surface("Printer liner",Kind.Paint,Aged.Entry,0x4b4f50,.62f,.3f);
             finishes[Bronze]=Surface("Printer bronze",Kind.Metal,Aged.Entry,0xb98a55,.34f,.3f,1);
             finishes[Pit]=Surface("Printer gap",Kind.Rubber,Aged.Entry,0x08090a,.8f,0);
+            if(home)
+                for(int i=Shell;i<=Pit;i++) finishes[i].SetFloat("_Wear",0);
             finishes[Strip]=strip=Lamp("Printer work light",new(.55f,.52f,.47f));
             finishes[Clear]=Glass("Printer glass",new(.02f,.03f,.03f,.10f));
 

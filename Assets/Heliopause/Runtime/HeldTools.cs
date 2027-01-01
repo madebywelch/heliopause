@@ -22,14 +22,14 @@ namespace Heliopause
         public bool Carrying => cargo && cargo.gameObject.activeSelf;
         readonly Transform[] items=new Transform[Stuff.Range];
         readonly Mesh[] meshes=new Mesh[Stuff.Range];
-        readonly Material[] finishes=new Material[14];
+        readonly Material[] finishes=new Material[15];
         readonly Material ink;
         readonly Texture2D[] portraits=new Texture2D[Stuff.Range];
         readonly Task<Color32[]>[] drawings=new Task<Color32[]>[Stuff.Range];
         // Parts of a home for the builder's wheel.
         readonly System.Collections.Generic.Dictionary<HomeKind,Texture2D> sketches=new();
         readonly System.Collections.Generic.Dictionary<HomeKind,Task<Color32[]>> sketching=new();
-        int sketched=-1;
+        int sketched=-1,recipeStarted,recipePrinted;
         readonly Panel display,gauge,card,oil;
         readonly OilCan can;
         readonly AudioSource glug;
@@ -179,6 +179,9 @@ namespace Heliopause
             Finish(Shine,"Lamp glass",0xfff1d2,0,.8f);
             finishes[Shine].EnableKeyword("_EMISSION");
             finishes[Shine].SetColor("_EmissionColor",new Color(1,.9f,.72f)*6);
+            // The rear light pipe follows daylight independently of the seven lenses.
+            finishes[LampIndicator]=new Material(Resources.Load<Shader>("MoverLamp")) { name="Lamp indicator" };
+            finishes[LampIndicator].SetColor("_Glow",new Color(.85f,.58f,.26f));
             Finish(Slate,"Cabin suit cloth",0x4a5860,0,.16f);
             Finish(Fawn,"Field suit cloth",0x7c776b,0,.16f);
             Finish(Rust,"Cold suit cloth",0x96481e,0,.16f);
@@ -315,6 +318,20 @@ namespace Heliopause
             image.SetPixels32(pixels);
             image.Apply(true,true);
             return image;
+        }
+
+        // Start when loading has supplied the home meshes. Read one casting and
+        // upload one finished picture per frame, without waiting for shading.
+        void PrepareRecipes()
+        {
+            var choices=HomeRecipe.Choices;
+            if(recipePrinted==choices.Length || HomeParts.Finish==null) return;
+            if(recipeStarted<choices.Length && sketched!=Time.frameCount)
+            {
+                var kind=choices[recipeStarted++];
+                if(!sketching.ContainsKey(kind)) Sketch(kind);
+            }
+            if(recipePrinted<recipeStarted && Sketch(choices[recipePrinted])) recipePrinted++;
         }
 
         // One is read a frame and drawn on another thread, like the tools.
@@ -575,6 +592,7 @@ namespace Heliopause
 
         public void Tick(float dt)
         {
+            PrepareRecipes();
             // Hand over one finished drawing a frame, normally behind the title.
             for(int i=1;i<drawings.Length;i++)
                 if(drawings[i]?.IsCompleted==true) { Portrait((Tool)i); break; }

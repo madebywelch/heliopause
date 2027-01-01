@@ -43,17 +43,19 @@ namespace Heliopause
         {
             if(light.enabled==on) return;
             light.enabled=on;
-            // The lenses and rear indicator share one finish. Leave other lamps untouched.
+            // Switch both finishes on this lamp alone.
             var housing=light.transform.parent.GetComponent<MeshRenderer>();
-            int glass=System.Array.IndexOf(housing.sharedMaterials,finishes[Shine]);
+            var materials=housing.sharedMaterials;
             MaterialPropertyBlock dark=null;
             if(!on)
             {
                 dark=new MaterialPropertyBlock();
                 dark.SetColor("_EmissionColor",Color.black);
+                dark.SetColor("_Glow",Color.black);
                 dark.SetColor("_BaseColor",new Color(.07f,.09f,.1f));
             }
-            housing.SetPropertyBlock(dark,glass);
+            housing.SetPropertyBlock(dark,System.Array.IndexOf(materials,finishes[Shine]));
+            housing.SetPropertyBlock(dark,System.Array.IndexOf(materials,finishes[LampIndicator]));
         }
 
         float reached=8;

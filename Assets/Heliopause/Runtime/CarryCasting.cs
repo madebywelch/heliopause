@@ -17,6 +17,8 @@ namespace Heliopause
         internal static FreightCasting DrawCharge() { var c=new Casting(); c.Charge(default,Quaternion.identity); return c; }
         internal static FreightCasting DrawFoamHead(Vector3 at) { var c=new Casting(); c.FoamHead(at); return c; }
 
+        const int LampIndicator=14;
+
         sealed partial class Casting
         {
             // Lights the way. After cordless work lights and the hand lamps of railway men:
@@ -62,7 +64,7 @@ namespace Heliopause
                 Loft(Alloy,axis,Back,Rect(50,40,7),true,new(0,46.6f),new(0,50,1.4f),new(-2.4f,50));
                 for(int s=-1;s<=1;s+=2) for(int h=-1;h<=1;h+=2) Screw(axis+new Vector3(s*19.6f,h*14.6f,-50),Back,5);
                 Loft(Rubber,axis+Vector3.up*4,Back,Rect(20,6,3),true,new(0,49),new(0,50.7f,.5f));
-                Loft(Shine,axis+Vector3.up*4,Back,Rect(15,2,1),true,new(0,50),new(0,51,.4f));
+                Loft(LampIndicator,axis+Vector3.up*4,Back,Rect(15,2,1),true,new(0,50),new(0,51,.4f));
 
                 // The hook, folded down on the shell.
                 for(int s=-1;s<=1;s+=2) Loft(Alloy,default,Side,Round(outline,true,new Vector3[]{new(-30,152,1),new(-10,152,1),new(-13,163,5),new(-27,163,5)}),true,

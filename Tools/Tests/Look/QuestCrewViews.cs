@@ -43,7 +43,7 @@ namespace Heliopause
                     game.QuestPin=i==3?Quest.Furnace:Quest.Lamp;
                     yield return Frames(25);
                     var plan=new QuestPlan(false,i==3?"A furnace at home":"A light to carry","",null,
-                        i<2?"Short 1 glass + 1 wire.":"","","",(false,new QuestStep(lines[i])));
+                        i<2?"You still need 1 glass and 1 wire.":"","","",(false,new QuestStep(lines[i])));
                     typeof(Instruments).GetField("visorPlan",Instance).SetValue(hud,plan);
                     typeof(Instruments).GetField("refreshQuest",Instance).SetValue(hud,float.PositiveInfinity);
                     yield return Frames(5);

@@ -1,3 +1,19 @@
+0527
+- Hollowheath and Ribbon Sedge now grow around loose basalt
+- Reedharts have a mane of hair, bony legs and a loose, flushed throat
+- Swift's feet leave prints in soft soil and keep rock unmarked
+- The hand lamp's rear light dims to amber at night
+- Left adrift, hold Square to call Swift. L2 slips undo fewer builds
+- On foot, the Home label stays clear of your aim and quest marks
+- Swift shows speed, height, ore and range in larger type
+- Step closer clears as soon as you can use the marked object
+- Footsteps sound clearer in wind and rain on Swift's first quests
+- Low flights over Keepnut shrubs use less memory
+- Friends tuck the claw beside their suit to clear walls
+- Craft pictures load earlier and Builder pictures fit the wheel
+- Quests say what you lack and the furnace shows what's melting
+- New walls and base equipment have clean, unchipped paint
+
 0526
 - A crewmate's first iron guides both Swift pilots to build
 - From the air, ferns and their shade now show between Vesper's trees

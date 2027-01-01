@@ -193,6 +193,7 @@ namespace Heliopause
                         clear++;
                         var at=g.pose*new Vector3(p.At.x+s.Root.x*p.Fall.x-s.Root.y*p.Fall.y,0,p.At.y+s.Root.x*p.Fall.y+s.Root.y*p.Fall.x);
                         Check(!OceanWorld.OverlapsRock(g.east+at.x,g.north+at.z,0),"a shoot stands in a boulder");
+                        Check(!OceanWorld.OverlapsLooseStone(g.east+at.x,g.north+at.z,0),"a shoot stands in loose basalt");
                     }
                 chosen??=g;
             }

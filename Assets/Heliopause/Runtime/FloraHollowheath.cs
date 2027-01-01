@@ -234,7 +234,8 @@ namespace Heliopause
                     }
                     soil[k]=h;
                     // Wide enough that no boulder slips between two nodes.
-                    free[k]=floor && !OverlapsRock(e,m,.40f) && !Scoured(e,m) && Habitat.Regrowth(e,m,1)>.09f;
+                    free[k]=floor && !OverlapsRock(e,m,.40f) && !OverlapsLooseStone(e,m,.40f) &&
+                        !Scoured(e,m) && Habitat.Regrowth(e,m,1)>.09f;
                 }
                 plant.soil=soil;
                 plant.free=free;

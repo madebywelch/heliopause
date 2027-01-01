@@ -378,6 +378,9 @@ namespace Heliopause
             {
                 if(!known || old.carrier!=peer || old.Sealed && old.reserveWh<=0 ||
                     Occupied(move.Bed,move.Donor)) return false;
+                // Recheck the snapped bed on streamed ground before releasing the plug.
+                SedgePoint(move.Bed,out double e,out double n);
+                if(!old.Shrub && World==0 && OverlapsLooseStone(e,n,.16f)) return false;
                 if(field)
                 {
                     if(field.ShootAt(move.Bed,out var bed)>=0 && move.Bed!=old.Bed) return false;
@@ -422,6 +425,8 @@ namespace Heliopause
             var plug=sedges[key];
             if(plug.OffGround || shrub && !KeepnutPair.Arrived || Homes.Overgrown(world,e,n,shrub?1:3) ||
                 !CachedFloor(e,n,out float y,out var normal)) return true;
+            // Keep the saved bed occupied while a stone or a rebuilding tile hides it.
+            if(!shrub && OverlapsLooseStone(e,n,.16f)) return true;
             if(plug.bloom && !MeadowPair.Arrived) return true;
             patch.flowers|=plug.bloom;
             var plant=PlugPlant(plug,a,u,v,e,n,y,normal);
@@ -625,6 +630,7 @@ namespace Heliopause
                 if(setting)
                 {
                     if(index>=0 || Beds(site).TryGetValue(site,out var key) && key!=held.Donor) continue;
+                    if(!shrub && OverlapsLooseStone(e,n,.16f)) continue;
                     move=held;
                     (move.bedX,move.bedZ,move.bedSite)=site;
                     move.carrier=-1;

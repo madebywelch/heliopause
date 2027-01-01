@@ -323,7 +323,11 @@ namespace Heliopause
             var on=For(b);
             if((r.On & on)==0 || game.Settings.Physical(on,r.Btn)!=b) return;
             int act=(int)r.Act;
-            if(r.Hold<0) { if(!now && since<Quick) fired[act]=true; return; }
+            if(r.Hold<0)
+            {
+                if(!now && since<Quick && !(r.Act==Act.TakeBack && game.Build.RemovalHold)) fired[act]=true;
+                return;
+            }
             if(!now) { if(r.Hold==0) freed[act]=true; return; }
             if(since>=r.Hold) kept[act]=true;
             if(r.Hold<=0) return;

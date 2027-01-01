@@ -20,7 +20,7 @@ Work in sketches. They skip the remesh and write no game files. The views are `s
 | `sculpt.py` | Signed distance shapes, the sampled volume and the skin pass. No species knowledge |
 | `build.py` | Remesh, unwrap, bake, bind, reduce and pack |
 | `anatomy.py` | Parts that several animals share: limbs, hooves, paws, jaw, eyes, ears, claws, horns, hair and the bone list |
-| `reedhart.py` | Vesper. A wary six-legged grazer on thin legs with a quill crest |
+| `reedhart.py` | Vesper. A wary six-legged grazer on thin legs with a mane of coarse hair |
 | `sailback.py` | Ochre. A low, sprawling, scaled browser with a sail on long spines and a fat tail |
 | `tidecrown.py` | Lumen. A six-legged wader with bare stilts, a drooping nose and a crown |
 | `frostback.py` | Rime. A humped, heavy grazer under a skirt of guard hair, with plough horns |

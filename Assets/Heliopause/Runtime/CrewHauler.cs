@@ -54,7 +54,8 @@ namespace Heliopause
                     {
                         var sole=gear[i].Underside(travel,normal);
                         sunk=shoes[i].Press(owner.game,new(owner.root.TransformPoint(sole.Position),owner.root.rotation*sole.Rotation,
-                            sole.Half,sole.Corner,false,owner.root.rotation*sole.Way,sole.Rim),set.Load(model.Type,travel),Time.deltaTime);
+                            sole.Half,sole.Corner,false,owner.root.rotation*sole.Way,sole.Rim),set.Load(model.Type,travel),Time.deltaTime,
+                            soilOnly:model.Type==ShipType.Swift);
                     }
                     else sunk=shoes[i].Lift(owner.game,limit-travel);
                 }

@@ -934,6 +934,7 @@ namespace Heliopause
             Resources.Load<UnityEngine.Audio.AudioMixer>("SwiftWorkshop").FindMatchingGroups("Master")[0];
 
         float workshopDb;
+        internal float WorkshopLift => workshopDb/14f;
         void PlayScore(float gain)
         {
             director??=new MusicDirector(game,music);

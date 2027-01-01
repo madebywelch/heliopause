@@ -335,6 +335,14 @@ namespace Heliopause
             emitter.Yield=owner.Yield;
         }
 
+        // Both rain loops use logarithmic distance rolloff.
+        internal float RainAt(Vector3 ear)
+        {
+            float Heard(AudioSource source) => source.volume*source.minDistance/
+                Mathf.Max(source.minDistance,Vector3.Distance(ear,source.transform.position));
+            return Mathf.Max(Heard(glass.Source),.7f*Heard(plate.Source));
+        }
+
         void Cloud(Squall sky,float dt)
         {
             float mix=game.InOrbit || game.Below ? 0 : game.Settings.weather*owner.Others;

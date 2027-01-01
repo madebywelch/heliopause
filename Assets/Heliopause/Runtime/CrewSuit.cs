@@ -233,7 +233,9 @@ namespace Heliopause
             if(!body.gameObject.activeSelf) body.gameObject.SetActive(true);
             float step=Clamp(dt,0,.15f);
             loadStep=step;
-            clawTuck=tie.Hands.Tuck/15f;
+            // The wearer scales the tool almost to zero. At half reach
+            // the full-size claw already needs to be alongside the suit.
+            clawTuck=Clamp01(tie.Hands.Tuck/7f);
             onRungs=tie.Rungs!=null;
             // Nothing extra is sent. The pace of the replicated feet sets the
             // effort, and the peer's own air supply moves the visor.
@@ -654,12 +656,14 @@ namespace Heliopause
             var rotation=body.rotation*Quaternion.Euler(gait.Look,0,0);
             var eyePosition=body.TransformPoint(new Vector3(.042f,1.59f-gait.Stance*.47f,.095f));
             var grip=eyePosition+rotation*(scoped?new Vector3(0,-.115f,.19f):new Vector3(.16f,-.32f,.38f));
-            // Keep the real tool and glove full size. Fold the elbow and
-            // turn the blades down beside the chest as the wearer pulls in.
+            // Swing wide of the sleeve before folding back. Turning straight
+            // down would push the raised blade hinges towards the wall.
             if(item==Tool.Grip && clawTuck>0)
             {
-                grip=Vector3.Lerp(grip,body.TransformPoint(.32f,1.20f-gait.Stance*.47f,.12f),clawTuck);
-                rotation=Quaternion.Slerp(rotation,body.rotation*Quaternion.Euler(115,0,0),clawTuck);
+                float t=clawTuck;
+                grip=Vector3.Lerp(grip,body.TransformPoint(.50f,1.20f-gait.Stance*.47f,.06f),t)
+                    +body.right*(.20f*t*(1-t));
+                rotation=body.rotation*Quaternion.Euler(Lerp(gait.Look,55,t),90*t,0);
             }
             PlaceGrip(instruments,grip,rotation,scoped || item==Tool.Grip && clawTuck>0);
             if(item==Tool.Grip)

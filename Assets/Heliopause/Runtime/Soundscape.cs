@@ -168,6 +168,15 @@ namespace Heliopause
 
         public ref readonly Surroundings Here => ref here;
         public float Level(Layer layer) => level[(int)layer];
+        internal float HelmetRain
+        {
+            get
+            {
+                foreach(var channel in channels)
+                    if(channel.layer==(int)Layer.Helmet) return channel.source.volume;
+                return 0;
+            }
+        }
         public int Playing { get; private set; }
         // How much of the wind is sand or snow streaming past.
         internal float Drift => Mathf.Clamp01(6*Mathf.Max(level[(int)Layer.Sand],level[(int)Layer.Snow]));

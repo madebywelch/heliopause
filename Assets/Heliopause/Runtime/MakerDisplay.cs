@@ -55,13 +55,13 @@ namespace Heliopause
             float kw=state.Running?state.Heat*Furnace.KW:0;
             bool shortfall=!full && (active?state.Starved:HomeField.Cold(kit.LockerSite));
             string name=Items.Of(made).Name;
-            string heading=full?name+" ready":shortfall?name+" needs power":
+            string heading=full?name+" ready":shortfall?name+(made is Tool.Cells or Tool.Circuits?" need power":" needs power"):
                 state.Running?"Making "+name:"Next batch   "+name;
             string detailLine=full?"Make room in Bars out":shortfall?HomeField.PowerTip(kit.LockerSite,game.Creative):
                 !state.Running || kw<=0?"Starts when loaded":
-                $"{row.Batch} {Items.Of(row.Input).Name} in pot    {HomeField.BatchSeconds(state)} s left";
+                $"{(row.Charcoal?"Charring":"Melting")} {row.Batch} {Items.Of(row.Input).Name}    {HomeField.BatchSeconds(state)} s left";
             if(active && shortfall && !row.Charcoal)
-                heading+=$"    {row.Batch} {Items.Of(row.Input).Name} in pot";
+                heading+=$"    {row.Batch} {Items.Of(row.Input).Name} waiting";
             const float left=x+high, span=wide-high-14;
             Text(left,y+4,heading,Fit(heading,18,span-64),Ivory,span-64);
             Text(left+span-64,y+4,$"{Mathf.FloorToInt(100*state.Done)}%",17,water,64,true);
@@ -124,10 +124,10 @@ namespace Heliopause
                     move=e.delta.y>0?1:-1;
                     e.Use();
                 }
-                var earlier=new Rect(648,464,92,42);
-                var later=new Rect(748,464,94,42);
-                if(KitButton(earlier,"Earlier")) move=-VisiblePrints;
-                if(KitButton(later,"Later")) move=VisiblePrints;
+                var earlier=new Rect(648,464,106,42);
+                var later=new Rect(760,464,82,42);
+                if(KitButton(earlier,"Previous page",size:14)) move=-VisiblePrints;
+                if(KitButton(later,"Next page",size:14)) move=VisiblePrints;
                 if(goal>=0 && goal<printTop) MarkQuestControl(earlier);
                 if(goal>=printTop+VisiblePrints) MarkQuestControl(later);
                 printTop=Mathf.Clamp(printTop+move,0,last);

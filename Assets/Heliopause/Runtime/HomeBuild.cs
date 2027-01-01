@@ -50,6 +50,8 @@ namespace Heliopause
         internal float Undoing { get; private set; }
         (HomeSite site,int revision,ushort part,ushort fitting) removal;
         float lastRemoval;
+        // Worked past a tap, slips included, L2 belongs to removal and its release undoes nothing.
+        internal bool RemovalHold { get; private set; }
         // How many places the look could mean. The first is shown.
         internal int Offered => choices.Count;
         // The last edit that this player asked for, for the checks.
@@ -109,7 +111,7 @@ namespace Heliopause
                 carried=HomeKind.None;
                 asked=0;
             }
-            Active=Aimed=removing=set=false;
+            Active=Aimed=removing=set=RemovalHold=false;
             Card=Note="";
             Undoing=0;
             Wheel.Close();
@@ -353,7 +355,7 @@ namespace Heliopause
                 }
             }
             bool held=k.Held(Act.TakeDown);
-            if(!held) removing=false;
+            if(!held) removing=RemovalHold=false;
             if(!some || rectangle || stretching || Wheel.Open) { Undoing=0; return; }
             var target=(view.Site,view.Site.Revision,fixture==0?struck:(ushort)0,fixture);
             if(removal!=target) Undoing=0;
@@ -366,6 +368,7 @@ namespace Heliopause
             removal=target;
             lastRemoval=Time.time;
             Undoing=Min(1,Undoing+dt/Lifting);
+            RemovalHold|=Undoing*Lifting>=Hands.Quick;
             if(Undoing<1 || Busy) return;
             Undoing=0;
             // One press takes one part, however long it is held.

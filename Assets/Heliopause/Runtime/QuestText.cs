@@ -111,10 +111,13 @@ namespace Heliopause
         string BlockSource(HomeSite site,int missing) => Home.Ledger.Stock(FreightPeer)>=missing?
             Build.ShipHint(site,new HomeCost(1),"Bring Swift closer to use its blocks"):null;
 
+        static string StillNeeded(HomeCost bill) =>
+            bill.Kg==0?"":"You still need "+bill.Words.Replace(" + "," and ")+".";
+
         internal string QuestShortfall(HomeCost lack,HomeSite site)
         {
             if(lack.Kg==0) return "";
-            string text="Short "+lack.Words+".";
+            string text=StillNeeded(lack);
             if(lack.Blocks==0) return lack.Steel==0?text:text+(Stores.Holds(Tool.Steel)>0?
                 " Move steel from Swift to your pack.":" Melt Banded iron and Graphite schist in the furnace.");
             if(BlockSource(site,lack.Blocks) is string hint) return text+" "+hint+".";
@@ -426,7 +429,6 @@ namespace Heliopause
             }
             string unfold=$"{(pad?Sign(Ctx.Kit,Btn.R2):click)}   Place the Building crate on clear ground.";
             int Count(Tool item) => Pack.Store.Holds(item);
-            string Need(HomeCost bill) => bill.Kg==0?"":"Short "+bill.Words+".";
             int stock=Home.BuildStock(site);
             // The starting crate goes into the shelter before the Builder can spend it.
             if(!room && (Crew?.Active!=true || Crew.IsHost) && Count(Tool.Kit)>0) stock-=Items.KitKg;
@@ -528,9 +530,9 @@ namespace Heliopause
             {
                 if(melting || InTray(Tool.Steel)>0) return "";
                 int missing=Math.Max(0,steel.Batch-InTray(steel.Input)-Count(steel.Input));
-                string need=missing>0?$"Short {missing} Banded iron. ":"";
-                if(!graphite && Count(graphiteOre)==0) need+="Short 1 Graphite schist. ";
-                return need.TrimEnd();
+                bool needGraphite=!graphite && Count(graphiteOre)==0;
+                if(missing==0) return needGraphite?"You still need 1 Graphite schist.":"";
+                return $"You still need {missing} Banded iron"+(needGraphite?" and 1 Graphite schist.":".");
             }
             int CraftStock(HomeKind kind) => room && !away?Build.Recipe(kind).Blocks:stock;
             string WorkshopShort()
@@ -676,7 +678,7 @@ namespace Heliopause
             (bool,QuestStep) Prepare(HomeKind kind,HomeCost price,int available,out string detail)
             {
                 var lack=price.Kg==0?default:price.Beyond(new HomeCost(available)+Home.Bars(site));
-                detail=Need(lack);
+                detail=StillNeeded(lack);
                 if(room && lack.Blocks>0)
                 {
                     QuestStep Supply(string text,bool pilot=true) =>
@@ -708,7 +710,7 @@ namespace Heliopause
                 case Quest.Room:
                     bool built=site?.Rooms.Count>0;
                     return new(done,"Your first building","Power your shelter for air and light.",
-                        new[] { new[] { new QuestCost(Tool.Kit,"1 Building crate",Count(Tool.Kit)) } },Count(Tool.Kit)==0 && !built?"Short 1 Building crate.":"",
+                        new[] { new[] { new QuestCost(Tool.Kit,"1 Building crate",Count(Tool.Kit)) } },Count(Tool.Kit)==0 && !built?"You still need 1 Building crate.":"",
                         "Your building is ready.","",
                         (built || Pack.Function==Tool.Kit,Equip(Tool.Kit)),(built,unfold),
                         (false,!done && built && socket?Connect():new QuestStep("Connect the shelter to Swift.")));
@@ -765,7 +767,7 @@ namespace Heliopause
                 case Quest.Canister:
                     var canLack=done || Printing(Tool.Canister)?default:can.Beyond(bars);
                     return new(done,"Oil canister","Make a canister for carrying oil.",
-                        new[] { new[] { new QuestCost(Tool.Steel,$"{can.Steel} steel for a 20 L oil canister",bars.Steel) } },Need(StillToMake(canLack)),
+                        new[] { new[] { new QuestCost(Tool.Steel,$"{can.Steel} steel for a 20 L oil canister",bars.Steel) } },StillNeeded(StillToMake(canLack)),
                         "Your oil canister is ready.","",
                         (canLack.Kg==0,Materials(canLack.Kg==0)),
                         (false,PrintStep(Tool.Canister)));
@@ -853,7 +855,7 @@ namespace Heliopause
                         return Oven($"Put {Ore.Of(ore).Name} in the furnace.",Stuff.Item(ore));
                     }
                     return new(done,"A light to carry","Print the Hand lamp aboard Swift.",new[] { new[] { new QuestCost(Tool.Steel,$"{lamp.Steel} steel",bars.Steel),
-                            new QuestCost(Tool.Glass,$"{lamp.Glass} glass",bars.Glass),new QuestCost(Tool.Wire,$"{lamp.Wire} wire",bars.Wire) } },Need(StillToMake(need)),
+                            new QuestCost(Tool.Glass,$"{lamp.Glass} glass",bars.Glass),new QuestCost(Tool.Wire,$"{lamp.Wire} wire",bars.Wire) } },StillNeeded(StillToMake(need)),
                         "You have a hand lamp.","",
                         (need.Kg==0,done || need.Kg==0?"Gather steel, glass and wire.":LightStep()),
                         (Printed(Tool.Lamp),PrintStep(Tool.Lamp)),
@@ -938,7 +940,7 @@ namespace Heliopause
                     bool ready=loaded || hung || atCut;
                     return new(done,"Copper by air","Fly Copper ore home in an ore box.",
                         new[] { new QuestCost[] { new(Tool.Steel,$"{price.Steel} steel",bars.Steel),new(Tool.Carbon,$"{price.Carbon} carbon",bars.Carbon) } },
-                        Need(StillToMake(lack)),"You can carry ore from rock to furnace without your pack.","",
+                        StillNeeded(StillToMake(lack)),"You can carry ore from rock to furnace without your pack.","",
                         (lack.Kg==0,lack.Kg==0?"Gather steel and carbon.":Supplies()),
                         (printed,done || printed?PrintIt(Tool.Box):Printer(Tool.Box)),
                         (ready,done || !printed || ready?"Hang the box under Swift.":Hang()),

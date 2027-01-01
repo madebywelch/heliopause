@@ -109,7 +109,7 @@ namespace Heliopause
             yield return Aim(World(site,new Vector3(1.5f,1.5f,5.9f)));
             QuestPlan Plan() => game.QuestText((int)Quest.Furnace,site);
             yield return frames(20);
-            Require(Plan().Missing.StartsWith("Short ") && Plan().Current.Contains("Park Swift beside"),"ship stock out of reach: "+Plan().Current);
+            Require(Plan().Missing.StartsWith("You still need ") && Plan().Current.Contains("Park Swift beside"),"ship stock out of reach: "+Plan().Current);
             keepsake("short-distant");
             Ledger.Provision(0,0);
             yield return frames(20);

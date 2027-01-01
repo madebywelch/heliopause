@@ -6,15 +6,15 @@ Why it looks like this:
   dewclaws give grip in mud. The cannons are long and thin.
 - Air this wet stops sweat from drying. Heat leaves through thin ears, the bare
   throat and an arched nose full of folded membrane.
-- It lives among banded reeds. Bars on the flank and a crest of stiff quills
+- It lives among banded reeds. Bars on the flank and a mane of coarse hair
   break up the back line while the head is down.
 - Eyes sit wide on the skull with a level bar pupil, to watch the horizon while
   the mouth works at the roots.
 """
 import numpy as np
 
-from anatomy import (Ear, Eye, Jaw, blades, front, hind, hoof, mix, region, rgb, skeleton,  # noqa: F401 build.py asks for region
-                     table)
+from anatomy import (Ear, Eye, Jaw, arm, hock, hoof, lerp, locks, mix, region, rgb, shift, skeleton,  # noqa: F401 build.py asks for region
+                     table, thigh)
 from sculpt import (Frame, Sculpt, Shape, axis, blend, bump, capsule, ellipsoid, loft, path, smoothstep,
                     vec)
 
@@ -62,7 +62,7 @@ def body(s):
     s.add('trunk', path([(0, 1.165, -.62), (0, 1.172, -.36), (0, 1.160, -.10), (0, 1.185, .14), (0, 1.232, .36),
                          (0, 1.225, .50), (0, 1.190, .60)], (.020, .017, .015, .017, .022, .024, .02)), .07)
     s.add('trunk', capsule((.045, 1.125, -.50), (.055, 1.130, .22), .040, .036, .008), .05)  # Longissimus
-    s.add('trunk', path([(0, .745, .60), (0, .712, .46), (0, .702, .30)], (.035, .042, .035)), .06)  # Keel
+    s.add('trunk', path([(0, .745, .60), (0, .712, .46), (0, .722, .30), (0, .752, .10)], (.035, .040, .034, .024)), .11)  # Keel, lost in the belly
     # Last ribs, costal arch and the fold of the flank.
     s.add('trunk', path([(.150, 1.090, -.235), (.196, .960, -.205), (.170, .830, -.080), (.090, .745, .080)],
                         (.016, .017, .016, .014)), .045)
@@ -92,6 +92,40 @@ def body(s):
     s.add('trunk', ellipsoid((.075, .990, -.700), (.085, .130, .130)), .07)
     # Tail root and the muscled tail that steers a turn.
     s.add('tail', path([(0, 1.115, -.76)] + TAIL, (.052, .043, .034, .028, .025, .024, .010), (1, 0, 0), .9), .05)
+
+
+def knee(s, part, limb, size):
+    """Two rows of flat bones between a flared forearm and the head of the cannon.
+
+    Long and square in front, so the leg thickens into the joint instead of holding a ball."""
+    e, c, f = (limb[n] for n in ('elbow', 'carpus', 'fetlock'))
+    q = lambda r: r * size
+    s.add(part, capsule(shift(lerp(e, c, .70), 0, 0, .001), shift(c, 0, .024, .002), q(.0180), q(.0212)), .030)  # Flare of the radius
+    s.add(part, capsule(shift(c, 0, .024, .001), shift(c, 0, -.022, 0), q(.0215), q(.0198), 0, (0, 0, 1), .90), .020)
+    for side in (-1, 1):
+        s.add(part, capsule(shift(c, side * q(.0125), .030, .004), shift(c, side * q(.0110), -.026, .003), q(.0100), q(.0088)), .012)  # Edges of the box
+    # The accessory bone is a lever. One muscle comes down to it, one band leaves it for the cannon.
+    lever = shift(c, .002, .016, q(-.0255))
+    s.add(part, path([shift(lerp(e, c, .62), .002, 0, q(-.020)), shift(c, .002, .052, q(-.0225)), lever], (q(.0100), q(.0078), q(.0080))), .010)
+    s.add(part, path([lever, shift(c, .002, -.022, q(-.0225)), shift(lerp(c, f, .26), 0, 0, q(-.0195))], (q(.0080), q(.0078), q(.0080))), .008)
+    s.add(part, path([shift(lerp(e, c, .66), .004, 0, q(.016)), shift(c, .003, .012, q(.0168)), shift(lerp(c, f, .30), .002, 0, q(.0135))],
+                     (q(.0062), q(.0052), q(.0044))), .006)  # Extensor tendon
+
+
+def shank(s, part, limb, size):
+    """Cannon bone, the cords behind it and a fetlock no wider than its sesamoids."""
+    c, f = limb['carpus'], limb['fetlock']
+    q = lambda r: r * size
+    s.add(part, capsule(c, f, q(.0172), q(.0152), -.0012, (1, 0, 0), .92), .022)
+    s.add(part, path([shift(lerp(c, f, .06), 0, 0, q(-.0185)), shift(lerp(c, f, .55), 0, 0, q(-.0200)), shift(f, 0, .026, q(-.0195)), shift(f, 0, -.012, q(-.0200))],
+                     (q(.0084), q(.0076), q(.0088), q(.0090))), .0055)  # Flexor tendons
+    for side in (-1, 1):
+        s.add(part, path([shift(lerp(c, f, .12), side * q(.0085), 0, q(-.010)), shift(lerp(c, f, .68), side * q(.0095), 0, q(-.011)),
+                          shift(f, side * q(.0125), .004, q(-.012)), shift(f, side * q(.0090), -.030, q(.010))],
+                         (q(.0058), q(.0052), q(.0068), q(.0044))), .006)  # Suspensory, round the sesamoids to the front
+    s.add(part, capsule(shift(f, 0, .020, .001), shift(f, 0, -.012, .003), q(.0178), q(.0192)), .024)
+    s.add(part, path([shift(lerp(c, f, .30), .002, 0, q(.0135)), shift(f, .001, .006, q(.0165)), shift(f, 0, -.034, q(.021))],
+                     (q(.0044), q(.0046), q(.0050))), .006)  # Extensor tendon
 
 
 def head(s):
@@ -166,9 +200,13 @@ def slack(x, y, z):
 def sculpt():
     s = Sculpt()
     body(s)
-    front(s, 'front', FRONT, 1.0)
-    front(s, 'middle', MIDDLE, .84)
-    hind(s, 'rear', REAR, 1.0)
+    for part, limb, size in (('front', FRONT, 1.0), ('middle', MIDDLE, .84)):
+        arm(s, part, limb, size)
+        knee(s, part, limb, size)
+        shank(s, part, limb, size)
+    thigh(s, 'rear', REAR, 1.0)
+    hock(s, 'rear', REAR, 1.0)
+    shank(s, 'rear', REAR, 1.06)
     for part, limb in (('front', FRONT), ('middle', MIDDLE), ('rear', REAR)):
         hoof(s, part, limb)
     head(s)
@@ -199,9 +237,9 @@ def layout():
 
 THIN = ('ear',)  # Meshed by sheets() instead of the remesher
 FACES = 26500  # Quads in the nearest level
-SEED = 8  # The remesher varies. None searches for a good one, which takes minutes
+SEED = 24  # The remesher varies. None searches for a good one, which takes minutes
 LEVELS = (.30, .085, .024)  # Share of triangles kept further away
-STRAND = (.12, .085, .055)  # Colour of the quills in a sketch
+STRAND = (.045, .033, .024)  # Colour of the mane in a sketch
 TEXELS = dict(head=1.9, jaw=1.9, ear=1.3, earroot=1.5, front=1.15, middle=1.15, rear=1.05, neck=1.0, trunk=.85, tail=.9)
 
 
@@ -245,7 +283,7 @@ def veins():
             ([p(.050, .200, -.030), p(.050, .180, .000), p(.048, .150, .012)], .0011, .0026),
             ([p(.045, .265, -.020), p(.043, .290, .000), p(.040, .300, .020)], .0009, .0024),
             ([(.075, .980, .720), (.180, .860, .600), (.195, .720, .560), (.172, .600, .590), (.165, .500, .590)], .0022, .0050),
-            ([(.120, .720, .330), (.150, .730, .180), (.150, .720, .020), (.140, .740, -.120), (.120, .770, -.260)], .0024, .0060),
+            ([(.120, .720, .330), (.150, .730, .180), (.158, .745, .060)], .0012, .0080),
             ([(.150, .730, .180), (.190, .800, .240), (.210, .880, .260)], .0016, .0045),
             ([(.230, .780, -.420), (.215, .690, -.520), (.200, .600, -.640), (.190, .520, -.760)], .0020, .0050),
             ([(.255, .720, .030), (.262, .600, .020), (.262, .500, .040)], .0017, .0045)]
@@ -265,7 +303,10 @@ def relief(points, part, noise):
     # Pleats on the throat run round the windpipe.
     axis_ = (y - .905) * .82 - (z - .690) * -.57
     front_ = smoothstep(.055, .015, np.abs(x)) * part('neck') * smoothstep(-.02, .07, z - (.690 + (y - .905) * .655))
-    lump += .0017 * front_ * np.sin(2 * np.pi * (axis_ + .003 * noise(points, 24)) / .024)
+    # Loose skin folds where it likes: bunches of uneven pleats with slack between them.
+    gather = smoothstep(-.35, .45, noise(points * vec(.3, 1, 1), 8))
+    lump += .0011 * front_ * gather * np.sin(2 * np.pi * (axis_ + .020 * noise(points, 9) + .25 * np.abs(x)) / .037)
+    lump += .0006 * front_ * noise(points * vec(.5, 1, 1), 38)
     # Ribs under a tight flank.
     ribs = bump(z, -.05, .20) * smoothstep(.10, .17, np.abs(x)) * bump(y, .95, .13) * part('trunk')
     lump += .0016 * ribs * np.sin(2 * np.pi * (z + .42 * y) / .052)
@@ -312,8 +353,8 @@ def paint(points, normals, part, noise, cavity):
     leg = part('front', 'middle', 'rear')
     c = mix(c, bark, .75 * leg * smoothstep(.72, .50, y + .04 * fine))
     c = mix(c, dark, .85 * leg * smoothstep(.40, .24, y + .02 * fine))
-    for at in (.345, .475):
-        c = mix(c, cream, .42 * leg * bump(y + .012 * noise(points, 60) + .010 * broad, at, .019))
+    for at in (.330, .560):  # Off the joints, which a pale ring would turn into balls
+        c = mix(c, cream, .30 * leg * bump(y + .012 * noise(points, 60) + .010 * broad, at, .019))
     # Face: a dark vault, pale cheek, a tear line and bare lips.
     face = part('head', 'jaw', 'earroot')
     c = mix(c, back, .80 * face * smoothstep(-.018, .030, u + .010 * fine) * smoothstep(-.02, .06, h))
@@ -330,7 +371,8 @@ def paint(points, normals, part, noise, cavity):
     c = mix(c, rgb(.24, .115, .10), .55 * leather * smoothstep(.02, -.25, fine))  # Pigment is patchy
     # Throat: bare pleats that flush with heat.
     throat = part('neck')
-    gular = throat * smoothstep(.052, .026, np.abs(x) + .006 * fine) * smoothstep(-.012, .022, z - (.690 + (y - .905) * .655) + .006 * broad)
+    gular = throat * smoothstep(.052, .026, np.abs(x) + .012 * fine + .012 * broad) * smoothstep(-.012, .030, z - (.690 + (y - .905) * .655) + .010 * broad)
+    gular *= .45 + .55 * smoothstep(-.45, .35, noise(points, 13))  # Blood comes up in patches
     gular *= smoothstep(.93, .99, y) * smoothstep(1.44, 1.38, y)
     c = mix(c, flush * (1 + .3 * fine)[:, None], .92 * gular)
     bare = np.maximum(bare, gular)
@@ -363,28 +405,31 @@ def extras(names, level, volume, skin):
     out = list(EYE.globes(names, level))
     if level == 3:
         return out
-    # Crest: banded quills from the poll to the middle of the back.
+    # Mane: coarse hanks from the poll to the middle of the back. They lean along
+    # the neck and part to both sides, the longest over the crest.
     rng = np.random.default_rng(3)
     ridge = np.array([(1.600, .925), (1.560, .865), (1.500, .800), (1.420, .730), (1.340, .660), (1.280, .580), (1.250, .480),
                       (1.240, .380), (1.215, .240), (1.195, .080), (1.185, -.060)])
     ridge = crane(np.column_stack([np.zeros(len(ridge)), ridge]))[:, 1:]
-    size = np.array([.034, .050, .064, .074, .082, .086, .082, .070, .054, .036, .020])
-    count = (150, 74, 34)[level]
-    s = np.sort(rng.uniform(0, len(ridge) - 1, count))
-    at = np.arange(len(ridge))
-    roots = np.column_stack([rng.normal(0, .0075, count), np.interp(s, at, ridge[:, 0]), np.interp(s, at, ridge[:, 1])]).astype(np.float32)
+    size = np.array([.050, .072, .092, .104, .110, .116, .122, .104, .064, .038, .018])
+    count = (860, 290, 90)[level]
+    s, at = np.sort(rng.uniform(0, len(ridge) - 1, count)), np.arange(len(ridge))
+    aside = rng.normal(0, .0110, count)
+    roots = np.column_stack([aside, np.interp(s, at, ridge[:, 0]), np.interp(s, at, ridge[:, 1])]).astype(np.float32)
     for _ in range(25):
         roots = volume.settle(roots, 1)
     n = volume.normal(roots)
-    stray = np.column_stack([rng.normal(0, .10, count), np.zeros(count), np.zeros(count)])
     lie = np.gradient(ridge, axis=0)
     lie = np.column_stack([np.zeros(count), np.interp(s, at, lie[:, 0]), np.interp(s, at, lie[:, 1])])
     lie /= np.linalg.norm(lie, axis=1, keepdims=True)
-    d = lie * .86 + n * .50 + stray
-    lengths = np.interp(s, at, size) * rng.uniform(.72, 1.18, count)
-    widths = rng.uniform(.0016, .0025, count) * (1, 1.5, 2.6)[level]
+    lie[:, 0] += 26 * aside + rng.normal(0, .16, count)
+    lie /= np.linalg.norm(lie, axis=1, keepdims=True)
+    lengths = np.interp(s, at, size) * rng.uniform(.60, 1.20, count)
+    widths = rng.uniform(.0030, .0052, count) * (1, 1.7, 3.0)[level]
+    # Between the blades it has to stand up to be seen over them.
+    withers = bump(roots[:, 2], .43, .13)
     bone, weight = skin(roots)
-    out += blades(roots - n * .004, d, n, lengths, widths, bone, weight, (4, 2, 1)[level], 5, -.12 * n + rng.normal(0, .05, (count, 3)))
+    out.append(locks(bone, weight, roots, n, lie.astype(np.float32), lengths, widths, (3, 3, 2)[level], 5, (.50 + .75 * withers)[:, None], .30 - .18 * withers, .30 * rng.uniform(size=count) ** 3))
     if level > 1:
         return out
     out.append(JAW.tongue(names, level, .190, .172))

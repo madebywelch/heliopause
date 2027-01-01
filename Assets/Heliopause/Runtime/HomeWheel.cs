@@ -287,17 +287,19 @@ namespace Heliopause
         void WheelPart(int i,HomeKind part,bool dim,bool focus)
         {
             // Keep labels horizontal and inside the sloping edges on the diagonals.
-            var (x,top,label)=i switch
+            // Centre the 4:3 sketch between the dividers, clear of the key and name.
+            var (x,y,width,label)=i switch
             {
-                0=>(0,-299,-181), 4=>(0,150,279),
-                1 or 7=>(164,-226,-116), 3 or 5=>(157,101,196),
-                _=>(226,-77,51)
+                0=>(0,-244,136,-181), 4=>(0,216,128,279),
+                1 or 7=>(163,-169,116,-116), 3 or 5=>(157,143,108,196),
+                _=>(230,-10,128,51)
             };
             if(i>4) x=-x;
             if(game.Tools.Sketch(part) is Texture2D picture)
             {
                 GUI.color=dim?new Color(1,1,1,.38f):Color.white;
-                GUI.DrawTexture(new Rect(x-72,top,144,label-top-12),picture,ScaleMode.ScaleToFit);
+                float height=width*.75f;
+                GUI.DrawTexture(new Rect(x-width/2,y-height/2,width,height),picture,ScaleMode.ScaleToFit);
                 GUI.color=Color.white;
             }
             Text(x-78,label-15,HomeWheel.Name(part),16,focus?Brass:dim?SteelText:Ivory,156,true);

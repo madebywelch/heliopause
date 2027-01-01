@@ -284,7 +284,7 @@ namespace Heliopause
                     leg.Compress(limit);
                     if(probe) normal=Vector3.Slerp(normal,Vector3.up,Mathf.SmoothStep(0,1,(limit-leg.travel)/.10f));
                     float sunk=leg.travel<UnloadedTravel && fold==0
-                        ? shoes[i].Press(game,struts[i].Underside(leg.travel,normal),type.Gear.Load(type,leg.travel),Time.deltaTime)
+                        ? shoes[i].Press(game,struts[i].Underside(leg.travel,normal),type.Gear.Load(type,leg.travel),Time.deltaTime,soilOnly:type==ShipType.Swift)
                         : shoes[i].Lift(game,limit-leg.travel);
                     sinking|=shoes[i].Moving;
                     struts[i].Pose(leg.travel,fold,normal,sunk);

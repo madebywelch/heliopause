@@ -86,6 +86,13 @@ namespace Heliopause
             return (sweep[choice].ScopeOnly(game.ObservedHull)?"Select ":"Track ")+sweep[choice].Name;
         }
 
+        void RangeReadout(Panel p,float y,string key,string value,Color color)
+        {
+            if(!Swift) { Readout(p,y,key,value,color); return; }
+            p.Text(8,y+12,key,17,Muted,false,226);
+            p.Text(8,y-26,value,SwiftReading,color,false,226,keepHeight:true);
+        }
+
         void OreDisplay(Panel p)
         {
             var sweep=Minerals;
@@ -103,7 +110,7 @@ namespace Heliopause
             Bow(p,Scope);
             p.Bar(-235,-108,470,1.5f,Grid);
             Tab(p,ModeTab,ModeFocus,"ORE");
-            p.Text(-62,-135,$"{span:0} M",Swift?23:16,White,false,Swift?90:60);
+            p.Text(-62,Swift?-144:-135,$"{span:0} M",Swift?SwiftReading:16,White,false,Swift?90:60,keepHeight:Swift);
 
             // Swift starts with the scanner open on NAV. Keep the pulse results
             // selectable, but steer home once the sample is aboard.
@@ -117,8 +124,8 @@ namespace Heliopause
                 if(offset.magnitude>5) House(p,OnScope(offset,heading,span));
                 if(returning)
                 {
-                    Readout(p,55,StarMap.ShortName(home.Name,14)+"   /   "+$"{Bearing(offset):000}°",Distance(offset.magnitude),Landmark.Tint(home.Kind));
-                    Readout(p,-8,"SCAN REACH",$"{game.ObservedHull.OreRange:0} M",White);
+                    RangeReadout(p,55,StarMap.ShortName(home.Name,14)+"   /   "+$"{Bearing(offset):000}°",Distance(offset.magnitude),Landmark.Tint(home.Kind));
+                    RangeReadout(p,-8,"SCAN REACH",$"{game.ObservedHull.OreRange:0} M",White);
                     Readout(p,-71,"SURFACE PULSE",status,White);
                 }
             }
@@ -133,7 +140,7 @@ namespace Heliopause
             if(sweep.Count==0 && lamp==null)
             {
                 if(returning) return;
-                Readout(p,55,"SCAN REACH",$"{game.ObservedHull.OreRange:0} M",White);
+                RangeReadout(p,55,"SCAN REACH",$"{game.ObservedHull.OreRange:0} M",White);
                 Readout(p,-8,"RESOURCES","ORE + LIQUIDS",Cyan);
                 Readout(p,-71,high?"DESCEND TO SCAN":"SURFACE PULSE",
                     high?$"BELOW {game.ObservedHull.OreRange:0} M":waiting?"SYNCING":sweep.Running?"SCANNING":"READY",high?Gold:White);
@@ -160,9 +167,9 @@ namespace Heliopause
             var name=lamp?.Name??fix.Name;
             var readoutTint=fix?.Tint??CabinLight.Cabin;
             bool liquid=fix?.Liquid==true;
-            DepositSigns.Plot(p,new Vector2(10,Swift?79:73),Swift?11:8,Swift?3.5f:2.4f,readoutTint,liquid?PlaceKind.Water:PlaceKind.Ore,name);
-            p.Text(25,Swift?67:73,DepositSigns.Label(name).ToUpperInvariant(),Swift?36:23,readoutTint,false,207);
-            p.Text(0,Swift?39:46,liquid?$"LIQUID  /  {fix.Pool.Depth:0} M DEEP":"MINERAL VEIN",Swift?21:17,White,false,232);
+            DepositSigns.Plot(p,new Vector2(10,Swift?78:73),Swift?11:8,Swift?3.5f:2.4f,readoutTint,liquid?PlaceKind.Water:PlaceKind.Ore,name);
+            p.Text(25,Swift?62:73,DepositSigns.Label(name).ToUpperInvariant(),Swift?SwiftReading:23,readoutTint,false,207,keepHeight:Swift);
+            p.Text(0,Swift?34:46,liquid?$"LIQUID  /  {fix.Pool.Depth:0} M DEEP":"MINERAL VEIN",Swift?21:17,White,false,232);
             string warning=fix?.Warning(game.ObservedHull);
             p.Bar(0,26,232,1.5f,Grid);
             bool scopeOnly=fix?.ScopeOnly(game.ObservedHull)==true;
@@ -179,7 +186,7 @@ namespace Heliopause
                 float angle=Mathf.DeltaAngle(heading,Bearing(delta));
                 string turn=delta.magnitude<1?"HERE":Mathf.Abs(angle)<1?"AHEAD":$"{Mathf.Abs(angle):0}° "+(angle<0?"LEFT":"RIGHT");
                 Readout(p,-10,"STEER",turn,White);
-                Readout(p,-72,"GROUND RANGE",$"{delta.magnitude:0} M",White);
+                RangeReadout(p,-72,"GROUND RANGE",$"{delta.magnitude:0} M",White);
             }
             bool deep=warning!=null && !scopeOnly;
             if(lamp==null) p.Text(Swift?34:0,-135,deep?warning:$"{sweep.Target+1} / {sweep.Count}",Swift?22:17,deep?Gold:White,false,Swift?97:126);

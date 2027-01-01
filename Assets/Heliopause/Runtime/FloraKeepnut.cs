@@ -128,10 +128,20 @@ namespace Heliopause
         NutStand Nuts(int x,int z,int year)
         {
             if(nutStands.TryGetValue((x,z),out var stand) && stand.year==year) return stand;
-            // Bound distant fauna queries independently of the visible ring.
-            if(nutStands.Count>=2*layers[1].patches.Length) nutStands.Clear();
-            stand=new NutStand();
             var layer=layers[1];
+            // Bound distant queries without making the next growth tick
+            // replay the harvest history of shrubs still in the ring.
+            if(nutStands.Count>=2*layer.patches.Length)
+            {
+                disturbedStands.Clear();
+                foreach(var (i,j) in nutStands.Keys)
+                {
+                    var patch=layer.At(i,j);
+                    if(patch.x!=i || patch.z!=j) disturbedStands.Add((i,j));
+                }
+                foreach(var key in disturbedStands) nutStands.Remove(key);
+            }
+            stand=new NutStand();
             nutProbe??=new Patch{layer=layer,first=layer.patches.Length*ShrubRows*ShrubRows};
             Grow(nutProbe,x,z,1,layer,census:stand);
             stand.Replay(year);

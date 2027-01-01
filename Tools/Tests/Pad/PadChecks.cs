@@ -1895,7 +1895,21 @@ namespace Heliopause
             yield return Frames(4);
             Require(site.Parts.Count==parts && site.Parts.ContainsKey(wall.Key) && game.Build.Undoing==0,
                 "held triggers neither build nor remove the wall on switch or release");
-            yield return Keep(Btn.L2,1.6f);
+            Set(Btn.L2,true);
+            yield return Until(()=>game.Build.Undoing>=.65f,2,"L2 starts taking the wall down");
+            Set(Btn.L2,false);
+            yield return Frames(1);
+            Require(game.Build.Undoing>=.65f && !game.Hands.Down(Act.TakeBack) && site.Parts.Count==parts,
+                "a short slip pauses removal without taking back the last edit");
+            Set(Btn.L2,true);
+            yield return Until(()=>game.Build.Undoing>=.85f,2,"L2 continues on the same wall");
+            Set(Btn.L2,false);
+            yield return Frames(1);
+            Set(Btn.L2,true);
+            yield return Until(()=>site.Parts.Count==parts-1,2,"a short last press finishes the wall");
+            Set(Btn.L2,false);
+            yield return Frames(1);
+            Require(!game.Hands.Down(Act.TakeBack),"letting go cannot undo the removal");
             yield return Frames(4);
             Require(site.Parts.Count==parts-1,"holding L2 takes one part down");
             game.Board.StartTyping(site);

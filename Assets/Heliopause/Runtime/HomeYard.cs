@@ -617,6 +617,10 @@ namespace Heliopause
                     if(socket.Slot==slot) { mount.SetLocalPositionAndRotation(seat.position,seat.rotation); return; }
                 var receiver=FuelCellKit.Build(FuelCellKit.Part.Receiver,v.Root);
                 receiver.name="Home cell socket";
+                // The socket shares its materials with the trike and ship.
+                var clean=new MaterialPropertyBlock();
+                clean.SetFloat("_Wear",0);
+                receiver.GetComponent<MeshRenderer>().SetPropertyBlock(clean);
                 receiver.SetLocalPositionAndRotation(seat.position,seat.rotation);
                 v.Sockets.Add((new CellSocket(game.Cells,CellPlace.Home,slot,receiver,v.Shell.transform),receiver,wall));
                 receiver.gameObject.SetActive(!v.Rising.ContainsKey(wall));
@@ -1329,7 +1333,10 @@ namespace Heliopause
             {
                 var back=Quaternion.Inverse(turn);
                 var local=new Ray(back*(ray.origin-deck),back*ray.direction);
-                return PowerPort.Hit(Socket(peer),local,range,out float d) && !(Physics.Raycast(ray,out var solid,d,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && solid.distance<d-.4f);
+                if(!PowerPort.Hit(Socket(peer),local,range,out float d)) return false;
+                // Allow the hull around the recessed port, never a shelter wall.
+                return !Physics.Raycast(ray,out var solid,d,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                    solid.distance>=d-.4f && !Struck(solid,out _,out _,out _);
             }
             if(game.Model && game.Crew?.Visiting!=true && Test(game.FreightPeer,Vector3.zero,Quaternion.identity)) { ship=game.FreightPeer; return true; }
             if(game.Crew?.Active!=true) return false;
@@ -1353,7 +1360,12 @@ namespace Heliopause
             // The cover opens before the pilot can use the socket. Keep E at normal reach.
             var eye=game.eyes.transform;
             if(HighPort(site)) return $"Ship socket too high. Stow the cable at the {source}.";
-            if(AimPort(new Ray(eye.position,eye.forward),out _,PowerPort.Approach)) return Expedition.StepCloser("ship socket");
+            if(AimPort(new Ray(eye.position,eye.forward),out int ship,PowerPort.Approach))
+            {
+                var why=AtPort(game.FreightPeer,ship,site);
+                if(why is not (HomeRefusal.None or HomeRefusal.Reach)) return HomeLedger.Explain(why);
+                if(Available(ship) && Port(site,ship,out _)) return Expedition.StepCloser("ship socket");
+            }
             Drawn(site,Into(site,game.transform.position),out float length,out _);
             float left=HomeCable.Length-length;
             string text=left<.35f?$"Cable is at its end     E at the {source} winds it in":$"Power cable    {Max(1,left):0} m left";

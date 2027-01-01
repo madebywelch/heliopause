@@ -967,7 +967,7 @@ namespace Heliopause
                 if(k.Down(Act.Mount)) OtherHomeAction();
                 else TendSand(k);
             }
-            if(idleHand && focus==Use.None && Target==null && !Build.Active && k.Down(Act.Use)) AnswerMissedUse();
+            AnswerMissedUse(k.Down(Act.Use));
             Simulate(k,dt,focus==Use.Sleep && (k.Held(Act.Use) || k.Held(Act.Click)) &&
                 (Fauna.SleepProgress>0 || k.Down(Act.Use) || k.Down(Act.Click)));
         }
@@ -1089,7 +1089,6 @@ namespace Heliopause
         void Focus()
         {
             Aim();
-            idleHand=focus==Use.None && Prompt.Length==0;
             if(ManualDoors && focus is (Use.Hatch or Use.BayDoor or Use.CargoDoor) &&
                 (Prompt.StartsWith("E   Open ") || Prompt.StartsWith("E   Close ")))
             {
@@ -1130,6 +1129,17 @@ namespace Heliopause
         internal const float HandReach=2f, ReleaseSlack=.08f;
         Use previousAim;
         float ReachFor(Use target) => HandReach+(previousAim==target ? ReleaseSlack : 0);
+
+        bool MeetsHatch(Ray ray,float arm,bool contact,RaycastHit surface)
+        {
+            // Once retracted the door is inside its pocket. Keep the aperture
+            // addressable, but never let the use ray pass through a partition.
+            bool aperture=open && Mathf.Abs(ray.direction.x)>.35f &&
+                (Model?steps.HatchBounds:new Bounds(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f))).IntersectRay(ray,out float d)
+                && d>0 && d<=arm && (!contact || surface.distance>d);
+            bool recall=Model && steps.ReachShutter(ray,contact?Mathf.Min(surface.distance,arm):arm);
+            return recall || aperture || contact && surface.distance<=arm && (surface.collider==seal || steps.IsSwitch(surface.collider));
+        }
 
         void Aim()
         {
@@ -1186,13 +1196,7 @@ namespace Heliopause
                 bool contact=Physics.Raycast(ray,out var surface,HandReach+ReleaseSlack,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 if(contact && TouchPlate.Passed(ray,surface.collider)) return;
                 bool hit=contact && surface.distance<=HandReach;
-                // Once retracted the door is inside its pocket. Keep the aperture
-                // addressable, but never let the use ray pass through a partition.
-                bool aperture=open && Mathf.Abs(ray.direction.x)>.35f &&
-                    (Model?steps.HatchBounds:new Bounds(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f))).IntersectRay(ray,out float d)
-                    && d>0 && d<=arm && (!contact || surface.distance>d);
-                bool recall=Model && steps.ReachShutter(ray,contact?Mathf.Min(surface.distance,arm):arm);
-                if(recall || aperture || contact && surface.distance<=arm && (surface.collider==seal || steps.IsSwitch(surface.collider)))
+                if(MeetsHatch(ray,arm,contact,surface))
                 {
                     focus=Use.Hatch;
                     Prompt=DoorsLocked && Crew.Visiting?"Locked at helm":

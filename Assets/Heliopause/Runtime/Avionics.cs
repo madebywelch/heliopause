@@ -593,6 +593,10 @@ namespace Heliopause
             p.Bar(-237,100,474,1.5f,Grid);
         }
 
+        // Swift at 720p and 70% render scale has about 0.30 pixels per panel
+        // unit. Liberation Sans capitals occupy 44 of the atlas font's 64 units.
+        const float SwiftReading=46;
+
         static void Readout(Panel p,float y,string key,string value,Color color)
         {
             p.Text(8,y+14,key,17,Muted,false,226);
@@ -1314,8 +1318,9 @@ namespace Heliopause
                     void Primary(float y,string name,string value)
                     {
                         if(!Swift) { Metric(y,name,value,White); return; }
-                        p.Text(-8,y,name,25,Cyan,false,54);
-                        p.Text(54,y,value,36,White,false,181);
+                        y-=5;
+                        p.Text(-14,y,name,SwiftReading,Cyan,false,66,keepHeight:true);
+                        p.Text(60,y,value,SwiftReading,White,false,175,keepHeight:true);
                     }
                     Primary(-8,rocks?"REL":"SPD",game.PilotSpeed>=10000?$"{game.PilotSpeed*.001f:0.00} KM/S":$"{game.PilotSpeed:0.0} M/S");
                     if(flying && game.Local.Clearance<200) Primary(-47,"AGL",$"{game.Local.Clearance:0.0} M");

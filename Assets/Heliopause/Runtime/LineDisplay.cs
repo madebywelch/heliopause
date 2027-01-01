@@ -23,7 +23,11 @@ namespace Heliopause
         void LineDisplay(float w,float h)
         {
             var walk=game.Walk;
-            if(walk.Left) return;
+            if(walk.Left)
+            {
+                if(game.Hull==ShipType.Swift && game.CallingShip) Strip(game.Prompt,h-57,w);
+                return;
+            }
             outside=walk.State==Spacewalk.Phase.Adrift ? outside+Time.unscaledDeltaTime : 0;
             float x=31;
             bool tied=walk.Line.On!=Lifeline.Rail.None;

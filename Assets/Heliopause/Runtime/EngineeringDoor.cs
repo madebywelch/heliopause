@@ -127,7 +127,7 @@ namespace Heliopause
             !game.Outside && game.Feet.Grounded;
 
         // Test the visiting suit's view. The captain may be at the helm.
-        internal bool Aim(Ray ray) => Physics.Raycast(ray,out var hit,1.75f,
+        internal bool Aim(Ray ray,float reach=1.75f) => Physics.Raycast(ray,out var hit,reach,
             Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && Contact(hit);
 
         bool byHand;

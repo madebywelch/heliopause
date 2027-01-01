@@ -232,6 +232,9 @@ namespace Heliopause
             return box.yMax<=SwiftBrow(box.x,box.xMax,h,scale,h)+16;
         }
 
+        internal static bool SmallHome(bool onFoot,bool secondary,Vector3 ray) =>
+            onFoot && (secondary || ray.z>=ray.magnitude*Mathf.Cos(3*Mathf.Deg2Rad));
+
         (Rect icon,Rect caption) DrawPin(float w,float h,float scale,Vector3 point,string label,Color accent,
             (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null,float top=65,bool selectedOre=false,bool quiet=false,bool keepLabel=false)
         {
@@ -284,8 +287,12 @@ namespace Heliopause
             }
             bool Obstructed(Rect area) => area.Overlaps(freight.icon) || area.Overlaps(freight.caption) ||
                 area.Overlaps(navigation) || area.Overlaps(questCard) || area.Overlaps(glass);
-            if(quiet)
+            // DrawFollowed already makes Home secondary when a quest has its own mark.
+            bool smallHome=sign==PlaceKind.Home && SmallHome(Inventory.OnFoot(game),quiet,ray);
+            if(quiet || smallHome)
             {
+                // Leave the dot visible even when looking straight home.
+                if(smallHome && (pin-center).sqrMagnitude<20*20) pin.y=center.y-20;
                 var box=new Rect(pin.x-10,pin.y-10,20,20);
                 if(StarMap.Overlaps(placeTags,box) || (pin-center).sqrMagnitude<20*20) return default;
                 game.Map.Signs.Draw(pin,18,sign.Value,accent);

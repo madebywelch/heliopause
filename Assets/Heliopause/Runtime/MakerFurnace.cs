@@ -149,13 +149,13 @@ namespace Heliopause
         static Material[] Coat()
         {
             var coat=new Material[Surfaces];
-            coat[Shell]=Worn("Furnace enamel",Kind.Paint,Aged.Entry,0xc4bca9,.44f,.45f);
-            coat[Dark]=Worn("Furnace casting",Kind.Oxide,Aged.Entry,0x3a4145,.45f,.6f);
-            coat[Steel]=Worn("Furnace steel",Kind.Metal,Aged.Entry,0xb4b8b8,.34f,.4f,.8f);
+            coat[Shell]=Worn("Furnace enamel",Kind.Paint,Aged.Entry,0xc4bca9,.44f,0);
+            coat[Dark]=Worn("Furnace casting",Kind.Oxide,Aged.Entry,0x3a4145,.45f,0);
+            coat[Steel]=Worn("Furnace steel",Kind.Metal,Aged.Entry,0xb4b8b8,.34f,0,.8f);
             coat[Rubber]=Worn("Furnace rubber",Kind.Rubber,Aged.Entry,0x1b1d1f,.6f,0);
-            coat[Orange]=Worn("Furnace grip",Kind.Paint,Aged.Entry,0xd2662a,.42f,.7f);
+            coat[Orange]=Worn("Furnace grip",Kind.Paint,Aged.Entry,0xd2662a,.42f,0);
             coat[Stone]=Worn("Furnace ceramic",Kind.Grit,Aged.Entry,0xb7a88f,.8f,0);
-            coat[Copper]=Worn("Furnace copper",Kind.Metal,Aged.Entry,0xc07a4c,.32f,.2f,.9f);
+            coat[Copper]=Worn("Furnace copper",Kind.Metal,Aged.Entry,0xc07a4c,.32f,0,.9f);
             coat[Pit]=Worn("Furnace gap",Kind.Rubber,Aged.Entry,0x08090a,.8f,0);
             return coat;
         }

@@ -34,7 +34,7 @@ namespace Heliopause
         // No machine starts or stops at once.
         protected float work;
 
-        internal static MakerModel Build(byte kind,Transform root) => kind==MakerState.Furnace ? new MakerFurnace(root) : new MakerPrinter(root);
+        internal static MakerModel Build(byte kind,Transform root) => kind==MakerState.Furnace ? new MakerFurnace(root) : new MakerPrinter(root,home:kind==MakerState.HomePrinter);
 
         protected MakerModel(Transform root,Bounds reach,bool hot)
         {

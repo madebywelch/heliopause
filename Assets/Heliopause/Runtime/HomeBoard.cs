@@ -737,6 +737,14 @@ namespace Heliopause
             if(!Home.Ledger.Provisioned(FreightPeer)) Home.Ledger.Provision(FreightPeer);
         }
 
+        static bool InDoorGap(HomeField.View view,HomeField.Doorway door,Ray ray,float reach)
+        {
+            if(door.Aperture<=0) return false;
+            var back=door.Pose.inverse*Matrix4x4.TRS(view.Root.position,view.Root.rotation,Vector3.one).inverse;
+            var local=new Ray(back.MultiplyPoint3x4(ray.origin),back.MultiplyVector(ray.direction));
+            return new Bounds(new Vector3(0,1.05f,0),new Vector3(1,2.1f,.12f)).IntersectRay(local,out float gap) && gap>0 && gap<reach;
+        }
+
         // The sight line ends on a door, a locker, a lamp or the panel.
         bool AimHome(Ray ray)
         {
@@ -834,10 +842,7 @@ namespace Heliopause
                     if(!v.Awake || !v.Root || v.Distance>70) break;
                     foreach(var d in v.Doors)
                     {
-                        if(d.Aperture<=0) continue;
-                        var back=d.Pose.inverse*Matrix4x4.TRS(v.Root.position,v.Root.rotation,Vector3.one).inverse;
-                        var local=new Ray(back.MultiplyPoint3x4(ray.origin),back.MultiplyVector(ray.direction));
-                        if(new Bounds(new Vector3(0,1.05f,0),new Vector3(1,2.1f,.12f)).IntersectRay(local,out float gap) && gap>0 && gap<reach) { view=v; key=d.Key; fitting=d.Fitting; }
+                        if(InDoorGap(v,d,ray,reach)) { view=v; key=d.Key; fitting=d.Fitting; }
                     }
                 }
             if(view==null) return false;
