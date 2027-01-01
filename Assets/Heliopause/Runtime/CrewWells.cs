@@ -127,6 +127,8 @@ namespace Heliopause
         float lastDrop;
         bool lastShake;
         Vector3 lastLead;
+        int lastSupplier;
+        string lastStatus;
 
         void Pillow(int to=-1)
         {
@@ -136,8 +138,11 @@ namespace Heliopause
                 if(!kit.Set && !last.Set) return;
                 if(last.Set && kit.Set && last.Site.Same(kit.Site) && last.Bed.Key==kit.Bed.Key &&
                     last.Intake==kit.Intake && last.Grams==kit.Grams && last.Plugged==kit.Plugged &&
+                    last.Surface==kit.Surface && lastSupplier==supplier && lastStatus==drill.PumpStatus &&
                     lastDrop==drill.Drop && lastShake==drill.Shake && (lastLead-drill.Lead).sqrMagnitude<.01f) return;
                 last=kit;
+                lastSupplier=supplier;
+                lastStatus=drill.PumpStatus;
                 lastDrop=drill.Drop;
                 lastShake=drill.Shake;
                 lastLead=drill.Lead;
@@ -156,6 +161,9 @@ namespace Heliopause
                 w.Write(drill.Store.Used(kit.Bed));
                 w.Write(drill.Drop); w.Write(drill.Shake);
                 w.Write(drill.Lead.x); w.Write(drill.Lead.y); w.Write(drill.Lead.z);
+                w.Write(kit.Surface);
+                w.Write(supplier);
+                w.Write(drill.PumpStatus??"");
             }
             Send(stream.ToArray(),to);
         }
@@ -163,7 +171,7 @@ namespace Heliopause
         Verdict ReadPillow(BinaryReader r)
         {
             if(r.BaseStream.Length==1) { drill.Portable=default; return Verdict.Applied; }
-            if(r.BaseStream.Length!=85) return Verdict.Malformed;
+            if(r.BaseStream.Length is <91 or >192) return Verdict.Malformed;
             var site=new Perch { East=r.ReadDouble(),North=r.ReadDouble(),Level=r.ReadSingle(),
                 Pose=new Quaternion(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) };
             var kit=new GroundPump { Set=true,Site=site,Intake=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()),
@@ -173,9 +181,14 @@ namespace Heliopause
             float drop=r.ReadSingle();
             bool shake=r.ReadBoolean();
             var lead=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
-            if(!kit.Valid || used<0 || used>kit.Bed.Stock || !(drop is >=0 and <=400) ||
+            kit.Surface=r.ReadBoolean();
+            int ship=r.ReadInt32();
+            string status=r.ReadString();
+            if(r.BaseStream.Position!=r.BaseStream.Length || ship<0 || !kit.Valid || used<0 || used>kit.Bed.Stock || !(drop is >=0 and <=400) ||
                 !(lead.magnitude<=HomeCable.Length+.01f)) return Verdict.Malformed;
             drill.Portable=kit;
+            drill.PumpShip=ship;
+            drill.PumpStatus=status;
             drill.Drop=drop;
             drill.Shake=shake;
             drill.Lead=lead;
@@ -191,10 +204,12 @@ namespace Heliopause
                 game.CrewNotice("Need a parked ship with a free port within 30 m");
                 return;
             }
+            if(action==PumpAction.Pack) slot=game.Pack.Store.Free(Inventory.Tool.OilPump);
+            if(slot<0 || game.Pack.Store.Reserved>=0) return;
             crew.Get<CrewGear>().Tick(0,true);
             pending=++sequence;
             if(pending==0) pending=++sequence;
-            if(action==PumpAction.Fill) game.Pack.Store.Reserved=slot;
+            if(action is PumpAction.Place or PumpAction.Pack or PumpAction.Fill) game.Pack.Store.Reserved=slot;
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream);
             w.Write((byte)action);
@@ -214,7 +229,8 @@ namespace Heliopause
                 Pose=new Quaternion(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) };
             var mouth=new Vector3(r.ReadSingle(),0,r.ReadSingle());
             int slot=r.ReadByte();
-            if(number==0 || !site.Valid || site.Sunk || !(mouth.sqrMagnitude<=64) || slot>=Inventory.BeltSize) return Verdict.Malformed;
+            if(number==0 || !site.Valid || site.Sunk || !(mouth.sqrMagnitude<=64) || slot>=Inventory.SlotCount ||
+                action!=PumpAction.Pack && slot>=Inventory.BeltSize) return Verdict.Malformed;
             var gear=crew.Get<CrewGear>().For(source);
             string Apply()
             {
@@ -222,8 +238,15 @@ namespace Heliopause
                     !pilot.Frame.Outside || pilot.Frame.Floating || pilot.Frame.Lost || pilot.Frame.InTransfer ||
                     !site.Locate(pilot.Frame,out var pose))
                     return "Stand outside beside the pump";
-                if(gear.Held!=Inventory.Tool.Canister || gear[slot]!=Inventory.Tool.Canister)
-                    return "Hold the canister and try again";
+                if(gear.Pack==null) return "Pack unavailable";
+                if(action==PumpAction.Place)
+                {
+                    if(gear.Held!=Inventory.Tool.OilPump || gear[slot]!=Inventory.Tool.OilPump) return "Hold the oil pump";
+                    if((site.Pose*Vector3.up-Vector3.up).sqrMagnitude>.0001f ||
+                        !OceanWorld.TryLand(0,site.East,site.North,out float deck,out var normal) || normal.y<.94f ||
+                        Mathf.Abs(deck+LandingGear.Feet[0].y-site.Level)>.4f) return "Place the pump on level ground";
+                }
+                if(action==PumpAction.Fill && gear[slot]!=Inventory.Tool.Canister) return "Put a canister on your belt";
                 var target=action switch
                 {
                     PumpAction.Fill=>GroundPumpView.Tank,
@@ -244,6 +267,7 @@ namespace Heliopause
                 if(!site.Locate(game,out _)) return "Stand outside beside the pump";
                 return game.Cutter.ApplyPump(action,site,mouth,ref gear.Pack[slot]);
             }
+            var prior=gear[slot];
             double before=gear[slot]==Inventory.Tool.Canister?gear.Pack[slot].Charge:0;
             string result=Apply();
             Pillow();
@@ -253,6 +277,7 @@ namespace Heliopause
             w.Write(number);
             w.Write((byte)slot);
             w.Write(gear[slot]==Inventory.Tool.Canister && gear.Pack[slot].Charge>before?(int)(gear.Pack[slot].Charge-before):0);
+            w.Write((sbyte)(gear[slot]==prior?0:prior==Inventory.Tool.OilPump?-1:1));
             w.Write(result);
             receipts[source]=stream.ToArray();
             Send(receipts[source],source);
@@ -279,7 +304,7 @@ namespace Heliopause
             var f=pilot.Frame;
             if(!f.Landed || f.Afloat || f.Lost || f.InTransfer || f.Velocity.sqrMagnitude>.09f ||
                 !drill.Portable.Site.Locate(f,out var pose)) return null;
-            var end=Quaternion.Inverse(pose.rotation)*(pilot.Hull.Port.Contact-pose.position);
+            var end=Quaternion.Inverse(pose.rotation)*(pilot.Hull.Port.CableEnd-pose.position);
             return end.magnitude<=HomeCable.Length?end:null;
         }
 
@@ -340,12 +365,21 @@ namespace Heliopause
         {
             if(r.BaseStream.Length>256) return Verdict.Malformed;
             int number=r.ReadInt32(),slot=r.ReadByte(),charge=r.ReadInt32();
+            int pump=r.ReadSByte();
             string notice=r.ReadString();
-            if(slot>=Inventory.BeltSize || charge<0 || charge>ItemStack.OilCapacity ||
+            if(slot>=Inventory.SlotCount || pump is <-1 or >1 || pump!=0 && charge!=0 || charge<0 || charge>ItemStack.OilCapacity ||
                 r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
             if(number!=pending || pending==0) return Verdict.Ignored;
             if(charge>0 && (slot!=game.Pack.Store.Reserved || game.Pack[slot]!=Inventory.Tool.Canister ||
                 game.Pack.Store.Slots[slot].Charge+charge>ItemStack.OilCapacity)) return Verdict.Malformed;
+            if(pump!=0)
+            {
+                if(slot!=game.Pack.Store.Reserved || game.Pack[slot]!=(pump<0?Inventory.Tool.OilPump:Inventory.Tool.None))
+                    return Verdict.Malformed;
+                game.Pack.Store.Slots[slot]=pump<0?default:ItemStack.Of(Inventory.Tool.OilPump);
+                if(pump<0 && game.Pack.Held==Inventory.Tool.OilPump) game.Pack.Stow();
+                game.Pack.Store.Revision++;
+            }
             pending=0;
             game.Pack.Store.Reserved=-1;
             if(charge>0)
@@ -623,7 +657,7 @@ namespace Heliopause
             if(crew.IsHost)
             {
                 var command=r.ReadByte();
-                if((PumpAction)command is >=PumpAction.Lower and <=PumpAction.Fill) return Operate(source,(PumpAction)command,r);
+                if((PumpAction)command is >=PumpAction.Lower and <=PumpAction.Place) return Operate(source,(PumpAction)command,r);
                 if(command==Paid) return Settle(source,r);
                 if(command==Dip) return Pour(source,r);
                 var order=(WellOrder)command;

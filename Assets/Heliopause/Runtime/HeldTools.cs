@@ -190,7 +190,16 @@ namespace Heliopause
                 if(tool==Tool.Grip || !Items.Known(tool)) continue;
                 if(Stuff.Loose(tool)) { Ware(tool); continue; }
                 var root=items[i]=Child(mount,tool.ToString());
-                builder.Build(tool,root,finishes,out meshes[i]);
+                if(tool==Tool.OilPump)
+                {
+                    meshes[i]=Draw(GroundKit.Part.Pump).Finish("Oil pump",GroundGear.Palette,out var materials);
+                    root.gameObject.AddComponent<MeshFilter>().sharedMesh=meshes[i];
+                    root.gameObject.AddComponent<MeshRenderer>().sharedMaterials=materials;
+                    GroundGear.Build(GroundKit.Part.Caps,root);
+                    var turn=Quaternion.Inverse(FreightCase.Glove);
+                    root.SetLocalPositionAndRotation(-(turn*GroundKit.PumpGrip.At),turn);
+                }
+                else builder.Build(tool,root,finishes,out meshes[i]);
                 root.gameObject.SetActive(false);
                 drawings[i]=Draw(tool);
             }
@@ -654,7 +663,7 @@ namespace Heliopause
             if(control) { game.HoldCrane(mount,hand,dt); return; }
             if(job!=null) { Carry(job,dt); return; }
             if(!Visible) return;
-            if(Current==Tool.Tripod) { Carry(null,dt); return; }
+            if(Current is Tool.Tripod or Tool.OilPump) { Carry(null,dt); return; }
             if(Current==Tool.Mover) { Move(dt); return; }
             if(Current==Tool.Canister) { can.Tick(dt); return; }
             // The wheel of parts is in front, and the hand makes room for it.

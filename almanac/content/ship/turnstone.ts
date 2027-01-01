@@ -6,7 +6,7 @@ import { terrainRadar } from "../../lib/start";
 // Runtime/DriveVoices.cs, RigSound.cs, FreightBoard.cs, LandingStruts.cs, WellMotion.cs, WellSpoil.cs, GroundContour.cs, Strata.cs.
 export default {
   name: "Turnstone",
-  keywords: ["oil tanker", "drill ship", "liquid cargo"],
+  keywords: ["oil tanker", "drill ship", "liquid cargo", "lithium brine"],
   order: 9,
   ship: {
     work: "Drilling",

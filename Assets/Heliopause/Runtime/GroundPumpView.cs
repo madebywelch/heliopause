@@ -16,7 +16,7 @@ namespace Heliopause
         Perch site;
         Vector3 intake, end;
         float depth, level=-1;
-        bool laid, plugged, shaking;
+        bool laid, plugged, shaking, surface;
 
         internal GroundPumpView(Transform parent)
         {
@@ -31,6 +31,8 @@ namespace Heliopause
             suction=new HomeCord("Suction hose",root);
             lead=new HomeCord("Ship cable",root);
         }
+
+        internal bool Visible { set => root.gameObject.SetActive(value); }
 
         float Floor(Vector3 p)
         {
@@ -60,7 +62,7 @@ namespace Heliopause
 
         bool Sunk(Vector3 p) => Floor(p)<Whole(p)-.15f;
 
-        internal void Show(GroundPump kit,Pose pose,float drop,bool shake,Vector3 port)
+        internal void Show(GroundPump kit,Pose pose,float drop,bool shake,Vector3 port,Vector3 facing=default)
         {
             root.SetPositionAndRotation(pose.position,pose.rotation);
             bool moved=!site.Same(kit.Site);
@@ -89,15 +91,16 @@ namespace Heliopause
                 lead.Visible=plugged;
                 if(plugged)
                 {
-                    HomeCord.Route(path,new(-.2f,.12f,0),Vector3.left,end,Vector3.down,.014f,.18f,Floor);
+                    HomeCord.Route(path,new(-.2f,.12f,0),Vector3.left,end,facing,.014f,.18f,Floor);
                     lead.Clear();
                     lead.Add(path,.014f);
                     lead.Present();
                 }
             }
-            bool redraw=moved || laid!=kit.Laid || intake!=kit.Intake || depth!=drop;
+            bool redraw=moved || surface!=kit.Surface || laid!=kit.Laid || intake!=kit.Intake || depth!=drop;
             if(redraw)
             {
+                surface=kit.Surface;
                 laid=kit.Laid;
                 intake=kit.Intake;
                 depth=drop;
@@ -107,7 +110,7 @@ namespace Heliopause
                 if(laid)
                 {
                     var from=GroundKit.Suction;
-                    var tip=intake+Vector3.up*(from.At.y-depth);
+                    var tip=intake+Vector3.up*(kit.Surface?Floor(intake)+.08f:from.At.y-depth);
                     // A stiff hose does not follow the wall of a wide hole down. It bends
                     // over the rim in a quarter circle and hangs from there.
                     float bend=Rim(from.At,out float rim);
@@ -118,7 +121,7 @@ namespace Heliopause
                     }
                     var hang=new Vector3(intake.x,rim+.1f-bend,intake.z);
                     HomeCord.Route(inlet,from.At,from.Out,hang,Vector3.up,GroundKit.HoseRadius,.08f,Hang);
-                    if(tip.y<hang.y) inlet.Add(tip);
+                    if(kit.Surface || tip.y<hang.y) inlet.Add(tip);
                     strainer.localPosition=tip;
                 }
             }

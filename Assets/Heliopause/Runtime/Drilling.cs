@@ -39,6 +39,8 @@ namespace Heliopause
         internal WellState Own;
         internal GroundPump Portable;
         internal float Drop;
+        internal int PumpShip;
+        internal string PumpStatus;
         // One paid stroke cannot keep the hose moving if simulation stops ticking it.
         // Guests receive changes only, so the host owns the deadline.
         double shakeUntil;
@@ -116,6 +118,8 @@ namespace Heliopause
             if(prospect.Kind!=0) Finder.Remember(prospect);
             Store.Restore(saved.Beds);
             Portable=saved.Portable;
+            PumpShip=0;
+            PumpStatus=null;
             Drop=0;
             Shake=false;
             Lead=default;

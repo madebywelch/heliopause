@@ -1758,13 +1758,27 @@ namespace Heliopause
             Fly(10,Key.W);
             Check(!e.LimitReached,"a pilot who keeps the limit is told once");
             float released=Ahead();
+            // Idle lift counters gravity. Predict the coast with drag alone,
+            // including the wind and the low-speed blend below 40 m/s.
+            var coastVelocity=e.Local.Velocity;
+            var wind=e.weather.Airflow.Wind;
+            float density=Squall.DensityAt(e.Local.Position.y), dragScale=e.Mass.DragScale;
+            var attitude=e.Rotation;
+            float Coast(float seconds)
+            {
+                for(int i=0;i<seconds*120;i++)
+                    coastVelocity+=ProximityFlight.Drag(wind-coastVelocity,density,attitude,dragScale,wind)/120;
+                return Vector3.Dot(coastVelocity,attitude*Vector3.forward);
+            }
+            float expected=Coast(.5f);
             Fly(.5f);
-            Check(!e.Holding && Mathf.Abs(Ahead()-released)<3,
-                $"releasing W coasts from {released:F1} to {Ahead():F1} m/s in half a second");
+            Check(e.Powered && !e.Holding && Ahead()<released && Mathf.Abs(Ahead()-expected)<.5f,
+                $"releasing W coasts from {released:F1} to {Ahead():F1} m/s in half a second, drag predicts {expected:F1}");
+            expected=Coast(20);
             Fly(20);
             float idle=e.Output;
-            Check(Ahead()>.8f*released && Ahead()<released && Mathf.Abs(e.Altitude-3000)<40 && !e.Holding && idle<cruiseLoad,
-                $"hands off, air drag slows the ship to {Ahead():F1} m/s, {e.Altitude:F0} m, load {idle:F2} below {cruiseLoad:F2}");
+            Check(e.Powered && !e.Holding && Mathf.Abs(Ahead()-expected)<1 && Mathf.Abs(e.Altitude-3000)<40 && idle<cruiseLoad,
+                $"hands off, air drag slows the ship to {Ahead():F1} m/s, predicted {expected:F1}, {e.Altitude:F0} m, load {idle:F2} below {cruiseLoad:F2}");
 
             Reset(100);
             Fly(1,Key.D,Key.W);

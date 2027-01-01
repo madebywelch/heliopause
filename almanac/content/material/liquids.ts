@@ -91,8 +91,8 @@ export default {
     },
     {
       // Runtime/GroundPump.cs (PumpTick, Apply, Inspect), Soundscape.cs (pump strokes).
-      heading: "Use an existing oil pump on Vesper",
-      body: "A canister can no longer set up a pump. If you have one in a saved journey, drill down to shallow oil beside it with the tripod. Fold the tripod to free the ship’s power port. With a canister in hand, press E at the hole to lower the hose, then E at the hose to plug in. Listen for steady knocks as the tank fills at up to 5 L/s. A cough means the oil lies beyond the suction limit. If the pump goes quiet and stops shaking, check for “Low ship power”.",
+      heading: "Print an oil pump aboard Swift",
+      body: "Use 6 steel, 2 wire and 2 carbon. Select the pump on your belt and aim at level ground beside a seep on Vesper. Press E to place the pump and pillow tank together. Press E on wet oil to lay the hose, then E at the hose to connect the power cable. The ship supplies 2 kW. The pillow tank fills at 5 L/s. If the wet patch shrinks away from the hose, unplug and move the hose inward. Away from a seep, drill a hole to shallow oil with the tripod and fold it to free the power port.",
       picture: {
         src: "/oil-pillow.webp",
         alt: "A black hose drops into the hole beside the pump. Orange straps cross the grey pillow tank.",
@@ -102,7 +102,7 @@ export default {
       // Runtime/CrewWells.cs (Operate, Port, Supply, Left), GroundPump.cs (Cable, KW), HomeLedger.cs (HomeCable.Length).
       heading: "Power the oil pump on a local crew server",
       keywords: ["low power", "cable pulled loose", "free port"],
-      body: "The pilot who plugs in supplies 2 kW from their own ship. Park with a free power port within 30 m of the pump. The pump disconnects if that ship loses power or moves away, or if its pilot leaves the server. To change ships, press E at the pump to unplug. The next pilot holds a canister and presses E at the hose.",
+      body: "The pilot who plugs in supplies 2 kW from their own ship. Park with a free power port within 30 m of the pump. The pump disconnects if that ship loses power or moves away, or if its pilot leaves the server. To change ships, press E at the pump to unplug. The next pilot presses E at the hose.",
       picture: {
         src: "/oil-pump.webp",
         alt: "A silver frame surrounds the pump motor. The black hose lies coiled beside it.",
@@ -133,6 +133,6 @@ export default {
     src: "/oil-pump.svg",
     alt: "The ship powers the pump. Oil flows from the hole through the pump to the shared pillow tank.",
     caption:
-      "Either pilot can hold a canister and press E at the pillow tank to draw up to 20 L. Once you pack the pump, you can’t set it up again. Empty the pillow tank before packing up. At the pump, press E to unplug, again to lift the hose and once more to pack.",
+      "Either pilot can press E at the pillow tank to fill a canister on their belt with up to 20 L. Empty the pillow tank before packing up. At the pump, press E to unplug, again to lift the hose and once more to return the pump and tank to your pack.",
   },
 };

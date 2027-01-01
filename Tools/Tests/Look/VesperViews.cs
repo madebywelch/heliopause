@@ -287,6 +287,110 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        // Dead low forks of Tidewillows from a few paces at eye height.
+        [LookView("vesper-snag")]
+        static IEnumerator VesperSnag(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            HideShip(true);
+            bool Wood(double x,double z)
+            {
+                if(!OceanWorld.TryLand(x,z,out float deck,out var normal)) return false;
+                var bed=Habitat.Sample(x,z,deck+LandingGear.Feet[0].y,normal);
+                return normal.y>.97f && bed.Suitable(0) && bed.Wooded>.5f && bed.Glade<.5f;
+            }
+            yield return Settle(9,Wood,0,6,(x,z)=>{});
+            var plants=game.weather.GetComponent<FloraField>();
+            for(int frame=0;frame<90;frame++)
+            {
+                game.weather.Simulate(game,1f/60);
+                plants.Refresh(false);
+                yield return Frames(1);
+            }
+            plants.Refresh(true);
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            // Height, side and reach of the stubs in each row of FloraGeometry.LowerForks.
+            var stubs=new[]
+            {
+                new[]{(.33f,4.3f,.74f)}, new[]{(.24f,1.1f,.56f),(.42f,5.5f,.88f)}, new[]{(.32f,2.8f,.62f),(.41f,3.7f,.80f)},
+                new[]{(.36f,2.4f,.72f)}, new[]{(.29f,2.2f,.58f)}, new[]{(.20f,3.9f,.48f),(.31f,5.4f,.83f)}
+            };
+            var trees=UnityEngine.Object.FindObjectsByType<FloraTrunk>()
+                .Where(t=>t.field==plants && t.shape.enabled && t.transform.position.magnitude<45)
+                .OrderBy(t=>t.transform.position.sqrMagnitude).ToArray();
+            // Look past the leaves. They and the trunks do not depend on the shape
+            // of a stub, so two versions of it are seen from the same place.
+            var leaves=new Dictionary<FloraLineage,Mesh>();
+            var screens=new List<MeshCollider>();
+            foreach(var tree in trees)
+            {
+                var line=plants.Lineage(tree);
+                if(!leaves.TryGetValue(line,out var mesh))
+                {
+                    mesh=FloraGeometry.Grow(line,0).Finish();
+                    var tint=mesh.colors;
+                    var all=mesh.triangles;
+                    var kept=new List<int>();
+                    for(int i=0;i<all.Length;i+=3) if(tint[all[i]].a>0) { kept.Add(all[i]); kept.Add(all[i+1]); kept.Add(all[i+2]); }
+                    mesh.triangles=kept.ToArray();
+                    leaves[line]=mesh;
+                }
+                var screen=new GameObject("Leaf screen").AddComponent<MeshCollider>();
+                screen.transform.SetPositionAndRotation(tree.transform.position,tree.transform.rotation);
+                screen.transform.localScale=tree.transform.lossyScale;
+                screen.sharedMesh=mesh;
+                screens.Add(screen);
+            }
+            bool backs=Physics.queriesHitBackfaces;
+            Physics.queriesHitBackfaces=true;
+            Physics.SyncTransforms();
+            var sights=new List<(int hidden,FloraTrunk tree,Vector3 eye,Vector3 fork)>();
+            foreach(var tree in trees)
+            {
+                var line=plants.Lineage(tree);
+                int v=line.Variant;
+                foreach(var (t,side,reach) in stubs[2*v+line.Population])
+                {
+                    Vector3 Along(float u) => tree.transform.TransformPoint(Vector3.up*(8*t-.5f)+Vector3.right*((v*.81f-.87f)*t)
+                        +new Vector3(Mathf.Cos(v+.4f),0,Mathf.Sin(v+.4f))*(2.24f*t*(1-t))+new Vector3(Mathf.Cos(side),0,Mathf.Sin(side))*(u*reach));
+                    var fork=Along(.6f);
+                    float height=Vector3.Dot(fork-tree.transform.position,up);
+                    if(height is <1.1f or >3.4f) continue;
+                    var outward=Vector3.ProjectOnPlane(Along(1)-Along(0),up).normalized;
+                    for(int k=-3;k<=3;k++)
+                    foreach(int hand in new[]{1,-1})
+                    {
+                        // Across the stub, never along it.
+                        var way=Quaternion.AngleAxis(hand*(90+12*k),up)*outward;
+                        var eye=fork+way*2.6f+up*(1.7f-height);
+                        int hidden=0;
+                        foreach(float u in new[]{.15f,.45f,.75f,1.05f})
+                        {
+                            var ray=new Ray(eye,Along(u)-eye);
+                            float far=Vector3.Distance(eye,Along(u));
+                            if(screens.Any(c=>c.Raycast(ray,out _,far)) || trees.Any(c=>c.shape.Raycast(ray,out _,far-.4f))) hidden++;
+                        }
+                        sights.Add((hidden,tree,eye,fork));
+                    }
+                }
+            }
+            Physics.queriesHitBackfaces=backs;
+            foreach(var screen in screens) UnityEngine.Object.Destroy(screen.gameObject);
+            foreach(var mesh in leaves.Values) UnityEngine.Object.Destroy(mesh);
+            var clear=sights.Where(s=>s.hidden==0).GroupBy(s=>s.fork).Select(g=>g.First()).Take(4).ToArray();
+            Log($"Vesper snag {trees.Length} trees, {sights.Count} sights, {clear.Length} forks in the clear");
+            if(clear.Length==0) throw new InvalidOperationException("Leaves hide every low dead fork near the wood.");
+            for(int i=0;i<clear.Length;i++)
+            {
+                var (_,tree,eye,fork)=clear[i];
+                var line=plants.Lineage(tree);
+                Log($"Vesper snag {i} {line.Name} {line.Population} eye {eye:F3} fork {fork:F3}");
+                yield return Still($"vesper-snag-{i}",eye,fork,up,55);
+            }
+            HideShip(false);
+            game.enabled=true;
+        }
+
         // One steady wind across a Vesper wood, then the same wind from the other side. The
         // same tufts at the same edge have to calm down behind the crowns and stir in front.
         [LookView("vesper-lee")]

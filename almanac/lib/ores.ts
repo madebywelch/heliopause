@@ -65,6 +65,7 @@ export const boxLumps = readGame("ore box capacity", () =>
 const things: Record<string, string> = {
   "Tool.HullPlate": "Hull plate",
   "Tool.Canister": "Oil canister",
+  "Tool.OilPump": "Oil pump",
   "Tool.Lamp": "Hand lamp",
   "Tool.Cartridge": "Spare air",
   'Named("Foam")': "Sealing foam",

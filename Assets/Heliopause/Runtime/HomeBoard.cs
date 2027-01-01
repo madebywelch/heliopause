@@ -321,9 +321,9 @@ namespace Heliopause
             if(Powered(home)) return "";
             if(!home.CableOutlet(out var outlet)) return "No power. Place a power post";
             if(outlet.Kind==HomeKind.FieldDoor && !home.Cable.Plugged)
-                return "No power. Plug the shelter’s power cable into Swift";
+                return "No power. Connect the shelter’s power cable to Swift";
             if(!home.Cable.Plugged) return "No power. Connect the power post to the ship";
-            if(home.Cable.Lever!=HomeLever.FromShip) return $"No power. Set the post to “{Lever(HomeLever.FromShip)}”";
+            if(home.Cable.Lever!=HomeLever.FromShip) return "No power. Use the power post lever until the ship is charging your home";
             return "No power. Check the ship’s power";
         }
 
@@ -575,12 +575,13 @@ namespace Heliopause
                 string reason=site.Stock>=HomeLedger.Heap?"Yard is full":flow.Press>.005?$"{flow.Press*HomePower.Pressing:0} kg/h":site.Power.Makers.Count==0?"Needs sun or wind":"Waits for battery";
                 Row(row++,"Press    "+reason,Watts(flow.Press));
             }
-            if(row<4) Row(row,"Ship    "+Cable(),Watts(Math.Abs(flow.Ship)));
+            if(row<4) Row(row,"Cable    "+Cable(),Watts(Math.Abs(flow.Ship)));
             int more=solar+rotor-4;
             face.Text(0,-92,(more>0?$"+{more} more    ":"")+"Sun + wind   "+Watts(flow.Sun+flow.Wind),13,Good,true,171);
         }
 
-        internal static string Lever(HomeLever lever) => lever switch { HomeLever.FromShip=>"Charges home", HomeLever.ToShip=>"Home charges it", _=>"Charging is off" };
+        internal const string ChargeHome="Let the ship charge your home";
+        static string Lever(HomeLever lever) => lever switch { HomeLever.FromShip=>"Ship to home", HomeLever.ToShip=>"Home to ship", _=>"Charging is off" };
 
         void WithoutShip()
         {
@@ -975,7 +976,7 @@ namespace Heliopause
             return !atLever?"E   Stow the power cable":cable.Lever switch
             {
                 HomeLever.FromShip=>"E   Switch off     The ship is charging your home",
-                HomeLever.ToShip=>"E   Let the ship charge your home     Your home is charging the ship",
+                HomeLever.ToShip=>$"E   {HomeBoard.ChargeHome}     Your home is charging the ship",
                 _=>"E   Let your home charge the ship     Charging is off"
             };
         }

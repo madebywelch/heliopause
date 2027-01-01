@@ -1240,31 +1240,27 @@ namespace Heliopause
             if(game.InOrbit || !game.Outside && !game.Exterior && game.Crew?.Active!=true) return;
             var carried=Carried;
             bool own=game.Model && !game.Lost && game.Crew?.Visiting!=true;
-            if(own)
+            void Show(int peer,PowerPort.Socket port,Vector3 deck,Quaternion turn,bool local)
             {
-                bool drill=game.Cutter?.Tripod is { Connected:true, Remote:false };
-                if(drill)
+                bool drill=peer==0 && game.Cutter?.Tripod?.Connected==true;
+                bool pump=game.Drill.Portable.Plugged && game.Drill.PumpShip==peer;
+                if(drill || pump)
                 {
-                    var port=game.Hull.Port;
-                    One(Part.Plug,Matrix4x4.TRS(port.Contact,port.Facing,Vector3.one),default,new Vector4(0,0,0,1),Vector3.Distance(port.Contact,game.eyes.transform.position));
+                    var at=deck+turn*port.Contact;
+                    One(Part.Plug,Matrix4x4.TRS(at,turn*port.Facing,Vector3.one),default,new Vector4(0,0,0,1),Vector3.Distance(at,game.eyes.transform.position));
                 }
-                bool open=drill || Fed(game.FreightPeer)!=null || carried!=null && (game.transform.position-game.Hull.Port.Seat).sqrMagnitude<PowerPort.Approach*PowerPort.Approach;
-                lid=MoveTowards(lid,open?1:0,Time.deltaTime*2.2f);
-                PowerPort.Draw(game.Hull.Port,Vector3.zero,Quaternion.identity,lid);
+                bool connected=drill || pump || Fed(peer)!=null;
+                bool near=carried!=null && (deck+turn*port.Seat-game.transform.position).sqrMagnitude<PowerPort.Approach*PowerPort.Approach;
+                float open=connected || near?1:0;
+                if(local) open=lid=connected?1:MoveTowards(lid,open,Time.deltaTime*2.2f);
+                Debug.Assert(!connected || open==1,"A connected power port needs an open cover");
+                PowerPort.Draw(port,deck,turn,open);
             }
+            if(own) Show(game.FreightPeer,game.Hull.Port,Vector3.zero,Quaternion.identity,true);
             if(game.Crew?.Active!=true) return;
             foreach(var pilot in game.Crew.Pilots)
                 if((pilot.Peer!=game.FreightPeer || !own) && game.Crew.DeckPose(pilot.Peer,out var deck,out var turn) && (deck-game.eyes.transform.position).sqrMagnitude<120*120)
-                {
-                    bool drill=pilot.Peer==0 && game.Cutter?.Tripod?.Connected==true;
-                    if(drill)
-                    {
-                        var port=pilot.Hull.Port;
-                        var at=deck+turn*port.Contact;
-                        One(Part.Plug,Matrix4x4.TRS(at,turn*port.Facing,Vector3.one),default,new Vector4(0,0,0,1),Vector3.Distance(at,game.eyes.transform.position));
-                    }
-                    PowerPort.Draw(pilot.Hull.Port,deck,turn,drill || Fed(pilot.Peer)!=null || carried!=null && (deck+turn*pilot.Hull.Port.Seat-game.transform.position).sqrMagnitude<PowerPort.Approach*PowerPort.Approach?1:0);
-                }
+                    Show(pilot.Peer,pilot.Hull.Port,deck,turn,false);
         }
 
         // The sight line on a port. Zero is this pilot's own ship.
@@ -1296,17 +1292,17 @@ namespace Heliopause
         {
             if(Carried is not HomeSite site || !site.CableOutlet(out var outlet)) return "";
             string source=outlet.Kind==HomeKind.FieldDoor?"shelter":"post";
-            if(!game.Model && game.Crew?.Active!=true) return $"This ship has no ground port     E at the {source} to stow";
+            if(!game.Model && game.Crew?.Active!=true) return $"This ship has no power socket     E at the {source} to stow";
             // The cover opens before the pilot can use the socket. Keep E at normal reach.
             var eye=game.eyes.transform;
-            if(HighPort(site)) return $"Ground port too high. Stow the cable at the {source}.";
+            if(HighPort(site)) return $"Ship socket too high. Stow the cable at the {source}.";
             if(AimPort(new Ray(eye.position,eye.forward),out _,PowerPort.Approach)) return HomeLedger.Explain(HomeRefusal.Reach);
             Drawn(site,Into(site,game.transform.position),out float length,out _);
             float left=HomeCable.Length-length;
             string text=left<.35f?$"Cable is at its end     E at the {source} winds it in":$"Power cable    {Max(1,left):0} m left";
             if(!CableTarget(site,out var port)) return text;
             Locate(site,out var at,out var facing);
-            return text+"    "+game.Bearing("Ground port",at+facing*port);
+            return text+"    "+game.Bearing("Ship socket",at+facing*port);
         }
 
         // The turbine

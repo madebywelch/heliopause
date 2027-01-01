@@ -53,6 +53,7 @@ namespace Heliopause
             Row(Tool.Fitting,"Home fitting","Select it on the belt to place it.","Turn to adjust its position",1,0);
             Row(Tool.Box,"Ore box","Set it down where you dig and the lumps go in. Beside a furnace it empties in one go.","200 kg when full   /   Carried like a case",1,5);
             Row(Tool.Canister,"Oil canister","Aim at the wet centre of an oil seep and hold left click to fill. Keep oil for the tripod drill, or pour it into an Oil tank at home to free the canister.","20 L   /   Light oil",1,3);
+            Row(Tool.OilPump,"Oil pump","Place on level ground near oil. Aim at a wet seep or a drilled hole to lay the hose. The ship powers the pump. Oil goes into the pillow tank.","5 L/s   /   Needs 2 kW",1,10);
             Row(Tool.Tripod,"Tripod drill","E on ground to unfold. Fit rods at the head. Stand an ore box under the chute. Aim at the base to fold.","40 × 1 m rods   /   Needs 31 kW and oil",1,18);
             Row(Tool.Grip,"Multi-tool","Change modes to dig, scan or look into the distance.","Three modes",1,
                 Items.Of(Tool.Mover).Kg+Items.Of(Tool.Detector).Kg+Items.Of(Tool.Monocular).Kg);
@@ -240,7 +241,8 @@ namespace Heliopause
             new(HomeKind.AirUnit,.24f),
             new(HomeKind.Solar,.40f),
             new(HomeKind.Turbine,.40f),
-            new(HomeKind.Press,.30f)
+            new(HomeKind.Press,.30f),
+            new(Tool.OilPump,.30f,(Substance.Steel,6),(Substance.Wire,2),(Substance.Carbon,2))
         };
         static Tool Named(string name) => Enum.TryParse(name,out Tool tool)?tool:Tool.None;
         // Saves know a row by what it makes, so the list can change.

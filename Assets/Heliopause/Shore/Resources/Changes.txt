@@ -1,3 +1,12 @@
+0516
+- The power quest names the ship socket and power post lever
+- Print an oil pump on Swift and fill its tank from a wet seep
+- Broken gravel catches the light along the edges of fresh digs
+- Dead low Tidewillow branches are crooked and end in splinters
+- Hanging Tidewillow leaves curl apart and let light through
+- Swift's printer shows the full name of the handheld life detector
+- Tidewillow fronds arch and curl apart instead of hanging in rows
+
 0515
 - The loose cable shows the pickup key only when you can take it
 - Added a guard against a rain crash. The cause is still unproven

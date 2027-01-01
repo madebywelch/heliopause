@@ -68,7 +68,7 @@ namespace Heliopause
             yield return Frames(30);
             yield return Aim(new(1.90f,2.95f,8.86f));
             Require(game.Outside && game.Home.AimPort(Sight(),out int ship) && ship==game.FreightPeer &&
-                game.Prompt.Contains("Ground port"),"ground power socket out of reach");
+                game.Prompt.Contains("Ship socket"),"ground power socket out of reach");
             Save("heron-port");
         }
     }

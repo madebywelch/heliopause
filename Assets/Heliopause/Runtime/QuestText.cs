@@ -539,7 +539,10 @@ namespace Heliopause
             var idQuest=(Quest)quest;
             bool done=QuestDone(idQuest);
             QuestStep Charge() => !done && site?.Cable.Plugged==true && site.Cable.Lever==HomeLever.FromShip?
-                new QuestStep("Check Swift’s power."):Cable($"{use}   Set the post to “{HomeBoard.Lever(HomeLever.FromShip)}”.");
+                new QuestStep("Check Swift’s power."):
+                site?.Cable.Plugged==true && site.Cable.Lever==HomeLever.Off?
+                    Cable($"Press {use} twice at the power post lever to charge your home."):
+                    Cable($"{use}   {HomeBoard.ChargeHome} at the power post lever.");
             bool home=room && !away;
             // Tab scans at the helm. The pack and placement controls are on foot.
             bool onSite=home && Outside && Seat!=Station.Helm;
@@ -555,9 +558,9 @@ namespace Heliopause
                 else if(!Home.HighPort(site)) return null;
 
                 if(Home.Carried==site) return Cable(shelter?
-                    "Ground port too high. Stow the cable by the shelter door.":
-                    "Ground port too high. Stow the cable at the power post.");
-                if(Outside) return new QuestStep("Ground port too high. Return to the helm to level Swift.",door:true);
+                    "Ship socket too high. Stow the cable by the shelter door.":
+                    "Ship socket too high. Stow the cable at the power post.");
+                if(Outside) return new QuestStep("Ship socket too high. Return to the helm to level Swift.",door:true);
                 if(FrameStep() is string repair) return new QuestStep(repair,brace:true);
                 if(Seat!=Station.Helm) return new QuestStep(helm,helm:true);
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
@@ -606,7 +609,7 @@ namespace Heliopause
                         HomeKind.PowerPost,stage:QuestStage.Stow);
                 }
                 if(Home.Carried==site) return Cable(plugIn);
-                if(site.Cable.Carrier>=0) return Cable($"Wait for {Crew?.Pilot(site.Cable.Carrier)?.Name??"your crewmate"} to plug in the power cable.");
+                if(site.Cable.Carrier>=0) return Cable($"Wait for {Crew?.Pilot(site.Cable.Carrier)?.Name??"your crewmate"} to connect the power cable.");
                 if(!site.Cable.Plugged && !site.Cable.Lies && !port) return Cable(shelter?"Park Swift closer to the shelter.":"Park Swift closer to the power post.");
                 if(site.Cable.Lies) return Cable(Full?"Free your hands to take the power cable.":
                     LooseCableInReach==site?$"{use}   Take the power cable.":

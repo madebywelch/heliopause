@@ -800,17 +800,74 @@ namespace Heliopause
 
             void Stub(int i, float t, float a, float reach)
             {
-                float k = Sample(i+653);
+                float k = Sample(i+653), turn = i%2==0 ? 1 : -1;
                 a += .6f*(k-.5f);
-                var stub = new Shoot(Axis.Join(t,trunkSteps),Ray(a)*reach+up*(.34f*k-.06f),down*.05f);
+                reach *= .88f+.4f*Sample(i+677);
+                var along = Ray(a)*reach;
+                var across = Ray(a+PI*.5f)*(turn*reach);
+                var root = Axis.Join(t,trunkSteps);
+                var tip = root+along+up*((.45f*k-.08f)*reach);
                 var hinge = new Bough(k);
-                Limb(stub,hinge,.036f+.016f*k,Pick(5,2,1));
-                if (lod == 2) return;
+                float radius = .036f+.016f*k;
+                if (lod == 2)
+                {
+                    Limb(new Shoot(root,tip-root,zero),hinge,radius,1);
+                    return;
+                }
+                // It sags towards the twig and turns away from it at the elbow,
+                // which stands clear of the bark on the stoutest trunk.
+                var elbow = root+along*Elbow+across*.16f-up*(.10f*reach);
+                var wrist = Vector3.Lerp(elbow,tip,.5f)-across*.07f+up*(.06f*reach);
+                Snag(root,elbow,wrist,tip,radius,hinge,2*PI*Sample(i+691));
                 // Narrower than a pixel before the coarse shape takes over.
-                float b = a+(i%2==0 ? .9f : -.8f);
-                var twig = new Shoot(stub.Join(.58f,Pick(5,2,1)),Ray(b)*(.42f*reach)+up*(.16f*k-.09f),zero);
-                Limb(twig,hinge.Fork(.58f),.017f,Pick(3,1,1));
+                float b = a+(turn > 0 ? .9f : -.8f);
+                var twig = new Shoot(elbow,Ray(b)*(.42f*reach)+up*(.16f*k-.09f),across*.05f-up*(.06f*reach));
+                Limb(twig,hinge.Fork(Elbow),.017f,Pick(3,1,1));
             }
+        }
+
+        const float Elbow = .58f;
+
+        // A dead limb, crooked at the elbow and snapped off at a slant. Both
+        // resolutions put a ring on the elbow, so the outline and the joint of
+        // the twig stay in place. It takes no more triangles than a Limb.
+        void Snag(Vector3 root, Vector3 elbow, Vector3 wrist, Vector3 tip, float radius, Bough branch, float slant)
+        {
+            int sides = Pick(8,3,3), steps = Pick(5,2,2);
+            (Vector3 at, float t) Ring(int j) => lod == 0
+                ? j switch { 0 => (root,0), 1 => (Vector3.Lerp(root,elbow,.55f),.55f*Elbow), 2 => (elbow,Elbow),
+                    3 => (wrist,.79f), 4 => (Vector3.Lerp(wrist,tip,.5f),.9f), _ => (tip,1) }
+                : j switch { 0 => (root,0), 1 => (elbow,Elbow), _ => (tip,1) };
+            Vector3 u = up;
+            for (int j = 0; j <= steps; j++)
+            {
+                var (at,t) = Ring(j);
+                var axis = zero;
+                if (j > 0) axis += (at-Ring(j-1).at).normalized;
+                if (j < steps) axis += (Ring(j+1).at-at).normalized;
+                axis = axis.normalized;
+                Vector3 v = Cross(axis,u).normalized;
+                u = Cross(v,axis);
+                float r = radius*(1-.56f*t)*(t == Elbow ? 1.18f : 1);
+                int row = points.Count;
+                for (int i = 0; i < sides; i++)
+                {
+                    float a = i*(2*PI/sides), rib = Sin(5*a+4*t);
+                    var wall = (u*Cos(a)+v*Sin(a))*(r*(1+.052f*rib));
+                    // One side tore out in long splinters, the other broke short.
+                    if (j == steps) wall += axis*(r*(1.5f*Cos(a-slant)+(lod == 0 && i%2 == 0 ? 1.1f : 0)));
+                    Vertex(at+wall,bark*(.77f+.24f*t+.09f*rib),a,t,0,branch.At(t),wall,blade:Wood);
+                    if (j == 0) continue;
+                    int p = row+i, q = row+(i+1)%sides;
+                    Tri(p-sides,q-sides,p);
+                    Tri(p,q-sides,q);
+                }
+            }
+            // The break keeps its own corners, so its pale wood has a hard edge.
+            int rim = points.Count-sides;
+            for (int i = 0; i < sides; i++)
+                Vertex(points[rim+i],bark*1.5f,i*(2*PI/sides),1,0,branch.At(1),points[rim+i]-tip,blade:Wood);
+            for (int i = 1; i < sides-1; i++) Tri(rim+sides,rim+sides+i,rim+sides+i+1);
         }
 
         // Shaded limbs die back one by one. Every other lower bough has lost the
@@ -839,32 +896,41 @@ namespace Heliopause
                 int pair = i/2;
                 if (lod == 1 && pair is 0 or 3 or 7) continue;
                 if (lod == 2 && pair is not (1 or 4) && i != 18+(id&1)) continue;
-                float s = i/19f, k = Sample(id*27+i);
+                float s = i/19f, k = Sample(id*27+i), m = Sample(4001+id*27+i), n = Sample(5003+id*27+i);
                 float t = .32f+.35f*s+(pair>=3 ? .15f : 0)+(pair>=6 ? .16f : 0)+.02f*k;
                 if (t < leafy.from || t > leafy.to) continue;
                 int cluster = pair < 3 ? 0 : pair < 6 ? 1 : 2;
                 t = Min(1,form.clusters[cluster] + (t-(.375f+.28f*cluster))*form.gather);
                 float b = a+hand*(i%2==0 ? form.near : form.far)*(1.64f-1.16f*s+.57f*k);
                 float drop = (.15f + .92f*k + (variant == 2 ? .63f : 0))*form.drop;
+                // Neighbours arch and curl apart and space their leaflets differently,
+                // around the same middle, so the crown stays as full.
                 var frond = new Shoot(path.Join(t,sections),
                     (Ray(b)*((.58f+.82f*k)*form.spread) + right*.19f - up*(drop/lineage.Stiffness))*(size*lineage.Length),
-                    (up*((.28f+.27f*s)*form.arch) + Ray(b+.53f)*.19f)*size);
+                    (up*((.28f+.27f*s)*(.35f+1.3f*m)*form.arch) + Ray(b+.53f)*.19f + Ray(b+PI*.5f)*(.84f*n-.42f))*size);
                 Blade(frond,Ray(b+PI*.5f),Pick(158,196,392)*.001f*size,-.27f,1.74f*k-.91f,
-                    shade,light*(.80f+.30f*k),.17f*size,Pick(9,3,2),lod==0,branch.At(t),pairs:Pick(17,8,5),bud:id*25+i);
+                    shade,light*(.80f+.30f*k),.17f*size,Pick(9,3,2),lod==0,branch.At(t),
+                    pairs:Pick(11+(int)(13*n),5+(int)(7*n),5),bud:id*25+i);
             }
+            // The drapes hang in two loose groups around the pair that all detail
+            // levels share. Each curls, winds and divides its own way, so the leaflets
+            // of neighbours seldom line up and light falls through between them.
+            int parting = Sample(2003+id) < .5f ? 2 : 3;
             for (int i = 0; i < 5; i += lod == 0 ? 1 : 3)
             {
-                float k = Sample(519+id*7+i);
+                float k = Sample(519+id*7+i), m = Sample(2503+id*7+i), n = Sample(3001+id*7+i);
                 float t = .77f+.042f*i;
                 if (t < leafy.from || t > leafy.to) continue;
-                t = form.drapes + .042f*(i-2)*form.gather;
-                float b = a + hand*(i*.5f - 1.13f);
+                float seat = Mathf.Lerp(i,i < parting ? 0 : 3,.55f*m);
+                t = form.drapes + .042f*(seat-2)*form.gather;
+                float b = a + hand*(seat*.5f - 1.13f);
                 float length = (.91f+.86f*k)*(variant==2 ? 1.38f : 1)*lineage.Length;
                 var root = path.Join(t,sections);
-                var drape = new Shoot(root,down*Min(length*size,root.y-.2f) + Ray(b)*(.51f*size),
-                    Ray(b+.56f)*(.19f*size*lineage.Curl));
-                Blade(drape,Ray(b+PI*.5f),Pick(58,105,138)*.001f*size,0,1.83f,shade,light,
-                    size*.19f,Pick(9,2,1),false,branch.At(t),pairs:Pick(20,1,1),bud:id*25+20+i);
+                var drape = new Shoot(root,down*Min(length*size,root.y-.2f) + Ray(b)*((.33f+.36f*m)*size),
+                    (Ray(b+.56f)*.19f + Ray(b+PI*.5f)*(.40f*n-.20f))*(size*lineage.Curl));
+                float wind = (i%2==0 ? 1 : -1)*(1.13f+1.40f*n);
+                Blade(drape,Ray(b+PI*.5f),Pick(58,105,138)*.001f*size,0,wind,shade,light,
+                    size*.19f,Pick(9,2,1),false,branch.At(t),pairs:Pick(16+(int)(8*m),1,1),bud:id*25+20+i);
             }
         }
 

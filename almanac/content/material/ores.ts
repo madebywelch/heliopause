@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0513",
+  changed: "0514",
   related: [
     "cellarer",
     "soil-hose",
@@ -115,6 +115,16 @@ export default {
       picture: {
         src: "/0455-arrow.webp",
         alt: "A blue arrow under “Light oil 46 m” points down just above Swift’s scanner.",
+      },
+    },
+    {
+      // Runtime/QuestText.cs (Mine), GroundHand.cs (CanDigAt, BeyondReach).
+      heading: "Aim at buried ore",
+      keywords: ["Step closer", "Aim down", "Switch from Level to Dig"],
+      body: "For graphite, quartz or copper, follow the mark left or right as the quest directs. If you see Level, press R or click the right stick to switch back to Dig.\n“Step closer” means the ground at the mark is out of reach. Walk towards it. At “Aim down”, move the digging circle over the mark. When the quest says “Hold”, hold the left mouse button or R2. Keep the circle on the mark as the hole deepens.",
+      picture: {
+        src: "/drawing-0514-aim.webp",
+        alt: "The graphite mark starts to the right of the digging circle. Aim down and right until the circle covers the spot beneath the mark.",
       },
     },
     {

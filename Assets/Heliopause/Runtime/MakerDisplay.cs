@@ -137,7 +137,7 @@ namespace Heliopause
                 if(on) Fill(r.x+2,r.y+7,3,34,Brass);
                 KitImage(recipe.Thing,RowIcon(new Rect(r.x+5,r.y,50,48)));
                 string name=recipe.Name;
-                Text(r.x+56,r.y+9,name,Measured(name,15)>133?13:15,Ivory,134);
+                Text(r.x+56,r.y,name,Measured(name,15)>133?13:15,Ivory,134,height:r.height);
                 if(i==target && !on && busy<0) MarkQuestControl(r);
                 if(hands.Push(r) && busy<0) { chosen=i; game.SwitchSound(true); }
             }

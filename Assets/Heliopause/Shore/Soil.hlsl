@@ -89,13 +89,13 @@ void Stones(inout Litter o, float2 xz, float spacing, float cover, float2 sun, f
 // The same stones without a shadow, in a real loop. For the walls of a pit and
 // the line above a vein, which few pixels show. Nine copies of a stone for each
 // size there took the shader compiler two minutes more.
-void BuriedStones(inout Litter o, float2 xz, float spacing, float cover, float footprint)
+void BuriedStones(inout Litter o, float2 xz, float spacing, float cover, float footprint, float split)
 {
     float seen = 1-smoothstep(.10,.32,footprint/spacing);
     if (seen<=0 || cover<=.01) return;
     float2 p = xz/spacing, id = floor(p);
     float top = 0;
-    [loop] for (int n=0; n<9; ++n) Stone(o,top,p,id+float2(n%3-1,n/3-1),cover,0,seen);
+    [loop] for (int n=0; n<9; ++n) Stone(o,top,p,id+float2(n%3-1,n/3-1),cover,0,seen,split);
 }
 
 void Stems(inout Litter o, float2 xz, float spacing, float cover, float footprint)

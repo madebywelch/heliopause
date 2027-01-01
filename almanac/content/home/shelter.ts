@@ -5,7 +5,7 @@ export default {
   name: "Folding shelter",
   keywords: ["tent", "portable base", "camping"],
   since: "0047",
-  changed: "0511",
+  changed: "0514",
   hero: photos.shelter,
   summary: "A folding shelter is a portable room with a lamp and an air unit. Both need power.",
   action: "Outside, select the building crate with 3 in a new journey or 5 in Creative.",
@@ -26,7 +26,7 @@ export default {
     {
       // Runtime/HomeYard.cs (CableReach, Watch), QuestWindow.cs (WorkshopMark), JourneyQuests.cs (CheckRoom).
       heading: "Plug the shelter into Swift",
-      body: "Step close and aim at the socket to the right of the door. The pickup key appears when your hands are free and the cable is ready. Press E or Square to take it. Follow “Ship socket” to Swift’s left side, opposite the steps. Press E or Square again. The lamp above the door comes on and “Your first building” completes.\nIf Swift is too far away, follow the marker back to the shelter socket. Aim at it and tap E or Square to stow the cable. Park Swift’s left socket within 30 m of the shelter socket. Takeoff leaves the plug where Swift stood. When the quest asks you to reconnect, follow “Power cable”. The mark stays until you’re close enough to take the plug with empty hands.",
+      body: "Step close and aim at the socket to the right of the door. The pickup key appears when your hands are free and the cable is ready. Press E or Square to take it. Follow “Ship socket” to Swift’s left side, opposite the steps. Step close and aim at the ship socket. The quest shows “Connect the power cable” only when the plug fits. Press E or Square then. The lamp above the door comes on and “Your first building” completes.\nIf Swift is too far away, follow the marker back to the shelter socket. Aim at it and tap E or Square to stow the cable. Park Swift’s left socket within 30 m of the shelter socket. Takeoff leaves the plug where Swift stood. When the quest asks you to reconnect, follow “Power cable”. The mark stays until you’re close enough to take the plug with empty hands.",
       picture: {
         src: "/0486-socket.webp",
         alt: "A plug under a raised black cover to the right of the shelter doors.",

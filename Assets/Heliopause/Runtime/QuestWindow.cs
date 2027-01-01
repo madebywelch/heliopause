@@ -1085,7 +1085,7 @@ namespace Heliopause
                 else if(site.Cable.Plugged)
                 {
                     at=view.Root.TransformPoint(post.Position+post.Rotation*new Vector3(0,.98f,.055f));
-                    name="Charge";
+                    name="Power post lever";
                 }
                 else
                 {

@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0515";
+        public const string BuildNumber="0516";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -73,13 +73,13 @@ namespace Heliopause
             GUI.color=Color.white;
         }
 
-        void Text(float x,float y,string message,int size,Color color,float width=610,bool center=false,bool literal=false)
+        void Text(float x,float y,string message,int size,Color color,float width=610,bool center=false,bool literal=false,float? height=null)
         {
             face.fontSize=size;
             color.a*=presence;
             face.normal.textColor=face.hover.textColor=face.active.textColor=face.focused.textColor=color;
             face.alignment=center ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
-            var r=new Rect(x,y,width,size+14);
+            var r=new Rect(x,y,width,height??(size+14));
             if(literal) { GUI.Label(r,message,face); return; }
             message=game.Hands.Say(message);
             if(Hands.Signed(message)) PadSigns.Write(r,message,game.Hands.Sony,color,face);

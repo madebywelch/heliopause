@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0513",
+  changed: "0514",
   related: [
     "swift",
     "soil-press",
@@ -507,6 +507,16 @@ export default {
       picture: {
         src: "/swift.webp",
         alt: "Swift’s side door sits above two folding steps just behind the cockpit.",
+      },
+    },
+    {
+      // Runtime/Expedition.cs (OfferReturn), OpenDoor.cs (CallHold, Call, Rescue), Hands.cs (Use).
+      heading: "Call the ship to pick you up",
+      keywords: ["stranded", "rescue", "call Swift", "climb aboard"],
+      body: "Outside, look for “Call the ship to pick you up”. Hold E or Square for one second. Watch the percentage rise. Let go when you see “The ship is coming for you”. If you let go early, start the hold again.\nThe screen fades to black and you’re back aboard. Boarding drops any power plug you’re carrying. If you’re already at the door and see “Climb aboard”, just tap E or Square.",
+      picture: {
+        src: "/drawing-0514-call.webp",
+        alt: "Hold E or Square for one second, release when the ship is coming and wait for “The ship picked you up.”",
       },
     },
     {

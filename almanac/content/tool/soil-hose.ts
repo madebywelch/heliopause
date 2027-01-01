@@ -11,7 +11,7 @@ export default {
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
   // Runtime/Footing.cs calls SoilMotor.ClearView after crouch and sway.
-  changed: "0470",
+  changed: "0514",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of each planet and moon.",
   action:
@@ -89,11 +89,12 @@ export default {
       },
     },
     {
+      // Runtime/CrewServer.cs (GroundJudge.Tick), CrewHose.cs (Dispose).
       // Runtime/GroundLedger.cs (Retain), CrewGear.cs (CanDig), CrewTerrain.cs.
       // Runtime/CrewHose.cs and MoverRig.cs (load and running light).
       heading: "Pour soil and listen for the flow",
       keywords: ["bank soil", "floor lifts"],
-      body: "Hold the right mouse button to pour. If you’re a guest, a pour that reaches the host after you leave Dig costs you no soil. Pour under your own feet and the ground lifts you. To bank soil against a finished wall or window, aim at the ground outside and pour along the wall. Crossing under the deck can lift the floor. Listen for soil rattling in the hose above the motor’s hum. The pitch drops when you pour it back. A thin stream of sand makes a low, steady hiss. Wet clumps of clay land with soft plops. Flat chips of rock make sharp clicks. You can see and hear another pilot dig and pour. Watch the level in their canister and the light running around the nozzle.",
+      body: "Hold the right mouse button to pour. If you’re a guest, a pour that reaches the host after you leave Dig costs you no soil. Pour under your own feet and the ground lifts you. To bank soil against a finished wall or window, aim at the ground outside and pour along the wall. Crossing under the deck can lift the floor. Listen for soil rattling in the hose above the motor’s hum. The pitch drops when you pour it back. A thin stream of sand makes a low, steady hiss. Wet clumps of clay land with soft plops. Flat chips of rock make sharp clicks. You can see and hear another pilot dig and pour. Watch the level in their canister and the light running around the nozzle.\nOn a crew server, the last bite of soil reaches your canister even after you release Dig. You can quit while another pilot is still mining.",
       picture: {
         src: "/dig-kinds.webp",
         alt: "Three holes side by side: a fine thread of sand, round brown lumps of clay and flat grey chips of rock fly towards the hose.",

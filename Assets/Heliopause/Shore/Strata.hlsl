@@ -105,8 +105,7 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     float deep = level/max(.2,loose);
     float3 soil = lerp(humus,earth,smoothstep(.10,.34,level));
     soil = lerp(soil,clay,smoothstep(.40,.80,deep))*tone;
-    // Stones sit in the bank, more of them towards the rock below. They lie
-    // in the plane that faces the eye, since one from above would smear.
+    // Project onto the bank by its normal so the stones stay put as the eye turns.
     float3 side = abs(n);
     bool flat = side.y>.62;
     bool facing = side.x>side.z;
@@ -114,8 +113,14 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     float stony = smoothstep(.25,1,deep)*(1-ground.w)+.55*ground.w;
     Litter rubble = (Litter)0;
     rubble.tone = rubble.shade = 1;
-    const float3 sizes = float3(.075,.23,.61), shares = float3(.10+.22*stony,.03+.25*stony,.16*stony*stony), aside = float3(0,3.1,-7.7);
-    [loop] for (int k=0; k<3; ++k) BuriedStones(rubble,plane+aside[k],sizes[k],shares[k],footprint);
+    // Pockets of broken gravel in the upper soil. Let the small chips
+    // thin out before the bedrock and keep the large buried stones round.
+    float lip = (1-ground.w)*(1-smoothstep(.12,.46,depth))*(1-smoothstep(.55,.95,deep));
+    float chips = lip*lerp(.45,1,smoothstep(.28,.68,broad.g));
+    const float3 sizes = float3(.075,.23,.61), aside = float3(0,3.1,-7.7);
+    float3 shares = float3(.10+.22*stony,.03+.25*stony,.16*stony*stony)+chips*float3(.52,.38,0);
+    [loop] for (int k=0; k<3; ++k)
+        BuriedStones(rubble,plane+aside[k],sizes[k],shares[k],footprint,k<2 ? lip : 0);
     float3 slate = lerp(float3(.150,.150,.142),float3(.27,.165,.095),biome)*(.45+1.1*texel);
     soil = lerp(soil*rubble.shade,slate*rubble.tone,rubble.stone);
     // Roots reach half a metre down.

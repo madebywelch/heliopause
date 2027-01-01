@@ -7,7 +7,7 @@ import { highPort, photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0513",
+  changed: "0514",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -98,7 +98,7 @@ export default {
         src: "/0486-socket.webp",
         alt: "The shelter’s lamp is dark. A plug sits under a black cover to the right of the double doors.",
       },
-      body: "Pick a flat patch on Swift’s left, opposite the steps, so a 30 m cable can reach the ship. Stand on the side where you want the door.\nThe building in your inventory is called Building crate. Press 3 or use the button shown on your visor to select it. Aim at clear ground. If you see “Too close to the ship”, aim farther from Swift. Left-click once or press R2 to place the whole shelter.\nFollow “Shelter socket” to the right of the door. Free your hands, step close and aim at the socket. When E or Square appears, press it to take the power cable. Follow “Ship socket” to Swift’s left side, opposite the steps. Press E or Square to plug in. The lamp above the door lights up and “Your first building” ticks off. Face the door and press E or Square to open it. Look for the Home marker when you head back from a trip.",
+      body: "Pick a flat patch on Swift’s left, opposite the steps, so a 30 m cable can reach the ship. Stand on the side where you want the door.\nThe building in your inventory is called Building crate. Press 3 or use the button shown on your visor to select it. Aim at clear ground. If you see “Too close to the ship”, aim farther from Swift. Left-click once or press R2 to place the whole shelter.\nFollow “Shelter socket” to the right of the door. Free your hands, step close and aim at the socket. When E or Square appears, press it to take the power cable. Follow “Ship socket” to Swift’s left side, opposite the steps. Step close and aim at the socket. At “Connect the power cable”, press E or Square. The lamp above the door lights up and “Your first building” ticks off. Face the door and press E or Square to open it. Look for the Home marker when you head back from a trip.",
     },
     {
       // Runtime/Inventory.cs (DrawPackCraft), HomeCraft.cs (Destination), HomeBuild.cs (CarryingCase).
@@ -138,7 +138,7 @@ export default {
       // Runtime/JourneyQuests.cs (CheckRoom, CheckPower), HomeLedger.cs, QuestWindow.cs (WorkshopMark).
       heading: "Power the furnace",
       picture: photos.port,
-      body: "In Quests, look under “What it takes”. The brake cue appears once, on the flight home. The cable step tells you to connect Swift.\nTakeoff leaves the power cable on the ground. Even if your visor already says “First steel”, reconnect the shelter. Follow “Power cable” to where Swift stood. The mark stays until you can pick up the plug. Free your hands, aim at it and press E or Square. Carry it to the socket on Swift’s left side, opposite the steps, and press the same button to plug it in. The shelter light comes back on. If a crewmate has the cable, wait for them to plug it in.\nIf Swift is too far away or you need your hands free, follow the marker back to the shelter socket or power post. Aim at it and tap E or Square to stow the cable.",
+      body: "In Quests, look under “What it takes”. The brake cue appears once, on the flight home. The cable step tells you to connect Swift.\nTakeoff leaves the power cable on the ground. Even if your visor already says “First steel”, reconnect the shelter. Follow “Power cable” to where Swift stood. The mark stays until you can pick up the plug. Free your hands, aim at it and press E or Square. Carry it to the socket on Swift’s left side, opposite the steps, and aim at it up close. Press the same button when “Connect the power cable” appears. The shelter light comes back on. If a crewmate has the cable, wait for them to plug it in.\nIf Swift is too far away or you need your hands free, follow the marker back to the shelter socket or power post. Aim at it and tap E or Square to stow the cable.",
     },
     highPort,
     {
@@ -155,7 +155,7 @@ export default {
         src: "/0437-quartz.webp",
         alt: "The scanner finds a Quartz reef 2.7 m away beneath pebbly ground.",
       },
-      body: "Save one steel bar for the Hand lamp. You’ll also need one glass and one wire.\nIf the next ore is far away, follow the marks to Swift’s side door and then the helm. Check that the scanner is set to Ore. If Quartz is already marked, follow it. Otherwise send a scan pulse. Start the engines with I or D-pad left. Hold Space or R2 to lift off. Follow the “Quartz” arrow and brake with X or Circle when the visor tells you to. Land beside the reef. Walk to the Quartz mark. When the visor asks for Dig, switch the multi-tool to Dig and mine quartz for glass.",
+      body: "Save one steel bar for the Hand lamp. You’ll also need one glass and one wire.\nIf the next ore is far away, follow the marks to Swift’s side door and then the helm. Check that the scanner is set to Ore. If Quartz is already marked, follow it. Otherwise send a scan pulse. Start the engines with I or D-pad left. Hold Space or R2 to lift off. Follow the “Quartz” arrow and brake with X or Circle when the visor tells you to. Land beside the reef. Walk to the Quartz mark. Choose Dig on the multi-tool. Follow the visor’s directions left or right and aim down at the mark. When the quest says “Hold”, hold the left mouse button or R2 to dig up quartz for glass.",
     },
     {
       // Runtime/QuestText.cs (Missing, InFurnace, Melt), JourneyQuests.cs (Personal).
@@ -166,7 +166,7 @@ export default {
         src: "/0437-copper.webp",
         alt: "The multi-tool reads Copper ore at 2.5 m beside two rocks on sandy ground.",
       },
-      body: "If the quest sends you back aboard after mining quartz, check Swift’s left screen. When it reads COPPER, follow the Copper mark for wire. You can fly straight there without another pulse. On foot, walk to the mark, select Dig and hold the left mouse button or R2. Keep aiming there as the soil clears. Watch the beam catch the exposed copper. The quest skips rocks in your pack or in the furnace back home, even while they melt.\nOnce you have both ores, follow Home or your shelter’s name. Land within cable reach, reconnect Swift and melt quartz and copper separately. Take the glass and wire from the furnace’s “Bars out” rows. With those and the steel bar, print the Hand lamp aboard Swift and choose Take to finish the quest.",
+      body: "If the quest sends you back aboard after mining quartz, check Swift’s left screen. When it reads COPPER, follow the Copper mark for wire. You can fly straight there without another pulse. On foot, walk to the mark and select Dig. If you see “Step closer”, move towards the mark. Aim down at it until the quest says “Hold”. Hold the left mouse button or R2. Keep aiming there as the soil clears. Watch the beam catch the exposed copper. The quest skips rocks in your pack or in the furnace back home, even while they melt.\nOnce you have both ores, follow Home or your shelter’s name. Land within cable reach, reconnect Swift and melt quartz and copper separately. Take the glass and wire from the furnace’s “Bars out” rows. With those and the steel bar, print the Hand lamp aboard Swift and choose Take to finish the quest.",
     },
     {
       // Runtime/JourneyQuests.cs, QuestText.cs (Copper), Substance.cs (Print.Table),

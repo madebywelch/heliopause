@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">
+<title>Hold for one second and release when the ship is coming</title>
+<rect width="400" height="260" fill="#10212b"/>
+<g fill="#23505b" stroke="#91e2d3" stroke-width="3">
+  <rect x="36" y="25" width="46" height="46" rx="8"/>
+  <circle cx="146" cy="48" r="24"/>
+  <path d="M135 37h22v22h-22z" stroke="#ffc66c"/>
+</g>
+<path d="M37 130H360" stroke="#477480" stroke-width="6"/>
+<path d="M37 130H221" stroke="#ffc66c" stroke-width="6"/>
+<path d="M215 130H360l-12-12m12 12-12 12" stroke="#91e2d3" stroke-width="5" fill="none"/>
+<circle cx="37" cy="130" r="8" fill="#ffc66c"/>
+<circle cx="221" cy="130" r="10" fill="#91e2d3"/>
+<g text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="bold" fill="#eafaf7">
+  <text x="59" y="56">E</text>
+  <text x="102" y="55" font-size="18">or</text>
+  <text x="110" y="107" fill="#ffc66c">Hold for 1 s</text>
+  <text x="291" y="107" fill="#91e2d3">Let go</text>
+  <text x="110" y="171">0% → 99%</text>
+  <text x="290" y="171">Ship coming</text>
+  <rect y="192" width="400" height="68" fill="#23505b"/>
+  <text x="200" y="234">“The ship picked you up.”</text>
+</g>
+</svg>

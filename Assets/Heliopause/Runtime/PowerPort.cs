@@ -16,6 +16,7 @@ namespace Heliopause
             internal readonly Quaternion Facing;
             internal Socket(Vector3 seat,Quaternion facing) { Seat=seat; Facing=facing; }
             // Where the face of a fitted plug rests, out from the hull.
+            internal Vector3 CableEnd => Contact+Facing*Vector3.forward*.205f;
             internal Vector3 Contact => Seat+Facing*new Vector3(0,-.012f,.006f);
         }
         internal static readonly Socket Beside=new(new(4.327f,-.565f,-2.055f),Quaternion.LookRotation(new(.9985f,0,.055f),Vector3.up));
