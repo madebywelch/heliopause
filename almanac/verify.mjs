@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 
 const base = "https://playheliopause.com";
 const elsewhere = [
+  "https://account.playheliopause.com/",
   "mailto:privacy@playheliopause.com",
   "https://x.com/madebywelch",
   "https://github.com/madebywelch/heliopause",

@@ -473,7 +473,7 @@ namespace Heliopause
 
         // Poisoned, stony ground over a body that reaches the surface. Plants
         // thin out along it, which is what a prospector looks for first.
-        public static float Outcrop(double x,double z,float height,List<Lode> lodes)
+        public static float Outcrop(double x,double z,float height,List<Lode> lodes,bool clearRim=false)
         {
             float mark=0;
             foreach(var lode in lodes)
@@ -482,18 +482,28 @@ namespace Heliopause
                 var p=float3((float)(x-lode.x),height-.4f-lode.y,(float)(z-lode.z));
                 float girth=lode.Girth;
                 if(abs(p.x)>girth || abs(p.z)>girth) continue;
-                float share;
+                float share, gap=float.PositiveInfinity;
                 if(lode.form==Form.Blanket) share=lode.Cover(p.xz);
                 else if(lode.form==Form.Sheet)
                 {
                     float across=lode.Across(p,out float thickness);
-                    share=thickness<.02f?0:1-smoothstep(thickness+.3f,min(thickness*3+1.5f,thickness+9),abs(across));
+                    if(thickness<.02f) continue;
+                    gap=abs(across)-thickness;
+                    share=1-smoothstep(thickness+.3f,min(thickness*3+1.5f,thickness+9),abs(across));
                 }
                 else
                 {
                     // Few roots go deeper than a few metres.
-                    float gap=lode.Gap(p);
+                    gap=lode.Gap(p);
                     share=max(1-smoothstep(0,min(lode.wave,12),gap),.55f*(1-smoothstep(0,lode.wave,gap)));
+                }
+                // Wild undergrowth needs soil even where the mineral is mild.
+                // Follow the folded edge of the rock. The root lottery thins
+                // and shortens plants through the broken ground beside it.
+                if(clearRim && gap<4)
+                {
+                    if(gap<=1.5f) return 1;
+                    mark=max(mark,1-smoothstep(1.5f,4,gap));
                 }
                 mark=max(mark,share*Ore.Of(lode.ore).Bare);
             }
@@ -508,6 +518,32 @@ namespace Heliopause
         {
             Near(world,x,z,2,aimed);
             return Identify(world,x,z,height,aimed,out grade);
+        }
+
+        // A direct reading wins. Beside a narrow seam the lens can also
+        // report the nearest verified pulse strike. Never widen the cutter's
+        // contact test or report intact ore through a pit or a spoil heap.
+        internal static Matter Lens(int world,double x,double z,float height,bool rock,out float grade,out float? nearby)
+        {
+            nearby=null;
+            grade=0;
+            Near(world,x,z,2,aimed);
+            var ore=rock?Matter.Air:Identify(world,x,z,height,aimed,out grade);
+            if(ore!=Matter.Air || !Regional(world) || GroundLedger.Disturbed(x,z)) return ore;
+            double best=4.0001; // Two metres squared, allowing for local mesh coordinates.
+            foreach(var body in aimed)
+            {
+                if(body.ore is not (Matter.Iron or Matter.Graphite or Matter.Quartz or Matter.Copper) ||
+                    !PulseVeins.Outcrop(world,body,out double east,out double north)) continue;
+                double dx=east-x,dz=north-z,d=dx*dx+dz*dz;
+                if(d>best || GroundLedger.Disturbed(east,north)) continue;
+                float y=IntactHeight(world,east,north,0)-.1f;
+                grade=body.Grade(float3((float)(east-body.x),y-body.y,(float)(north-body.z)),.1f);
+                ore=body.ore;
+                nearby=(float)Math.Sqrt(d);
+                best=d;
+            }
+            return ore;
         }
 
         // The cutter already surveyed the bodies around its contact point.

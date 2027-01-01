@@ -14,8 +14,22 @@ namespace Heliopause
         internal override IReadOnlyList<(Light light,ChannelPlan.Lamp fitting)> Lights => lamps.Lights;
         internal override void Glow(string circuit,bool on) => lamps.Glow(circuit,on);
 
+        // Allow a hand's width around the upholstery without widening the
+        // walking colliders in the aisle. Both boxes are in deck coordinates.
+        Bounds cushion,back;
+        internal bool AimChair(Ray ray,float reach) =>
+            cushion.IntersectRay(ray,out float seat) && seat<=reach ||
+            back.IntersectRay(ray,out float rest) && rest<=reach;
+
         private protected override void Fit()
         {
+            var plan=Parts.Rig.Plan;
+            cushion=plan.Find(plan.colliders,c=>c.name=="Pilot seat","pilot seat").Box;
+            back=plan.Find(plan.colliders,c=>c.name=="Pilot seat back","pilot seat back").Box;
+            const float margin=.18f;
+            cushion.Expand(2*margin);
+            back.Expand(2*margin);
+
             foreach(var level in levels)
             {
                 QuietPaint.Apply(level.Parts,"");

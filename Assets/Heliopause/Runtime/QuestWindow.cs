@@ -658,8 +658,10 @@ namespace Heliopause
             string key=pad?$"{Hands.Sign(game.Settings.Physical(game.Hands.Context,Btn.Down))}  More":QuestShortcut;
             string route=key+(pad?" > Quests":"   Quests");
             string detail=done?PointNotice(quest,route):loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
+            string lead=done?"":OreLead(plan.Gather);
+            float range=lead.Length>0?QuestLines(new Rect(0,0,262,0),lead,14,Ivory,false):0;
             float below=detail.Length>0?QuestLines(new Rect(0,0,262,0),detail,14,water,false):0;
-            questCard=new Rect(x,y,width,Mathf.Max(110,61+height+below));
+            questCard=new Rect(x,y,width,Mathf.Max(110,61+height+range+below));
             KitFrame(questCard);
             QuestSign(x+22,y+22,done);
             QuestLabel(x+40,y+7,plan.Name,15,done?water:Brass,172);
@@ -678,7 +680,8 @@ namespace Heliopause
                 KitImage(QuestPrint(quest),RowIcon(icon));
             else QuestImage(quest,icon);
             QuestLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
-            if(below>0) QuestLines(new Rect(x+69,y+48+height,262,0),detail,14,water);
+            if(range>0) QuestLines(new Rect(x+69,y+48+height,262,0),lead,14,Ivory);
+            if(below>0) QuestLines(new Rect(x+69,y+48+height+range,262,0),detail,14,water);
             if(!done && (plan.Machine==HomeKind.PowerPost && plan.Stage is QuestStage.Place or QuestStage.Connect || plan.OvenId!=0)) questWorkshop=site;
         }
 

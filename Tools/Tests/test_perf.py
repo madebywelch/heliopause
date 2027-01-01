@@ -112,10 +112,12 @@ class Survey(unittest.TestCase):
 
     def test_starter_and_slow_dray_both_in_the_final_list(self):
         self.record()
-        self.assertEqual(names(self.asset), ["Swift", "scan", "Kestrel", "Dray", "Turnstone", "warmed"])
+        # Both lists also cover Swift's night approach and exit.
+        night = names(Path(perf.__file__).with_name("night.json"))
+        self.assertEqual(names(self.asset), ["Swift", "scan", "Kestrel", "Dray", "Turnstone", "warmed", *night])
         self.assertEqual(self.asset.read_bytes(), (self.out / "Turnstone/Pipelines.graphicsstate").read_bytes())
         # What was only built and never drawn is no part of the first minute.
-        self.assertEqual(names(self.first), ["Swift"])
+        self.assertEqual(names(self.first), ["Swift", *night])
 
     def test_each_state_warms_with_its_own_subpass_last(self):
         def state(chain, index):

@@ -102,7 +102,7 @@ namespace Heliopause
             internal Shape shape;
             internal bool plate,shell,door;
             internal bool pane;     // a window: it never bends, but it breaks
-            internal bool leaf;     // on a side door that can tear, where the hull's own wounds do not reach
+            internal bool leaf;     // on a side door that can tear, which feels only the blows on that door
             internal bool girder;   // holds until a blow wrecks what it carries
             internal Bounds reach;  // wounds that touch this box bend the sheet
             internal Vector3? core; // middle of a drive, which is stiffer than skin
@@ -123,7 +123,7 @@ namespace Heliopause
         }
 
         readonly List<Sheet> sheets=new();
-        // The painted outside of such a door, only to find where it was hit. HullLinings cuts it.
+        // The painted outside of such a door, also among the sheets. HullLinings cuts the rest of it.
         readonly List<Sheet> leaves=new();
         readonly List<MeshRenderer> weathered=new();
         readonly List<HullWound> wounds=new(),doorBlows=new();
@@ -186,8 +186,9 @@ namespace Heliopause
                 if(skin.Leaf(part))
                 {
                     var own=new Sheet { filter=renderer.GetComponent<MeshFilter>(),renderer=renderer,rest=part.Mesh,leaf=true,pane=HullSkin.Clear(part) };
-                    if(own.pane) sheets.Add(own);
-                    else if(skin.Weathers(part)) leaves.Add(own);
+                    if(!own.pane && !skin.Weathers(part)) continue;
+                    sheets.Add(own);
+                    if(!own.pane) leaves.Add(own);
                     continue;
                 }
                 if(!door && !skin.Fixed(part)) continue;
@@ -368,15 +369,19 @@ namespace Heliopause
             if(!LeafAt(hit.Point,inward,.42f,out contact,out bool glass)) return false;
             opened=rupture;
             pane=glass && (opened || hit.Speed>=HullWound.Crazing);
-            if(!opened && !pane) return true;
+            // A window that holds without a crack leaves nothing to keep.
+            if(!pane && glass || HullWound.Dent(hit.Speed)<=0) return true;
             if(doorBlows.Count>=Limit)
             {
+                // Mere dents make room first, a hole has to stay in sight.
+                static float Weight(in HullWound w) => w.speed+(w.torn || w.pane ? 1000 : 0);
                 int weakest=0;
-                for(int i=1;i<doorBlows.Count;i++) if(doorBlows[i].speed<doorBlows[weakest].speed) weakest=i;
+                for(int i=1;i<doorBlows.Count;i++) if(Weight(doorBlows[i])<Weight(doorBlows[weakest])) weakest=i;
+                if(!opened && !pane && Weight(doorBlows[weakest])>=hit.Speed) return true;
                 doorBlows.RemoveAt(weakest);
             }
             doorBlows.Add(HullWound.Blow(contact,inward,hit.Slide,hit.Speed,hit.Ground,opened,hit.Patched,
-                opened ? HullGash.Of(hit) : HullGash.Star(inward,contact),pane));
+                opened ? HullGash.Of(hit) : pane ? HullGash.Star(inward,contact) : default,pane));
             Changed();
             return true;
         }
@@ -530,7 +535,7 @@ namespace Heliopause
             var all=new HullPuncture[holes.Length+leafHoles.Length];
             holes.CopyTo(all,0);
             leafHoles.CopyTo(all,holes.Length);
-            // Without a cabin only the side door is drawn there, and that never bends.
+            // Without a cabin only the inside of the side door is drawn there, and that never bends.
             bays?.Set(cabin ? felt : Array.Empty<HullWound>(),all);
         }
 
@@ -579,9 +584,10 @@ namespace Heliopause
                 foreach(var hole in sheet.leaf ? leafHoles : holes) if(hole.Pane && hole.Near(sheet.reach)) hash=HashCode.Combine(hash,hole.State);
                 return hash;
             }
-            foreach(var w in sheet.door ? doorBlows : wounds)
+            foreach(var w in sheet.door || sheet.leaf ? doorBlows : wounds)
                 if(w.Near(sheet.reach) && Yields(sheet,w)) hash=HashCode.Combine(hash,w.point,w.inward,w.speed,w.way,w.torn,w.mended,w.kind);
             if(sheet.door) return hash;
+            if(sheet.leaf) foreach(var hole in leafHoles) if(hole.Near(sheet.reach)) hash=HashCode.Combine(hash,hole.State);
             foreach(var hole in holes) if(hole.Gasket && hole.Near(sheet.reach)) hash=HashCode.Combine(hash,hole.State);
             return hash;
         }
@@ -636,6 +642,10 @@ namespace Heliopause
             var door=doorBlows.ToArray();
             var through=holes;
             var leaf=leafHoles;
+            // The gasket parts together with the metal of the leaf beside it.
+            var metal=new List<HullPuncture>(leaf);
+            foreach(var hole in through) if(hole.Gasket) metal.Add(hole);
+            var leafMetal=metal.ToArray();
             int cut=0;
             foreach(var hole in through) cut=HashCode.Combine(cut,hole.State);
             bool other=cut!=pierced;
@@ -682,9 +692,10 @@ namespace Heliopause
                 {
                     var own=new HullPuncture.Sleeve();
                     var sheet=jobs[i];
-                    cuts[i]=sheet.pane ? Glaze(sheet,states[i],sheet.leaf ? leaf : through) : new Forge(sheet,sheet.door ? door : injuries,plan,walls)
-                        .Build(states[i],sheet.door ? Array.Empty<HullPuncture>() : through,own);
-                    wool[i]=own;
+                    cuts[i]=sheet.pane ? Glaze(sheet,states[i],sheet.leaf ? leaf : through) : new Forge(sheet,sheet.door || sheet.leaf ? door : injuries,plan,walls)
+                        .Build(states[i],sheet.door ? Array.Empty<HullPuncture>() : sheet.leaf ? leafMetal : through,own);
+                    // That of the leaf hangs in the leaf and goes where it goes.
+                    wool[i]=sheet.leaf ? new() : own;
                 });
                 Array.Sort(cuts,(a,b)=>b.sheet.shell.CompareTo(a.sheet.shell));
                 var list=new List<Cut>(cuts);
@@ -879,7 +890,7 @@ namespace Heliopause
                 else
                 {
                     paint.Add(Primer);
-                    paint.Add(Hollow);
+                    paint.Add(sheet.leaf ? Batting : Hollow);
                     if(sheet==loose) { paint.Add(Brace); paint.Add(Batting); }
                 }
                 sheet.renderer.sharedMaterials=paint.ToArray();

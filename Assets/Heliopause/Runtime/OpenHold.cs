@@ -34,13 +34,26 @@ namespace Heliopause
             return false;
         }
 
+        // A torn leaf (including its window) travels with the door. A broken
+        // gasket stays on the rim. Both stop leaking when their openings seal.
+        internal bool DoorTorn
+        {
+            get
+            {
+                if(ObservedHull!=ShipType.Swift) return false;
+                foreach(var hole in damage.Leaks)
+                    if(!hole.Hatch && ObservedHull.Walls.OnLeaf(hole.Point)) return true;
+                return false;
+            }
+        }
+
         // The flight panel has one warning row. Keep both airspeed hazards
         // visible there even while the legs are still intact.
         internal string DoorLoad(out string bent)
         {
             bool stern=ObservedRamp!=null && Bent(ObservedHull.Aft.Sill.z);
             bool hatch=Bent(ObservedHull.Entry.Z);
-            bent=stern ? "STERN BENT / SEAL LOST" : hatch ? "DOOR BENT / SEAL LOST" : null;
+            bent=stern ? "STERN BENT / SEAL LOST" : hatch ? "DOOR BENT / SEAL LOST" : DoorTorn ? "DOOR TORN / SEAL LOST" : null;
             if(!DoorOpen || Ram<=.72f) return null;
             string door=RampUnsealed && !stern ? "STERN" : SideHatchOpen && !hatch ? "DOOR" : null;
             return door==null ? null : $"{door} BENDS AT {Tearing/Mathf.Sqrt(Squall.DensityAt(Altitude)):0} M/S";

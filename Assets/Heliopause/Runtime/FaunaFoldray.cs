@@ -470,6 +470,14 @@ namespace Heliopause
         FoldrayAudio rays;
         GameObject raySounds;
 
+        void PrepareRayBank()
+        {
+            if(stone!=null) return;
+            stone=new FoldrayNest(game.weather.Rock);
+            raySounds=new GameObject("Foldray bank");
+            rays=new FoldrayAudio(raySounds.transform);
+        }
+
         void LeaveRays()
         {
             foreach(var home in placedRays) home.search?.Dispose();
@@ -605,12 +613,7 @@ namespace Heliopause
                 }
             }
             if(!draw) return;
-            if(stone==null)
-            {
-                stone=new FoldrayNest(game.weather.Rock);
-                raySounds=new GameObject("Foldray bank");
-                rays=new FoldrayAudio(raySounds.transform);
-            }
+            PrepareRayBank();
             var lip=inverse*Relative(e,n,h+FoldrayNest.Lip.y);
             family.Draw(lip,inverse,stone,models,rays,game.eyes,(float)(now%4096),home.heading);
         }

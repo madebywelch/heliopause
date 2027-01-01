@@ -307,7 +307,8 @@ namespace Heliopause
             var hose=game.AirLine;
             bool lineOut=!walk.Left && (walk.Floating || walk.State==Spacewalk.Phase.Clipped);
             bool linked=hose is {ShowDisplay:true};
-            bool extra=lineOut || linked || game.RefillingSuit;
+            float load=game.OnSuit?game.SuitLoad:0;
+            bool extra=lineOut || linked || game.RefillingSuit || load>0;
             float x=VisorInset(w), y=h-90;
             if(helm && cockpit)
             {
@@ -317,8 +318,9 @@ namespace Heliopause
             }
             Plate(new Rect(x,y-(extra?26:0),263,74+(extra?26:0)),Graphite);
             var air=OxygenTint(game);
-            Text(x+12,y+1,"Oxygen",14,SteelText,84);
-            Text(x+12,y+22,Avionics.TimeLeft(walk.AirLeft),19,air,86);
+            string reserve=game.Air is >0 and <1?"<1%":$"{game.Air:0}%";
+            Text(x+10,y+1,"Oxygen "+reserve,13,SteelText,96);
+            Text(x+12,y+22,"~"+Avionics.TimeLeft(walk.AirLeft),19,air,86);
             Fill(x+14,y+58,76,4,Lip);
             Fill(x+14,y+58,.76f*game.Air,4,air);
 
@@ -362,7 +364,18 @@ namespace Heliopause
                         hose.Distance<TrikeTether.Reach-2 && time>60?water:amber);
                 }
             }
-            else Row("Refilling suit",$"{game.Air:0}%",water);
+            else if(game.RefillingSuit) Text(x+12,y-27,"Refilling suit",14,water,239);
+            else
+            {
+                // Show the largest extra cost and the total increase over this pilot's usual breath.
+                float depth=load-game.Exposure.SuitDrain;
+                float weather=game.Exposure.SuitDrain-climate.Drain;
+                string cause=depth>Mathf.Max(weather,climate.Drain)?"Water pressure":
+                    weather>climate.Drain?"Weather":
+                    Outfits.Beyond(game.Outfit,climate.Felt)<0?"Suit heating":"Suit cooling";
+                float increase=100*load/PilotEffects.AirRate(game.PilotRanks().breathing,0);
+                Row(cause,increase<1?"<1% more air":$"Air use +{increase:0}%",SteelText);
+            }
         }
 
         void LandedHint(float w,float h)

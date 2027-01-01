@@ -36,7 +36,7 @@ namespace Heliopause
             new(Place.Foot,"foot.crouch","Crouch or sink, transfer one modifier",Key.LeftCtrl),
             new(Place.Foot,"foot.jump","Jump, climb or swim up",Key.Space),
             new(Place.Foot,"foot.use","Use, sit or lie down",Key.E),
-            new(Place.Foot,"foot.mount","Ride a vehicle, repair at the side door",Key.F),
+            new(Place.Foot,"foot.mount","Ride a vehicle, brace a failed frame at the side door",Key.F),
             new(Place.Foot,"foot.hose","Charger, air, case or bread, builder: color, soil hose: level",Key.R),
             new(Place.Foot,"foot.plant","Cold sleep, wake or open plant case",Key.N),
             new(Place.Foot,"foot.pair","Name Cellarers",Key.J),

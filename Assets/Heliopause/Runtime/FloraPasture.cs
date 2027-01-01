@@ -169,7 +169,7 @@ namespace Heliopause
             if(!WildSite(0,3,habitat) || Draw(ref selection)>habitat.Abundance(3)) return false;
             var lodes=new List<Lode>();
             Strata.Near(0,(x+.5)*GrassSide,(z+.5)*GrassSide,GrassSide*.75f,lodes);
-            float poison=Strata.Outcrop(e,n,y,lodes);
+            float poison=Strata.Outcrop(e,n,y,lodes,clearRim:true);
             if(poison>.12f+.8f*Hash01(state)) return false;
             var point=PointOn(0,e/RadiusOf(0),n/RadiusOf(0));
             move.size=(.62f+.72f*Draw(ref state))*(.76f+.38f*habitat.Soil);

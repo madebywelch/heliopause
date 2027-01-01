@@ -347,7 +347,7 @@ namespace Heliopause
                     return;
                 }
             }
-            var ore=SurfaceOre(hit,east,north,p.y+game.Local.Position.y,out float grade);
+            var ore=SurfaceOre(hit,east,north,p.y+game.Local.Position.y,out float grade,out float? nearby);
             if(ore==Matter.Rock)
             {
                 Name="Bleached rock";
@@ -358,14 +358,19 @@ namespace Heliopause
             }
             if(ore<Matter.Quartz) return;
             ReadOre(ore,grade,limit,clarity);
+            if(nearby is float offset) Detail=offset<.05f?"Nearby":$"Nearby · {offset:0.0} m from aim";
         }
 
-        internal static Matter SurfaceOre(RaycastHit hit,double east,double north,float height,out float grade)
+        internal static Matter SurfaceOre(RaycastHit hit,double east,double north,float height,out float grade,out float? nearby)
         {
-            if(hit.collider.name!="Fractured basalt") return Strata.Identify(OceanWorld.World,east,north,height,out grade);
-            var tag=hit.textureCoord;
+            bool rock=hit.collider.name=="Fractured basalt";
+            var tag=rock?hit.textureCoord:default;
+            var ore=(Matter)Mathf.RoundToInt(tag.y);
+            nearby=null;
             grade=tag.x;
-            return (Matter)Mathf.RoundToInt(tag.y);
+            int world=OceanWorld.World;
+            if(rock && (ore!=Matter.Air || !Strata.Regional(world))) return ore;
+            return Strata.Lens(world,east,north,height,rock,out grade,out nearby);
         }
 
         void ReadOre(Matter ore,float grade,float distance,float clarity)

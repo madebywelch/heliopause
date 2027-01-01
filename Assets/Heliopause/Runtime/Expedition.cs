@@ -924,8 +924,11 @@ namespace Heliopause
                 if (k.Down(Act.Time)) HelmAction("Warp");
                 if (k.Down(Act.Warp)) HelmAction("Jump");
             }
-            if (AimingToBrace && NeedsService && k.Down(Act.Mount))
-                BraceFrame();
+            if(AimingToBrace && k.Down(Act.Mount))
+            {
+                if(NeedsService) BraceFrame();
+                else if(SwiftDoorAim) DoorResult("No repair made");
+            }
             OfferCrane();
             if(!Exterior && !ChangingSeat && Seat==Station.Walking && !Build.Active &&
                 focus==Use.None && Target==null && damage.PlateTarget(new Ray(eyes.transform.position,eyes.transform.forward)) is HullDamage.Mouth tear)
@@ -1059,6 +1062,7 @@ namespace Heliopause
         {
             damage.Patch();
             Journey.Save(this);
+            if(SwiftDoorAim) { DoorResult("Frame braced"); return; }
             Notify(damage.CanSeal?"Frame braced. Full service under Ship on the map.":"Frame braced. The holes are still open: foam them by hand.");
         }
 
@@ -1250,7 +1254,9 @@ namespace Heliopause
                     Prompt=Hull==ShipType.Heron ? "E   Sit at the crane" : Hull.Air.Airy && cushion==KestrelLounge.Aft ? "E   Sit at the drill window" : Hull.Plan!=null ? cushion!=KestrelLounge.Aft || float.IsFinite(KestrelLounge.Sill.x) ? "E   Sit down" : "E   Sit at the table" : "E   Sit on the settee";
                 }
                 else if(Crew.Visiting) return;
-                else if(contact && surface.distance<=ReachFor(Use.Chair) && !Outside && surface.collider.name=="Helm")
+                else if(!Outside && (contact && surface.distance<=ReachFor(Use.Chair) && surface.collider.name=="Helm" ||
+                    Model && Model.Works is SwiftModel swift && AirRoom==ShipAir.Room.Cabin &&
+                    swift.AimChair(ray,contact ? Mathf.Min(surface.distance,ReachFor(Use.Chair)) : ReachFor(Use.Chair))))
                 {
                     focus=Use.Chair;
                     Prompt="E   Take the helm";

@@ -1,3 +1,14 @@
+0499
+- Swift's door shows what F fixed and where to apply foam
+- Aiming beside Swift's pilot chair now lets you take the helm
+- The scanner shows how far you're aiming from a nearby vein
+- Ferns and tall grass thin out around exposed ore on Vesper
+- See your oxygen reserve and why the time estimate changes
+- Blows too weak to tear Swift's side door now leave a dent in it
+- The first step out of Swift is smoother near Foldray nests
+- Hear Vesper's rivers and waterfalls from the bank
+- Ore quests keep to one find when you scan again and show how far
+
 0498
 - The Almanac shows how to land Swift within reach of the power cable
 

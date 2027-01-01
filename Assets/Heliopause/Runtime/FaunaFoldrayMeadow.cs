@@ -44,7 +44,7 @@ namespace Heliopause
                     uint selection=state^0x9e3779b9u;
                     if(Draw(ref selection)>density) continue;
                     double east=i*(double)GrassSide+u,north=j*(double)GrassSide+v;
-                    if(veins.Count>0 && Strata.Outcrop(east,north,y,veins)>.12f+.8f*Hash01(state)) continue;
+                    if(veins.Count>0 && Strata.Outcrop(east,north,y,veins,clearRim:true)>.12f+.8f*Hash01(state)) continue;
                     float scale=1;
                     if(GrassPocket(0,Point(east/Radius,north/Radius),bed,site,state,meadow,true,ref scale,out bool bloom) && bloom)
                         patch.Flowers.Add(new Knotbloom.Flower {east=east,north=north,height=y});

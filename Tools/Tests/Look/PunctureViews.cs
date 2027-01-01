@@ -129,7 +129,7 @@ namespace Heliopause
                 var at=from;
                 if(!damage.skin.Plating.Touch(from,inward,1.2f,out at)) throw new InvalidOperationException("Nothing to strike for "+label);
                 bool glass=damage.skin.Plating.Glazed(at,inward,out _);
-                strike.Invoke(damage,new object[]{ new HullDamage.StrikeRecord { Point=at,Normal=inward,Speed=speed,Slide=slide,Direct=true,Torn=true,Ground=2 },true });
+                strike.Invoke(damage,new object[]{ new HullDamage.StrikeRecord { Point=at,Normal=inward,Speed=speed,Slide=slide,Direct=true,Torn=true,Ground=2 },true,false });
                 while(!(bool)typeof(DentableHull).GetProperty("Settled",Instance).GetValue(damage.skin)) yield return Frames(1);
                 yield return Frames(30);
                 Expect(damage.LeakCount==1 && (damage.Leaks[0].Pane!=HullDamage.Pane.None)==glass,"one tear for "+label);
@@ -171,7 +171,7 @@ namespace Heliopause
                 damage.Service();
                 if(!damage.skin.Plating.OnLeaf(from,Vector3.left,.42f,out var at,out bool glass)) throw new InvalidOperationException("No leaf to strike for "+label);
                 Expect(glass==(label=="window"),label+" is what it says");
-                strike.Invoke(damage,new object[]{ new HullDamage.StrikeRecord { Point=at,Normal=Vector3.left,Speed=speed,Slide=slide,Direct=true,Torn=true,OuterDoor=true },true });
+                strike.Invoke(damage,new object[]{ new HullDamage.StrikeRecord { Point=at,Normal=Vector3.left,Speed=speed,Slide=slide,Direct=true,Torn=true,OuterDoor=true },true,false });
                 yield return Settle();
                 Expect(damage.LeakCount==1,"one tear in the "+label);
                 var m=damage.Mouths[0];
@@ -201,6 +201,60 @@ namespace Heliopause
             Expect(damage.LeakCount==1 && Mathf.Abs(damage.Leaks[0].Point.z)<.1f && damage.Carried(damage.Leaks[0])!=Vector3.zero,"a blow at the open leaf is kept in the pose of the shut one");
             yield return Slide(false);
             damage.Service();
+        }
+
+        // Blows that the metal of the Swift's side door holds: a dent, and no air lost.
+        [LookView("gash-dent")]
+        static IEnumerator DentDoor(Vector3 spot,Vector3 light)
+        {
+            deadline+=900;
+            yield return Frames(60);
+            Helmet(false);
+            var damage=game.damage;
+            var door=game.Model.Rig.Body("Door");
+            // How far the paint came in, and whether the rim and the window frame held.
+            float Deepest(out float held)
+            {
+                float most=held=0;
+                foreach(var part in game.Model.Parts)
+                {
+                    if(part.Parent!="Door" || !part.Renderer.GetComponent<MeshFilter>().sharedMesh.name.EndsWith(" dent",StringComparison.Ordinal)) continue;
+                    var data=new System.Collections.Generic.List<Vector3>();
+                    var rest=new System.Collections.Generic.List<Vector3>();
+                    var mesh=part.Renderer.GetComponent<MeshFilter>().sharedMesh;
+                    mesh.GetVertices(data);
+                    mesh.GetUVs(2,rest);
+                    for(int i=0;i<data.Count;i++)
+                    {
+                        float moved=(data[i]-rest[i]).magnitude;
+                        most=Mathf.Max(most,moved);
+                        if(VanWalls.LeafFree(rest[i])<=0) held=Mathf.Max(held,moved);
+                    }
+                }
+                return most;
+            }
+            foreach(var (label,speed,at) in new[]{ ("light",5f,new Vector3(2,.55f,0)),("hard",12f,new Vector3(2,.55f,0)),("fast",25f,new Vector3(2,.45f,.15f)) })
+            {
+                damage.Service();
+                damage.Contact(at,Vector3.left,speed,0);
+                while(!(bool)typeof(DentableHull).GetProperty("Settled",Instance).GetValue(damage.skin)) yield return Frames(1);
+                yield return Frames(30);
+                float deep=Deepest(out float held);
+                Debug.Log(FormattableString.Invariant($"LOOK dent {label} {1000*deep:F1} mm deep, rim {1000*held:F2} mm"));
+                Expect(damage.LeakCount==0,"the door holds a blow of "+speed);
+                Expect(deep is >.008f and <.037f && held<.0005f,"the metal of the door is dented and its rim is not");
+                var middle=new Vector3(1.85f,at.y,at.z);
+                yield return Still("dent-"+label+"-near",middle+new Vector3(.9f,.25f,.75f),middle,50);
+                yield return Still("dent-"+label+"-far",middle+new Vector3(2.6f,.9f,1.5f),middle+Vector3.up*.5f,50);
+            }
+            typeof(Expedition).GetMethod("RequestHatch",Instance).Invoke(game,new object[]{ true });
+            for(int i=0;i<600 && game.HatchAperture!=1;i++) yield return Frames(1);
+            yield return Frames(5);
+            var open=new Vector3(1.85f,.8f,0)+door.localPosition;
+            yield return Still("dent-open",open+new Vector3(2.4f,.6f,1.6f),open,55);
+            damage.Service();
+            yield return Frames(30);
+            Expect(Deepest(out _)==0,"a repaired door is smooth again");
         }
 
         // The rim of the side door, with the leaf shut.

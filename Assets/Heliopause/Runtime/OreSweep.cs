@@ -33,6 +33,7 @@ namespace Heliopause
         readonly List<Lode> surveyed=new();
         Matter wanted;
         Place? known;
+        bool kept;
         Echo objective;
         readonly List<Echo> returns=new();
         internal Echo this[int i] => returns[i];
@@ -90,7 +91,15 @@ namespace Heliopause
             game.Drill.Finder.Scan(Origin,Reach,game.Drill.Store,beds);
             wanted=game.PinnedOre();
             known=null;
-            if(Origin.World==0 && wanted is Matter.Graphite or Matter.Quartz or Matter.Copper)
+            // A second pulse from elsewhere must not trade the find the quest
+            // already leads to for one that is nearer by now.
+            kept=false;
+            if(wanted!=Matter.Air && game.Map.Guidance(Origin.World) is { Kind:PlaceKind.Ore } lead && lead.Name==Crafting.Plain(wanted))
+            {
+                kept=true;
+                known=new Place(Origin.World,Metre(lead.Latitude*OceanWorld.Radius),Metre(lead.Longitude*OceanWorld.Radius),0);
+            }
+            else if(Origin.World==0 && wanted is Matter.Graphite or Matter.Quartz or Matter.Copper)
             {
                 // A new guest has no private pins yet. The host's landing survey
                 // still describes the same ground for everyone.
@@ -117,13 +126,17 @@ namespace Heliopause
             return true;
         }
 
+        // Survey pins stand on whole metres. Undo the rounding of the angle, so
+        // the same pin is found again.
+        static double Metre(double x) => Math.Abs(x-Math.Round(x))<1e-4?Math.Round(x):x;
+
         // The active terrain is initialized by Weather. Only the worker
         // touches the private lists and height field until it has finished.
         void Find()
         {
             PulseVeins.Search(Origin.World,Origin.East,Origin.North,Reach,veins);
             surveyed.Clear();
-            if(known is Place mark) Strata.Near(0,mark.East,mark.North,2,surveyed);
+            if(known is Place mark) Strata.Near(mark.World,mark.East,mark.North,2,surveyed);
             Land.Prepare(Origin,Reach);
         }
 
@@ -199,12 +212,18 @@ namespace Heliopause
             foreach(var hit in returns)
             {
                 if(hit.Solid.ore!=wanted) continue;
+                if(kept && known is Place lead && Math.Abs(hit.Site.East-lead.East)<1 && Math.Abs(hit.Site.North-lead.North)<1)
+                {
+                    objective=hit;
+                    return;
+                }
                 if(objective==null || hit.Distance<objective.Distance) objective=hit;
             }
-            if(objective!=null || known is not Place mark) return;
+            // The kept find may lie beyond this pulse. An emptied one gives way to the nearest.
+            if(objective!=null && !kept || known is not Place mark) return;
             foreach(var body in surveyed)
             {
-                if(body.ore!=wanted || !Under(body,mark) || PulseVeins.Depleted(0,body)) continue;
+                if(body.ore!=wanted || !Under(body,mark) || PulseVeins.Depleted(mark.World,body)) continue;
                 objective=new Echo { Name=Ore.Of(wanted).Name,Solid=body,Site=mark };
                 Add(game,objective);
                 break;

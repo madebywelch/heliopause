@@ -41,6 +41,23 @@ namespace Heliopause
             return true;
         }
 
+        string PinText(string label,float range)
+        {
+            string distance=range<1000?$"{range:0} m":$"{range*.001f:N1} km";
+            if(range>=1000 && game.Seat==Expedition.Station.Helm) distance="Direct "+distance;
+            return label+"    "+distance;
+        }
+
+        // The quest card repeats the caption of the mark it follows, so that a
+        // second find of the same ore cannot be taken for the one it means.
+        string OreLead(Matter ore)
+        {
+            if(ore==Matter.Air || game.SurfaceGuide is not { Kind:PlaceKind.Ore } mark || mark.Name!=Crafting.Plain(ore) ||
+                !SurfacePin(out var point)) return "";
+            float range=Vector3.Distance(point,game.eyes.transform.position);
+            return range>Arrived?PinText(mark.Label,range):"";
+        }
+
         // With a case in hand under a ship with slings: where it hangs up.
         public bool SlingPin(out Vector3 point)
         {
@@ -275,9 +292,7 @@ namespace Heliopause
             float width=0;
             if(!walking)
             {
-                string distance=range<1000?$"{range:0} m":$"{range*.001f:N1} km";
-                if(pilot && range>=1000) distance="Direct "+distance;
-                text=label+"    "+distance;
+                text=PinText(label,range);
                 face.fontSize=14;
                 width=face.CalcSize(new GUIContent(text)).x+24;
             }

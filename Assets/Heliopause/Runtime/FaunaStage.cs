@@ -687,7 +687,13 @@ namespace Heliopause
         // herds. Nothing advances: no hunger, no damage, no weather.
         internal void WarmLanding(ref int patches)
         {
-            if(patches==0) Tick(0,false);
+            if(patches==0)
+            {
+                Tick(0,false);
+                // The first step outside can bring a nest into range. Build its shared
+                // meshes and load the calls while the landing is still covered.
+                if(world==0 && MeadowPair.Arrived && SystemInfo.supportsInstancing) PrepareRayBank();
+            }
             if(patches<25)
             {
                 LifeAtlas.Tick(eyeX,eyeZ,LandingSurveyMs);

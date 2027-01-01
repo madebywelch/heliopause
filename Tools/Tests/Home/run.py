@@ -11,6 +11,8 @@ import verify
 
 
 def run():
+    starts = sys.argv[1:] == ["--starts"]
+    check = "FirstRoom" if starts else "HomeChecks"
     files, _ = verify.snapshot(verify.ROOT, verify.revision(verify.ROOT))
     del files[verify.INJECT]
     for source in HERE.glob("*.cs"):
@@ -22,17 +24,22 @@ def run():
     with tempfile.TemporaryDirectory(prefix="home-") as work:
         project = Path(work)
         verify.mirror(project, files)
-        log = logs / "HomeChecks.log"
+        log = logs / f"{check}.log"
+        env = dict(os.environ)
+        if starts:
+            env.update(HELIOPAUSE_SHIP="Swift", HELIOPAUSE_VARIED_LANDINGS="1")
+            env.setdefault("OUT", str(logs))
         command = [editor, "-batchmode", "-nographics", "-quit", "-job-worker-count", "3", "-projectPath", str(project),
-                   "-logFile", str(log), "-executeMethod", "Heliopause.HomeChecks.Run"]
-        code = verify.unity(command, dict(os.environ), int(os.environ.get("UNITY_TIMEOUT", "600")))
+                   "-logFile", str(log), "-executeMethod", f"Heliopause.{check}.Run"]
+        code = verify.unity(command, env, int(os.environ.get("UNITY_TIMEOUT", "600")))
         count, _, failure, last = verify.evidence(log)
         for line in log.read_text(errors="replace").splitlines():
-            if line.startswith(("MISSED ", "HOME ")):
+            if line.startswith(("MISSED ", "HOME ", "FIRST ", "Assets/")):
                 print(line)
-        if code or failure or last != "home checks completed":
-            raise RuntimeError(f"HomeChecks failed ({code}), see {log}. {failure}")
-        print(f"HomeChecks passed, {count-1} checks", flush=True)
+        if code or failure or last != ("first rooms completed" if starts else "home checks completed"):
+            raise RuntimeError(f"{check} failed ({code}), see {log}. {failure}")
+        if not starts:
+            print(f"HomeChecks passed, {count-1} checks", flush=True)
 
 
 if __name__ == "__main__":

@@ -323,7 +323,7 @@ namespace Heliopause
         // Only the preview owns these sources. Destroying the reach stops all three.
         static AudioSource ReachVoice(Transform root,string label,string take,Vector3 point,float near,float gain)
         {
-            var clip=AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Heliopause/Audio/Freshwater/{take}.ogg");
+            var clip=AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Heliopause/Audio/Resources/Freshwater/{take}.ogg");
             if(!clip) throw new InvalidOperationException($"Missing {take}");
             var voice=new GameObject(label).AddComponent<AudioSource>();
             voice.transform.SetParent(root,false);

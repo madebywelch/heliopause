@@ -7,6 +7,51 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("door-seal")]
+        static IEnumerator DoorSeal(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            var door=game.steps.HatchBounds;
+            IEnumerator AtDoor()
+            {
+                SitMinute(Expedition.Station.Walking);
+                Stand(new Vector3(door.min.x-1.15f,.05f,door.center.z),90,0);
+                game.Feet.Reset();
+                yield return Frames(55);
+                Look(door.center);
+                yield return Frames(12);
+            }
+            IEnumerator PanelView(string label)
+            {
+                SitMinute(Expedition.Station.Helm);
+                yield return AirPage(label+"-panel");
+            }
+            var damage=game.damage;
+            foreach(string state in new[]{"whole","bent","torn"})
+            {
+                damage.Service();
+                if(state=="bent") damage.RackHatch();
+                if(state=="torn")
+                {
+                    damage.Contact(new Vector3(2,.55f,0),Vector3.left,40,0);
+                    // A failed frame as well as a torn leaf exercises the real brace.
+                    typeof(HullDamage).GetProperty("Integrity").SetValue(damage,0f);
+                }
+                yield return PanelView(state+"-before");
+                yield return AtDoor();
+                Debug.Log($"LOOK {state} before F: {game.Prompt} / {game.DoorSealHint}");
+                Save(state+"-before-door");
+                yield return Tap(Key.F);
+                yield return Frames(8);
+                Debug.Log($"LOOK {state} after F: {game.Prompt} / {game.DoorSealHint}, integrity {damage.Integrity}");
+                Save(state+"-after-door");
+                yield return PanelView(state+"-after");
+            }
+        }
+
         // HELIOPAUSE_SHIP=Swift HELIOPAUSE_LOOK_VIEWS=swift-dive bash Tools/Tests/Look/render.sh . "$OUT"
         static IEnumerator SwiftDive()
         {

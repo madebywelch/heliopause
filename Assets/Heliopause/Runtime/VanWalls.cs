@@ -143,6 +143,14 @@ namespace Heliopause
             return Mathf.Max(.04f,Mathf.Min(Run(Mathf.Min(at.z-left,right-at.z),way.z),Run(Mathf.Min(at.y-bottom,top-at.y),way.y)));
         }
 
+        // Metres of bare sheet between a place on the leaf and its rim or the frame of its window.
+        internal static float LeafFree(Vector3 p)
+        {
+            float rim=Mathf.Min(.60f-Mathf.Abs(p.z),Mathf.Min(p.y-.05f,2.12f-p.y));
+            var pane=new Vector2(Mathf.Max(0,Mathf.Abs(p.z)-.46f),Mathf.Max(0,Mathf.Max(1.02f-p.y,p.y-1.86f)));
+            return Mathf.Max(0,Mathf.Min(rim,pane.magnitude));
+        }
+
         internal override Vector3 Middle(bool above) => above ? new(0,2.55f,0) : new(0,-.46f,-.2f);
         internal override Bounds[] Drift => ShipPlan.Load("SwiftPlan").Hull;
 

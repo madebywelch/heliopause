@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0498";
+        public const string BuildNumber="0499";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -350,6 +350,7 @@ namespace Heliopause
                 if(wheel && game.DoorChoices && !label.Contains("     ") && !label.Contains("unlock") && !label.Contains("anyway"))
                     label="E   "+game.DoorVerb;
                 if(wheel && game.RepairOffered) label+="     Frame failed";
+                if(label.StartsWith("E   ") && game.DoorSealHint is string seal) label+="     "+seal;
                 label=game.Hands.Prompt(label);
                 if(wheel) label="Tap "+label+"   ·   Hold for options";
                 AimLine(label,w,top,size,ink,wheel);

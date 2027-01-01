@@ -203,6 +203,37 @@ namespace Heliopause
             return Vector3.left*depth;
         }
 
+        // The painted sheet of a side door that can tear. Its inner face lies 65 mm behind
+        // and stays flat, and HullPuncture tells the two apart half way, so the sheet stops
+        // well before that. Rim and window frame hold, or the door would no longer shut.
+        // Plates that lie on each other move as one, for the depth asks only where on the door.
+        internal static Vector3 Leaf(Vector3 p,ReadOnlySpan<HullWound> blows,out Wear wear)
+        {
+            const float Most=.036f;
+            wear=default;
+            float free=Smooth(0,.12f,VanWalls.LeafFree(p)), depth=0;
+            foreach(var hit in blows)
+            {
+                if(hit.pane) continue;
+                var flat=p-hit.point;
+                flat.x=0;
+                if(hit.drag>0) flat-=hit.way*(Vector3.Dot(flat,hit.way)*(1-1/(1+.7f*hit.drag)));
+                float force=Dent(hit.speed), r=flat.magnitude/(.17f+.25f*force);
+                if(r>=1) continue;
+                float ring=Mathf.Clamp01(4.4f*r*(1-r)), fold=Fold(p*2.6f,hit.seed), push=1-Smooth(.12f,1,r);
+                // Torn, the metal gave way before it came in far.
+                depth=Mathf.Max(depth,Most*(hit.torn ? .4f : 1)*Mathf.Sqrt(force)*Mathf.Clamp01(push+.24f*ring*fold));
+                wear.crush=Mathf.Max(wear.crush,force*Mathf.Clamp01(.62f*push+.20f*ring*(1+fold)));
+                float scrape=hit.way==Vector3.zero ? 0 : push*Mathf.Clamp01(.15f+hit.drag)*Mathf.Clamp01(hit.speed/9);
+                if(scrape>wear.scrape) { wear.scrape=scrape; wear.way=hit.way; }
+                float soil=hit.dust.a==0 ? 0 : (1-Smooth(.35f,1,r))*Mathf.Clamp01(hit.speed/16);
+                if(soil>wear.soil) { wear.soil=soil; wear.dust=hit.dust; }
+                wear.burnt=Mathf.Max(wear.burnt,hit.heat*push);
+            }
+            wear.crush*=free;
+            return Vector3.left*(depth*free);
+        }
+
         void Press(Vector3 p,ref Vector3 sum,ref Wear wear)
         {
             var d=p-point;

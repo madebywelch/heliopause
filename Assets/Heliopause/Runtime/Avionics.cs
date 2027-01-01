@@ -1505,9 +1505,10 @@ namespace Heliopause
 
         bool Prone => !game.InOrbit && !game.Hovering && !game.Afloat && game.Local.Prone;
 
-        static string LeakAlert(HullDamage.Opening opening)
+        string LeakAlert(HullDamage.Opening opening)
         {
             if(opening.Hatch) return opening.Point.z< -17 ? "STERN GATE LEAK" : "DOOR LEAK";
+            if(Swift && game.ObservedHull.Walls.OnLeaf(opening.Point)) return "DOOR TORN / SEAL LOST";
             var point=opening.Point;
             return opening.Pane switch
             {

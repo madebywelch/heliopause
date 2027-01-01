@@ -13,10 +13,10 @@ namespace Heliopause
     {
         public enum Layer
         {
-            Canopy, Canopy2, Canopy3, Canopy4, Grass, Sand, Snow, Surf, Lapping, Helmet, Submerged
+            Canopy, Canopy2, Canopy3, Canopy4, Grass, Sand, Snow, Surf, Lapping, Helmet, Submerged, Rapids, Plunge
         }
 
-        public const int Layers=(int)Layer.Submerged+1, Trees=4, Voices=2;
+        public const int Layers=(int)Layer.Plunge+1, Trees=4, Voices=2;
 
         // What a listener could justify hearing, in metres, metres per second
         // and fractions. Mix reads nothing else, so any place can be posed.
@@ -29,7 +29,7 @@ namespace Heliopause
             // The wind without its gusts, and how far this ground stands above the rest.
             public float Steady, Bare;
             public float Loose, Snow, Sward;
-            public float Shore, Swell, Water;
+            public float Shore, Swell, Water, Rapids, Plunge;
             public float Cover, Crown;
             public Vector4 TreeRange, TreeHeight, TreeWind;
             // How far leaves and blades are stirred by a gust that passes now.
@@ -71,6 +71,8 @@ namespace Heliopause
             float sea=Mathf.Clamp01(s.Swell/.9f);
             gain[(int)Layer.Surf]=.85f*open*s.Water*sea*(1-Ease(35,120,s.Height))*
                 (1-Ease(30,60,s.Shore))/(1+s.Shore/16);
+            gain[(int)Layer.Rapids]=open*s.Rapids;
+            gain[(int)Layer.Plunge]=open*s.Plunge;
             // Close water on stone, or against the skin of a floating hull.
             float brink=.30f*ground*(1-Ease(6,16,s.Shore))/(1+s.Shore/3);
             float hull=s.HullWater*(1-s.Submerged)*Mathf.Lerp(.13f,.24f*air,s.Exposure)*(.5f+.5f*sea);
@@ -89,7 +91,15 @@ namespace Heliopause
             int best=0;
             for(int i=1;i<Layers;i++) if(gain[i]>gain[best]) best=i;
             if(lead<0 || gain[lead]<Faint || gain[best]>1.5f*gain[lead]) lead=best;
-            for(int i=0;i<Layers;i++) if(i!=lead) gain[i]=0;
+            // The foot of a fall and its running channel are one event.
+            // Keep both bearings when water leads, within the same two voices.
+            int partner=(Layer)lead switch
+            {
+                Layer.Rapids => (int)Layer.Plunge,
+                Layer.Plunge => (int)Layer.Rapids,
+                _ => -1
+            };
+            for(int i=0;i<Layers;i++) if(i!=lead && i!=partner) gain[i]=0;
         }
         int lead=-1;
 
@@ -137,6 +147,8 @@ namespace Heliopause
         readonly (double east,double north,float open)[] shore=new (double,double,float)[Bearings];
         readonly (float snow,float loose)[] plots=new (float,float)[Plots];
         Surroundings here;
+        Vector3 rapidsAt, plungeAt;
+        float rapidsRange, plungeRange;
         Vector3 surfAt, windward=Vector3.forward;
         float scan, lee=1, cover, spread, nextIce=90, iceGain;
         int plot, bearing, world=-1;
@@ -210,6 +222,8 @@ namespace Heliopause
             clips[(int)Layer.Snow]=Load("Snow");
             clips[(int)Layer.Surf]=Load("Surf");
             clips[(int)Layer.Lapping]=Load("Lapping");
+            clips[(int)Layer.Rapids]=Resources.Load<AudioClip>("Freshwater/Rapids");
+            clips[(int)Layer.Plunge]=Resources.Load<AudioClip>("Freshwater/Plunge");
             clips[(int)Layer.Helmet]=Load("RainHelmet");
             clips[(int)Layer.Submerged]=Load("Submerged");
             for(int i=0;i<ice.Length;i++) ice[i]=Load("Ice"+(i+1));
@@ -394,6 +408,12 @@ namespace Heliopause
             Stir(banks.At(east,north,air.Drift),air,dt);
             Waterline(ear,inverse,east,north,height,air);
             if(standing>0) here.Swell=0;
+            game.weather.Islands.ListenRiver(east,north,height,out var run,out var fall);
+            here.Rapids=run.gain;
+            here.Plunge=fall.gain;
+            // Keep the last bearing through the fade at the edge of earshot.
+            if(run.gain>0) (rapidsAt,rapidsRange)=(ear+inverse*run.offset,run.range);
+            if(fall.gain>0) (plungeAt,plungeRange)=(ear+inverse*fall.offset,fall.range);
         }
 
         // Hold each tree in its own slot while it remains one of the nearest.
@@ -640,6 +660,12 @@ namespace Heliopause
                     wide=Mathf.Lerp(140,25,metres/30);
                     // A taller crown moves larger, slower limbs.
                     pitch=Mathf.Clamp(1.10f-.012f*tree.Height,.86f,1.08f);
+                    break;
+                case Layer.Rapids: case Layer.Plunge:
+                    source.transform.position=layer==Layer.Rapids ? rapidsAt : plungeAt;
+                    metres=layer==Layer.Rapids ? rapidsRange : plungeRange;
+                    blend=1;
+                    wide=Mathf.Lerp(125,35,metres/35);
                     break;
                 case Layer.Surf:
                     source.transform.position=surfAt;

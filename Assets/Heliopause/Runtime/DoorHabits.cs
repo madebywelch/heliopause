@@ -25,6 +25,32 @@ namespace Heliopause
         internal bool MarkHelmDoor => HelmBrace && AirRoom==ShipAir.Room.Cabin;
         bool BraceTarget => focus is (Use.Hatch or Use.Earth or Use.ClimbOut) || focus==Use.BayDoor && HelmBrace;
 
+        bool SwiftDoorAim => focus==Use.Hatch && Hull==ShipType.Swift && !Crew.Visiting;
+        string doorResult;
+        float doorResultUntil;
+        void DoorResult(string result)
+        {
+            doorResult=result;
+            doorResultUntil=Time.time+4;
+        }
+
+        // Read the live opening even during the reply. Opening the door can
+        // pull a foam patch off the rim again.
+        internal string DoorSealHint
+        {
+            get
+            {
+                if(!SwiftDoorAim) return null;
+                string reply=Time.time<doorResultUntil ? doorResult+" · " : "";
+                if(Bent(Hull.Entry.Z)) return reply+(SideHatchOpen ?
+                    "Bent seal · Close before foaming" : "Seal lost · Foam the door seal");
+                if(DoorTorn) return reply+(SideHatchOpen ?
+                    "Door torn · Close before foaming" : "Door torn · Foam the tear");
+                if(SideHatchOpen) return reply.Length==0 ? null : reply+"Door open";
+                return reply+(damage.CanSeal ? "Door sealed" : "Door sealed · Hull still leaks");
+            }
+        }
+
         bool homeDoor;
         internal bool DoorChoices => !Build.Active && Inventory.OnFoot(this) &&
             (doorAimed.HasValue && !ManualDoors || homeDoor && focus==Use.Home);

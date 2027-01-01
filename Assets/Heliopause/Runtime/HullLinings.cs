@@ -146,7 +146,7 @@ namespace Heliopause
             internal VertexAttributeDescriptor[] layout;
             internal Mesh bent;
             internal bool lens,moved;
-            internal bool leaf;         // a door or a frame outside: it never bends, but a hole goes through
+            internal bool leaf;         // a door or a frame outside: it never bends here, but a hole goes through
         }
 
         sealed class Cut
@@ -181,12 +181,14 @@ namespace Heliopause
             if(copies!=null)
             {
                 foreach(var (part,copy) in copies)
-                    if(cabin.Type.Skin.Leaf(part) && !HullSkin.Clear(part))
+                    if(cabin.Type.Skin.Leaf(part) && !HullSkin.Clear(part) && !cabin.Type.Skin.Weathers(part))
                         sheets.Add(new Sheet { part=part,filter=copy.GetComponent<MeshFilter>(),rest=part.Bounds,leaf=true });
                 return;
             }
             foreach(var part in cabin.Parts)
-                if(!part.Gathered && !cabin.Type.Skin.Fixed(part) && !cabin.Type.Skin.Indoors(part) && !cabin.Type.Skin.Glass(part) && !HullSkin.Clear(part) &&
+                // The paint of such a door is bent and cut by HullPlating.
+                if(cabin.Type.Skin.Leaf(part) && cabin.Type.Skin.Weathers(part)) continue;
+                else if(!part.Gathered && !cabin.Type.Skin.Fixed(part) && !cabin.Type.Skin.Indoors(part) && !cabin.Type.Skin.Glass(part) && !HullSkin.Clear(part) &&
                     part.Mesh.subMeshCount==1 && !part.Material.StartsWith(glass,StringComparison.Ordinal))
                     sheets.Add(new Sheet { part=part,filter=part.Renderer.GetComponent<MeshFilter>(),rest=part.Bounds,leaf=true });
                 else if(cabin.Type.Skin.Indoors(part)) sheets.Add(new Sheet { part=part,filter=part.Renderer.GetComponent<MeshFilter>(),

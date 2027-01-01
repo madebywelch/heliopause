@@ -1016,7 +1016,7 @@ namespace Heliopause
             variant=0;
             vacant=false;
             // Metal in the soil keeps most plants off the line of a vein.
-            poison=lodes.Count>0?Strata.Outcrop(e,b,y,lodes):0;
+            poison=lodes.Count>0?Strata.Outcrop(e,b,y,lodes,clearRim:world==0 && species is >=1 and <=3):0;
             if(poison>.12f+.8f*Hash01(state)) return false;
             // Every storm turns over the black sand at its own line. On a flat coast it
             // reaches far inland, and a herd that lives there needs what is left.

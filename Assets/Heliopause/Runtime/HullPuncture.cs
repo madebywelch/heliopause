@@ -142,7 +142,8 @@ namespace Heliopause
             }
             return found.ToArray();
         }
-        // The leaf never bends, so its holes stay where the blows fell.
+        // The paint of the leaf comes in less than half way to its inner face, so its holes
+        // stay where the blows fell.
         internal static HullPuncture[] OfLeaf(List<HullWound> blows,HullWalls walls)
         {
             var found=new List<HullPuncture>();

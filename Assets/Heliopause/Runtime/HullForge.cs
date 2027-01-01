@@ -51,6 +51,7 @@ namespace Heliopause
             Vector3 Move(Vector3 p,out HullWound.Wear wear)
             {
                 if(sheet.door) return HullWound.Door(p,wounds,out wear);
+                if(sheet.leaf) return HullWound.Leaf(p,wounds,out wear);
                 const float Dent=.34f;
                 var shift=HullWound.Move(p,wounds,walls,out wear);
                 if(!sheet.core.HasValue) return shift;
@@ -122,10 +123,13 @@ namespace Heliopause
                     v.p=behind;
                     vertices[i]=v;
                 }
-                Pierce(vertices,faces,holes,sheet.reach,sheet.shell ? shape.faces.Length : 0,sheet.shell ? sleeve : null);
+                bool lined=sheet.shell || sheet.leaf;
+                Pierce(vertices,faces,holes,sheet.reach,lined ? shape.faces.Length : 0,lined ? sleeve : null);
                 var bounds=new Bounds(vertices[0].p,Vector3.zero);
                 foreach(var v in vertices) bounds.Encapsulate(v.p);
-                return new Cut { sheet=sheet,state=state,vertices=vertices,faces=faces,bounds=bounds };
+                var cut=new Cut { sheet=sheet,state=state,vertices=vertices,faces=faces,bounds=bounds };
+                if(sheet.leaf) Line(cut,sleeve);
+                return cut;
             }
 
             // Leave distant metal alone and cut the rest finely enough to fold.
@@ -468,7 +472,7 @@ namespace Heliopause
             // as a whole. Long ones break with the plate that carried them.
             void Trim()
             {
-                if(sheet.door || sheet.core.HasValue)
+                if(sheet.door || sheet.leaf || sheet.core.HasValue)
                 {
                     foreach(var (slot,a,b,c) in hot) Add(slot,a,b,c);
                     return;
