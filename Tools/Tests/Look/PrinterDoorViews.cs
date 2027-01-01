@@ -76,9 +76,10 @@ namespace Heliopause
             yield return Frames(12);
             Debug.Log("LOOK door wheel "+game.Prompt);
             if(!game.DoorChoices) throw new InvalidOperationException("No door at aim");
-            Save("door-tap");
             Press(Key.E);
-            yield return Frames(24);
+            yield return Frames(2);
+            Save("door-tap");
+            yield return Frames(22);
             Press(Key.E,Key.DownArrow);
             yield return Frames(6);
             if(!game.Hands.ActionWheel || game.Hands.ActionChoice!=1) throw new InvalidOperationException("No wheel");

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using UnityEngine;
@@ -133,6 +134,14 @@ namespace Heliopause
         // out of the frame of the wrist, and may mirror it.
         internal static Mesh Cast(Shape shape,Quaternion cuff,Matrix4x4 place)
         {
+            var (at,normal)=CastPoints(shape,cuff,place);
+            var mesh=Surface("Pressure glove "+(int)shape,at,normal,1,place.determinant<0);
+            mesh.UploadMeshData(true);
+            return mesh;
+        }
+
+        static (Vector3[],Vector3[]) CastPoints(Shape shape,Quaternion cuff,Matrix4x4 place)
+        {
             var at=Points(shape,default,cuff);
             var normal=new Vector3[points.Length];
             for(int i=0;i<at.Length;i++)
@@ -144,9 +153,7 @@ namespace Heliopause
                 at[i]=place.MultiplyPoint3x4(at[i]);
                 normal[i]=place.MultiplyVector(n).normalized;
             }
-            var mesh=Surface("Pressure glove "+(int)shape,at,normal,1,place.determinant<0);
-            mesh.UploadMeshData(true);
-            return mesh;
+            return (at,normal);
         }
 
         // What a cast is closed on, for the bare hand that may take its place.
@@ -182,6 +189,51 @@ namespace Heliopause
             return mesh;
         }
 
+        // One submesh. Split shared edges only where the paint changes.
+        // A grip is already curled. A moving finger keeps both its weights.
+        internal static Mesh Crowd(byte[] paints,bool moving,bool left)
+        {
+            Load();
+            var (at,ns)=moving?(points,normals):CastPoints(Shape.Handle,Quaternion.identity,Matrix4x4.Translate(-Grip(Shape.Handle).position));
+            float side=moving && left?-1:1; // the grip's transform already mirrors it
+            Vector3 Mine(Vector3 v) => new(side*v.x,v.y,v.z);
+            var p=new List<Vector3>();
+            var n=new List<Vector3>();
+            var rest=new List<Vector3>();
+            var laid=new List<Vector3>();
+            var tags=new List<Vector4>();
+            var triangles=new List<int>();
+            var map=new int[points.Length];
+            for(int layer=0;layer<faces.Length;layer++)
+            {
+                Array.Fill(map,-1);
+                foreach(int v in faces[layer])
+                {
+                    if(map[v]<0)
+                    {
+                        map[v]=p.Count;
+                        p.Add(Mine(at[v]));
+                        n.Add(Mine(ns[v]));
+                        rest.Add(Mine(points[v]));
+                        laid.Add(Mine(normals[v]));
+                        var w=weights[v];
+                        tags.Add(new Vector4(w.boneIndex0,w.boneIndex1,w.weight0,paints[layer]));
+                    }
+                    triangles.Add(map[v]);
+                }
+            }
+            if(left) triangles.Reverse();
+            var mesh=new Mesh{name="Crowd glove",hideFlags=HideFlags.HideAndDontSave};
+            mesh.SetVertices(p);
+            mesh.SetNormals(n);
+            mesh.SetUVs(0,tags);
+            mesh.SetUVs(1,rest);
+            mesh.SetUVs(2,laid);
+            mesh.SetTriangles(triangles,0);
+            mesh.UploadMeshData(true);
+            return mesh;
+        }
+
         static Mesh Skin(bool left)
         {
             Load();
@@ -201,7 +253,7 @@ namespace Heliopause
 
         // Every hand of the suit as it hangs, on the part the model came with. The
         // crowd copies its people from there as well.
-        internal static void Fit(Transform suit,Func<string,Material> layer,Matrix4x4 rest,System.Collections.Generic.List<Object> owned)
+        internal static void Fit(Transform suit,Func<string,Material> layer,Matrix4x4 rest,List<Object> owned)
         {
             var coats=Array.ConvertAll(Layers,name=>layer(name));
             foreach(bool left in new[]{true,false})
@@ -234,7 +286,8 @@ namespace Heliopause
             const string Name="Working hand";
             readonly MeshRenderer still;
             readonly GameObject root;
-            readonly Transform[] parts=new Transform[Bones];
+            internal readonly Transform[] parts=new Transform[Bones];
+            internal readonly SkinnedMeshRenderer skin;
             readonly bool left;
             readonly HeldHand held;
 
@@ -249,7 +302,7 @@ namespace Heliopause
                     parts[i]=new GameObject("Bone").transform;
                     parts[i].SetParent(root.transform,false);
                 }
-                var skin=root.AddComponent<SkinnedMeshRenderer>();
+                skin=root.AddComponent<SkinnedMeshRenderer>();
                 skin.sharedMesh=Skin(left);
                 skin.sharedMaterials=still.sharedMaterials;
                 skin.bones=parts;

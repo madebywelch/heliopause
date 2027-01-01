@@ -421,7 +421,7 @@ namespace Heliopause
 
         internal static GroundOp Shape(int planet,in GroundChange change) => Shape(planet,Make(planet),change,int.MaxValue);
 
-        static GroundOp Shape(int planet,World world,in GroundChange change,int id,bool live=false)
+        static GroundOp Shape(int planet,World world,in GroundChange change,int id,bool live=false,bool snapshot=false)
         {
             var op=new GroundOp { x=change.X, y=change.Y, z=change.Z, run=change.Run, radius=change.Radius,
                 kind=change.Kind, filter=change.Filter, sand=change.Slides, level=change.Level, settle=1, fine=change.Fine, form=change.Form, crest=change.Crest, wall=change.Plane };
@@ -433,7 +433,7 @@ namespace Heliopause
             if(op.fine)
             {
                 Bounds(ref op);
-                if(change.Slides && !live) Loosen(planet,world,ref op,op.radius+.35f,id);
+                if(change.Slides && !live && !snapshot) Loosen(planet,world,ref op,op.radius+.35f,id);
                 return op;
             }
             if(op.kind==GroundKind.Fill)
@@ -447,7 +447,7 @@ namespace Heliopause
             float pad=op.radius+.35f;
             op.low=math.min(0,op.run)-pad;
             op.high=math.max(0,op.run)+pad;
-            Loosen(planet,world,ref op,pad,id);
+            if(!snapshot) Loosen(planet,world,ref op,pad,id);
             return op;
         }
 
@@ -1010,7 +1010,7 @@ namespace Heliopause
         internal static void Publish(int planet,List<(double x,double z,float reach,bool crash,bool step)> news)
         {
             if(For(planet) is World world)
-                foreach(var item in news) if(!item.crash) world.shown++;
+                foreach(var item in news) if(!item.crash && !float.IsInfinity(item.reach)) world.shown++;
             foreach(var (x,z,reach,crash,step) in news)
             {
                 ImpactField.Slumping=step;

@@ -172,6 +172,11 @@ namespace Heliopause
             return Sew("Face",heads[0],to*Matrix4x4.Translate(Fitted),false);
         }
 
+        // One cap instead of the close-up hair shells. Keep the lash cutout.
+        Part[] CrowdHead() => new[]{heads[1][0],heads[1][1],heads[1][2],heads[0][3]};
+        internal Mesh CrowdFace(Matrix4x4 to) =>
+            Sew("Crowd face",CrowdHead(),to*Matrix4x4.Translate(Fitted),false);
+
         static Mesh Sew(string name,Part[] parts,Matrix4x4 place,bool jointed)
         {
             int count=0;
@@ -255,7 +260,7 @@ namespace Heliopause
         internal IEnumerable<(Mesh mesh,int bone,Material[] coats)> Pieces(Pose[] bones,Func<int,int> owner,bool clothes=false)
         {
             var parts=clothes?new List<Part>{bodies[1][0]}:new List<Part>(bodies[1]);
-            parts.AddRange(heads[1]);
+            parts.AddRange(CrowdHead());
             foreach(var part in parts)
             {
                 var at=new Vector3[part.At.Length];
@@ -299,6 +304,7 @@ namespace Heliopause
                     var mesh=new Mesh { name=part.Name, hideFlags=HideFlags.HideAndDontSave };
                     mesh.SetVertices(at);
                     mesh.SetNormals(normal);
+                    if(bone==SuitPose.Helmet) mesh.SetUVs(0,part.Place);
                     mesh.SetTriangles(faces,0);
                     yield return (mesh,bone,new[]{Coat(part)});
                 }

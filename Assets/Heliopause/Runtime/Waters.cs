@@ -304,6 +304,7 @@ namespace Heliopause
                 pull=Gravity;
                 var fall=drops.forceOverLifetime; fall.y=-pull;
                 var fold=sheets.forceOverLifetime; fold.y=-.8f*pull;
+                var blow=drift.forceOverLifetime; blow.y=-.12f*pull;
                 return true;
             }
             pull=Gravity;
@@ -554,7 +555,7 @@ namespace Heliopause
             var way=Quaternion.Inverse(game.Rotation)*front.Way;
             var side=Vector3.Cross(up,way);
             var wind=Wind;
-            float power=front.Power*front.Height, speed=1.1f+2.4f*front.Height;
+            float power=front.Power*front.Height, speed=(1.1f+2.4f*front.Height)*SeaState.WaveRate;
             radius=Mathf.Clamp(radius,.3f,1.6f);
             var face=at-way*(.8f*radius);
             Disturb(face,way,radius,.7f,1,Blow);
@@ -602,14 +603,16 @@ namespace Heliopause
                 if(column<.04f || power<.04f) continue;
                 var way=back*front.Way;
                 var side=Vector3.Cross(up,way);
-                float pace=1.1f+1.4f*front.Height;
+                // The crest carries the spray. Scale its throw with the
+                // breaker speed so it clears the same height above the lip.
+                float rate=SeaState.WaveRate, pace=(1.1f+1.4f*front.Height)*rate;
                 for(int k=Few(1+9*power);k>0;k--)
-                    Drop(at+side*Around(.5f)+way*Around(.12f),way*(pace*(.6f+.8f*Unit()))+side*Around(.35f)+up*(.3f+2.2f*power*Unit())+wind*.05f,
+                    Drop(at+side*Around(.5f)+way*Around(.12f),way*(pace*(.6f+.8f*Unit()))+side*Around(.35f*rate)+up*((.3f+2.2f*power*Unit())*rate)+wind*.05f,
                         .004f+.010f*Unit()*Unit(),.3f+.5f*Unit());
                 for(int k=Few(1.6f*power);k>0;k--)
-                    Sheet(at+side*Around(.4f),way*(pace*(.8f+.4f*Unit()))+up*(.25f+1.2f*power*Unit()),.10f+.25f*power+.08f*Unit(),.3f+.25f*Unit(),.5f);
+                    Sheet(at+side*Around(.4f),way*(pace*(.8f+.4f*Unit()))+up*((.25f+1.2f*power*Unit())*rate),.10f+.25f*power+.08f*Unit(),.3f+.25f*Unit(),.5f);
                 for(int k=Few(.15f+.8f*power+1.2f*gale);k>0;k--)
-                    Blown(at+side*Around(.5f),way*(.5f*pace)+up*(.25f+.6f*power)+wind*(.12f+.35f*gale),.3f+.9f*power+.4f*Unit(),.7f+.8f*Unit(),.05f+.08f*gale);
+                    Blown(at+side*Around(.5f),way*(.5f*pace)+up*((.25f+.6f*power)*rate)+wind*(.12f+.35f*gale),.3f+.9f*power+.4f*Unit(),.7f+.8f*Unit(),.05f+.08f*gale);
             }
         }
 

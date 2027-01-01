@@ -20,7 +20,7 @@ export default {
   ],
   since: "0279",
   // Runtime/Hands.cs (CanResume), GroundHand.cs (lastChip), HomeBoard.cs (HoldBar).
-  changed: "0527",
+  changed: "0534",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary: "The claw digs, scans and magnifies. The Builder sits beside it on your belt.",
   action:
@@ -58,10 +58,28 @@ export default {
       // Runtime/GroundJudge.cs, HomeLedger.cs (Undercuts), HandheldScanner.cs (SurfaceOre).
       heading: "Find and cut iron",
       keywords: ["earth canister full", "loose ore"],
-      body: "Use Look for a closer view or Scan to read the ore name and grade. Hold the right mouse button or L2 for either. Read the distance from the spot you’re aiming at. “Down” means the ore lies below it. “In” means dig into the face. Switch to Dig and hold the left mouse button or R2 on the same spot. Scan again after a cut to check how much ground is left. At “Too close. Step back to dig”, back away until the beam catches the rock. At “This ground supports a floor”, aim farther from the building. Watch the gold bar on the multi-tool. After the first tenth of a second, you can release for up to a quarter of a second and resume on the same spot. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
+      body: "Use Look for a closer view or Scan to read the ore name and grade. Hold the right mouse button or L2 for either. Read the distance from the spot you’re aiming at. “Down” means the ore lies below it. “In” means dig into the face. Switch to Dig and hold the left mouse button or R2 on the same spot. Scan again after a cut to check how much ground is left. At “Too close. Step back to dig”, back away until the beam catches the rock. At “This ground supports a floor”, aim farther from the building. Read the ore name on the claw. The gold bar fills for each lump. After the first tenth of a second, you can release for up to a quarter of a second and resume on the same spot. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
+      picture: {
+        src: "/0533-iron.webp",
+        alt: "A blue beam catches a red rock. The claw reads Iron above a partly filled gold bar.",
+      },
+    },
+    {
+      // Runtime/ClawRig.cs (ReadClaw), GroundHand.cs.
+      heading: "What does the bar measure?",
+      body: "An ore name or “Tree” means the gold bar tracks the cut. Keep holding until the lump breaks free or the tree falls. When the screen reads SOIL, the bar shows how full the canister is. Read the volume in cubic metres above it.",
       picture: {
         src: "/claw-hand-dig.webp",
-        alt: "The claw points at a fresh hole. Its screen reads DIG and shows 9.5 m³ of soil.",
+        alt: "Soil streams into the claw. Its screen reads SOIL and 2.9 m³ above a short blue bar.",
+      },
+    },
+    {
+      // Runtime/Crafting.cs (Knows, UpgradeSlot, TakeBox), Substance.cs (Print.Table), GroundOre.cs (Beat), OreAudio.cs, Inventory.cs (UpgradedTool).
+      heading: "Upgrade multi-tool",
+      body: "Finish “A light to carry”. Bring your multi-tool and one steel bar to Swift’s printer. Choose “Upgrade multi-tool”. When printing finishes, choose “Upgrade multi-tool” again. Look for a + on your belt and “Upgraded multi-tool” in your pack. The upgrade fits your existing tool. In Dig the amber blades open wider, the hum drops in pitch and each lump comes free sooner.",
+      picture: {
+        src: "/0533-upgrade.webp",
+        alt: "Amber blades spread around the upgraded claw’s blue beam.",
       },
     },
     {

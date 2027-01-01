@@ -1281,7 +1281,7 @@ namespace Heliopause
             float x=w*.5f;
             bool no=build.Aimed && build.Why!=HomeRefusal.None;
             Fill(x-2,h*.5f-2,4,4,no?Brass:Ivory);
-            if(game.Pack.Held==Inventory.Tool.Kit) HoldBar(x,h,build.Undoing);
+            if(game.Pack.Held==Inventory.Tool.Kit) HoldBar(x,h,build.RemovalProgress);
             const float wide=740;
             float left=x-wide/2, y=h-162;
             if(game.Prompt.Length>0 || game.Target!=null) y-=46;

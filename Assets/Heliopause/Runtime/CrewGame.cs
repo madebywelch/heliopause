@@ -53,7 +53,7 @@ namespace Heliopause
 
         internal void CrewHatch(bool requested)
         {
-            if(!DoorsLocked && open!=requested)
+            if(open!=requested)
                 ToggleHatch(true);
         }
 

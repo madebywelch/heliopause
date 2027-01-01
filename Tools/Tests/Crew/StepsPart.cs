@@ -22,7 +22,10 @@ namespace Heliopause
             if(IsHost)
             {
                 yield return Wait("steps fitted to the ground",()=>game.steps.Ready && game.Local.Settled);
-                if(!game.HatchRequested) typeof(Expedition).GetMethod("ToggleHatch",Inside).Invoke(game,new object[]{false});
+                void Toggle() => typeof(Expedition).GetMethod("ToggleHatch",Inside).Invoke(game,new object[]{false});
+                if(!game.HatchRequested) Toggle();
+                // In everyday clothes the first press can warn the captain about exposure.
+                if(!game.HatchRequested && game.Forewarned) Toggle();
             }
             yield return Wait("open door and deployed treads",()=>game.HatchRequested && !game.seal.enabled &&
                 game.steps.Deployment==1 && game.steps.Reach<=.9f);

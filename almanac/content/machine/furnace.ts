@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0529",
+  changed: "0534",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -106,10 +106,10 @@ export default {
       // Runtime/MakerDisplay.cs (DrawPrinter, DrawPrint), JourneyNext.cs (DrawNeeds), HandsMenu.cs (On, Offer).
       heading: "From Print to Take",
       keywords: ["controller", "ship printer"],
-      body: "“Nothing to print yet”? Collect one of the materials in a recipe or the ore it comes from. At the ship printer or the large printer, choose a recipe and check “Have / need” for each material. For your next task, open Quests.\nOn a controller, select Print. Leave the selection on the progress bar. When the job ends, Take is already selected. Press again to collect the item. If you moved the selection elsewhere, return to Take first.",
+      body: "At Swift’s printer, the recipe for your pinned Hand lamp, Ore box or Oil canister quest comes first. Use Page Up and Page Down or L1 and R1 to turn pages. You can also scroll with the mouse wheel and choose with the up and down arrows.\n“Nothing to print yet”? Collect one of the materials in a recipe or the ore it comes from. At the ship printer or the large printer, choose a recipe and check “Have / need” for each material. For your next task, open Quests.\nOn a controller, select Print. Leave the selection on the progress bar. When the job ends, Take is already selected. Press again to collect the item. If you moved the selection elsewhere, return to Take first.",
       picture: {
         src: "/0346-print.webp",
-        alt: "Swift’s printer lists steel, glass and wire for the Hand lamp. A gold diamond marks Print.",
+        alt: "Hand lamp is first in the list. Steel, glass and wire each show 1 / 1 in the pack.",
       },
     },
     {

@@ -1,10 +1,10 @@
 #!/bin/bash
-# build.sh [OUT] : builds both launchers into OUT, HeliopauseSetup.exe and "Heliopause Launcher.app". Needs `source TOOLS/env`, see tools.sh.
+# build.sh [OUT] : builds launchers into OUT, HeliopauseSetup.exe and "Heliopause Launcher.app". Needs `source TOOLS/env`, see tools.sh.
 # SIGN_AS names a Developer ID for the Mac launcher. Without it the signature is only valid on paper (ad hoc).
 set -euo pipefail
 cd "$(dirname "$0")"; . ./settings.sh
 out=${1:-../../Build/Launcher}
-if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+if [[ $HELIOPAUSE_MAC == 1 && -n "${NOTARY_PROFILE:-}" ]]; then
     [[ -n "${SIGN_AS:-}" && "$SIGN_AS" != - ]] || { echo 'Set SIGN_AS to a Developer ID Application identity for notarization.' >&2; exit 1; }
     [[ -z "${FEATURES:-}" ]] || { echo 'Use a release build for notarization.' >&2; exit 1; }
     [[ ! -e "$out/Heliopause Launcher.app" ]] || { echo 'Choose a fresh output folder for notarization.' >&2; exit 1; }
@@ -15,16 +15,22 @@ mkdir -p "$out"; out=$(cd "$out" && pwd -P)
 FEED_URL="$FEED_URL${SECOND_URL:+ $SECOND_URL}"
 PUBLIC_KEY=${PUBLIC_KEY:-$(paste -sd ' ' release.pub 2>/dev/null || true)}
 [[ "$PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=(\ [A-Za-z0-9+/]{43}=)*$ ]] || { echo 'There is no release.pub. Run make-key.sh once.' >&2; exit 1; }
-export FEED_URL PUBLIC_KEY MACOSX_DEPLOYMENT_TARGET=12.0
+export FEED_URL PUBLIC_KEY
+targets=(--target x86_64-pc-windows-gnullvm)
+if [[ $HELIOPAUSE_MAC == 1 ]]; then
+    export MACOSX_DEPLOYMENT_TARGET=12.0
+    targets+=(--target aarch64-apple-darwin)
+fi
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=x86_64-w64-mingw32-clang CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS='-C target-feature=+crt-static'
 number=$(sed -nE 's/^version = "([0-9]+)\..*/\1/p' Cargo.toml | head -1)
 # FEATURES=sample makes launchers for tests. publish.sh refuses them.
-cargo build --release --locked --bin Heliopause --features "${FEATURES:-}" --target x86_64-pc-windows-gnullvm --target aarch64-apple-darwin
+cargo build --release --locked --bin Heliopause --features "${FEATURES:-}" "${targets[@]}"
 windows=target/x86_64-pc-windows-gnullvm/release/Heliopause.exe
 echo "Launcher $number unsigned SHA-256 from Studio build"
-shasum -a 256 "$windows"
+if command -v shasum >/dev/null; then shasum -a 256 "$windows"; else sha256sum "$windows"; fi
 cp "$windows" "$out/HeliopauseSetup.exe"
 
+[[ $HELIOPAUSE_MAC == 1 ]] || exit 0
 stage=$(mktemp -d "$out/.launcher.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Heliopause Launcher.app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

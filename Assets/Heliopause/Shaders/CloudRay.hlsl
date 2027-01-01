@@ -70,7 +70,7 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
                 CloudColumn b = HeapColumn(q,heaps,1,h);
                 if (h.mass>-.5 && h.hn>0)
                 {
-                    float mass = HeapOutline(h,b.shape);
+                    float mass = HeapTorn(b,HeapOutline(h,b.shape));
                     if (k<1) mass += (CloudDetail(q.air+float3(b.shape.b-.5,0,.5-b.shape.b)*150,1300,q.see).b-.40)*.34*smoothstep(-.05,.1,mass);
                     optical += CloudThick*saturate((mass-.06)*3)*step;
                 }

@@ -69,10 +69,10 @@ namespace Heliopause
             }
             internal readonly Dictionary<int,Given> Pilots=new();
             internal readonly List<(Given given,CrewSnapshots.Interest who)> Beside=new();
+            internal readonly List<byte[]> Packets=new();
             internal int Version=-1;
         }
 
-        readonly List<CrewSnapshots.Interest> everybody=new();
         readonly float[] reach;
         readonly Dictionary<int,Owner> owners=new();
         uint stamp;
@@ -113,9 +113,12 @@ namespace Heliopause
             return owner;
         }
 
-        // Send what is news to this link, nearest pilot first, while there is
+        // Even pilots without facts need a stable owner before workers look them up.
+        internal void Prepare(int pilot) => Of(pilot);
+
+        // Pick what is news to this link, nearest pilot first, while there is
         // room. Farther pilots are looked at less often.
-        internal void Send(Link link,CrewInterest.List near,double now,Func<int> room,Action<byte[]> send)
+        internal void Pick(Link link,CrewInterest.List near,double now,int room,List<CrewSnapshots.Interest> everybody)
         {
             var beside=link.Beside;
             if(link.Version!=near.Version)
@@ -125,7 +128,11 @@ namespace Heliopause
                 near.Gather(everybody);
                 foreach(var who in everybody)
                 {
-                    if(!link.Pilots.TryGetValue(who.Pilot,out var given) || given.Owner.Gone) link.Pilots[who.Pilot]=given=new() { Owner=Of(who.Pilot) };
+                    if(!link.Pilots.TryGetValue(who.Pilot,out var given) || given.Owner.Gone)
+                    {
+                        if(!owners.TryGetValue(who.Pilot,out var current)) continue; // departed since the list was made
+                        link.Pilots[who.Pilot]=given=new() { Owner=current };
+                    }
                     beside.Add((given,who));
                 }
             }
@@ -146,8 +153,9 @@ namespace Heliopause
                     if(entry.Packet==null || given.Stamp[i]==entry.Stamp || entry.Included) continue;
                     bool heard=entry.Apart || given.Stamp[i]!=0 && given.Stamp[i]<entry.Back;
                     if(metres>reach[entry.Channel] && !heard || entry.Whole!=null && (entry.Whole.Packet==null || given.Stamp[entry.WholeAt]!=entry.Whole.Stamp)) { all=false; continue; }
-                    if(room()<=0) return;
-                    send(entry.Packet);
+                    if(room<=0) return;
+                    link.Packets.Add(entry.Packet);
+                    room-=entry.Packet.Length+4; // same prefix as CrewHost.Transmit
                     given.Stamp[i]=entry.Stamp;
                 }
                 if(all) given.All=owner.Newest;

@@ -252,7 +252,8 @@ namespace Heliopause
         {
             float previous=FloatLevel;
             Waterplane(game);
-            float rise=Mathf.Clamp((FloatLevel-previous)/dt,-3,3);
+            float limit=3*SeaState.WaveRate;
+            float rise=Mathf.Clamp((FloatLevel-previous)/dt,-limit,limit);
             var current=OceanCurrent.Sample(OceanWorld.World,Latitude,Longitude,game.weather.Airflow.SeaTime);
             // Leeway from the exposed cabin plus wave drift. A rising face
             // carries water downhill, a falling face carries it uphill. Both
@@ -279,8 +280,9 @@ namespace Heliopause
         // The waterplane acts like a spring near trim. Once the hull is
         // submerged it cannot displace additional water by going deeper.
         // A sealed hull displaces about 4.5 times its floating volume.
+        // The same displaced volume supports the hull at either gravity.
         static float Buoyancy(float immersion,float gravity) =>
-            Mathf.Clamp(immersion*9.6f,-gravity,3.5f*gravity);
+            Mathf.Clamp(immersion*9.6f*SeaState.GravityScale,-gravity,3.5f*gravity);
         static float Submerged(float immersion) => Mathf.SmoothStep(0,1,immersion/4);
 
         // HullSweep handles rock faces. Gentle beaches are support surfaces
@@ -443,7 +445,7 @@ namespace Heliopause
                 // A bow resting on a shelf can leave the whole keel clear
                 // as the ship rights. Let gravity bring it back to the sea.
                 float wet=Immersed(-immersion);
-                float damping=Mathf.Lerp(HeaveDamping,1.3f,deep);
+                float damping=Mathf.Lerp(HeaveDamping,1.3f,deep)*SeaState.WaveRate;
                 height+=water*t+(wet>.001f?DragDistance(ref u,damping*wet,HeaveDrag*wet,t):u*t);
                 v.y=water+u+kick;
             }
@@ -524,7 +526,7 @@ namespace Heliopause
                 // added mass, damping and righting moment as the keel emerges.
                 float slip=v.y-.68f*rise;
                 acceleration.y=Mathf.Lerp(acceleration.y,Buoyancy(-gap,weight)
-                    -HeaveDamping*slip-HeaveDrag*slip*Mathf.Abs(slip)+lift*pressure/(1+.65f*wet),wet);
+                    -HeaveDamping*SeaState.WaveRate*slip-HeaveDrag*slip*Mathf.Abs(slip)+lift*pressure/(1+.65f*wet),wet);
                 // The airborne solver already accounts for wind drag.
                 var slide=Quaternion.Inverse(heading)*(waterVelocity-v);
                 acceleration+=heading*new Vector3(wet*WaterDrag*slide.x,0,wet*KeelDrag*slide.z);

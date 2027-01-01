@@ -11,7 +11,7 @@ export default {
   keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
   order: 2,
   since: "0008",
-  changed: "0528",
+  changed: "0533",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -36,7 +36,7 @@ export default {
       // Shore/SeaState.hlsl (ShoreWave), Shore/Strand.hlsl (CrestDrop, SurfFoam).
       heading: "Foam along the shore",
       keywords: ["surf", "waves", "beach"],
-      body: "Look down over a shallow bay as waves break. Small waves leave short white trails close to shore. Larger waves start breaking farther out. Where the seabed drops away, the white line breaks into wisps.",
+      body: "From Swift, look for a strip of wet sand beside the pale shallows. Watch the foam as waves break. Small waves leave short white trails close to shore. Larger waves start breaking farther out. Where the seabed drops away, the white line breaks into wisps.",
       picture: {
         src: "/0505-surf.webp",
         alt: "White foam wraps around a sandy point on Vesper. The outer streaks taper off in deeper water.",
@@ -129,7 +129,7 @@ export default {
     },
     {
       heading: "Woodland and marshes",
-      body: "The woods are broken by sunny openings, more of them on slopes. Young Tidewillows stand just outside the tree line. Between gusts, listen for sedge and willow fronds rustling nearby. In marsh water 15 to 50 cm deep, look behind rocks for crescents of Backsilver. Waves turn the green ribbons over in a flash of silver.",
+      body: "The woods are broken by sunny openings, more of them on slopes. Young Tidewillows stand just outside the tree line. Look for tufts of sedge between the fern beds. Between gusts, listen for sedge and willow fronds rustling nearby. In marsh water 15 to 50 cm deep, look behind rocks for crescents of Backsilver. Waves turn the green ribbons over in a flash of silver.",
       picture: {
         src: "/vesper-glade.webp",
         alt: "Ferns, grass and orange-budded plants cover an open glade ringed by drooping Tidewillows below a bare ridge.",

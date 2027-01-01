@@ -22,6 +22,7 @@ namespace Heliopause
         readonly List<CrewSnapshots.Update> news=new();
         CrewProbe probe=new();
         CrewTransport link;
+        CrewEvent? pendingWelcome;
         CrewDisplay display;
         internal CrewDisplay Display => display;
         bool wasRunning,unfit;
@@ -580,7 +581,7 @@ namespace Heliopause
                     if(IsHost && core.AwaitingHello(e.Link))
                     {
                         core.Greet(e.Link,e.Payload,Instruments.BuildNumber,Protocol,work,CrewLimits.Upload,
-                            seed,BinarySystem.Time,weatherLead,this,JoiningQuest());
+                            seed,BinarySystem.Time,weatherLead,this,JoiningQuest(),Time.unscaledTimeAsDouble);
                         break;
                     }
                     if(!IsHost && e.Payload[0]==(byte)Kind.Refusal) { Refused(e.Payload); break; }
@@ -696,10 +697,26 @@ namespace Heliopause
                 }
                 PairClocks();
                 if(Active) BinarySystem.Follow(sky,Time.unscaledTimeAsDouble);
+                if(pendingWelcome is CrewEvent welcome)
+                {
+                    pendingWelcome=null;
+                    Process(welcome);
+                }
                 // Read what has come. A flood gets two milliseconds of a frame
                 // and never less than a full round from a small crew.
                 double full=CrewTransport.Now+.002;
-                for(int n=0;link!=null && (n<64 || CrewTransport.Now<full) && link.TryRead(out var e);n++) Process(e);
+                for(int n=0;link!=null && (n<64 || CrewTransport.Now<full) && link.TryRead(out var e);n++)
+                {
+                    // Let the title paint the answer before synchronous world setup.
+                    // Keep later packets queued behind the welcome until next frame.
+                    if(Connecting && !link.OpeningHost && e.Kind==CrewEventKind.Data && e.Payload[0]==(byte)Kind.Welcome)
+                    {
+                        Status="Joining your crew…";
+                        pendingWelcome=e;
+                        return;
+                    }
+                    Process(e);
+                }
                 if(Connecting && Time.unscaledTime>deadline) Fail(link.OpeningHost?"Could not start hosting.":NoHost);
                 if(!Active) return;
                 double now=Time.unscaledTimeAsDouble;
@@ -753,7 +770,7 @@ namespace Heliopause
             Exchange(dt);
             work=CrewLimits.Learn(work,1000*(spent+CrewTransport.Now-begun),dt);
             display?.Crowd(dt);
-            game.Hulls?.Draw(game.eyes);
+            if(game!=null) game.Hulls?.Draw(game.eyes);
         }
         double spent;
 
@@ -828,6 +845,7 @@ namespace Heliopause
             ClearParked();
             display?.Dispose();
             link=null;
+            pendingWelcome=null;
             display=null;
             Me=null;
             riding=-1;
@@ -837,6 +855,8 @@ namespace Heliopause
             workProof.Clear();
             incomingShares.Clear();
             confirmations.Clear();
+            if(previousGravity.HasValue) BinarySystem.GravityRevision=previousGravity.Value;
+            previousGravity=null;
             own=coming=null;
             looked=null;
             continuing=heard=false;

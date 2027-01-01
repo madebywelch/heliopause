@@ -354,7 +354,8 @@ namespace Heliopause
             game.StopTurn(Quaternion.identity);
             using var film=File.Create(Path.Combine(Folder,"crag-pass.mjpeg.txt"));
             var known=new HashSet<(double,double)>();
-            int late=0, before=0, levels=0;
+            int late=0, before=0, levels=0, bare=0, close=0;
+            long skipped=0, weighed=0;
             float worst=0;
             for(int i=-60;i<length;i++)
             {
@@ -380,11 +381,22 @@ namespace Heliopause
                 }
                 if(i<0) continue;
                 levels=Math.Max(levels,Crags.Triangles);
+                (skipped,weighed)=(skipped+Crags.Skipped,weighed+Crags.Weighed);
+                // Looked up rock by rock: whatever is this near must be solid, whichever square it is in.
+                var bodies=new HashSet<(double,double)>(CragSolid.Select(s=>(s.crag.east,s.crag.north)));
+                foreach(var c in Crags.All())
+                {
+                    double dx=c.east-e, dz=c.north-n;
+                    if(Math.Sqrt(dx*dx+dz*dz)-c.Reach>29) continue;
+                    close++;
+                    if(!bodies.Contains((c.east,c.north))) bare++;
+                }
                 film.Write(Jpeg());
             }
             HideShip(false);
             game.enabled=true;
             CragSays(late==0,FormattableString.Invariant($"pass at 45 m and {speed} m/s for {length/30} s: {late} rocks came into view whole, highest {worst:F2} m, by the old range {before}, at most {levels} triangles"));
+            CragSays(bare==0 && close>0 && skipped>0,FormattableString.Invariant($"solid on the pass: {bare} of {close} near rocks without a body, {skipped/length} rocks a frame left out by their square, {weighed/length} looked at"));
         }
     }
 }

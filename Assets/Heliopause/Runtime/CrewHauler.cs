@@ -97,6 +97,7 @@ namespace Heliopause
                 renderer.sharedMaterial=damage.skin.Whole(part.Renderer,out _,out var paint)?paint[0]:
                     damage.Surveying?damage.Finish(part.Renderer):part.Paint;
                 renderer.shadowCastingMode=part.Renderer.shadowCastingMode;
+                renderer.renderingLayerMask=part.Renderer.renderingLayerMask;
                 renderer.receiveShadows=part.Renderer.receiveShadows;
                 if(HullSkin.Clear(part))
                 {
@@ -305,6 +306,7 @@ namespace Heliopause
                     renderer=shape.AddComponent<MeshRenderer>();
                     renderer.sharedMaterial=owner.game.damage.Finish(shown.Skin);
                     renderer.shadowCastingMode=shown.Skin.shadowCastingMode;
+                    renderer.renderingLayerMask=shown.Skin.renderingLayerMask;
                 }
                 renderer.gameObject.SetActive(shown.Skin.gameObject.activeSelf);
                 detail.Add(shown.Level,shown.Path,body,renderer);

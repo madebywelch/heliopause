@@ -165,6 +165,7 @@ namespace Heliopause
         internal bool RefillingSuit { get; private set; }
         internal bool DrinkingAir { get; private set; }
         public bool Paused { get; private set; }
+        bool Reporting => GetComponent<Snapshots>() is { Reviewing:true } or { Framing:true };
         // An open pack or locker takes the controls. The world goes on.
         internal bool Halted => Paused && !Pack.Open;
         // The deck is judged by where the boots are. Adrift they can point anywhere,
@@ -633,7 +634,9 @@ namespace Heliopause
                 if(!Paused || Crew.Active) Simulate(null,Time.deltaTime);
                 return;
             }
-            if(Halted && !AtTitle && !Crew.Active) Pipelines.Build(0);
+            // A cold Metal state can block a frame for seconds. A report is
+            // active text input even though the world is paused.
+            if(Halted && !AtTitle && !Crew.Active && !Reporting) Pipelines.Build(0);
             if(Lost) SetPointer(true);
             if(Reading || Book!=null && k?.Down(Act.Almanac)==true && !Writing && !GetComponent<Instruments>().Capturing)
             {
@@ -666,7 +669,10 @@ namespace Heliopause
             // The open settings use keys and buttons first.
             if(GetComponent<Instruments>()?.MenuInput(k)==true)
             {
-                if(AtTitle) PrepareSite(Time.unscaledDeltaTime);
+                if(AtTitle)
+                {
+                    if(!Reporting) PrepareSite(Time.unscaledDeltaTime);
+                }
                 else if(Crew.Active && !Lost) Simulate(null,Time.deltaTime);
                 else { Marine.Tick(0); Fauna.Tick(0); }
                 return;
@@ -1203,12 +1209,12 @@ namespace Heliopause
                 if(MeetsHatch(ray,arm,contact,surface))
                 {
                     focus=Use.Hatch;
-                    Prompt=DoorsLocked && Crew.Visiting?"Locked at helm":
+                    Prompt=Crew.VisitingHatchLocked?"Locked at helm":
                         open?"E   Close side door":Aloft?SpacePrompt(ObservedHull.Air.Entry):!steps.CanOpen?steps.HatchHint:
                         DoorsLocked?"E   Open side door and unlock":
                         steps.Fallback?"E   Open side door     Check drop":"E   Open side door";
                     if(NeedsService && !Crew.Visiting) Prompt+="      F   "+damage.PatchAction;
-                    if(!(DoorsLocked && Crew.Visiting)) doorAimed=ShipAir.Control.Hatch;
+                    if(!Crew.VisitingHatchLocked) doorAimed=ShipAir.Control.Hatch;
                 }
                 else if(ObservedRamp is SternGate ramp && ramp.Aim(ray))
                 {

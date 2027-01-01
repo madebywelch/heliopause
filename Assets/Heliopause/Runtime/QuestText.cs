@@ -114,6 +114,9 @@ namespace Heliopause
         static string StillNeeded(HomeCost bill) =>
             bill.Kg==0?"":"You still need "+bill.Words.Replace(" + "," and ")+".";
 
+        internal string SwiftUnloadHint => Settled && Hull==ShipType.Swift && TooHeavyToLift
+            ? "Unload cargo before lift-off." : null;
+
         internal string QuestShortfall(HomeCost lack,HomeSite site)
         {
             if(lack.Kg==0) return "";
@@ -472,8 +475,9 @@ namespace Heliopause
                 return input.Go!=0 || input.Side!=0?"Release thrust":null;
             }
             string Braking() => ReleaseThrust() is string action?$"{action} while Swift brakes.":"Wait for Swift to slow down.";
-            string BrakeStep(bool landing)
+            string BrakeStep(bool landing,out float drop)
             {
+                drop=0;
                 if(SafeBraking) return Braking();
                 float limit=Local.Clearance<40 && WaterSite?HullDamage.WaterLimit:HullDamage.GearLimit;
                 bool falling=Local.Active && VerticalSpeed< -limit;
@@ -481,7 +485,7 @@ namespace Heliopause
                 if(landing && falling)
                 {
                     var mass=Mass;
-                    float drop=Avionics.VerticalBrakeDistance(PilotVelocity,Altitude,Rotation,
+                    drop=Avionics.VerticalBrakeDistance(PilotVelocity,Altitude,Rotation,
                         mass.AccelerationScale*BoostGain,mass.Lift,mass.DragScale,EngineSpool);
                     falling=Local.Clearance<=drop-VerticalSpeed*3;
                 }
@@ -503,7 +507,7 @@ namespace Heliopause
             }
             string LandingStep()
             {
-                if(BrakeStep(true) is string brake) return brake;
+                if(BrakeStep(true,out float drop) is string brake) return brake;
                 if(LevelStep() is string level) return level;
                 // With gear already down, stay on the final landing steps at any height.
                 // Leave a second to react and stop above the 40 m gear warning.
@@ -512,7 +516,7 @@ namespace Heliopause
                 {
                     var v=PilotVelocity;
                     float down=MathF.Max(0,-v.y);
-                    float stop=40+down+ProximityFlight.BrakeDistance(down,Mass.AccelerationScale);
+                    float stop=40+down+drop;
                     bool stopped=PilotSpeed<=HullDamage.GearLimit;
                     bool descending=!Holding && down>HullDamage.GearLimit &&
                         v.x*v.x+v.z*v.z<=HullDamage.GearLimit*HullDamage.GearLimit;
@@ -540,6 +544,7 @@ namespace Heliopause
             string SurfaceInstruction(string target,Vector2 course,bool returning,out QuestStage stage)
             {
                 stage=QuestStage.None;
+                if(SwiftUnloadHint is string unload) return unload;
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
                 if(Settled || Local.Lifting) return $"Hold {FlightKey("Space",Btn.R2)} to lift off.";
                 float distance=course.magnitude;
@@ -551,7 +556,7 @@ namespace Heliopause
                     ?distance<=HomeCable.Length || landingHome==site
                     :distance<HomeCable.Length-5;
                 if(returning?nearHome:distance<nearOre) return LandingStep();
-                if(BrakeStep(false) is string brake) return brake;
+                if(BrakeStep(false,out _) is string brake) return brake;
 
                 var velocity=PilotVelocity;
                 float speed=MathF.Sqrt(velocity.x*velocity.x+velocity.z*velocity.z);
@@ -626,7 +631,7 @@ namespace Heliopause
                     return Seat==Station.Helm?LeaveHelm(ore):SideDoor(ore);
                 if(FrameStep() is string repair) return new QuestStep(repair,gather:ore,brace:true);
                 if(Seat!=Station.Helm) return Flight(helm,markHelm:true);
-                if(Local.Embedded) return Flight(!EngineOn?$"{FlightKey("I",Btn.Left)}   Start the engines.":$"Hold {FlightKey("Space",Btn.R2)} to pull free.");
+                if(Local.Embedded) return Flight(SwiftUnloadHint ?? (!EngineOn?$"{FlightKey("I",Btn.Left)}   Start the engines.":$"Hold {FlightKey("Space",Btn.R2)} to pull free."));
                 if(!avionics.OreMode) return Flight(pad?$"{more}   Choose More, then Scanner mode.":$"{mode}   Switch the scanner to Ore.");
                 if(!float.IsPositiveInfinity(distance))
                     return guided && !InOrbit?SurfaceFlight("the "+Crafting.Plain(ore).ToLowerInvariant(),course,gather:ore):Flight(Land(ore));
@@ -738,6 +743,7 @@ namespace Heliopause
                 if(Outside) return new QuestStep("Ship socket too high. Return to the helm to level Swift.",door:true);
                 if(FrameStep() is string repair) return new QuestStep(repair,brace:true);
                 if(Seat!=Station.Helm) return new QuestStep(helm,helm:true);
+                if(SwiftUnloadHint is string unload) return unload;
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
                 if(!Hovering || Local.Lifting || Local.Tumbling || Local.Embedded)
                     return $"Hold {FlightKey("Space",Btn.R2)} to lift clear of the ground.";
@@ -755,6 +761,7 @@ namespace Heliopause
                     if(Settled && !site.Cable.Plugged && site.CableOutlet(out var postOutlet) &&
                         Home.CableReach(site,FreightPeer,postOutlet,out _)==HomeRefusal.ShortCable && !Home.CableTarget(site,out _))
                     {
+                        if(SwiftUnloadHint is string unload) return unload;
                         string move=EngineOn?$"Hold {FlightKey("Space",Btn.R2)} to lift off.":$"{FlightKey("I",Btn.Left)}   Start the engines.";
                         return $"The {HomeCable.Length} m cable can’t reach Swift. Park closer to the {(shelter?"shelter":"power post")}. {move}";
                     }

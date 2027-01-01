@@ -50,6 +50,64 @@ namespace Heliopause
             }
         }
 
+        [LookView("report-typing")]
+        static IEnumerator ReportTyping(Vector3 spot,Vector3 light)
+        {
+            const string key="HELIOPAUSE_SAVE_ROOT";
+            string root=Environment.GetEnvironmentVariable(key);
+            string profile=Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(profile);
+            var ui=game.GetComponent<Instruments>();
+            var shots=game.GetComponent<Snapshots>();
+            var desk=ScriptableObject.CreateInstance<ReviewDesk>();
+            var mail=new Mailbox();
+            using var http=new HttpClient(mail);
+            Environment.SetEnvironmentVariable(key,profile);
+            shots.Client=http;
+            try
+            {
+                ui.enabled=true;
+                yield return Frames(6);
+                game.SetPaused(true);
+                yield return Frames(4);
+                shots.Frame();
+                for(int i=0;i<600 && !shots.Reviewing;i++) yield return null;
+                if(!shots.Reviewing || shots.Frozen || shots.Note!="") throw new InvalidOperationException("No empty report");
+                var draw=typeof(Instruments).GetMethod("DrawReview",Instance);
+                desk.position=new Rect(0,0,1280,840);
+                desk.Draw=()=>draw.Invoke(ui,new object[]{1280f,800f});
+                desk.ShowUtility();
+                desk.Focus();
+                yield return Frames(3);
+                // Click inside the empty text area, allowing for the window border.
+                foreach(var type in new[]{EventType.MouseDown,EventType.MouseUp})
+                    desk.SendEvent(new Event{type=type,button=0,clickCount=1,mousePosition=new Vector2(240,560)});
+                const string phrase="the view shook when i landed ";
+                string expected="";
+                double start=Time.realtimeSinceStartupAsDouble;
+                for(int i=0;i<200;i++)
+                {
+                    while(Time.realtimeSinceStartupAsDouble<start+i/15d) yield return null;
+                    char letter=phrase[i%phrase.Length];
+                    expected+=letter;
+                    desk.SendEvent(new Event{type=EventType.KeyDown,character=letter});
+                    desk.Repaint();
+                    yield return null;
+                    if(!shots.Reviewing || shots.Note!=expected || !shots.CanSend || mail.Bodies.Count!=0)
+                        throw new InvalidOperationException($"Report diverged on the frame after character {i+1}");
+                }
+                Debug.Log($"LOOK report 200 ordered characters checked next frame at 15/s in {Time.realtimeSinceStartupAsDouble-start:F2}s");
+            }
+            finally
+            {
+                desk.Close();
+                shots.Dismiss(true);
+                shots.Client=null;
+                Environment.SetEnvironmentVariable(key,root);
+                Directory.Delete(profile,true);
+            }
+        }
+
         [LookView("report-delivery")]
         static IEnumerator ReportDelivery(Vector3 spot,Vector3 light)
         {

@@ -41,10 +41,11 @@ namespace Heliopause
             if(AirOnFlight)
             {
                 if(!power) return;
-                if(!game.pointer.MapFocused || LifeSupport) Tab(1,FlightAirTab);
+                if(!LifeSupport && FlightAirButton && !game.pointer.MapFocused) Tab(1,FlightAirTab);
                 if(LifeSupport)
                 {
-                    if(ServiceAvailable) Tab(1,ServiceTab);
+                    Tab(AirScreen,FlightAirTab);
+                    if(ServiceAvailable) Tab(AirScreen,ServiceTab);
                     return;
                 }
             }

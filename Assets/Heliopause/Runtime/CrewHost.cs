@@ -27,6 +27,7 @@ namespace Heliopause
         readonly Output output;
         const float SnapshotInterval=1f/15f;
         internal const float JoinTimeout=15;
+        const double LoadTimeout=60;
         internal bool urgent,rosterDue;
         double due;
         // The first byte of every message. The three used before admission
@@ -64,17 +65,12 @@ namespace Heliopause
         readonly HashSet<int> announced=new();
         internal readonly CrewSnapshots frames=new();
         internal readonly CrewInterest interest=new();
-        Member serving;
-        readonly Func<int> room;
-        readonly Action<byte[]> give;
         readonly Action<Member,byte[]> sendHistory;
 
         internal CrewHost(Output output)
         {
             this.output=output;
             sendHistory=(member,packet)=>Transmit(member,packet);
-            room=() => serving.Budget.Room;
-            give=packet => Transmit(serving,packet);
         }
 
         CrewPilot[] pilotList=Array.Empty<CrewPilot>();
@@ -268,6 +264,7 @@ namespace Heliopause
         {
             internal readonly CrewInterest.Sorter Sorter=new();
             internal readonly CrewSnapshots.Writer Writer=new();
+            internal readonly List<CrewSnapshots.Interest> Everybody=new();
         }
         // With fewer listeners one thread is faster, measured on one square in
         // plain .NET: eight lose at 150 and win at 200. A thread takes a few
@@ -277,6 +274,7 @@ namespace Heliopause
         readonly List<Hand> hands=new();
         readonly List<(int peer,Member member)> listeners=new();
         Action<int> serve;
+        CrewFacts roundFacts;
         double round;
         int taken;
 
@@ -293,6 +291,14 @@ namespace Heliopause
                 if(Find(entry.Key)!=null && entry.Value.Roster.Pending.Count==0) listeners.Add((entry.Key,entry.Value));
             interest.Ready();
             frames.Ready(now);
+            Dispatch(now,null);
+            foreach(var (_,member) in listeners)
+                if(member.Written!=0) Transmit(member,member.Page.AsSpan(0,member.Written));
+        }
+
+        void Dispatch(double now,CrewFacts facts)
+        {
+            roundFacts=facts;
             round=now;
             taken=0;
             int threads=listeners.Count<Crowd ? 1 : Threads;
@@ -301,8 +307,6 @@ namespace Heliopause
             else
                 try { Parallel.For(0,threads,serve??=Serve); }
                 catch(AggregateException e) { ExceptionDispatchInfo.Capture(e.InnerException).Throw(); }
-            foreach(var (_,member) in listeners)
-                if(member.Written!=0) Transmit(member,member.Page.AsSpan(0,member.Written));
         }
 
         void Serve(int number)
@@ -315,6 +319,11 @@ namespace Heliopause
                 for(int i=first;i<Math.Min(end,listeners.Count);i++)
                 {
                     var (peer,member)=listeners[i];
+                    if(roundFacts!=null)
+                    {
+                        roundFacts.Pick(member.Facts,member.Near,round,member.Budget.Room,hand.Everybody);
+                        continue;
+                    }
                     member.Written=0;
                     if(interest.Stale(member.Near,peer,round)) interest.Make(member.Near,peer,round,hand.Sorter);
                     var bytes=frames.Write(hand.Writer,member.Frames,round,(byte)Kind.Snapshot,peer,member.Near,member.Budget.Room);
@@ -327,11 +336,17 @@ namespace Heliopause
 
         internal void PublishFacts(CrewFacts facts,double now)
         {
-            foreach(var member in members.Values)
+            // Channels may have spent more of each budget since PublishFrames.
+            // Freeze owners here. Workers only write their own link and scratch.
+            foreach(var pilot in Pilots) facts.Prepare(pilot.Peer);
+            listeners.Clear();
+            foreach(var entry in members)
+                if(Joined(entry.Value) && entry.Value.Roster.Pending.Count==0) listeners.Add((entry.Key,entry.Value));
+            Dispatch(now,facts);
+            foreach(var (_,member) in listeners)
             {
-                if(!Joined(member) || member.Roster.Pending.Count!=0) continue;
-                serving=member;
-                facts.Send(member.Facts,member.Near,now,room,give);
+                foreach(var selected in member.Facts.Packets) Transmit(member,selected);
+                member.Facts.Packets.Clear();
                 if(member.Behind.Count!=0) history.Waiting.Add(member);
             }
             if(history.Waiting.Count!=0) history.Flush(sendHistory);

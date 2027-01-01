@@ -1,3 +1,25 @@
+0537
+- Swift keeps AIR + H2O on the right screen after you press Esc
+- You can see the Iron mark after boarding a friend's Swift
+- Visiting pilots can mine iron into their own packs
+- Visitors see only the blocks they can use for crafting
+- Tapping E or Square no longer flashes a progress bar
+- The game pauses shader warmup while you type a report
+- Tipped ore counts once if a friend's line drops at the furnace
+- Swift's quests tell you when to unload and when to brake sooner
+- Join flight shows when the host answers and allows longer loads
+- Swift skips a start where its first scan could miss a resource
+- Nearby friends in a crowd keep their eyes and eyebrows
+- Large servers share nearby updates across several cores
+- Guests can open a landed Swift's locked side door from inside
+- Join a busy pit without waiting for every dig to replay
+- Other players' Swifts cast fewer stray shadows in sunlight
+- Friends mining, climbing or flying Swift are lighter to draw
+- Small clouds on Vesper have thin, wind-torn edges
+- The Builder shows unfinished frames while you read the block offer
+- Your suit stays clear of your view as you climb over a ledge
+- Reedharts look up and Ferndivers freeze when a tree falls nearby
+
 0536
 - You wear a canvas jacket, boots and a day pack, with bare hands
 - Friends keep their everyday clothes at a distance and in crowds

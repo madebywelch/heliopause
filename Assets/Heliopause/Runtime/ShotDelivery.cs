@@ -89,7 +89,7 @@ namespace Heliopause
         internal bool Arrived { get; private set; }
         internal bool Refused { get; private set; }
         internal string Said { get; private set; }
-        internal bool CanSend => SafeReview && !Sending && !Arrived && !Refused && (Frozen || Problem(Note)=="");
+        internal bool CanSend => SafeReview && !Sending && !Arrived && !Refused && (Frozen || NoteIssue=="");
 
         internal bool Send()
         {

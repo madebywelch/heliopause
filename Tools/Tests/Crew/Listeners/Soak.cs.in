@@ -51,10 +51,12 @@ namespace Heliopause
             CrewFrame Truth(int k,double t) => layout=="square" ? Square(k,t,false) : layout=="mixed" && k%3==0 ? Square(k,t,false) : Spread(k,t,false);
             var times=new List<double>(); var wire=new CrewWire(); int round=0;
             var sorts=new List<int>();
+            var facts=new CrewFacts(new[]{0f,100f});
+            double factMs=0;
             for(double t=begin;t<begin+seconds;t+=1/15d,round++)
             {
                 // Somebody leaves and comes back, somebody boards, and goes home.
-                if(round%60==40) { int i=1+round/60*7%count; host.Disconnect(i,t,false); Join(i); }
+                if(round%60==40) { int i=1+round/60*7%count; host.Disconnect(i,t,false); facts.Forget(i); Join(i); }
                 if(round%45==20 && count>20) { int i=2+round/45*5%(count-3); var p=host.Find(i); p.Aboard=p.Aboard==i?i+1:i; }
                 // Some still wait for the roster and get no poses until it is through.
                 foreach(var (i,m) in host.members)
@@ -87,7 +89,18 @@ namespace Heliopause
                     if(!flag) continue;
                     here.Heard=(ushort)w.Bits(0,16); here.Hearing=here.Owes=true;
                 }
+                // One change per pilot per second. Some leave their ship.
+                foreach(var pilot in host.Pilots)
+                {
+                    int i=pilot.Peer;
+                    if((round+i)%15==0)
+                        facts.Keep(1,0,i,new byte[]{11,1,(byte)i,(byte)(i>>8),(byte)round},(round+i)%60==0);
+                }
+                s=Stopwatch.GetTimestamp();
+                host.PublishFacts(facts,t);
+                if(t>begin+3) factMs+=(Stopwatch.GetTimestamp()-s)*1000d/Stopwatch.Frequency;
             }
+            Console.Error.WriteLine(FormattableString.Invariant($"   facts mean {factMs/times.Count:F3} ms, {100*factMs/(factMs+times.Sum()):F1}% of frames and facts"));
             foreach(var h in line.Hash.OrderBy(h=>h.Key)) Console.WriteLine($"{h.Key} {Convert.ToHexString(h.Value.GetHashAndReset())}");
             Console.WriteLine("order "+Convert.ToHexString(line.Order.GetHashAndReset()));
             times.Sort();

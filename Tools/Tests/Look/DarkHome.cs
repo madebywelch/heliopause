@@ -19,6 +19,23 @@ namespace Heliopause
             return site;
         }
 
+        internal static HomeSite FirstNightShelter(Expedition owner)
+        {
+            game=owner;
+            Clear();
+            Ledger.Provision(0,50000);
+            var anchor=Find(1,1,1.2f,from:22,to:32);
+            // Face the kit's door towards the ship.
+            var land=LandingSite.Current;
+            float bearing=Mathf.Atan2((float)(anchor.East-land.East),(float)(anchor.North-land.North))*Mathf.Rad2Deg;
+            // Quarter turns preserve the footprint checked by Find.
+            anchor.Heading=Mathf.Repeat(90*Mathf.Round(bearing/90),360);
+            var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin,
+                Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out var site);
+            Require(no==HomeRefusal.None,$"first night shelter {no}");
+            return site;
+        }
+
         internal static HomeSite NightHome(Expedition owner)
         {
             game=owner;

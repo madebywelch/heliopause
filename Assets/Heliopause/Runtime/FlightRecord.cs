@@ -27,6 +27,12 @@ namespace Heliopause
 
         public bool Engine, Holding, Cruising, Cut, Gear;
         public float Spool, Limit, Pace;
+        [Serializable]
+        internal struct HelmPages
+        {
+            public bool Air, World, Weather, Scan, Ore;
+        }
+        public HelmPages Pages;
         public Vector3 CruiseDirection;
         public bool CruiseBoost;
         // The chosen world, or -1.
@@ -210,6 +216,7 @@ namespace Heliopause
             {
                 Present=true, Left=FlightRecord.Now, Course=VesselCourse.Capture(this),
                 Engine=EngineOn, Holding=Holding, Cruising=Cruising, Cut=ThrustCut, Gear=GearDown,
+                Pages=Hull==ShipType.Swift && avionics ? avionics.Pages : default,
                 Spool=EngineSpool, Limit=Limiter, Pace=cruiseSpeed, CruiseDirection=cruiseDirection, CruiseBoost=cruiseBoost, Bound=Route.Selected,
                 Locked=doorsLocked, Hatch=open, Closers=Closers, Stern=RampRequested, Treads=spaceSteps, Slide=slide,
                 Ramp=CargoRamp?.Progress??0, Slope=CargoRamp?.SlopeDegrees??0, Pilot=CapturePilot(), Cabin=CaptureCabin(),
@@ -369,6 +376,7 @@ namespace Heliopause
             if(flight.Vehicles!=null) foreach(var saved in flight.Vehicles) Owned(saved.Serial)?.Resume(saved);
             if(flight.Lies==FlightRecord.Rest.Afloat) Local.Moor(this,flight.Depth,flight.List,flight.Rolling);
             Limiter=flight.Limit;
+            if(Hull==ShipType.Swift && avionics) avionics.RestorePages(flight.Pages);
             ThrustCut=flight.Cut;
             // In the air nothing holds a ship but its own lift, so it waits in a hover.
             bool aloft=flight.Lies==FlightRecord.Rest.Flying && !InOrbit && flight.Course.Way==VesselCourse.Motion.Moored && !flight.Sliding;

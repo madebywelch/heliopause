@@ -440,24 +440,20 @@ namespace Heliopause
                 Place(RampSwitch);
                 yield return AimControl(Panel("Ramp",2));
                 yield return null;
-                Verify(!crew.RequestRamp() && !crew.Can(CrewAction.Hatch,host),"every exterior control is locked");
+                Verify(!crew.RequestRamp() && crew.Can(CrewAction.Hatch,host),"the lock holds the ramp and leaves the side door as a way out");
                 yield return Tap(Key.E);
             }
             yield return Sync("blocked");
-            if(IsHost)
-            {
-                Verify(game.DoorsLocked && !game.RampRequested,"guest cannot revoke the captain's lock");
-                game.UnlockDoors();
-            }
-            yield return Wait("captain unlocks both doors",()=>!game.DoorsLocked && !game.DoorOpen);
+            Verify(game.DoorsLocked && !game.DoorOpen,"the ramp switch does not revoke the captain's lock");
+            yield return Sync("held");
             if(!IsHost)
             {
                 Place(AtHatch(game.ObservedHull,1.4f));
                 LookAt(game.steps.HatchBounds.center);
-                yield return Wait("guest regains hatch control",()=>game.Prompt.Contains("Open side door"));
+                yield return Wait("a guest inside is offered the locked side door",()=>game.Prompt.Contains("Open side door"));
                 yield return Tap(Key.E);
             }
-            yield return Wait("unlocked side hatch open",()=>game.HatchAperture>.96f);
+            yield return Wait("the guest opens the locked side door from inside",()=>game.HatchAperture>.96f && !game.DoorsLocked);
             yield return Sync("unlocked");
             if(!IsHost) yield return Tap(Key.E);
             yield return Wait("passenger reseals shared hatch",()=>!game.DoorOpen && Find(host).Frame.Door<.02f && game.seal.enabled);

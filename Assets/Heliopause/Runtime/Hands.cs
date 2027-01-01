@@ -60,6 +60,10 @@ namespace Heliopause
         }
         internal const float Tap=-1, Quick=.28f;
 
+        // Keep the tap interval out of the bar without delaying the action.
+        internal static float HoldProgress(float share,float duration) =>
+            Mathf.InverseLerp(Quick,duration,share*duration);
+
         // A slip pauses work on the same target. Don't add a string of taps together.
         internal static bool CanResume(float worked,float lastHeld,float minimum=.1f) =>
             worked>=minimum && Time.time-lastHeld<=.25f;

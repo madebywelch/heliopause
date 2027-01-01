@@ -28,6 +28,9 @@ namespace Heliopause
         public long LockerOrder;
         public int LockerPocket;
         public ItemStack LockerDeposit;
+        // The ore box that a tip left open. Empty when the order is for the pocket.
+        public string LockerBox;
+        internal readonly bool PocketPending => LockerOrder!=0 && string.IsNullOrEmpty(LockerBox);
         public string[] PilotHashes;
         public PilotProgress[] GuestAttributes;
         public int[] Climbers;
@@ -97,6 +100,17 @@ namespace Heliopause
             Connect(true);
         }
 
+        // A broken link keeps the running simulation. Never change the field
+        // under a pilot who is already flying, even on a fresh welcome.
+        int? previousGravity;
+        internal bool UseGravity(int revision)
+        {
+            if(previousGravity.HasValue) return BinarySystem.GravityRevision==revision;
+            previousGravity=BinarySystem.GravityRevision;
+            BinarySystem.GravityRevision=revision;
+            return true;
+        }
+
         // The session that this host left, or a new one.
         void Open()
         {
@@ -105,6 +119,9 @@ namespace Heliopause
             continuing=false;
             // A new crew can share this pilot's solo homes. A returning one
             // must keep the terrain under its own landings and excavations.
+            // Keep the whole crew on its saved field, including absent guests
+            // whose ships may still be in low flight.
+            UseGravity(coming?.GravityRevision??BinarySystem.DefaultGravity);
             game.SelectTerrain(coming?.Terrain??Journey.Terrain);
             ownHomes=coming?.Homes is { Present:true } || !Journey.Keeps;
             var land=coming??Journey.Shared;
@@ -144,7 +161,7 @@ namespace Heliopause
         {
             flight=null;
             if(saved==null || saved.Seed!=welcome.Seed) return true;
-            if(saved.Terrain!=welcome.Terrain) return false;
+            if(saved.Terrain!=welcome.Terrain || saved.GravityRevision!=welcome.GravityRevision) return false;
             flight=saved;
             return true;
         }
@@ -287,6 +304,13 @@ namespace Heliopause
 
         // Many cases can move in one turn. Save their final state together.
         internal void FreightChanged() => noted=float.NegativeInfinity;
+
+        // An answered order must not wait in the last save. After a crash the host
+        // would know only later orders, and refund this one a second time.
+        internal void LockerSettled(long order)
+        {
+            if(own?.Stay.LockerOrder==order) noted=float.NegativeInfinity;
+        }
 
         void Remember()
         {

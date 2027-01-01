@@ -100,6 +100,7 @@ namespace Heliopause
             Probe();
             Playback();
             Lists();
+            AnimalRoutes();
             Transitions();
             Shares();
             Spread(9);
@@ -382,6 +383,27 @@ namespace Heliopause
             var writer=CrewWire.Writer(4096);
             var welcome=new CrewWelcome { Number=1,Dock=1,Seed=23,Berths=new Vector2Int[2],Ground=CrewGround.Survey() };
             var saved=new JourneyRecord { Seed=welcome.Seed };
+            int prior=BinarySystem.GravityRevision;
+            using(var session=new CrewSession(null))
+            {
+                welcome.GravityRevision=1-prior;
+                CrewWelcome.Walk(writer.Write(),ref welcome);
+                var read=new CrewWire().Read(writer.Written.ToArray());
+                var guest=new CrewWelcome();
+                CrewWelcome.Walk(read,ref guest);
+                check(writer.Ok && read.Finished && guest.GravityRevision==1-prior &&
+                    session.UseGravity(guest.GravityRevision) && BinarySystem.GravityRevision==1-prior,
+                    "join adopts the host's gravity");
+                check(session.UseGravity(guest.GravityRevision) && !session.UseGravity(prior) &&
+                    BinarySystem.GravityRevision==1-prior,"reconnect keeps the running field or refuses");
+                saved.GravityRevision=prior;
+                check(!CrewSession.GuestFlight(guest,saved,out _),"a saved ship cannot resume under different gravity");
+            }
+            check(BinarySystem.GravityRevision==prior,"leaving restores the previous gravity");
+            welcome.GravityRevision=BinarySystem.CurrentGravity+1;
+            CrewWelcome.Walk(writer.Write(),ref welcome);
+            check(!writer.Ok,"an unknown gravity revision cannot be announced");
+            saved.GravityRevision=welcome.GravityRevision=0;
             for(int revision=0;revision<=ReliefMap.Current;revision++)
             {
                 welcome.Terrain=revision;
@@ -418,7 +440,7 @@ namespace Heliopause
                 var read=new CrewWire().Read(door.Written.ToArray(),1);
                 var guest=new CrewWelcome();
                 CrewWelcome.Walk(read,ref guest);
-                check(door.Ok && read.Finished && guest.Dock==count-1 && guest.Berths.Length==count,
+                check(door.Ok && read.Finished && door.Bytes==1306+6*count && guest.Dock==count-1 && guest.Berths.Length==count,
                     $"welcome carries {count} berths in {door.Bytes} bytes");
             }
             welcome.Terrain=ReliefMap.Current+1;
@@ -505,7 +527,8 @@ namespace Heliopause
             // Frame 10 adds a hand pose flag in the padding of these walking samples.
             // Welcome 11 appends the starting quest in three bits.
             // Welcome 12 uses a fourth bit in the padding for copper and oil.
-            const string golden="10:066ee86d 12:7cae99f7 12:4f3a3493 head:251fb4aa";
+            // Welcome 13 uses another padding bit for gravity. Zero keeps the same bytes.
+            const string golden="10:066ee86d 12:7cae99f7 13:4f3a3493 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.
@@ -1009,6 +1032,57 @@ namespace Heliopause
                 "boarding follows the captain even with a ship left on another planet");
         }
 
+        static void AnimalRoutes()
+        {
+            const double radius=CrewWildlife.AuthorityRadius;
+            var survey=new CrewInterest();
+            var pilots=new List<CrewPilot>();
+            CrewPilot Add(int id,double metres,int world=0,bool away=false)
+            {
+                var f=Parked(id,0,0);
+                f.World=world;
+                f.Longitude=(metres<0?Math.PI:-Math.PI)+metres/OceanWorld.RadiusOf(world);
+                var p=new CrewPilot { Peer=id,Aboard=id,Heard=true,Frame=f,Away=away };
+                pilots.Add(p);
+                survey.Add(p,p);
+                return p;
+            }
+            bool Matches()
+            {
+                var expected=new Dictionary<int,HashSet<int>>();
+                foreach(var p in pilots) expected.Add(p.Peer,new());
+                foreach(var p in pilots)
+                {
+                    int id=p.Peer,owner=survey.Down(id)?id:-1;
+                    foreach(var q in pilots)
+                        if(q.Peer<owner && survey.Down(q.Peer) && survey.Apart(id,q.Peer)<radius) owner=q.Peer;
+                    if(survey.Lowest(id,radius)!=owner) return false;
+                    if(owner>=0 && owner!=id) expected[owner].Add(id);
+                }
+                foreach(var pair in expected)
+                {
+                    if(survey.AnimalAudience(pair.Key)!=(pair.Value.Count>0)) return false;
+                    int node=survey.AnimalFollowers(pair.Key);
+                    while(node!=0) if(!pair.Value.Remove(survey.TakeFollower(ref node))) return false;
+                    if(pair.Value.Count!=0) return false;
+                }
+                return true;
+            }
+            Add(9,270);
+            Add(5,10);
+            Add(2,-250);
+            Add(1,10,1);
+            Add(0,10,away:true);
+            verify(Matches() && survey.AnimalAudience(2) && survey.AnimalAudience(5),
+                "herd and school follow direct owners across the seam, including a forwarding pilot");
+            var arrival=Add(3,260);
+            verify(Matches() && !survey.AnimalAudience(5),"a late arrival changes the cached audience");
+            arrival.Away=true;
+            survey.Clear();
+            foreach(var p in pilots) survey.Add(p,p);
+            verify(Matches() && survey.AnimalAudience(5),"a fresh survey hands the audience back");
+        }
+
         // Who gets what, without a session around it.
         static void Lists()
         {
@@ -1046,9 +1120,10 @@ namespace Heliopause
             // A fact waits until somebody is near enough, then comes once.
             var facts=new CrewFacts(new[]{ 0f,100f,2200f });
             var link=new CrewFacts.Link();
-            var sent=new List<byte[]>();
+            foreach(var pilot in pilots) facts.Prepare(pilot.Peer);
+            var sent=link.Packets;
             int room=1000;
-            List<byte[]> Round(double now) { sent.Clear(); facts.Send(link,near,now,()=>room,packet=>{ sent.Add(packet); room-=packet.Length; }); return sent; }
+            List<byte[]> Round(double now) { sent.Clear(); facts.Pick(link,near,now,room,all); return sent; }
             byte[] tool={1},hull={2},frost={3},far={4};
             facts.Keep(1,0,1,tool);
             facts.Keep(1,0,70,far);

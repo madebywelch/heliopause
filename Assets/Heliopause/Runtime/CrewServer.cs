@@ -60,6 +60,9 @@ namespace Heliopause
             }
             // No pilot runs GroundHand here. Finish the last stroke even after release.
             if(!GroundJudge.Idle) GroundJudge.Tick();
+            // No DugGround renderer here to tend the block lists for late guests.
+            GroundLedger.Tend();
+            GroundLedger.Release();
             session.Present(Time.unscaledDeltaTime);
         }
 
@@ -81,6 +84,7 @@ namespace Heliopause
         void OpenServer()
         {
             seed=FreshSeed();
+            UseGravity(BinarySystem.DefaultGravity);
             GroundLog.Reset();
             ReliefMap.Use(ReliefMap.NewFlight);
             LandingSite.ReserveServer(0,seed);

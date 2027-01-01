@@ -2,6 +2,11 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0535": ["getting-started", "/0486-socket.webp"],
+  "0534": ["first-flight", "/0470-door.webp"],
+  "0533": ["multi-tool", "/0533-iron.webp"],
+  "0532": ["ores", "/0500-graphite.webp"],
+  "0531": ["ferndiver", "/ferndiver-tail.webp"],
   "0528": ["ores", "/0528-copper.webp"],
   "0527": ["reedhart", "/reedhart-face.webp"],
   "0526": ["vesper-plants", "/0526-roots.webp"],
@@ -115,7 +120,7 @@ function illustration(id: string, src?: string) {
       alt: "Two orange-edged steps unfold below Swift’s open side door in build 0507.",
     };
   if (src === "/0420-steps.webp")
-    return { src, alt: "Two orange-edged steps below Swift’s open door, seen from the stern." };
+    return { src, alt: "Two orange-edged steps below Swift’s open door, seen from the side." };
   if (src === "/0503-surf.webp")
     return {
       src,

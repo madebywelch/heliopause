@@ -225,6 +225,8 @@ namespace Heliopause
         // after the last thing that moves a limb, and every frame.
         readonly Transform[][] joints=new Transform[3][];
         readonly MeshRenderer[][] cloth=new MeshRenderer[3][];
+        readonly Renderer[] grips=new Renderer[4];
+        Renderer toolHand;
         int given=-1; // the figure that the crowd draws now: walking, in a seat, at a desk
         float sealing=1;
         bool exposed;
@@ -248,16 +250,45 @@ namespace Heliopause
             if(given>=0 && (!taken || given!=figure)) Reclaim();
             if(!taken) return;
             given=figure;
+            DrawHands(figure,crowd);
             // A hand that lets go shows its glove again, so ask each time.
             foreach(var part in cloth[figure]) if(!part.forceRenderingOff) part.forceRenderingOff=true;
         }
 
         void Sort(int figure,Transform suit)
         {
+            if(figure>0)
+            {
+                grips[2*figure-2]=suit.Find("Left grip")?.GetComponent<MeshRenderer>();
+                grips[2*figure-1]=suit.Find("Right grip")?.GetComponent<MeshRenderer>();
+            }
             cloth[figure]=System.Array.FindAll(suit.GetComponentsInChildren<MeshRenderer>(true),part=>Throng.Bone(part.name)>=0);
             var on=joints[figure]=new Transform[SuitPose.Bones];
             foreach(var part in cloth[figure])
                 if(part.name!=BubbleHelmet.Ring) on[Throng.Bone(part.name)]=part.transform;
+        }
+
+        void DrawHands(int figure,Throng crowd)
+        {
+            // The crowd glove uses the field suit's paints. Other outfits keep their own hands.
+            if(worn!=Outfit.Field) return;
+            void GiveHand(Renderer part,bool left,Glove.Hand moving=null)
+            {
+                if(!part) return;
+                bool taken=crowd!=null && crowd.Hand(part,left,moving);
+                if(part.forceRenderingOff!=taken) part.forceRenderingOff=taken;
+            }
+            if(figure==0)
+            {
+                GiveHand(toolHand,false);
+                if(rig.Left.Working is {} left) GiveHand(left.skin,true,left);
+                if(rig.Right.Working is {} right) GiveHand(right.skin,false,right);
+            }
+            else
+            {
+                GiveHand(grips[2*figure-2],true);
+                GiveHand(grips[2*figure-1],false);
+            }
         }
 
         void Reclaim()
@@ -265,6 +296,7 @@ namespace Heliopause
             if(given<0) return;
             foreach(var part in cloth[given])
                 if(part) part.forceRenderingOff=Throng.Bone(part.name)/2==SuitPose.Glove/2 && Glove.Hand.Busy(part.transform.parent);
+            DrawHands(given,null);
             given=-1;
         }
 
@@ -717,7 +749,8 @@ namespace Heliopause
                 if(!instruments)
                 {
                     if(!glove) glove=ToolGrip.MakeGlove();
-                    instruments=ToolGrip.Attach("Tool grip",body,glove,palm.sharedMaterials).transform;
+                    toolHand=ToolGrip.Attach("Tool grip",body,glove,palm.sharedMaterials);
+                    instruments=toolHand.transform;
                 }
                 instruments.gameObject.SetActive(item!=Tool.None);
                 if(item!=Tool.None)

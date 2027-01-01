@@ -656,7 +656,13 @@ namespace Heliopause
             field.sedgeBeds.TryGetValue((change.x,change.z,change.site),out var donor)
                 ? field.sedges[donor] : change;
 
-        void SendChanges(List<Change> entries,int target)
+        // PresentReplicas calls Joined for the entire arriving group before Tick.
+        // Share the encoded payloads only within that group. Send still queues
+        // each peer's own ordered history behind their roster.
+        readonly List<byte[]> joinPackets=new();
+        readonly List<Change> carriedMeters=new();
+
+        void SendChanges(List<Change> entries,int target,bool snapshot=false)
         {
             for(int start=0;start<entries.Count;start+=Batch)
             {
@@ -665,12 +671,19 @@ namespace Heliopause
                 int count=Math.Min(Batch,entries.Count-start);
                 writer.Write((byte)count);
                 for(int i=0;i<count;i++) entries[start+i].Write(writer);
-                Send(stream.ToArray(),target);
+                var packet=stream.ToArray();
+                if(snapshot) joinPackets.Add(packet);
+                Send(packet,target);
             }
         }
 
         internal override void Joined(int peer)
         {
+            if(joinPackets.Count!=0)
+            {
+                foreach(var packet in joinPackets) Send(packet,peer);
+                return;
+            }
             var snapshot=history.Snapshot();
             snapshot.AddRange(history.sedges.Values);
             if(field)
@@ -682,13 +695,16 @@ namespace Heliopause
             snapshot.AddRange(history.reedBeds.Values);
             // Zero cannot be a batch. Follow it with the little-endian count
             // of durable entries. Browse and live events queue behind them.
-            Send(new byte[]{0,(byte)snapshot.Count,(byte)(snapshot.Count>>8)},peer);
+            var header=new byte[]{0,(byte)snapshot.Count,(byte)(snapshot.Count>>8)};
+            joinPackets.Add(header);
+            Send(header,peer);
             field?.CollectBrowse(snapshot,true);
-            SendChanges(snapshot,peer);
+            SendChanges(snapshot,peer,true);
         }
 
         internal override void Tick(float dt,bool publish)
         {
+            joinPackets.Clear();
             meterTime+=dt;
             if(!publish) return;
             if(!crew.IsHost && attending!=game.Keeping)
@@ -706,7 +722,17 @@ namespace Heliopause
                 if(!field) ServerCases(meterTime);
                 meterTime=0;
                 foreach(var donor in meters)
-                    if(history.sedges.TryGetValue(donor,out var current) && current.Sealed) outgoing.Add(current);
+                {
+                    if(!history.sedges.TryGetValue(donor,out var current) || !current.Sealed) continue;
+                    // Only the carrier reads a positive reserve in hand. Others
+                    // see the lamp, so broadcast depletion and all parked meters.
+                    // Transfers already publish the full authoritative change.
+                    if(current.carrier>=0 && current.keeper==current.carrier && current.reserveWh>0)
+                    {
+                        if(current.carrier>0) carriedMeters.Add(current);
+                    }
+                    else outgoing.Add(current);
+                }
                 meters.Clear();
             }
             // Guest collisions release their collider immediately. Retire a
@@ -722,9 +748,23 @@ namespace Heliopause
                 sample=0;
                 field?.CollectBrowse(outgoing,false);
             }
-            if(outgoing.Count==0) return;
-            SendChanges(outgoing,crew.IsHost?-1:0);
-            outgoing.Clear();
+            if(outgoing.Count!=0)
+            {
+                SendChanges(outgoing,crew.IsHost?-1:0);
+                outgoing.Clear();
+            }
+            // A pickup or seal in this publication must precede its first reading.
+            if(carriedMeters.Count==0) return;
+            using var stream=new MemoryStream();
+            using var writer=new BinaryWriter(stream);
+            foreach(var plug in carriedMeters)
+            {
+                stream.SetLength(0);
+                writer.Write((byte)1);
+                plug.Write(writer);
+                Send(stream.ToArray(),plug.carrier);
+            }
+            carriedMeters.Clear();
         }
 
         internal static int Decode(BinaryReader reader,Change[] buffer)

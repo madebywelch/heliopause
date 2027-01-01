@@ -115,6 +115,8 @@ namespace Heliopause
             }
             var finishes=new Dictionary<string,byte>();
             var table=new Vector4[Row*Finishes];
+            var paints=new Dictionary<string,Material>();
+            ShipPack finer=null;
             try
             {
                 for(int i=0;i<levels.Length;i++)
@@ -123,9 +125,8 @@ namespace Heliopause
                     var asset=Resources.Load<TextAsset>(level.asset);
                     var pack=new ShipPack(asset.bytes,null);
                     Resources.UnloadAsset(asset);
-                    var paints=new Dictionary<string,Material>();
                     foreach(var part in model.Level(level.asset).Parts) paints[part.Material]=part.Paint;
-                    levels[i]=new Level { Slack=level.slack, Mesh=pack.Gather($"{Type.Name} crowd {i}",piece=>
+                    levels[i]=new Level { Slack=level.slack, Mesh=ShipPack.Gather($"{Type.Name} crowd {i}",Pieces(pack,i==levels.Length-1 ? finer : null),piece=>
                     {
                         int body=bodies.IndexOf(piece.Parent);
                         if(body<0) { body=bodies.Count; bodies.Add(piece.Parent); }
@@ -139,12 +140,23 @@ namespace Heliopause
                         }
                         return (finish,(byte)body,clear);
                     }) };
+                    finer=pack;
                 }
                 if(bodies.Count>Bodies) throw new InvalidOperationException("More bodies than the hull table holds");
             }
             catch { Dispose(); throw; }
             solid.SetVectorArray("_HullFinish",table);
             Grow(32);
+        }
+
+        // The last level has its legs flattened to ribbons, which fall apart into single pixels.
+        // Those of the level before stay whole and cost few triangles.
+        static IEnumerable<(ShipPack,ShipPack.Piece)> Pieces(ShipPack pack,ShipPack finer)
+        {
+            static bool Leg(ShipPack.Piece piece) => piece.Parent.StartsWith("Leg ",StringComparison.Ordinal) || piece.Parent.StartsWith("Foot ",StringComparison.Ordinal);
+            foreach(var piece in pack.Pieces) if(finer==null || !Leg(piece)) yield return (pack,piece);
+            if(finer==null) yield break;
+            foreach(var piece in finer.Pieces) if(Leg(piece)) yield return (finer,piece);
         }
 
         // One finish as HullSurface.shader takes it. Lamps have the stock shader and only a few of the values.
@@ -269,7 +281,10 @@ namespace Heliopause
                     to.Add(slot);
                 }
                 if(seen) Add(levels[k].Seen,ref levels[k].SeenIn,slot,ball);
-                if(cast) Add(levels[k].Cast,ref levels[k].CastIn,slot,ball);
+                // All shadows of a level are drawn into every cascade that one of them reaches. The next
+                // coarser level is enough for them.
+                var shadow=levels[Mathf.Min(k+1,levels.Length-1)];
+                if(cast) Add(shadow.Cast,ref shadow.CastIn,slot,ball);
             }
             shown.Clear();
             int total=0;

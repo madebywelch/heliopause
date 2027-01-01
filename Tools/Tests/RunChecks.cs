@@ -4158,6 +4158,14 @@ namespace Heliopause
             Check(Act(7,CrewAction.Board,0) && guest.Aboard==0 && !Act(0,CrewAction.Board,14) &&
                 !Act(14,CrewAction.Board,7) && !Act(14,CrewAction.Hatch,0) && Act(7,CrewAction.Hatch,0),
                 "boarding prevents nested visits and grants only the guest hatch access");
+            host.Frame.DoorsLocked=true;
+            Check(Act(7,CrewAction.Hatch,0),"on the ground a locked ship lets the guest inside out");
+            guest.Frame.Outside=true;
+            Check(!Act(7,CrewAction.Hatch,0),"a locked ship keeps the guest outside out");
+            guest.Frame.Outside=false;
+            host.Frame.Landed=false;
+            Check(!Act(7,CrewAction.Hatch,0),"in flight the lock holds from the inside too");
+            host.Frame.DoorsLocked=false;
             host.Frame.Landed=false;
             Check(Act(7,CrewAction.Hatch,0) && !Act(7,CrewAction.Return,14) && Act(7,CrewAction.Return,7) &&
                 guest.Aboard==7 && guest.Leader==0,"in flight the guest can open the hatch and return home");

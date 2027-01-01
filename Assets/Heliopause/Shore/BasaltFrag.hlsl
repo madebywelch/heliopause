@@ -9,6 +9,10 @@
             #if (defined(SHADER_API_METAL) || defined(SHADER_API_VULKAN)) && !defined(GROUND_PAINT)
             #define AIR_SAMPLE_LOOP [loop]
             #endif
+            // Keep one copy of the root searches in each Vulkan forward program.
+            #if defined(SHADER_API_VULKAN) && !defined(GROUND_PAINT)
+            #define ROOT_SAMPLE_LOOP [loop]
+            #endif
             #define FOG_EXP2 1 // Weather.cs never switches the fog off, so no variant without it
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"

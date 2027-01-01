@@ -27,6 +27,7 @@ namespace Heliopause
         {
             internal List<Vector3> points,normals;
             internal List<Color32> tags;
+            internal Dictionary<int,Vector2> face;
             internal List<int> body,glass;
             internal float slack;
         }
@@ -53,6 +54,7 @@ namespace Heliopause
         // sides round each limb, for figures whose bones are limbs.
         internal sealed class Plan
         {
+            internal int FaceBone=-1;
             internal bool SeparateSuit;
             internal bool Whole;          // level 0 keeps every triangle
             internal float Cell;          // cluster first, in metres, for very large models
@@ -71,7 +73,7 @@ namespace Heliopause
                 int slot=parts.Count;
                 parts.Add(new Part{Source=mesh,Place=place,Bone=bone,Paints=paints,Glass=glass});
                 raw[slot]=new Raw{corners=new int[mesh.subMeshCount][]};
-                Read(mesh,raw[slot],glass);
+                Read(mesh,raw[slot],glass || bone==plan.FaceBone);
             }
         }
 
@@ -100,7 +102,7 @@ namespace Heliopause
             }
             Fetch(VertexAttribute.Position,v=>to.points=v);
             Fetch(VertexAttribute.Normal,v=>to.normals=v);
-            // The dome marks its polished edge there.
+            // The dome marks its polished edge here. The head keeps its texture coordinates.
             if(marked) Fetch(VertexAttribute.TexCoord0,v=>to.marks=v);
             var ranges=new SubMeshDescriptor[mesh.subMeshCount];
             for(int i=0;i<ranges.Length;i++) ranges[i]=mesh.GetSubMesh(i);
@@ -167,14 +169,30 @@ namespace Heliopause
             if(work.IsFaulted) throw work.Exception;
             var pack=work.Result[next];
             var mesh=new Mesh{name=$"{Name} {next}",indexFormat=IndexFormat.UInt32,hideFlags=HideFlags.HideAndDontSave};
-            var uv=new NativeArray<Color32>(pack.tags.ToArray(),Allocator.Temp);
+            // Only the two nearest levels of people use the other half of the tag.
+            var format=pack.face==null?VertexAttributeFormat.UNorm8:VertexAttributeFormat.Float16;
             mesh.SetVertexBufferParams(pack.points.Count,new VertexAttributeDescriptor(VertexAttribute.Position),
                 new VertexAttributeDescriptor(VertexAttribute.Normal),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.UNorm8,4,1));
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0,format,4,1));
             mesh.SetVertices(pack.points);
             mesh.SetNormals(pack.normals);
-            mesh.SetVertexBufferData(uv,0,0,uv.Length,1);
-            uv.Dispose();
+            if(pack.face==null)
+            {
+                using var uv=new NativeArray<Color32>(pack.tags.ToArray(),Allocator.Temp);
+                mesh.SetVertexBufferData(uv,0,0,uv.Length,1);
+            }
+            else
+            {
+                var uv=new NativeArray<Unity.Mathematics.half4>(pack.tags.Count,Allocator.Temp);
+                for(int i=0;i<uv.Length;i++)
+                {
+                    var tag=pack.tags[i];
+                    pack.face.TryGetValue(i,out var xy);
+                    uv[i]=new Unity.Mathematics.half4(new Unity.Mathematics.float4(tag.r/255f,tag.g/255f,xy.x,xy.y));
+                }
+                mesh.SetVertexBufferData(uv,0,0,uv.Length,1);
+                uv.Dispose();
+            }
             mesh.subMeshCount=pack.glass.Count>0?2:1;
             mesh.SetTriangles(pack.body,0,false);
             if(pack.glass.Count>0) mesh.SetTriangles(pack.glass,1,false);
@@ -226,6 +244,7 @@ namespace Heliopause
                         if(!place.TryGetValue(v,out int at))
                         {
                             place[v]=at=whole.points.Count;
+                            if(part.Bone==plan.FaceBone) (whole.face??=new())[at]=from.marks[v];
                             whole.points.Add(from.points[v]);
                             whole.normals.Add(part.Place.MultiplyVector(from.normals[v]).normalized);
                             whole.tags.Add(new Color32(part.Bone,part.Glass?(byte)Mathf.RoundToInt(from.marks[v].x):paint,0,0));
@@ -269,8 +288,29 @@ namespace Heliopause
                     slack=Mathf.Max(slack,moved);
                 }
                 bool near=plan.Whole && made.Count==1;
+                // Reduction welds the UV seams and closes the eyes. Keep the
+                // authored low-detail head intact through the first reduction.
+                if(near && whole.face!=null) shape.Faces.RemoveAll(f=>f.Bone==plan.FaceBone);
                 var (p,n,t,c)=shape.Shade(target<0?-.2f:.55f);
                 var pack=new Pack{points=p,normals=n,tags=t,body=c,glass=new(),slack=slack};
+                if(near && whole.face!=null)
+                {
+                    pack.face=new();
+                    var map=new Dictionary<int,int>();
+                    foreach(int v in whole.body)
+                    {
+                        if(whole.tags[v].r!=plan.FaceBone) continue;
+                        if(!map.TryGetValue(v,out int at))
+                        {
+                            map[v]=at=p.Count;
+                            pack.face[at]=whole.face[v];
+                            p.Add(whole.points[v]);
+                            n.Add(whole.normals[v]);
+                            t.Add(whole.tags[v]);
+                        }
+                        c.Add(at);
+                    }
+                }
                 if(plan.SeparateSuit && near) Separate(pack);
                 if(glass.Faces.Count>0 && near)
                 {

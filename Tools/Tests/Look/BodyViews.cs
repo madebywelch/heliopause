@@ -414,7 +414,7 @@ namespace Heliopause
                     bool seated=state=="seated", shut=state=="sealed";
                     if(state=="crouch") Press(Key.LeftCtrl); else Press();
                     yield return Frames(22);
-                    gear.OnSuit=shut;
+                    gear.VisorNeeded=shut;
                     active[3]=gear;
                     foreach(int pitch in new[]{0,12,40,85,-60})
                     {
@@ -453,7 +453,7 @@ namespace Heliopause
                     }
                 }
                 // A worker switches to the crowd beyond the held-item range.
-                gear.OnSuit=false;
+                gear.VisorNeeded=false;
                 active[3]=gear;
                 pilots[1].Frame.Pitch=85;
                 foreach(int metres in new[]{52,30})

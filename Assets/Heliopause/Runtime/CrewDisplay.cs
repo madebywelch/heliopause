@@ -318,7 +318,7 @@ namespace Heliopause
             Vector3 drawn, pace;
             Quaternion heading=Quaternion.identity;
             int aboard=-1;
-            bool external, seated, grounded;
+            bool external, seated, grounded, insideBody;
 
             internal View(int peer) => Peer=peer;
             internal SternGate Stern(Expedition game) => external?ship?.Stern:game.ObservedRamp;
@@ -468,10 +468,15 @@ namespace Heliopause
                 var outfit=game.Crew.Get<CrewGear>()?.Worn(Peer)??Outfit.Field;
                 bool whole=display.crowd?.ReadyToWalk(outfit)!=true || seated || line || rungs!=null || this==display.first || this==display.second ||
                     busy && range<Holding;
+                // Bodies pass through each other, so nobody can block a door. Whoever
+                // stands where the eye is goes unseen, not seen from within.
+                var inside=Quaternion.Inverse(heading)*(game.eyes.transform.position-drawn);
+                float girth=insideBody ? .36f : .30f;
+                insideBody=!seated && inside.y is >0 and <1.95f && inside.x*inside.x+inside.z*inside.z<girth*girth;
                 glass.Step(dt,game.Crew.Get<CrewGear>()?.Sealed(Peer)!=false);
-                if(!seated && !frame.Floating) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,frame.Outside && !game.InOrbit,!whole,glass.Shut,
+                if(!seated && !frame.Floating) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,frame.Outside && !game.InOrbit,!whole && !insideBody,glass.Shut,
                     outfit,facing,snap?null:suit);
-                if(!whole)
+                if(!whole || insideBody)
                 {
                     Return(display);
                     return;

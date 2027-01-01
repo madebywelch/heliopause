@@ -7,6 +7,12 @@ namespace Heliopause
     // all evaluate the same local projection, including near longitude wrap.
     public sealed class SeaState
     {
+        // At fixed wavelength the sea speeds up as sqrt(g). Keep the
+        // original tuning on other worlds and on the catalogue field.
+        internal static float GravityScale => BinarySystem.LocalGravity && OceanWorld.World==0
+            ? Orbit.GravityAt(0)/1.8f : 1;
+        internal static float WaveRate => Mathf.Sqrt(GravityScale);
+
         const int Bands = 10;
         // Limit the largest wave to less than the water column. Deep water
         // retains the entire spectrum and its original pitch and roll.

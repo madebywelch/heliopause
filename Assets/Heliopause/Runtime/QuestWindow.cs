@@ -1030,7 +1030,7 @@ namespace Heliopause
                 QuestHelm(w,h,scale);
                 return;
             }
-            if(game.InOrbit || game.Crew.Visiting || game.Hull!=ShipType.Swift ||
+            if(game.InOrbit || game.ObservedHull!=ShipType.Swift ||
                 !CanShowPin() || game.Seat!=Expedition.Station.Walking) return;
             Vector3 point;
             var face=game.Cutter.Mining;
@@ -1150,7 +1150,7 @@ namespace Heliopause
         internal bool StarterRock(out Vector3 point,bool returning=false)
         {
             point=default;
-            var site=LandingSite.Current;
+            var site=LandingSite.ForDeck(game.Crew);
             if(!site.Valid || game.Hovering) return false;
             // Regional marks have world coordinates. The old step rays depend on Swift's original pose.
             bool regional=Strata.Regional(site.World);
@@ -1167,7 +1167,7 @@ namespace Heliopause
                     nextIronLook=nextApproachLook=0;
                     nearby=Strata.AroundLanding(site.East,site.North,true);
                     // Only the host's starting clearing is chosen for its ore.
-                    if(nearby.Iron>150 && game.Crew.Active && !game.Crew.IsHost && host.Valid)
+                    if(nearby.Iron>150 && host.Valid && (site.East!=host.East || site.North!=host.North))
                         nearby=Strata.AroundLanding(host.East,host.North,true);
                 }
                 if(nearby.Iron>150) return false;
@@ -1195,7 +1195,7 @@ namespace Heliopause
             }
             if(Time.unscaledTime<nextLook) return false;
             nextLook=Time.unscaledTime+1;
-            var foot=game.Hull.Side.Sill+game.Hull.Side.Out*4.1f;
+            var foot=game.ObservedHull.Side.Sill+game.ObservedHull.Side.Out*4.1f;
             var offset=game.Rotation*foot;
             float ground=OceanWorld.Height(site.East+offset.x,site.North+offset.z);
             var eye=foot+Vector3.up*(ground-game.Local.Position.y+1.6f-offset.y);

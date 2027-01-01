@@ -426,10 +426,12 @@ namespace Heliopause
 
         public bool ShipNear(int peer,int world,double east,double north)
         {
-            if(peer!=game.FreightPeer && game.Crew?.Pilot(peer) is CrewPilot pilot)
-                return !pilot.Frame.Orbit && pilot.Frame.World==world && pilot.FreightLanded &&
+            // While visiting, game follows the borrowed deck. Stock stays on the pilot's own ship.
+            if(peer!=game.FreightPeer || game.Crew?.Visiting==true)
+                return game.Crew?.Pilot(peer) is CrewPilot pilot && !pilot.Frame.Orbit &&
+                    pilot.Frame.World==world && pilot.FreightLanded &&
                     FreightRoute.Offset(world,pilot.Frame.Latitude,pilot.Frame.Longitude,east,north).magnitude<=HomeLedger.Hose;
-            return peer==game.FreightPeer && world==OceanWorld.World && Lying(game) && FreightRoute.Offset(game,east,north).magnitude<=HomeLedger.Hose;
+            return world==OceanWorld.World && Lying(game) && FreightRoute.Offset(game,east,north).magnitude<=HomeLedger.Hose;
         }
 
         public bool TransferArray(int peer,HomeSite site,in HomeFitting array,bool pack)

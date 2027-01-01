@@ -142,7 +142,6 @@ public sealed class OpenOcean : MonoBehaviour
             var gravity = spray.forceOverLifetime;
             gravity.enabled = true;
             gravity.space = ParticleSystemSimulationSpace.Local;
-            gravity.y = -Orbit.GravityAt(0);
             var travel = spray.velocityOverLifetime;
             travel.enabled = true;
             travel.space = ParticleSystemSimulationSpace.Local;
@@ -254,6 +253,9 @@ public sealed class OpenOcean : MonoBehaviour
         AdvanceWake(east,north,slip,flow,dt);
         Decks.Run(slip,state,dt);
         if (!spray) return;
+        // A landing can switch gravity revisions while the sea stays enabled.
+        var gravity = spray.forceOverLifetime;
+        gravity.y = -Orbit.GravityAt(0);
         // Rebase every live particle, including those emitted before a turn.
         // The grid transform already accounts for vertical displacement.
         var travel = spray.velocityOverLifetime;

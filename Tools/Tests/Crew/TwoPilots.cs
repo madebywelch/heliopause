@@ -69,7 +69,8 @@ namespace Heliopause
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone,"test.crew.expedition");
             var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes=new[]{"Assets/Scenes/Heliopause.unity"}, locationPathName=app,
-                extraScriptingDefines=new[]{"HELIOPAUSE_CREW_TEST"},
+                extraScriptingDefines=Environment.GetEnvironmentVariable("CREW_ORE_RESTART")=="1"
+                    ? new[]{"HELIOPAUSE_CREW_TEST","CREW_ORE_RESTART"} : new[]{"HELIOPAUSE_CREW_TEST"},
                 target=BuildTarget.StandaloneOSX, options=BuildOptions.None
             });
             if(result.summary.result!=BuildResult.Succeeded) throw new Exception("Crew fixture build failed");
@@ -81,7 +82,7 @@ namespace Heliopause
         static readonly string Part=Environment.GetEnvironmentVariable("CREW_PART") ?? "";
         static bool installed;
         static bool TwoGuests=>Part is "serverpair" or "sedge" or "keepers";
-        static bool ServerRun=>Part=="server" || TwoGuests;
+        static bool ServerRun=>Part is "server" or "orerestart" || TwoGuests;
         static bool IsHost=>Role=="host";
         static bool LandedTest=>Environment.GetEnvironmentVariable("CREW_LANDED")=="1";
         static bool Matched=>Environment.GetEnvironmentVariable("CREW_MATCHED")=="1";
@@ -631,6 +632,9 @@ namespace Heliopause
             // run.py launches the guest only after the host announces its listener.
             // Keep guest startup and packet checks outside the host's roster timeout.
             if(pairChecks!=null && !IsHost) yield return Sync("ready-to-join");
+#if CREW_ORE_RESTART
+            if(Part=="orerestart" && OreCase=="legacy") crew.OldMiner();
+#endif
             yield return Connect();
             if(pairChecks!=null && IsHost) yield return Sync("ready-to-join");
             if(ServerRun || Part=="server2")

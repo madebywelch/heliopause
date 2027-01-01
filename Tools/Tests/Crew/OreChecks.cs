@@ -8,17 +8,14 @@ namespace Heliopause
 {
     public sealed partial class TwoPilots
     {
-        // Both hover over the same reef while the host cuts a hole into it. Every
-        // block, and all that the scanner reads in the hole, has to be the same.
-        IEnumerator SharedOre()
+        static IEnumerable<(double x,double z,float land,Matter ore)> Reefs()
         {
             double R=OceanWorld.Radius;
             var near=new List<Lode>();
             var random=new System.Random(7);
             double x=0,z=0;
             float land=0;
-            bool found=false;
-            for(int t=0;t<200000 && !found;t++)
+            for(int t=0;t<200000;t++)
             {
                 double a=(random.NextDouble()-.5)*.8*R,b=(random.NextDouble()-.5)*2*R;
                 Strata.Near(0,a,b,300,near);
@@ -35,9 +32,19 @@ namespace Heliopause
                         p+=dip*((lode.y+p.y-OceanWorld.IntactHeight(0,lode.x+p.x,lode.z+p.z,0))/-dip.y);
                     }
                     (x,z)=(Math.Round(lode.x+p.x),Math.Round(lode.z+p.z));
-                    if(OceanWorld.TryLand(x,z,out land,out _) && land>8 && Strata.Identify(0,x,z,OceanWorld.IntactHeight(0,x,z,0),out _)==lode.ore) { found=true; break; }
+                    if(OceanWorld.TryLand(x,z,out land,out _) && land>8 && Strata.Identify(0,x,z,OceanWorld.IntactHeight(0,x,z,0),out _)==lode.ore) yield return (x,z,land,lode.ore);
                 }
             }
+        }
+
+        // Both hover over the same reef while the host cuts a hole into it. Every
+        // block, and all that the scanner reads in the hole, has to be the same.
+        IEnumerator SharedOre()
+        {
+            double R=OceanWorld.Radius;
+            using var reefs=Reefs().GetEnumerator();
+            bool found=reefs.MoveNext();
+            var (x,z,land,_)=reefs.Current;
             Verify(found,$"a reef at {x:F0}, {z:F0}");
             yield return Sync("ore-found");
             bool holding=true;

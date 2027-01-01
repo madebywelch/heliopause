@@ -171,6 +171,8 @@ namespace Heliopause
         // Once something was set by a click, only that closes.
         bool solidly, dry, barless, sole, said;
         float pressed, next, hushed;
+        HomeSite shortHome;
+        string closeNotice;
         int shut, enclosed;
         HomeSite closing;
         Vector3 reached;
@@ -264,17 +266,23 @@ namespace Heliopause
             var lacks=Missing(closing);
             string hint=ShipHint(closing,lacks);
             if(hint==null && lacks.Blocks>0) hint=game.StockOffer();
-            game.CrewNotice($"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}{(hint!=null?". "+hint:"")}");
+            shortHome=closing;
+            closeNotice=$"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}{(hint!=null?". "+hint:"")}";
+            game.CrewNotice(closeNotice);
         }
         const float Deciding=.6f;
 
         // What the frames of this home still lack.
         HomeCost Missing(HomeSite home) => home.Owed.Beyond(new HomeCost(Field.BuildStock(home))+Field.Bars(home));
 
+        static string VisitorStock(HomeSite home) => home==null?"Return to your ship to use its blocks":
+            $"Park your ship within {HomeLedger.Hose} m of home for blocks";
+
         // HOLD can keep the jets carrying part of the load with the shoes on the ground.
         internal string StopJets(HomeSite home)
         {
-            if(game.Crew?.Visiting==true || !game.Hovering || !game.EngineOn || game.InOrbit || game.WaterSite) return null;
+            if(game.Crew?.Visiting==true) return VisitorStock(home);
+            if(!game.Hovering || !game.EngineOn || game.InOrbit || game.WaterSite) return null;
             if(home!=null ? !InRange(home) : !Field.WithinHose()) return null;
             // Stock needs a landed ship even between moments of ground contact.
             // Only name the cutoff key when it is safe to use it.
@@ -290,7 +298,9 @@ namespace Heliopause
 
         internal string ShipHint(HomeSite home,in HomeCost lacks,string far="Your ship is too far away")
         {
-            if(home==null) return null;
+            if(home==null)
+                return game.Crew?.Visiting==true && lacks.Blocks>0 && Ledger.Stock(game.FreightPeer)>0 &&
+                    !Field.ShipAtFeet(game.FreightPeer)?VisitorStock(null):null;
             home.Plan(Vector3.zero,out double e,out double n);
             if(Field.ShipNear(game.FreightPeer,home.Anchor.World,e,n)) return null;
             bool blocks=lacks.Blocks>0 && Ledger.Stock(game.FreightPeer)>0;
@@ -606,9 +616,12 @@ namespace Heliopause
             var near=Aimed && site!=draft?site:view?.Site;
             int wait=(Shutting?closing:near)?.Waiting(out _) ?? 0;
             FramesLeft=wait;
-            Card=shut>0?wait>0?"Closing":"Closed":PreviewCard(painted);
+            // Releasing E can put the next room under the aim while the shortage is still on screen.
+            bool showWaiting=shut==0 && Drawing && !rectangle && wait>0 && near==shortHome &&
+                Why==HomeRefusal.Steel && game.Answer==closeNotice;
+            Card=showWaiting?Waiting(near,wait):shut>0?wait>0?"Closing":"Closed":PreviewCard(painted);
             string detail=null;
-            Note=shut>0 && wait>0?"":
+            Note=showWaiting || shut>0 && wait>0?"":
                 hinders?HomeLedger.Explain(HomeRefusal.Framed):
                 already && just==0?"This one stands already. For one inside look at its line on the floor":
                 already && wait==0?"This one stands already":

@@ -1114,6 +1114,13 @@ namespace Heliopause
             public long Order;
             public bool Accepted;
             public ItemStack Withdrawal;
+            // A tipped ore box: lumps that went into the tray and what stayed in the box.
+            public bool Tip;
+            public int Moved;
+            public ItemStack[] Rest;
+
+            internal readonly bool Valid => Pilot?.Length>0 && Order!=0 && Withdrawal.Valid &&
+                (Rest==null || Array.TrueForAll(Rest,s=>s.Valid && Stuff.IsOre(s.Item))) && (!Tip || Moved<=0 || Rest!=null);
         }
 
         [Serializable]
@@ -1293,7 +1300,7 @@ namespace Heliopause
             }
             if(!known) return;
             if(record.LockerReceipts!=null) foreach(var receipt in record.LockerReceipts)
-                if(receipt.Pilot?.Length>0 && receipt.Order!=0 && receipt.Withdrawal.Valid)
+                if(receipt.Valid)
                     ledger.LockerReceipts[receipt.Pilot]=receipt;
             ledger.Workshop=record.WorkshopQuests & QuestBits.Workshop;
             if(record.Sites==null) return;

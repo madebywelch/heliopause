@@ -6,7 +6,7 @@ import { omitted } from "../../lib/game";
 import { photos } from "../../lib/home";
 import { deeds, flightCues, limits, suits, terrainRadar } from "../../lib/start";
 
-const field = suits.find((s) => s.name === "Field suit");
+const cabin = suits.find((s) => s.name === "Cabin suit");
 // Keep these answers in the game export and search while the website shows them on Launch help.
 export const startupHelp = [
   {
@@ -47,7 +47,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0533",
+  changed: "0535",
   related: [
     "swift",
     "soil-press",
@@ -74,7 +74,7 @@ export default {
     ["Needs", "Windows 10 or 11", "(64-bit)"],
     // Runtime/FlightOptions.cs, KeyMap.cs and SettingsMenu.cs (ToggleScreen).
     ["Toggle full screen", "Alt+Enter", "on Windows"],
-    field ? ["Air in your suit", String(field.minutes), "minutes"] : omitted,
+    cabin ? ["Air in the cabin suit", String(cabin.minutes), "minutes"] : omitted,
     limits ? ["Safe touchdown on land", `under ${limits.touch}`, "m/s"] : omitted,
   ],
   hero: {
@@ -126,7 +126,7 @@ export default {
       // Tools/Blender/swift/ship.py (yoke), paints.py (yoke web).
       heading: "Watch lift-off from outside",
       keywords: ["outside view", "third person", "camera"],
-      body: "At the helm, press V to see the ship from outside. Look for two green fan pods on each side of Swift. A dark groove runs along each cream support. The ground moves more smoothly during lift-off and approach when you’re within 60 m of the ground and flying at 30 m/s or less. After a crash, the camera glides back to the ship. Press V again to return to the cockpit.",
+      body: "At the helm, press V to see the ship from outside. Look for two green fan pods on each side of Swift. Plates are screwed to the arms around each pod. The ground moves more smoothly during lift-off and approach when you’re within 60 m of the ground and flying at 30 m/s or less. After a crash, the camera glides back to the ship. Press V again to return to the cockpit.",
       picture: {
         src: "/swift-fans.webp",
         alt: "A cream support curves around a green fan pod beside Swift’s open door.",
@@ -205,7 +205,7 @@ export default {
       // Runtime/WreckExit.cs, HullDamage.cs (CanPatch, Patch), Avionics.cs.
       heading: "Brace a broken frame for free",
       keywords: ["drive locked", "buried", "frame broken", "stuck after a crash"],
-      body: "HULL DAMAGED tells you where to look. Hold O to see the damage. If DRIVE LOCKED warns of a failed frame, press F or hold Triangle in flight to leave the helm. Follow the “Door” marker. If Swift is upside down and you’re in the cockpit, aim at the door behind the helm. Otherwise, aim at the side door.\nWhen “Brace frame” appears, press F or Triangle even if you’re blocking the doorway. At “Frame braced”, check the side door for “Seal lost” or “Door torn”. Close the door and foam any leak before returning to the helm. If buried, start the engines and hold Space or the right trigger to pull free.",
+      body: "HULL DAMAGED tells you where to look. Hold O to see the damage. If DRIVE LOCKED warns of a failed frame, press F or hold Triangle in flight to leave the helm. Follow the “Door” marker. If Swift is upside down and you’re in the cockpit, aim at the door behind the helm. Otherwise, aim at the side door.\nWhen “Brace frame” appears, press F or Triangle even if you’re blocking the doorway. At “Frame braced”, hold O to check for holes. Close the door and foam any leak before returning to the helm. If buried, start the engines and hold Space or the right trigger to pull free.",
       picture: {
         src: "/0377-hatch.webp",
         alt: "Soil fills Swift’s door with the ship upright and upside down.",
@@ -224,8 +224,9 @@ export default {
       // Runtime/Inventory.cs (BeltSize, DrawPackPanel, DrawItem, DrawPackFooter).
       // Runtime/Instruments.cs (WindowMessages, Present), Messages.cs (Danger).
       heading: "Check your pack and belt",
+      // Runtime/Burden.cs (Groan).
       keywords: ["low air warning", "inventory", "stack weight", "quick access", "walking pace"],
-      body: "On foot, press Tab. Your pack sits above the eight belt slots. Watch the top of the screen for warnings such as low air, even with the pack, printer, map or Almanac open. Check your total load and walking pace at the top. Click a stack to see its weight below the belt. Drag a tool to the belt or select it and choose Add to quick access. Close the pack with Tab or Esc, then press the matching number key to equip it.",
+      body: "When your load first slows you down, a message shows your weight and pace. Press Tab on foot to see your pack above the eight belt slots. Watch the top of the screen for warnings such as low air, even with the pack, printer, map or Almanac open. Below 100% pace, the pack shows your full-speed weight limit and what to set down, place or store. Click a stack to see its weight below the belt. Drag a tool to the belt or select it and choose Add to quick access. Close the pack with Tab or Esc, then press the matching number key to equip it.",
       picture: {
         src: "/0417-pack.webp",
         alt: "The multi-tool in belt slot 1 weighs 9.7 kg. The pack shows 100% pace.",
@@ -541,10 +542,10 @@ export default {
     {
       // Runtime/TouchPlate.cs (ShowAir), ShipAir.cs (RoomNeedsSuit).
       heading: "Check the air beyond an inner door",
-      body: "Look at the light on the door control. Green means you can breathe on the other side. Red means you need a suit. Check before crossing back too. The two sides can show different colours.",
+      body: "A red light on the switch means you need a suit in the next room. Leave the door shut until you have one on. The light stays off for breathable air. Check again on the way back.",
       picture: {
         src: "/0470-door.webp",
-        alt: "A green light shines above the door symbol on Swift’s black control panel.",
+        alt: "A red light above the door symbol warns of unsafe air beyond Swift’s helm door.",
       },
     },
     {
@@ -553,15 +554,15 @@ export default {
       body: "Heater keeps closed rooms at 21 °C and cools them on a hot world. Ventilation brings air and pressure. If AIR + H2O says HEATING OFF, switch Heater back on. Even with Ventilation running, a sealed cabin drifts towards the outside temperature without heat. On Rime it can be freezing in a quarter of an hour. An open door or a hole makes it much faster, even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam.",
       picture: {
         src: "/cabin.webp",
-        alt: "An orange suit hangs beside the pillow in Swift’s aft cabin.",
+        alt: "The dark cabin suit with orange armbands hangs from Swift’s rail.",
       },
     },
     {
-      // Runtime/SuitVoice.cs (Exposure), Substance.cs (CabinSuit), Outfit.cs.
+      // Runtime/SuitVoice.cs (Exposure), Expedition.cs (StartingOutfit), Dressing.cs (AimCloset, TurnOut), Outfit.cs.
       // Runtime/SessionDisplay.cs (LifeDisplay).
       heading: "Your suit",
       keywords: ["refill suit air", "recharge oxygen"],
-      body: "In cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. On a dark spacewalk, lights in the neck ring come on as you float. Move close to see the hull at arm’s length. Tap E to swap suits at the rail by Swift’s bunk. If gear from an older journey is still there, hold E and choose Recover gear. Check the temperature range on the cabin suit card before heading outside. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
+      body: "You start aboard Swift in everyday clothes with eight belt slots and 20 pack slots. For air, aim at the cabin suit beside the bunk and tap E or Square. It has four slots on the belt and four in the pack. Extra gear stays in closed slots. Aim at an empty hanger and tap again to hang up the suit and use those slots again.\nIn cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. On a dark spacewalk, lights in the neck ring come on as you float. Move close to see the hull at arm’s length. If gear from an older journey is still there, hold E and choose Recover gear. Check the temperature range on the cabin suit card before heading outside. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",

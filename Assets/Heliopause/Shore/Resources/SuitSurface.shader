@@ -7,13 +7,24 @@ Shader "Heliopause/Suit"
         _Metallic("Metallic",Range(0,1))=0
         // 0 woven cloth, 1 rubber, 2 enamel, 3 bare metal, 4 webbing, 5 turned alloy, 6 lamp
         _Kind("Kind",Float)=0
+        [NoScaleOffset] _CrowdSkin("Skin",2D)="white" {}
+        [NoScaleOffset] _CrowdLashes("Lashes",2D)="black" {}
     }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" "UniversalMaterialType"="Lit" }
         HLSLINCLUDE
         #pragma target 4.5
-        #pragma multi_compile_local _ _CROWD _CROWD_LOOSE _CROWD_FAR
+        #pragma multi_compile_local _ _CROWD _CROWD_LOOSE _CROWD_FAR _CROWD_HAND
+        #ifdef _CROWD_HAND
+            #define _CROWD 1
+            StructuredBuffer<float4> _HandRows;
+            int _HandStride;
+            float3x4 HandMatrix(uint row)
+            {
+                return float3x4(_HandRows[row],_HandRows[row+1],_HandRows[row+2]);
+            }
+        #endif
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "../../Shaders/Crowd.hlsl"
         CBUFFER_START(UnityPerMaterial)
@@ -22,6 +33,12 @@ Shader "Heliopause/Suit"
             half4 _BaseColor;
             half _Smoothness, _Metallic, _Kind;
         CBUFFER_END
+
+        #if defined(_CROWD) || defined(_CROWD_LOOSE)
+            #define CROWD_FACE 1
+            TEXTURE2D(_CrowdSkin); SAMPLER(sampler_CrowdSkin);
+            TEXTURE2D(_CrowdLashes); SAMPLER(sampler_CrowdLashes);
+        #endif
 
         // One mesh carries every finish in a crowd. Look the values up by
         // paint, and shade them with the code of the single suit below.
@@ -73,6 +90,10 @@ Shader "Heliopause/Suit"
             #if CROWD
                 float4 tag : TEXCOORD0; // bone, paint
                 uint id : SV_InstanceID;
+                #ifdef _CROWD_HAND
+                    float3 openPalm : TEXCOORD1;
+                    float3 openNormal : TEXCOORD2;
+                #endif
             #else
                 float4 laid : TEXCOORD0; // a glove, laid open: metres, and 2. 3 is cloth with folds of its own
                 float3 laidN : TEXCOORD1;
@@ -89,6 +110,9 @@ Shader "Heliopause/Suit"
                 nointerpolation float4 turn : TEXCOORD4;
                 nointerpolation uint2 who : TEXCOORD5;
                 nointerpolation half4 tab : TEXCOORD6;
+                #if CROWD_FACE
+                    float2 uv : TEXCOORD7;
+                #endif
             #else
                 nointerpolation half bent : TEXCOORD4;
             #endif
@@ -103,6 +127,10 @@ Shader "Heliopause/Suit"
             crowdColor=half4(gloss.w>.5?i.tab.rgb:paint.rgb,1);
             crowdSmooth=gloss.x;
             crowdMetal=gloss.y;
+            #if CROWD_FACE
+                // Cut the lashes in colour, depth, normals and shadow alike.
+                if(gloss.z==-6) clip(SAMPLE_TEXTURE2D_BIAS(_CrowdLashes,sampler_CrowdLashes,i.uv,-.7).r-.44);
+            #endif
             #ifndef _CROWD
                 Fray(i.positionCS.xy,i.tab.a);
             #endif
@@ -112,6 +140,29 @@ Shader "Heliopause/Suit"
         Fit Dressed(Cloth v,bool shadow)
         {
             Fit o;
+            #ifdef _CROWD_HAND
+                // Six rows for a rigid grip and its inverse transpose, or
+                // three per joint for a glove closing on a ladder.
+                uint row=v.id*(uint)_HandStride;
+                float3x4 pose,normalPose;
+                if(_HandStride==6)
+                {
+                    pose=HandMatrix(row);
+                    normalPose=HandMatrix(row+3);
+                }
+                else
+                {
+                    pose=lerp(HandMatrix(row+3*(uint)v.tag.y),HandMatrix(row+3*(uint)v.tag.x),v.tag.z);
+                    normalPose=pose;
+                }
+                o.p=mul(pose,float4(v.p.xyz,1));
+                o.n=normalize(mul((float3x3)normalPose,v.n));
+                o.rest=v.openPalm;
+                o.restN=v.openNormal;
+                o.turn=float4(0,0,0,1);
+                o.who=uint2(0,(uint)v.tag.w);
+                o.tab=1;
+            #else
             float3 p=v.p.xyz;
             #if CROWD
                 Stand at=Pose(v.tag,v.id);
@@ -120,6 +171,9 @@ Shader "Heliopause/Suit"
                 o.turn=turn;
                 o.who=uint2(at.worn,at.paint);
                 o.tab=at.tab;
+                #if CROWD_FACE
+                    o.uv=v.tag.zw;
+                #endif
             #endif
             Wear worn=Worn();
             o.rest=worn.suit?mul(_Rest,float4(p,1)).xyz:p;
@@ -160,6 +214,7 @@ Shader "Heliopause/Suit"
                 float3 eye=GetCameraPositionWS()-_ChestEye.xyz;
                 if(!shadow && _ChestEye.w>0 && dot(eye,eye)<.000025)
                     o.p-=UNITY_MATRIX_V[1].xyz*(_ChestEye.w*smoothstep(.88,1.30,o.rest.y));
+            #endif
             #endif
             o.positionCS=TransformWorldToHClip(o.p);
             return o;
@@ -320,6 +375,32 @@ Shader "Heliopause/Suit"
                 f.albedo=lerp(f.albedo,yarn,tape);
                 f.smoothness+=.09*tape;
             }
+
+            #if CROWD_FACE
+            // Man.shader at crowd scale. The negative gloss slot is -1-layer.
+            Finish FaceFinish(float2 uv,float layer)
+            {
+                Finish f=(Finish)0;
+                f.cavity=1;
+                f.smoothness=_Smoothness;
+                f.albedo=_BaseColor.rgb;
+                if(layer==3)
+                {
+                    float2 q=2*uv-1;
+                    float d=length(q), edge=fwidth(d)+.012;
+                    half3 iris=f.albedo*lerp(.05,1,smoothstep(.12,.18,d));
+                    f.albedo=lerp(iris,half3(.60,.565,.53),smoothstep(.415-edge,.415+edge,d));
+                    f.albedo*=lerp(.30,1,smoothstep(.62,.10,q.y))*lerp(.55,1,smoothstep(1.02,.55,abs(q.x)));
+                }
+                else if(layer==0 || layer==4)
+                {
+                    half4 skin=SAMPLE_TEXTURE2D(_CrowdSkin,sampler_CrowdSkin,uv);
+                    f.albedo=layer==0?skin.rgb:lerp(skin.rgb,f.albedo,smoothstep(0,.76,skin.a));
+                    if(layer==4) f.smoothness=.16;
+                }
+                return f;
+            }
+            #endif
 
             Finish Material(float3 p,float3 n,float footprint,Wear worn,float bend)
             {
@@ -495,20 +576,31 @@ Shader "Heliopause/Suit"
                 // Convex bevels turn the normal quickly over a short distance.
                 float3 nx=ddx(restN), ny=ddy(restN);
                 float bend=(dot(nx,dx)+dot(ny,dy))/max(1.e-9,dot(dx,dx)+dot(dy,dy));
-                Finish f=Material(i.rest,restN,footprint,worn,bend);
+                Finish f;
+                #if CROWD_FACE
+                    float layer=-1-_CrowdGloss[i.who.y].z;
+                    [branch] if(layer>=0) f=FaceFinish(i.uv,layer);
+                    else
+                #endif
+                    f=Material(i.rest,restN,footprint,worn,bend);
                 float3x3 rest=(float3x3)_Rest;
                 float3 slope=f.slope;
                 bool faceted=worn.suit && (_Kind<.5 || _Kind>3.5 && _Kind<4.5);
                 #if !CROWD
                     faceted=faceted && i.bent<1.5;
                 #endif
+                #if CROWD_FACE
+                    faceted=faceted && layer<0;
+                #endif
                 if(faceted) slope+=restN-Limb(i.rest,restN);
                 slope-=restN*dot(slope,restN);
                 float3 os=worn.suit?mul(slope,rest)/sqrt(max(1.e-8,dot(rest[0],rest[0]))):slope;
                 float3 tilt=TURN(os);
-                #if !CROWD
+                #if !CROWD || defined(_CROWD_HAND)
                     // Each finger has turned its own way since it lay flat.
+                    #if !CROWD
                     if(i.bent==1)
+                    #endif
                     {
                         float3 axis=cross(restN,n);
                         tilt=slope+cross(axis,slope)+cross(axis,cross(axis,slope))/max(.05,1+dot(restN,n));

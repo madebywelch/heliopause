@@ -316,7 +316,7 @@ namespace Heliopause
             if(only=="power-furnace-cable") { yield return FurnaceCable(); yield break; }
             if(only=="power-cooler") { yield return Cooler(); yield break; }
             if(only=="power-heater") { yield return Heater(); yield break; }
-            if(only=="power-play") { yield return PlugIn(); yield break; }
+            if(only is "power-play" or "power-sleeves") { yield return PlugIn(); yield break; }
             if(only.StartsWith("power-craft")) { yield return Craft(); yield break; }
             if(only.StartsWith("power-slings")) { yield return Slung(); yield break; }
             if(only.StartsWith("power-loads")) { yield return Loads(); yield break; }
@@ -669,6 +669,16 @@ namespace Heliopause
             Require(game.Prompt=="E   Take the power cable","the post offers its cable, "+game.Prompt);
             yield return Tap(Key.E);
             Require(site.Cable.Carrier==0 && game.Home.Carried==site && game.Tools.Current==Inventory.Tool.None,"E takes the plug and the tools go away");
+            if(only=="power-sleeves")
+            {
+                var toward=Port.Seat-game.transform.position;
+                float yaw=Mathf.Atan2(toward.x,toward.z)*Mathf.Rad2Deg;
+                face(yaw,80);
+                yield return frames(55);
+                for(int i=1;i<=12;i++) { face(yaw+i*4,80); yield return frames(1); }
+                keepsake("sleeves-4-cable");
+                yield break;
+            }
             yield return Aim(World(site,column.Position+new Vector3(4,3,4)));
             yield return frames(6);
             Require(game.Prompt.Length<=40 && (game.Prompt.StartsWith("Ship socket ") || game.Prompt.StartsWith("Walk around Swift")),"the way to the port is shown, "+game.Prompt);

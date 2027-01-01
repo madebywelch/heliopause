@@ -135,7 +135,7 @@ namespace Heliopause
             terrain=ProfilerRecorder.StartNew(ProfilerCategory.Scripts,"Heliopause.Terrain");
             judge=ProfilerRecorder.StartNew(ProfilerCategory.Scripts,"Heliopause.GroundJudge");
             plants=ProfilerRecorder.StartNew(ProfilerCategory.Scripts,"Heliopause.Plants");
-            var cases=new (string name,Func<IEnumerator> run)[]{ ("idle",Idle), ("record",Record), ("replay",Replay), ("crowd",Crowd), ("deep",Deep),
+            var cases=new (string name,Func<IEnumerator> run)[]{ ("idle",Idle), ("record",Record), ("replay",Replay), ("snapshot",Snapshot), ("crowd",Crowd), ("deep",Deep),
                 ("keys",Keys), ("pour",Pour), ("guest",Guest), ("ship",Ship) };
             foreach(var (name,run) in cases)
             {
@@ -327,6 +327,66 @@ namespace Heliopause
                 Say($"a guest who gets {script.Count} records {mode}: {differ} of 6400 heights differ, worst {far:F4} m, {bounds} bounds, {lists} of {live.lists.Count} lists, {miss.Count} of {live.open.Count} squares");
                 Require(differ==0 && bounds==0 && lists==0 && miss.Count==0,$"a guest who gets the list {mode} stands on the same ground to the last bit");
             }
+        }
+
+        static IEnumerator Snapshot()
+        {
+            GroundLedger.Reset();
+            var (x,z)=Spot(50,2,30,4);
+            double edge=Math.Round(x/8)*8;
+            float y=Turf(edge,z);
+            var random=new System.Random(41);
+            for(int i=0;i<600;i++)
+            {
+                var cut=Dig(edge-5+5*random.NextDouble(),y-3*random.NextDouble(),z+4*random.NextDouble()-2,.8f);
+                GroundLog.Take(new GroundRecord(0,cut),true);
+                if(i%24==23) yield return null;
+            }
+            GroundLog.Take(new GroundRecord(0,0,new GroundStroke(GroundStroke.Op.Press,0,edge-3,z,1,2,Vector2.right,2)),true);
+            GroundLog.Take(new GroundRecord(PackIce.Rime,0,new GroundStroke(GroundStroke.Op.Fracture,PackIce.Rime,0,0,.18f,2,Vector2.right,3)),true);
+            while(!GroundDigest.Ready) yield return null;
+            int end=GroundLog.Order.Count, refs=0, thinned=0;
+            foreach(var b in GroundLedger.Current.blocks.Values)
+            {
+                refs+=b.Load;
+                if(b.kept.Length!=0 || b.born!=null) thinned++;
+            }
+            Require(thinned>0,"busy pit has thinned blocks");
+            var before=GroundDigest.Of(edge,z);
+            float sunk=ImpactField.Buried(0,0);
+            var image=GroundLedger.Compress(GroundLedger.Snapshot());
+            var hit=new GroundRecord(0,1,new GroundStroke(GroundStroke.Op.Furrow,0,edge+4,z,2,3,Vector2.right,9));
+            GroundLog.Take(hit,true);
+            while(!GroundDigest.Ready) yield return null;
+            var after=GroundDigest.Of(edge,z);
+            Require(after.shape!=before.shape,"furrow crossed the pit border");
+            GroundLedger.Reset();
+            yield return Frames(4);
+            using var guest=new CrewTerrain(game.Crew,game);
+            int wire=0;
+            for(int at=0;at<image.Length;)
+            {
+                var packet=CrewTerrain.Slice(image,end,at);
+                wire+=packet.Length;
+                using var reader=new BinaryReader(new MemoryStream(packet));
+                if(guest.Receive(0,reader)!=Verdict.Applied) throw new InvalidOperationException($"snapshot refused at {at}");
+                at+=packet.Length-CrewTerrain.ImageHead;
+                if(at<image.Length && GroundLog.Order.Count!=0) throw new InvalidOperationException("partial ground installed");
+            }
+            Say($"snapshot {end} records, {wire} bytes with page headers, {refs} block references, {thinned} thinned blocks, no historical digs replayed");
+            Require(before==GroundDigest.Of(edge,z) && ImpactField.Buried(0,0)==sunk,"snapshot preserves order, blocks, pressure depth and field");
+            using var tail=new MemoryStream();
+            using var writer=new BinaryWriter(tail);
+            writer.Write((byte)GroundChange.Version);
+            writer.Write((byte)1);
+            writer.Write(end);
+            hit.Write(writer);
+            tail.Position=0;
+            using var input=new BinaryReader(tail);
+            Require(guest.Receive(0,input)==Verdict.Applied,"live hull slot follows the snapshot");
+            guest.Tick(0,false);
+            while(!GroundDigest.Ready) yield return null;
+            Require(after==GroundDigest.Of(edge,z),"guest and host agree after a crash across the pit border");
         }
 
         static bool Waiting()

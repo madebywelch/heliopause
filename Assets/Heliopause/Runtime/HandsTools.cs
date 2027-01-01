@@ -122,8 +122,6 @@ namespace Heliopause
         internal int ActionChoice { get; private set; }
         float actionStart;
         bool defaultOpen;
-        internal float ActionProgress => ActionPending && !ActionWheel ?
-            Clamp01((Time.unscaledTime-actionStart)/game.Settings.useHold) : 0;
 
         internal void BeginAction(bool defaultOpen=false)
         {

@@ -415,13 +415,14 @@ namespace Heliopause
                 tapPoint=point;
                 return false;
             }
-            Inspect(game,false);
+            Inspect(game,game.avionics.AirOnFlight && game.avionics.LifeSupport);
             return true;
         }
 
         internal void Inspect(Expedition game,bool air)
         {
             Release();
+            if(air) game.avionics.SelectAir();
             AirFocused=air;
             inspection=game.eyes;
             savedEye=inspection.transform.localPosition;

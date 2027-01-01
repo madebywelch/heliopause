@@ -1028,7 +1028,7 @@ namespace Heliopause
             {
                 Tell();
                 Repeat();
-                if(pocket>=0 && !crew.Returning && crew.Get<CrewGear>().Ready && Time.unscaledTime>=checkLocker)
+                if((pocket>=0 || tipping!=null) && !crew.Returning && crew.Get<CrewGear>().Ready && Time.unscaledTime>=checkLocker)
                 {
                     checkLocker=Time.unscaledTime+Patience;
                     Send(Pack(w=> { w.Write((byte)Kind.CheckLocker); w.Write(lockerOrder); }),0);
@@ -1616,6 +1616,12 @@ namespace Heliopause
 
         internal void SaveLocker(JourneyRecord state)
         {
+            if(tipping!=null)
+            {
+                state.Stay.LockerOrder=lockerOrder;
+                state.Stay.LockerBox=tipping.Id;
+                return;
+            }
             if(pocket<0) return;
             state.Stay.LockerOrder=lockerOrder;
             state.Stay.LockerPocket=pocket;
@@ -1626,9 +1632,18 @@ namespace Heliopause
         {
             if(crew.IsHost || state.Stay.LockerOrder==0) return false;
             lockerOrder=state.Stay.LockerOrder;
+            checkLocker=0;
+            if(!state.Stay.PocketPending)
+            {
+                // The box came back with the manifest. Its ore waits for the
+                // answer, the pack has no part in it.
+                for(int i=0;i<game.Manifest.Capacity && tipping==null;i++)
+                    if(game.Manifest[i]?.Id==state.Stay.LockerBox) tipping=game.Manifest[i];
+                if(tipping!=null) tipping.TippingPending=true;
+                return false;
+            }
             game.Pack.Store.Reserved=pocket=state.Stay.LockerPocket;
             deposit=state.Stay.LockerDeposit;
-            checkLocker=0;
             return true;
         }
 
@@ -1661,8 +1676,7 @@ namespace Heliopause
                 deposit=hand.Slots[0];
             }
             pack.Reserved=pocket=own;
-            do lockerOrder=BitConverter.ToInt64(Guid.NewGuid().ToByteArray(),0); while(lockerOrder==0);
-            checkLocker=Time.unscaledTime+Patience;
+            NumberLocker();
             Send(Pack(w=>
             {
                 w.Write((byte)Kind.Ask); w.Write(lockerOrder);
@@ -1671,6 +1685,12 @@ namespace Heliopause
                 if(put) CrewGear.State.Write(w,deposit);
             }),0);
             return true;
+        }
+
+        void NumberLocker()
+        {
+            do lockerOrder=BitConverter.ToInt64(Guid.NewGuid().ToByteArray(),0); while(lockerOrder==0);
+            checkLocker=Time.unscaledTime+Patience;
         }
 
         // Exactly the requested amount or nothing. A second reader of the
@@ -1694,6 +1714,7 @@ namespace Heliopause
 
         // The guest owns the box. Freeze its contents until the host answers
         // with exactly what was left over, even if the player sets it down.
+        // The order is numbered like a move of the pocket, and only one is open.
         Shipment tipping;
         (byte site,ushort fitting) tipTarget;
         internal void Tip(HomeSite site,ushort locker,Shipment box)
@@ -1702,20 +1723,24 @@ namespace Heliopause
             tipping=box;
             tipTarget=(site.Id,locker);
             box.TippingPending=true;
+            NumberLocker();
             Send(Pack(w=>
             {
-                w.Write((byte)Kind.TipBox);
+                w.Write((byte)Kind.TipBox); w.Write(lockerOrder);
                 w.Write(site.Id); w.Write(locker); w.Write(box.Id); w.Write(box.Revision);
             }),0);
         }
 
         bool ServeTip(int source,BinaryReader r)
         {
+            long number=r.ReadInt64();
             var site=Ledger.Find(r.ReadByte());
             ushort locker=r.ReadUInt16();
             string id=r.ReadString();
             int revision=r.ReadInt32();
-            if(!End(r)) return false;
+            if(!End(r) || number==0) return false;
+            string pilot=crew.LockerPilot(source);
+            if(Ledger.LockerReceipts.TryGetValue(pilot,out var last) && last.Order==number) return Grant(source,last);
             var box=Pilot(source)?.Mirror?.CarriedBy(source);
             int moved=-1;
             List<ItemStack> rest=null;
@@ -1731,20 +1756,17 @@ namespace Heliopause
                 }
                 Send(Contents(site,locker,store),source);
             }
-            Send(Pack(w=>
-            {
-                w.Write((byte)Kind.Tipped); w.Write(moved);
-                if(moved<=0) return;
-                w.Write((byte)rest.Count);
-                foreach(var stack in rest) CrewGear.State.Write(w,stack);
-            }),source);
-            return true;
+            var receipt=new HomeRecord.LockerReceipt { Pilot=pilot, Order=number, Accepted=moved>0, Tip=true, Moved=moved, Rest=rest?.ToArray() };
+            Ledger.LockerReceipts[pilot]=receipt;
+            return Grant(source,receipt);
         }
 
         bool Tipped(BinaryReader r)
         {
+            long number=r.ReadInt64();
             int moved=r.ReadInt32();
-            if(tipping==null || moved< -1 || moved>tipping.Filled) return false;
+            if(tipping==null || number!=lockerOrder) return true;
+            if(moved< -1 || moved>tipping.Filled) return false;
             var rest=new List<ItemStack>();
             if(moved>0)
             {
@@ -1759,11 +1781,18 @@ namespace Heliopause
                 if(left!=0) return false;
             }
             if(!End(r)) return false;
-            tipping.TippingPending=false;
-            if(moved>0) game.FinishTip(tipping,moved,rest,tipTarget.site,tipTarget.fitting);
-            else game.CrewNotice(moved==0?"The furnace tray is full.":"Hold the box near the furnace and try again.");
-            tipping=null;
+            FinishTip(moved,rest);
             return true;
+        }
+
+        void FinishTip(int moved,List<ItemStack> rest)
+        {
+            var box=tipping;
+            tipping=null;
+            box.TippingPending=false;
+            if(moved>0) game.FinishTip(box,moved,rest,tipTarget.site,tipTarget.fitting);
+            else game.CrewNotice(moved==0?"The furnace tray is full.":"Hold the box near the furnace and try again.");
+            crew.LockerSettled(lockerOrder);
         }
 
         // One outstanding move per pilot on the ordered Homes channel. A
@@ -1772,6 +1801,14 @@ namespace Heliopause
         {
             Send(Pack(w=>
             {
+                if(receipt.Tip)
+                {
+                    w.Write((byte)Kind.Tipped); w.Write(receipt.Order); w.Write(receipt.Moved);
+                    if(receipt.Moved<=0) return;
+                    w.Write((byte)receipt.Rest.Length);
+                    foreach(var stack in receipt.Rest) CrewGear.State.Write(w,stack);
+                    return;
+                }
                 w.Write((byte)Kind.Grant); w.Write(receipt.Order);
                 w.Write(receipt.Accepted);
                 if(!receipt.Withdrawal.Empty) CrewGear.State.Write(w,receipt.Withdrawal);
@@ -1809,6 +1846,8 @@ namespace Heliopause
             receipt.Accepted=accepted;
             if(accepted && !put) receipt.Withdrawal=stack;
             Ledger.LockerReceipts[pilot]=receipt;
+            // Tray and receipt reach the disk together, soon after the move.
+            if(accepted) game?.Home.Touch();
             // The next move needs the host's current slots and revision first.
             if(open) Send(Contents(site,locker,store),source);
             return Grant(source,receipt);
@@ -1820,6 +1859,13 @@ namespace Heliopause
             bool accepted=r.ReadBoolean();
             var withdrawal=End(r)?default:CrewGear.State.Stack(r);
             if(!End(r) || !withdrawal.Valid || !accepted && !withdrawal.Empty) return false;
+            if(tipping!=null && number==lockerOrder)
+            {
+                // The box never reached the host. All of its ore is still in it.
+                if(accepted) return false;
+                FinishTip(-1,null);
+                return true;
+            }
             if(pocket<0 || number!=lockerOrder) return true;
             if(accepted && deposit.Empty==withdrawal.Empty) return false;
             var stack=accepted?withdrawal:deposit;
@@ -1842,6 +1888,7 @@ namespace Heliopause
             }
             pocket=-1;
             deposit=default;
+            crew.LockerSettled(number);
             game.Pack.Recount();
             if(!accepted) game.CrewNotice(HomeLedger.Explain(HomeRefusal.Changed));
             game.Pack.ContinueBatch(accepted);

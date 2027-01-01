@@ -11,7 +11,7 @@ export default {
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
   // Runtime/Footing.cs calls SoilMotor.ClearView after crouch and sway.
-  changed: "0528",
+  changed: "0533",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of each planet and moon.",
   action:
@@ -42,11 +42,11 @@ export default {
   },
   sections: [
     {
-      // SoilMotor.cs (IntoBank), Leap.cs (Catch), Hands.cs (Act.Jump).
+      // SoilMotor.cs (IntoBank), ClawRig.cs (ReadClaw), Leap.cs (Catch), Hands.cs (Act.Jump).
       // Runtime/GroundJudge.cs, HomeLedger.cs (Undercuts), GroundTool.cs (Hint).
       heading: "Aim the cut",
       keywords: ["This ground supports a floor", "Dig farther away"],
-      body: `The side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. “This ground supports a floor. Dig farther away” means the hose stopped before it could pull soil from under a building. Aim farther from the floor’s edge and try again.\nTo climb out of a pit up to 2 m deep, walk into the wall and tap Space or Cross. If you can’t reach the rim, step back and dig a ramp. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}Watch the fill bar on the multi-tool or the lamps at the nozzle. When the canister fills, hold the right mouse button to pour. Digging with a full canister wastes the extra soil. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
+      body: `The side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. “This ground supports a floor. Dig farther away” means the hose stopped before it could pull soil from under a building. Aim farther from the floor’s edge and try again.\nTo climb out of a pit up to 2 m deep, walk into the wall and tap Space or Cross. On a high ledge, both hands catch the rim. Wait until you’re up to use the tool again. If you can’t reach the rim, step back and dig a ramp. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}When the claw reads SOIL, check the volume in m³ and the fill bar below it. On a separate hose, watch the lamps at the nozzle. When the canister fills, hold the right mouse button to pour. Digging with a full canister wastes the extra soil. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
       picture: {
         src: "/dig-pit.webp",
         alt: "Grass lines the rim of a round pit. Rock chips fly from the aiming ring at the bottom toward the multi-tool.",
@@ -69,7 +69,7 @@ export default {
       body: "Carry a soil hose, life detector and field monocular. Step away from storage, press Tab and select the hose. Check the two slots marked Free, then click “Combine three tools”. The new tool starts in Dig where the hose was. You keep your soil and Level setting. The three tools weigh 9.7 kg either way.",
       picture: {
         src: "/claw-hand-dig.webp",
-        alt: "The open claw faces a fresh hole in the grass in Dig mode.",
+        alt: "The claw draws earth from a shallow pit. Its screen shows 2.9 m³ of soil.",
       },
     },
     {
@@ -105,7 +105,7 @@ export default {
     {
       // Shore/Strata.hlsl, BasaltFrag.hlsl.
       heading: "Read the pit wall",
-      body: "Look for roots near the rim. Round stones in the soil give way to sharp edges in the rock below. In Vesper’s terrain preview, loose basalt drops into the pit if you dig the soil out from under it. To check a seam, switch to Scan and aim at the exposed rock.",
+      body: "Look for roots near the rim. Below the round stones in the soil, look for cracked layers of rock at the foot of the wall. In Vesper’s terrain preview, loose basalt drops into the pit if you dig the soil out from under it. To check a seam, switch to Scan and aim at the exposed rock.",
       picture: {
         src: "/0522-soil.webp",
         alt: "Seen from inside a pit, a pale layer full of stones lies between dark topsoil and solid rock.",

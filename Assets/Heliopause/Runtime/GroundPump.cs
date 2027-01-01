@@ -77,6 +77,18 @@ namespace Heliopause
             return end.magnitude<=HomeCable.Length;
         }
 
+        (string status,string action,bool motor) pumpReading;
+        string pumpHint;
+
+        string PumpHint(string status,string action=null,bool motor=false)
+        {
+            if(pumpHint!=null && pumpReading==(status,action,motor)) return pumpHint;
+            pumpReading=(status,action,motor);
+            const string load="Pillow tank";
+            if(motor) return pumpHint=$"{status}   {load}   E   {action}";
+            return pumpHint=action==null?$"{load}   {status}":$"{load}   {status}   {action}";
+        }
+
         void PumpTick(Hands hands,float dt)
         {
             ref var kit=ref PumpKit;
@@ -203,7 +215,6 @@ namespace Heliopause
                     return;
                 }
             }
-            const string load="Pillow tank";
             string status=kit.Grams==GroundPump.Capacity?"Tank full":
                 !kit.Laid?(kit.Grams>0?"Hose recovered":"Aim at a seep or hole"):
                 !kit.Plugged?"No power":GroundPumpDrive.Status(game.Drill);
@@ -212,12 +223,12 @@ namespace Heliopause
                 int slot=game.Pack.CanisterSlot;
                 if(slot<0)
                 {
-                    TreePrompt=$"{load}   {status}   Put a canister on your belt to fill it";
+                    TreePrompt=PumpHint(status,"Put a canister on your belt to fill it");
                     return;
                 }
                 ref var can=ref game.Pack.Store.Slots[slot];
                 int grams=Math.Min(kit.Grams,ItemStack.OilCapacity-(int)can.Charge);
-                TreePrompt=$"{load}   {status}   "+(grams>0?"E   Fill canister":kit.Grams==0?"Empty":"Canister full");
+                TreePrompt=PumpHint(status,grams>0?"E   Fill canister":kit.Grams==0?"Empty":"Canister full");
                 if(use && grams>0) Operate(PumpAction.Fill,kit.Site);
             }
             else if(pump)
@@ -225,10 +236,11 @@ namespace Heliopause
                 var action=kit.Plugged?PumpAction.Unplug:kit.Laid?PumpAction.Lift:PumpAction.Pack;
                 string label=action==PumpAction.Unplug?"Unplug":action==PumpAction.Lift?"Lift hose":"Pack pump";
                 bool blocked=!kit.Laid && kit.Grams>0;
-                TreePrompt=blocked?$"{load}   Empty the pillow tank into canisters to pack":$"{status}   {load}   E   {label}";
+                TreePrompt=blocked?PumpHint("Empty the pillow tank into canisters to pack"):
+                    PumpHint(status,label,motor:true);
                 if(use && !blocked) Operate(action,kit.Site);
             }
-            else TreePrompt=$"{load}   {status}";
+            else TreePrompt=PumpHint(status);
         }
 
         // Wire value 32 was placement. Leave it unused for older guests.

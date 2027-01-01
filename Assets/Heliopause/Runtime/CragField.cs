@@ -22,6 +22,22 @@ namespace Heliopause
             internal uint seed;
             internal Task<List<Crag>> work;
             internal List<Crag> crags;
+            // Every rock lies within this reach of the middle, overhang included.
+            internal float reach;
+            internal double East => (x + .5) * CragRule.Side;
+            internal double North => (z + .5) * CragRule.Side;
+
+            internal void Bound()
+            {
+                double most = 0;
+                foreach (var crag in crags)
+                {
+                    double dx = crag.east - East, dz = crag.north - North;
+                    most = Math.Max(most, Math.Sqrt(dx * dx + dz * dz) + crag.Reach);
+                }
+                // A hand's width for rounding, so the edge is never cut short.
+                reach = (float)most + .1f;
+            }
 
             // The slot waits for its last job and unpublishes crags before reuse.
             readonly List<Crag> buffer = new();
@@ -62,6 +78,9 @@ namespace Heliopause
         internal bool Shown = true;
         internal readonly int[] Drawn = new int[CragShapes.Levels];
         internal int Triangles { get; private set; }
+        // Rocks of the last pass: left out with their whole square, and looked at one by one.
+        internal int Skipped { get; private set; }
+        internal int Weighed { get; private set; }
 
         internal CragField(Transform ground, Material basalt)
         {
@@ -121,6 +140,7 @@ namespace Heliopause
                 square.crags.RemoveAll(crag => LandingSite.Clear(World, crag.east, crag.north, crag.Reach) ||
                     Homes.KeepClear(World, crag.east, crag.north, crag.Reach) ||
                     LavaTubes.Around(World, crag.east, crag.north, crag.Reach + 6).active);
+                square.Bound();
             }
             Stand(observer, velocity);
         }
@@ -136,15 +156,15 @@ namespace Heliopause
             const float immediate = 30, near = 35;
             if (standFrame != Time.frameCount) (standFrame, activated) = (Time.frameCount, 0);
             var ahead = Vector3.ClampMagnitude(new Vector3(velocity.x, 0, velocity.z), 400);
-            float Gap(in Crag crag, out float distance)
+            float Gap(double e, double n, float reach, out float distance)
             {
-                var p = new Vector3((float)(crag.east - east), 0, (float)(crag.north - north));
+                var p = new Vector3((float)(e - east), 0, (float)(n - north));
                 float t = ahead.sqrMagnitude > 0 ? Mathf.Clamp01(Vector3.Dot(p, ahead) / ahead.sqrMagnitude) : 0;
                 var eye = new Vector3(p.x - observer.x, 0, p.z - observer.z);
                 // The projected track requests rocks, but only Swift and the pilot
                 // decide which ones cannot wait.
-                distance = Mathf.Sqrt(Mathf.Min(p.sqrMagnitude, eye.sqrMagnitude)) - crag.Reach;
-                return Mathf.Min((p - t * ahead).magnitude - crag.Reach, distance);
+                distance = Mathf.Sqrt(Mathf.Min(p.sqrMagnitude, eye.sqrMagnitude)) - reach;
+                return Mathf.Min((p - t * ahead).magnitude - reach, distance);
             }
             void Retire(int k)
             {
@@ -156,14 +176,18 @@ namespace Heliopause
             for (int k = solid.Count - 1; k >= 0; k--)
             {
                 var (crag, body) = solid[k];
-                if (Gap(in crag, out _) < near + 12 && Standing(in crag)) Pose(in crag, body);
+                if (Gap(crag.east, crag.north, crag.Reach, out _) < near + 12 && Standing(in crag)) Pose(in crag, body);
                 else Retire(k);
             }
+            Skipped = Weighed = 0;
             foreach (var square in squares)
             {
                 if (square.crags == null) continue;
+                // No rock can be nearer than the edge of the circle around them all.
+                if (Gap(square.East, square.North, square.reach, out _) >= near) { Skipped += square.crags.Count; continue; }
+                Weighed += square.crags.Count;
                 foreach (var crag in square.crags)
-                    if (Gap(in crag, out float distance) < near && !HasBody(in crag)) asked.Add((distance, crag));
+                    if (Gap(crag.east, crag.north, crag.Reach, out float distance) < near && !HasBody(in crag)) asked.Add((distance, crag));
             }
             asked.Sort((a, b) => a.distance.CompareTo(b.distance));
             foreach (var (distance, crag) in asked)
@@ -177,7 +201,8 @@ namespace Heliopause
                     float limit = immediate;
                     for (int k = 0; k < solid.Count; k++)
                     {
-                        Gap(solid[k].crag, out float away);
+                        var held = solid[k].crag;
+                        Gap(held.east, held.north, held.Reach, out float away);
                         if (away > limit) (farthest, limit) = (k, away);
                     }
                     if (farthest >= 0) Retire(farthest);

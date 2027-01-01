@@ -2,6 +2,7 @@
 // hp-on8m2 took out five where Swift finds no room near copper.
 // hp-bmpg9 took out one with a rock wall right at the ramp.
 // hp-gvk7s removed seven after checking the rivers and graphite berths.
+// hp-5t5pm removed one that failed the first scan in build 0535.
 namespace Heliopause
 {
     public readonly partial struct LandingSite
@@ -46,7 +47,7 @@ namespace Heliopause
             (-62244, 32824),
             (-69040, -57888),
             (-71404, 34196),
-            (-76892, -108948),
+            (-73308, 43320),
             (-72368, 34088),
             (6612, -96572),
             (-73128, 33644),
@@ -103,7 +104,6 @@ namespace Heliopause
             (-54864, -40892),
             (-87196, 41748),
             (-66660, -52412),
-            (-73308, 43320),
         };
     }
 }

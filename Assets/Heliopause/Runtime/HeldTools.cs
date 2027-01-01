@@ -957,14 +957,14 @@ namespace Heliopause
             Reading=build.DrawingSurvey?build.SurveySize:HomeWheel.Name(build.Kind);
             p.Text(-47,20,sized?$"ROOM  {build.Size.w} x {build.Size.d}":Reading.ToUpperInvariant(),10,White,false,94);
             p.Bar(-47,14,94,.5f,Grid);
-            if(build.Active && (build.Undoing>0 || build.Shutting))
+            if(build.Active && (build.RemovalProgress>0 || build.Shutting))
             {
-                bool removing=build.Undoing>0;
+                bool removing=build.RemovalProgress>0;
                 p.Text(-47,-1,removing?"REMOVING":$"{build.FramesLeft} LEFT",11,White);
                 if(removing)
                 {
                     p.Bar(-47,-18,94,7,Grid);
-                    p.Bar(-47,-18,94*build.Undoing,7,Amber);
+                    p.Bar(-47,-18,94*build.RemovalProgress,7,Amber);
                 }
                 p.Present();
                 return;

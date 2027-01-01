@@ -10,9 +10,13 @@ here=$(cd "$(dirname "$0")" && pwd -P); . "$here/settings.sh"
 words=(--changes "$here/../../Assets/Heliopause/Shore/Resources/Changes.txt"); folder=
 while [[ $# -gt 1 ]]; do
     case $1 in
-        --launchers) words+=(--launcher-windows "$2/HeliopauseSetup.exe" --launcher-mac "$2/Heliopause Launcher.app");;
+        --launchers) words+=(--launcher-windows "$2/HeliopauseSetup.exe")
+            if [[ $HELIOPAUSE_MAC == 1 ]]; then words+=(--launcher-mac "$2/Heliopause Launcher.app"); fi;;
+        --mac)
+            [[ $HELIOPAUSE_MAC == 1 ]] || { echo '--mac conflicts with HELIOPAUSE_MAC=0' >&2; exit 2; }
+            words+=("$1" "$2");;
         --to) folder=$2;;
-        --mac|--windows|--build|--needs|--changes|--anew|--again) words+=("$1" "$2");;
+        --windows|--build|--needs|--changes|--anew|--again) words+=("$1" "$2");;
         *) echo "Unknown option $1" >&2; exit 2;;
     esac
     shift 2

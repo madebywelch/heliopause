@@ -44,7 +44,7 @@ namespace Heliopause
 
     internal struct CrewWelcome
     {
-        internal const int Layout=12;
+        internal const int Layout=13;
         // Six bytes per berth, up to 4095, plus the ground survey and header.
         internal const int Capacity=32*1024;
         internal static Quest StartingQuest(Quest pin) => pin switch
@@ -54,7 +54,7 @@ namespace Heliopause
             _ => Quest.Iron
         };
 
-        internal int Number,Dock,Terrain,QuestPin;
+        internal int Number,Dock,Terrain,QuestPin,GravityRevision;
         // The seat was kept. Go on as before.
         internal bool Resumed, Creative;
         // The graphite beside the first landing. Both must dig in the same rock.
@@ -99,6 +99,7 @@ namespace Heliopause
             for(int i=0;i<m.Berths.Length;i++) CrewSession.CrewSeat.Berth(w,ref m.Berths[i]);
             for(int i=0;i<m.Ground.Length;i++) w.Raw(ref m.Ground[i]);
             w.Int(ref m.QuestPin,0,(int)Quest.Copper);
+            w.Int(ref m.GravityRevision,0,BinarySystem.CurrentGravity);
         }
     }
 
@@ -189,7 +190,7 @@ namespace Heliopause
 
         // Host. Anything malformed before admission costs only that socket.
         internal void Greet(int socket,byte[] packet,string build,uint protocol,double work,double upload,
-            uint seed,double epoch,double weatherLead,Landings land,Quest pin)
+            uint seed,double epoch,double weatherLead,Landings land,Quest pin,double now)
         {
             var pending=waiting[socket];
             if(packet[0]!=(byte)Kind.Hello) { waiting.Remove(socket); output.Reject(socket,"Malformed greeting."); return; }
@@ -215,7 +216,7 @@ namespace Heliopause
             if(number==0) known.Add(identity,number=++issued);
             var sites=land.Sites;
             var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Creative=Creative,BaySchist=Strata.BaySchist,StandingSchist=Strata.StandingSchist,Seed=seed,Epoch=epoch,Weather=weatherLead,
-                QuestPin=(int)pin,Terrain=land.Terrain,Berths=sites,Ground=land.Survey() };
+                QuestPin=(int)pin,GravityRevision=BinarySystem.GravityRevision,Terrain=land.Terrain,Berths=sites,Ground=land.Survey() };
             w=large.Write();
             w.Bits((byte)Kind.Welcome,8);
             CrewWelcome.Walk(w,ref welcome);
@@ -226,6 +227,8 @@ namespace Heliopause
                 return;
             }
             output.Admit(socket);
+            // A cold guest builds the world before sending cargo and its first pose.
+            pending.Deadline=now+LoadTimeout;
             pending.Pilot=resumes ? Find(number) : NewPilot(number,dock,hello.Name);
             if(!resumes) pending.Pilot.GuestKey=hello.Name;
             pending.Pilot.Ship=hello.Ship;
@@ -277,7 +280,7 @@ namespace Heliopause
                 if(protocol!=0) return protocol;
                 var text=new StringBuilder();
                 text.Append($"worlds {OceanWorld.WorldCount} roster {CrewSeat.Layout} frame {CrewFrame.Layout} ");
-                text.Append($"request {CrewRequest.Layout} welcome {CrewWelcome.Layout} ");
+                text.Append($"request {CrewRequest.Layout} welcome {CrewWelcome.Layout} gravity {BinarySystem.DefaultGravity} ");
                 text.Append($"cargo {CargoLayout} ");
                 foreach(var ship in ShipType.All) text.Append($"ship {ship.Id} {ship.Name} ");
                 text.Append($"snapshot {CrewSnapshots.Layout} {CrewChange.Layout} ");
@@ -423,6 +426,11 @@ namespace Heliopause
                 return true;
             }
             if(differing!=0) Debug.Log($"Crew ground matches. {differing} samples differ, at most {worst*1000:F3} mm.");
+            if(!UseGravity(welcome.GravityRevision))
+            {
+                Fail("This crew flight belongs to a different version of Vesper.");
+                return true;
+            }
             if(Returning)
             {
                 if(!Resumed(welcome)) Fail("The host did not keep this seat. Join again.");
@@ -443,6 +451,14 @@ namespace Heliopause
     public readonly partial struct LandingSite
     {
         internal static Vector2Int[] Berths { get; private set; }=Array.Empty<Vector2Int>();
+
+        // Ride moves the local frame to the captain but Current stays with the parked ship.
+        internal static LandingSite ForDeck(CrewSession session)
+        {
+            if(!session.Visiting) return Current;
+            int dock=session.Pilot(session.Me.Aboard)?.Dock??-1;
+            return (uint)dock<Berths.Length?crew[dock]:default;
+        }
 
         internal static bool Blocks(int berth,in CrewFrame ship) => CrewCoordinates.Valid(ship) && !ship.Orbit && ship.World==crew[berth].World &&
             Place.Distance(Place.Of(ship),new Place(ship.World,crew[berth].East,crew[berth].North,crew[berth].Deck))<35;

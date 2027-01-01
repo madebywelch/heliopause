@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using UnityEngine;
 using static Heliopause.OceanWorld;
 
@@ -11,7 +12,7 @@ namespace Heliopause
     // their own ships ploughed and the bites their pilots would like to take.
     // The host checks each, gives it a place in the one order of GroundLog and
     // sends the same record to everybody, the author included, who sees it only
-    // then. A late join gets the order from its start. What a cutter brought up
+    // then. A late join can start at a settled block snapshot. What a cutter brought up
     // stays on the host's account of that pilot, who gets a copy to read. A
     // still world sends nothing.
     internal sealed class CrewTerrain : CrewReplica
@@ -23,9 +24,19 @@ namespace Heliopause
         const float Rate=4, Burst=12;
         const byte Slip=0x80;       // Marks a receipt, which is not part of the order
 
+        const byte Image=GroundChange.Version|0x40;
+        internal const int ImageHead=13;
+        const int Page=4096, Threshold=512;
+        // Nearby arrivals share immutable bytes, each followed by its own tail.
+        Task<byte[]> snapshot;
+        int through;
+        MemoryStream partialImage;
+        int expected, total;
+
         sealed class Cursor
         {
-            internal int sent,historyEnd;
+            internal int sent, historyEnd, through, offset;
+            internal Task<byte[]> image;
             internal uint request, issued;
             internal int judging;
             internal readonly Queue<(uint number,byte[] bytes)> receipts=new();
@@ -67,14 +78,16 @@ namespace Heliopause
 
         internal void Interrupted()
         {
+            partialImage?.Dispose();
+            partialImage=null;
             interrupted=Submitted;
             pending.Clear();
             game.Cutter.Interrupted();
         }
 
-        bool Submit(int size,Action<BinaryWriter> body)
+        bool Submit(int size,Action<BinaryWriter> body,bool mining=false)
         {
-            if(Host || crew.Returning || crew.Visiting || pending.Count>=16) return false;
+            if(Host || crew.Returning || crew.Visiting && !mining || pending.Count>=16) return false;
             using var bytes=new MemoryStream(size);
             using var w=new BinaryWriter(bytes);
             w.Write(++Submitted);
@@ -109,6 +122,8 @@ namespace Heliopause
 
         internal bool Propose(int world,GroundChange change)
         {
+            // A visitor still carries their own cutter and pack. The host checks
+            // reach from their feet on the current deck and replies to the miner.
             // Terrain normally publishes before Gear. Announce a newly drawn tool
             // before numbering its first stroke so that stroke belongs to it.
             crew.Get<CrewGear>()?.Tick(0,true);
@@ -117,7 +132,7 @@ namespace Heliopause
                 w.Write((byte)world);
                 change.Write(w);
                 w.Write(known);
-            });
+            },mining:change.Filter>=Matter.Quartz);
         }
 
         // What he pours from here on starts on the ground that he sees now.
@@ -169,8 +184,23 @@ namespace Heliopause
             // the cursor its callback captured, including its outstanding slips.
             bool returning=cursors.ContainsKey(peer);
             var cursor=Track(peer);
-            cursor.sent=0;
+            cursor.sent=cursor.offset=0;
             cursor.historyEnd=GroundLog.Order.Count;
+            cursor.image=null;
+            // A returning pilot already has a prefix and may have local
+            // requests in flight. Keep the usual duplicate-skipping replay.
+            if(!returning && GroundLog.Order.Count>=Threshold)
+            {
+                if(snapshot==null || GroundLog.Order.Count-through>=Threshold)
+                {
+                    through=GroundLog.Order.Count;
+                    var raw=GroundLedger.Snapshot();
+                    if(raw.Length<=GroundLedger.MaxImage) snapshot=Task.Run(()=>GroundLedger.Compress(raw));
+                    else { raw.Dispose(); snapshot=null; }
+                }
+                cursor.image=snapshot;
+                cursor.through=through;
+            }
             cursor.gap=returning;
             Send(BitConverter.GetBytes(cursor.request),peer);
             foreach(var slip in cursor.receipts) Send(slip.bytes,peer);
@@ -187,6 +217,24 @@ namespace Heliopause
 
         void Flush(int peer,Cursor cursor)
         {
+            if(cursor.image!=null)
+            {
+                if(!cursor.image.IsCompleted || crew.Listener(peer) is not { } member || !crew.CanReplay(member,Channel)) return;
+                var image=cursor.image.Status==TaskStatus.RanToCompletion?cursor.image.Result:null;
+                if(image!=null && image.Length<=GroundLedger.MaxImage)
+                {
+                    var packet=Slice(image,cursor.through,cursor.offset);
+                    crew.Publish(this,crew.Endpoint,packet,peer,true);
+                    cursor.offset+=packet.Length-ImageHead;
+                    if(cursor.offset<image.Length) return;
+                    cursor.sent=cursor.through;
+                    // What was dug during the transfer is history too.
+                    cursor.historyEnd=GroundLog.Order.Count;
+                    cursor.image=null;
+                    return;
+                }
+                cursor.image=null; // The original order remains available.
+            }
             int n=Math.Min(Batch,GroundLog.Order.Count-cursor.sent);
             if(n<=0) return;
             using var bytes=new MemoryStream(Head+n*GroundRecord.Most);
@@ -198,6 +246,40 @@ namespace Heliopause
             bool history=cursor.sent<cursor.historyEnd;
             cursor.sent+=n;
             crew.Publish(this,crew.Endpoint,bytes.ToArray(),peer,history);
+        }
+
+        internal static byte[] Slice(byte[] image,int end,int offset)
+        {
+            int n=Math.Min(Page,image.Length-offset);
+            var packet=new byte[ImageHead+n];
+            using var writer=new BinaryWriter(new MemoryStream(packet));
+            writer.Write((byte)Image);
+            writer.Write(end);
+            writer.Write(image.Length);
+            writer.Write(offset);
+            writer.Write(image,offset,n);
+            return packet;
+        }
+
+        Verdict PageIn(BinaryReader r,int length)
+        {
+            int n=length-ImageHead;
+            if(Known!=0 || n<=0 || n>Page) return Verdict.Malformed;
+            int end=r.ReadInt32(), size=r.ReadInt32(), offset=r.ReadInt32();
+            if(end<1 || size<n || size>GroundLedger.MaxImage || offset<0 || offset>size-n) return Verdict.Malformed;
+            if(partialImage==null)
+            {
+                if(offset!=0) return Verdict.Malformed;
+                partialImage=new MemoryStream();
+                expected=end;
+                total=size;
+            }
+            if(end!=expected || size!=total || offset!=partialImage.Length) return Verdict.Malformed;
+            partialImage.Write(r.ReadBytes(n),0,n);
+            if(partialImage.Length<total) return Verdict.Applied;
+            using var bytes=partialImage;
+            partialImage=null;
+            return GroundLedger.InstallSnapshot(bytes,end)?Verdict.Applied:Verdict.Malformed;
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)
@@ -226,6 +308,8 @@ namespace Heliopause
             if(source!=0 || length<Head) return Verdict.Malformed;
             byte version=reader.ReadByte();
             if(version==(GroundChange.Version|Slip)) return length is >=Receipt and <=Receipt+Words && Read(reader,(int)length-Receipt) ? Verdict.Applied : Verdict.Malformed;
+            if(version==Image) return PageIn(reader,(int)length);
+            if(partialImage!=null) return Verdict.Malformed;
             int count=reader.ReadByte(), start=reader.ReadInt32();
             if(version!=GroundChange.Version || count is <1 or >Batch || start<0 || start>Known ||
                 length<Head+count*GroundRecord.Least || length>Head+count*GroundRecord.Most) return Verdict.Malformed;

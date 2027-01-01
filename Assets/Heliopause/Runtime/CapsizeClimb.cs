@@ -59,7 +59,9 @@ namespace Heliopause
         // Keep walking into that lip to take it just like an edge on shore.
         const float SillDelay=.12f;
         float againstSill,lastPush;
-        internal float BoardingProgress => againstSill/SillDelay;
+        // The sill check is shorter than a tap. Show only the climb it commits to.
+        float climbLength,climbed;
+        internal float BoardingProgress => boarding && climbLength>0 ? Mathf.Clamp01(climbed/climbLength) : 0;
         bool BoardSwift(Vector3 travel,bool supported,float dt)
         {
             var p=body.position;
@@ -92,6 +94,13 @@ namespace Heliopause
             edge.Out=Vector3.up;
             edge.Ahead=inward;
             leg=0;
+            climbed=climbLength=0;
+            var from=p;
+            foreach(var point in edge.Way)
+            {
+                climbLength+=Vector3.Distance(from,point);
+                from=point;
+            }
             sill=boarding=true;
             sky=false;
             game.sounds.Scrape(.4f);
@@ -254,7 +263,9 @@ namespace Heliopause
                     if(stance>=1) leg=edge.Way.Count;
                     return;
                 }
-                left-=(to-body.position).magnitude;
+                float distance=(to-body.position).magnitude;
+                if(boarding) climbed+=distance;
+                left-=distance;
                 body.position=to;
                 if((to-edge.Way[leg]).sqrMagnitude>1e-8f) return;
                 leg++;

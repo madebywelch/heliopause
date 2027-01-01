@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0528",
+  changed: "0535",
   related: [
     "vesper",
     "ochre",
@@ -60,7 +60,7 @@ export default {
       // Footing.cs and GravityMotor.cs (AlongSwift), DoorHabits.cs (HelmBrace), Expedition.cs, SwiftModel.cs.
       heading: "Leave Swift and climb back aboard",
       keywords: ["side hatch", "boarding", "stuck on steps", "walking in place"],
-      body: "After landing, press F or Triangle to stand. If the inner doorway is clear, you face the side door. If you face the control for a closed inner door, press E or Square to open it. Walk to the side door and press E or Square if it’s closed. Wait for the steps to unfold, then walk down. Look under the landing feet for prints in soft soil. Bare rock stays unmarked. To reach the stern, turn along the hull. You can run past the rear engine and keep the path in sight.\nAt night, look for the light on the sill and both steps. You can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.",
+      body: "After landing, press F or Triangle to stand. If the inner doorway is clear, you face the side door. If the helm door is shut, aim anywhere on it and tap E or Square. A red light on the switch means you need a suit on the other side. Walk to the side door and press E or Square if it’s closed. Wait for the steps to unfold, then walk down. Look under the landing feet for prints in soft soil. Bare rock stays unmarked. To reach the stern, turn along the hull. You can run past the rear engine and keep the path in sight.\nAt night, look for the light on the sill and both steps. You can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.",
       picture: {
         src: "/0515-porch.webp",
         alt: "A lamp above Swift’s open door lights the sill and both orange-edged steps at night.",
@@ -132,13 +132,13 @@ export default {
       },
     },
     {
-      // Runtime/HullPuncture.cs, DoorHabits.cs (DoorSealHint), Expedition.cs (BraceFrame).
+      // Runtime/HullPuncture.cs, OpenHold.cs (DoorLoad), DamageSurvey.cs, Expedition.cs (BraceFrame).
       heading: "Is the side door sealed?",
       keywords: ["dent", "No repair made", "Seal lost", "Door torn"],
-      body: "A dent can still hold air. Aim at the closed side door and look for “Door sealed”. At “Brace frame”, press F or Triangle. “Frame braced” confirms the repair to the frame. Keep looking at the door to check for a leak.\nClose the door before spraying. For “Seal lost”, spray foam along the seal. For “Door torn”, spray into the tear. Check again after opening and closing the door. If it says “Hull still leaks”, hold O to find the other holes.",
+      body: "Check the flight panel for SEAL LOST. At the side door, press F or Triangle at “Brace frame”. “Frame braced” confirms the frame repair. Hold O to check for holes.\nClose the door before spraying. For DOOR BENT, spray foam along the seal. For DOOR TORN, spray into the tear. Check again after opening and closing the door.",
       picture: {
         src: "/0499-tear.webp",
-        alt: "The prompt reads “Frame braced · Door torn · Foam the tear”. Below it, a close-up shows the torn metal.",
+        alt: "A jagged tear curls out of the metal below the seam in Swift’s door.",
       },
     },
     {
@@ -184,12 +184,13 @@ export default {
     },
     {
       // Tools/Blender/swift/ship.py (inside), cabinwork.py (bulkhead).
-      heading: "Diving",
+      // Expedition.cs (SoftSink, SinkWaits), ProximityFlight.cs.
+      heading: "Landing on water and diving",
       keywords: ["ship float", "water landing"],
-      body: "Swift floats on water. Flying solo, close the side door and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks.",
+      body: "Over open water, stop moving sideways and forward or back. Leave the legs up. Hold C or L2 alone until Swift touches the water, then release to float. Flying solo, close the side door and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks.",
       picture: {
         src: "/cabin.webp",
-        alt: "A dark seam curves around the smooth cream wall above Swift’s bunk. An orange suit hangs beside the pillow.",
+        alt: "A dark cabin suit hangs beside two empty hangers on Swift’s rail.",
       },
     },
     {
@@ -237,7 +238,7 @@ export default {
       body: "Hold W with the limiter at MAX to aim for cruise speed low over Vesper. All five ships share that target and can fly faster in level flight high in the atmosphere. At steady power the cabin quiets after 45 seconds. By a minute, engine sound can fall to a quarter. Change power or boost to hear it return.",
       picture: {
         src: "/swift-fans.webp",
-        alt: "Cream arms with darker centres support the green fan pods beside Swift’s hull.",
+        alt: "Screws hold plates to the arms around Swift’s green fan pod beside the open door.",
       },
     },
   ],

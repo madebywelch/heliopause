@@ -3982,6 +3982,7 @@ namespace Heliopause
             {
                 Helmet(false);
                 if(Only is "home-hour-robert" or "home-hour-oil") deadline+=1800;
+                if(Only=="power-sleeves") yield return RimHold(default,default);
                 HomeViews.resizeBoard=Resize;
                 HomeViews.grabBoard=Grab;
                 (HomeViews.screen,HomeViews.keepsake,HomeViews.folder)=(GameViewTarget,Save,Folder);

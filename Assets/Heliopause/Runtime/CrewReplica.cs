@@ -92,7 +92,7 @@ namespace Heliopause
 
         internal static readonly Channel[] Contract=
         {
-            new("Terrain",Flow.Log,Writer.Host,6,(c,g)=>new CrewTerrain(c,g)),
+            new("Terrain",Flow.Log,Writer.Host,7,(c,g)=>new CrewTerrain(c,g)),
             new("Plants",Flow.Log,Writer.Host,8,(c,g)=>new CrewPlants(c,g)),
             new("Mortality",Flow.Log,Writer.Host,5,(c,g)=>new CrewMortality(c,g)),
             new("Wildlife",Flow.Stream,Writer.Owner,16,(c,g)=>new CrewWildlife(c,g)),
@@ -106,7 +106,7 @@ namespace Heliopause
             new("Cells",Flow.State,Writer.Host,3,(c,g)=>new CrewCells(c,g)),
             new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g),float.PositiveInfinity),
             new("Tread",Flow.Log,Writer.Host,2,(c,g)=>new CrewTread(c,g)),
-            new("Homes",Flow.Log,Writer.Host,24,(c,g)=>new CrewHomes(c,g)),
+            new("Homes",Flow.Log,Writer.Host,25,(c,g)=>new CrewHomes(c,g)),
             new("Chat",Flow.Log,Writer.Host,2,(c,g)=>new CrewChat(c,g)),
             new("Crane",Flow.State,Writer.Owner,4,(c,g)=>new CrewCrane(c,g),250),
             new("Foam",Flow.Log,Writer.Owner,3,(c,g)=>new CrewFoam(c,g)),
@@ -270,8 +270,20 @@ namespace Heliopause
                 facts.Keep(packet[1],channels[packet[1]].Slot(payload),source,packet,channels[packet[1]].Apart(payload));
                 return;
             }
-            // Animals, fish and boot prints are only ever used by someone who
-            // stands close to whoever sent them. Logs go to everybody.
+            // Both streams follow the same direct owner. Membership and
+            // delivery limits can change between packets in one survey.
+            if(channels[packet[1]] is CrewWildlife or CrewMarine)
+            {
+                int node=core.interest.AnimalFollowers(source);
+                while(node!=0)
+                {
+                    int peer=core.interest.TakeFollower(ref node);
+                    if(core.members.TryGetValue(peer,out var member) && core.Joined(member) && !arriving.Contains(peer) &&
+                        core.interest.Apart(peer,source)<row.Reach && channels[packet[1]].Wanted(peer,source)) Deliver(peer,packet);
+                }
+                return;
+            }
+            // Boot prints stay nearby. Logs go to everybody.
             bool near=row.Flow==Flow.Stream;
             foreach(var entry in core.members)
                 if(entry.Key!=source && core.Joined(entry.Value) && !arriving.Contains(entry.Key) &&

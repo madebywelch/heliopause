@@ -22,6 +22,8 @@ source "$HOME/heliopause-tools/env"
 
 The output contains `HeliopauseSetup.exe` and `Heliopause Launcher.app`. The Mac app gets a local signature unless `SIGN_AS` names a Developer ID identity. Building a client does not publish anything.
 
+For Windows alone, export `HELIOPAUSE_MAC=0` before running `build.sh` and `publish.sh`. The build needs Rust with the `x86_64-pc-windows-gnullvm` target and llvm-mingw on PATH. It skips Apple tools. The publisher takes only the EXE from `--launchers` even if an old app remains there, and refuses `--mac`. Use the Windows feed only. The shell publisher still reads the signing key from Keychain. Leave the setting unset or use `1` for both targets.
+
 Windows and Mac read separate feeds, so a release for one cannot disturb the other. The Mac feed lies below the Windows one. Build the Mac app with its address and leave the installer from that run aside:
 
 ```sh

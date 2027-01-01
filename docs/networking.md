@@ -82,6 +82,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Terrain, planets, sun, weather, snow in the air and on everything, sea, orbital rocks | Nobody. Derived. | Seed and clock, once. Ground heights are compared at the door. |
 | Plant sites and ages, animal identities, prices | Nobody. Derived. | Not sent |
 | Footprint shape, tyre marks, springs, breath, clouds, sound | Nobody. Derived. | Never sent |
+| Gravity revision | Host | One padding bit in Welcome on join and reconnect, zero added bytes and zero bytes per second. Each machine computes pull from world and altitude before predicting motion. A saved crew keeps its revision. A different revision cannot resume a saved ship or a live connection. Leaving restores the previous setting. |
 | Session time, pilot numbers, landing sites | Host | Welcome, then a probe once a second |
 | Party, boarding, names, landings, test weather front | Host | Roster, one record per pilot, when that record changes |
 | Changes to the ground, felled trees, deaths | Host. Guests ask. | Log |
@@ -139,6 +140,8 @@ decision through reconnect. A process restart loses that receipt.
 **Cargo.** The captain sends the landed flag and box count (6 bits), then a 12-bit length and up to 2048 bytes of JSON per box. The host relays the same data in the roster. Placement and contents come from the captain. Neither the clock nor the seed reconstructs them. A visitor keeps their own account. The save returns a visitor's box to the hold and restores a captain's own carried box to their hands.
 
 **Full holds at join.** The host queues references to the encoded seats and cargo for each publication. It sends a roster page only with positive link credit and less than 32 KiB waiting on the socket. A page targets 32 KiB and can take one larger seat within the 64 KiB payload limit. The whole frame counts against future credit. This uses the existing token bucket and socket feedback (see [RFC 3290 Appendix A](https://www.rfc-editor.org/rfc/rfc3290#appendix-A)). Each link can retain up to 16 MiB of estimated roster and ordered message data before disconnecting. Clock probes continue. Fresh snapshots and facts wait, and reliable messages follow the publications they depend on. The guest applies seats, cargo, berths and weather together after the last page validates. No extra wire fields. At 301 seats with 24 boxes each, even 600 bytes per box means 4,334,400 bytes before framing. At a 41,667 B/s share this takes over 100 seconds.
+
+**Furnace tray orders (Homes 25).** One open order per guest, either a pocket or a tipped ore box, with a random 8 byte number. The host keeps the last answer per pilot hash with the homes. A guest without an answer asks for it by number every 1.5 s and after a rejoin, 9 bytes before framing. An unknown number is recorded as refused before the ore goes back, so a late request cannot pay twice. A tip costs 8 bytes more each way than before. Nothing follows from seed or clock. A host crash still loses up to 5 s of answered orders and up to 20 s of ground, while the guest keeps the ore.
 
 **Old crew flights.** The host keeps pilot numbers by a hash of each greeting secret. Continue settles old orders locally. Only unpaid claims from old flights can still travel, in 26-byte settlement messages between the captain, host and helper. The host checks a guest captain's claim against saved work and consumes the proof once. The helper saves the balance and receipt before confirming. Reconnecting resends outstanding claims. Moving cargo creates no proof or payment. Message 10 and freight actions 0, 3 and 4 are retired.
 
@@ -208,7 +211,7 @@ Earlier send-only soak with simulated players around the host code and real sock
 | 100 | 16 KB/s | 13 Mbit/s | 1.3 ms |
 | 300 | 25 KB/s | 59 Mbit/s | 6.7 ms |
 
-From 175 listeners on, the host makes their lists and writes their snapshots on up to eight threads. Poses are taken in first and stand still until all are done, and the game thread sends everything in the usual order, so each line carries the same bytes as with one thread. Below that one thread is faster. Each listener's list is made anew at its own moment of every half second. On one square with 300 the busiest round used to make 189 lists and now makes 41. When somebody arrives, all lists are still made at once.
+From 175 listeners on, the host makes their lists, writes their snapshots and picks their kept facts on up to eight threads. After the channels update, each worker selects references to existing fact packets against the listener’s remaining budget, including four bytes per packet for framing. Poses are taken in first and stand still until all are done, and the game thread sends everything in the usual order, so each line carries the same bytes as with one thread. Below that one thread is faster. Each listener's list is made anew at its own moment of every half second. On one square with 300 the busiest round used to make 189 lists and now makes 41. When somebody arrives, all lists are still made at once.
 
 Real copies of the game on one busy Mac Studio, without a picture. Every guest has a home line of 20, 60 or 120 ms with jitter and resent pieces. Three walk together, two or more ride trikes, some hover and some are 1 to 2.5 km away.
 
@@ -225,7 +228,7 @@ Build 0529 with hp-5yh65. These are code limits and calculated shares. The colum
 
 | Place and limit | Guest 101 | Guest 301 | What happens at the boundary |
 | --- | --- | --- | --- |
-| CrewTransport pending calls, 64 raised to 320 | Fits a simultaneous wave | Fits | Next caller displaces oldest unadmitted socket. OS backlog may be smaller. Handshake gets 5 s, joining gets 15 s. |
+| CrewTransport pending calls, 64 raised to 320 | Fits a simultaneous wave | Fits | Next caller displaces oldest unadmitted socket. OS backlog may be smaller. Handshake gets 5 s, greeting gets 15 s. After acceptance the host allows 60 s for the guest to load and send cargo and a first pose. |
 | CrewLimits upload, default 12,500,000 B/s, floor 12,000 per guest | Needs 1,212,000 total | Needs 3,612,000 total | Below the floor a new call gets Full. Each link tops out at 64,000 B/s. |
 | CrewLimits.Learn and Admits, 4 ms with pilot, 12 ms without | Same threshold | Same threshold | Full at threshold, held seats can resume. At 60 Hz the estimate rises at most 1/120 ms per update. Sustained overload can precede refusal by seconds. |
 | CrewDoor and CrewRoster, 16-bit pilot, deck, party and dock references | Fits | Fits | New identities consume numbers for the session. After 65,535 the welcome cannot encode a new number. Ship type uses a byte independently. |

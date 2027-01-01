@@ -171,6 +171,7 @@ struct CloudColumn
     float base, depth;       // condensation level and height of the heads
     float deep, sheet, full; // tower, layered deck, how closely it may fill
     float great, melt;       // inside a great storm, and where it feeds its ice
+    float fray, tail;        // how ragged the rim of a low heap is, and Heap.tail
     float3 place;            // CloudStormAt
     CloudStorms storms;
     float4 broad, shape;     // swells of ten kilometres, heads of one to three
@@ -253,7 +254,7 @@ CloudColumn CloudColumnAt(CloudPlace p, float humidity)
     float3 stray = _CloudLee.xyz*(fall*.55-5200*aloft*sqrt(aloft))+(c.broad.gbr-.5)*(5200*loft)
                  + (CloudShape(p.air,7900,max(p.see,220)).gbr-.5)*(700+1500*smoothstep(fair,fair+1500,p.y));
     float4 map = CloudMap(p.surface+stray,p.see,700*smoothstep(fair-400,fair+2200,p.y));
-    c.great = c.melt = 0;
+    c.great = c.melt = c.fray = c.tail = 0;
     c.trunk = 1e5;
     // Air sinks round every storm, so what stands beside one stays low.
     float core = 0, calm = Most(StormForce()*smoothstep(62,34,c.storms.away));
@@ -504,6 +505,17 @@ float CloudAway(CloudColumn c, float mass, float hn, float y, float reach)
     return min(max(away,c.arid),max(slope,c.trunk));
 }
 
+// How deep the wind may tear the rim of a low heap so far inside its outline. Dry air
+// eats the lee side first and leaves the middle whole: Heymsfield, Johnson and Dye 1978,
+// Observations of moist adiabatic ascent in northeast Colorado cumulus congestus clouds.
+float HeapFray(CloudColumn c, float mass)
+{
+    return c.fray*lerp(.45,1.05,smoothstep(-.35,.85,c.tail))*smoothstep(1,.15,mass);
+}
+
+// The same for the light, which reads no threads: what they take on the whole.
+float HeapTorn(CloudColumn c, float mass) { return mass-.45*HeapFray(c,mass); }
+
 // The skin of a cloud, for a point so far inside its outline and so high up in it.
 CloudPoint CloudSkin(CloudColumn c, CloudPlace p, float mass, float hn, float clear)
 {
@@ -511,6 +523,9 @@ CloudPoint CloudSkin(CloudColumn c, CloudPlace p, float mass, float hn, float cl
     float4 shape = c.shape;
     float3 air = p.air;
     float see = p.see;
+    // Draw the noise out along the wind behind the middle of a heap. Measured from
+    // that middle, so the stretch stays as small as the heap. Nought elsewhere.
+    air -= _CloudTrade.xyz*(.55*smoothstep(-.2,.6,c.tail)*c.tail*c.depth);
     o.extinction = 0; o.sky = o.albedo = o.relief = 1;
     o.clear = clear;
     float lod = clamp(log2(max(see,1)/92),0,6);
@@ -530,6 +545,10 @@ CloudPoint CloudSkin(CloudColumn c, CloudPlace p, float mass, float hn, float cl
         float knobs = lerp(1,lerp(.25,1.2,smoothstep(.36,.64,c.broad.a)),smoothstep(40,110,see));
         mass += (bulk.b-.33)*knobs*lerp(.85,.40,c.deep)*lerp(.35,1,saturate(hn*3))*lerp(1,.6,crown)
               * (1-.7*smoothstep(2,5,lod))*smoothstep(-.02,.16,mass);
+        // The coarse threads tear gaps into the rim of a small heap, and a veil is
+        // left in them. Without it each hung there as a closed ball of cotton.
+        float whole = mass;
+        mass -= HeapFray(c,mass)*smoothstep(.52,.82,.3*fine.r+.7*bulk.r);
         float profile = saturate((mass+.05+blur)*1.9/(1+6*blur));
         float wisp = lerp(fine.g,fine.r,profile);
         float root = sqrt(sqrt(profile));
@@ -548,12 +567,16 @@ CloudPoint CloudSkin(CloudColumn c, CloudPlace p, float mass, float hn, float cl
         }
         eat = lerp(eat,.30,smoothstep(110,300,see));
         o.relief = lerp(1.18,.66,smoothstep(.05,.80,eat));
-        float body = sqrt(saturate((profile-eat)/max(.05,1-eat)));
+        float body = saturate((profile-eat)/max(.05,1-eat));
+        body = lerp(sqrt(body),body*lerp(1,body,.5),c.fray);
         // The rim thins out into nothing: a veil of damp air round the solid
         // part, most of it underneath and torn by the noise. Whole, its outer
         // skin showed as a soap bubble round every small cloud.
         float haze = saturate((mass+.10)/.34)*smoothstep(.35,.70,rag+.5*(fine.r-.5))*(1-c.deep)*(1-smoothstep(60,200,see));
         body = max(body*lerp(1,smoothstep(0,.5,body),near*(1-c.deep)),haze*haze*(.11-.066*saturate(hn*2))*(.3+1.4*rag*rag));
+        float film = saturate((whole+.12)/.40);
+        body = max(body,c.fray*film*film*lerp(.06,.15,smoothstep(-.35,.85,c.tail))
+                        *smoothstep(.58,.88,.55*fine.r+.45*bulk.r+.3*(rag-.5)));
         // Water condenses from nothing at the foot and thickens on the way up,
         // faster in some places than in others: pouches, shreds and hollows.
         float hang = (1-saturate((.6*shape.g+.4*shape.a-.25)*2))*lerp(95,260,c.deep)*(1+.75*c.great);
@@ -670,6 +693,9 @@ CloudColumn HeapColumn(CloudPlace p, float share, float level, out Heap h)
         c.cover += .35*c.deep;
     }
     c.base = HeapFoot; c.depth = h.depth;
+    // Towers keep firmer edges. From high up the noise is too coarse for threads.
+    c.tail = h.tail;
+    c.fray = lerp(1,.45,smoothstep(700,1700,h.depth))*(1-c.deep)*smoothstep(300,110,p.see);
     c.lid = HeapLid; c.trunk = 1e5;
     return c;
 }
@@ -680,7 +706,7 @@ float HeapBulk(CloudPlace p, float share)
     Heap h;
     CloudColumn c = HeapColumn(p,share,1,h);
     if (h.mass<=-.5 || h.hn<=0) return 0;
-    return CloudThick*.8*saturate((HeapOutline(h,c.shape)-.06)*3.4)*smoothstep(0,.05,h.hn);
+    return CloudThick*.8*saturate((HeapTorn(c,HeapOutline(h,c.shape))-.06)*3.4)*smoothstep(0,.05,h.hn);
 }
 
 // Where on the tangent plane a cell stands. The inverse of LightCell.

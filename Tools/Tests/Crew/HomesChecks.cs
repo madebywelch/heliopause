@@ -213,6 +213,56 @@ namespace Heliopause
             yield return Sync("locker-transfers");
         }
 
+        // The answer to a tipped box can be lost with the line, and so can the
+        // question. Three lumps stay three, in the tray and the box together.
+        IEnumerator LostTips(HomeSite site,ushort id)
+        {
+            var homes=crew.Get<CrewHomes>();
+            var iron=Stuff.Lump(Matter.Iron,.75f);
+            if(IsHost)
+            {
+                var ledger=game.Home.Ledger;
+                string pilot=crew.LockerPilot(guest);
+                ledger.LockerReceipts[pilot]=new HomeRecord.LockerReceipt { Pilot=pilot, Order=78, Accepted=true, Tip=true, Moved=2, Rest=new[]{iron} };
+                var saved=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(ledger,game.FreightPeer,game.Home)));
+                var kept=Array.Find(saved.LockerReceipts,r => r.Pilot==pilot);
+                Verify(kept.Valid && kept.Tip && kept.Order==78 && kept.Moved==2 && kept.Rest.Length==1 && kept.Rest[0].Charge==.75,"the answer to a tipped box survives the save");
+            }
+            yield return Sync("lost-tip-ready");
+            if(!IsHost)
+            {
+                Shipment Box()
+                {
+                    var box=Shipment.EmptyBox();
+                    var three=iron;
+                    three.Count=3;
+                    three.Charge=2.25;
+                    Verify(box.Take(three)==3,"three lumps in the box");
+                    return box;
+                }
+                void Cut(Shipment box,long order)
+                {
+                    box.TippingPending=true;
+                    typeof(CrewHomes).GetField("tipping",Inside).SetValue(homes,box);
+                    typeof(CrewHomes).GetField("lockerOrder",Inside).SetValue(homes,order);
+                    typeof(CrewHomes).GetField("checkLocker",Inside).SetValue(homes,0f);
+                }
+                var half=Box();
+                Cut(half,78);
+                var state=new JourneyRecord();
+                homes.SaveLocker(state);
+                Verify(state.Stay.LockerOrder==78 && state.Stay.LockerBox==half.Id && !state.Stay.PocketPending,"a guest who quits saves the open tip, not a pocket");
+                yield return Wait("the lost answer comes again",()=>!homes.Busy && half.Filled==1 && !half.TippingPending);
+                var whole=Box();
+                Cut(whole,77);
+                yield return Wait("a tip that never arrived leaves the box full",()=>!homes.Busy && whole.Filled==3 && !whole.TippingPending);
+                homes.Tip(site,id,whole);
+                Verify(homes.Busy && whole.TippingPending,"one tip at a time");
+                yield return Wait("a box the host cannot see stays full",()=>!homes.Busy && whole.Filled==3 && !whole.TippingPending);
+            }
+            yield return Sync("lost-tips");
+        }
+
         IEnumerator PartialRoom(HomeAnchor plot)
         {
             var homes=crew.Get<CrewHomes>();
@@ -383,6 +433,7 @@ namespace Heliopause
             Verify(game.Home.Of(mine).Pieces.Count>6,"both machines draw it with its own legs and rims");
             yield return Sync("home-done");
             yield return LockerMoves(mine,id);
+            yield return LostTips(mine,id);
             yield return FedHome(mine);
             yield return SharedPrinter(mine);
             yield return SharedFrames();

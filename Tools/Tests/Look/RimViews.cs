@@ -21,9 +21,30 @@ namespace Heliopause
             yield return Home();
             game.Wear(climber);
             game.Pack.Reset();
-            game.Pack.Use(game,game.Pack.GripIndex);
+            bool sleeves=Only=="power-sleeves";
+            if(!sleeves) game.Pack.Use(game,game.Pack.GripIndex);
             var (_,yaw)=ClawLight();
             var start=new Vector3(-15*Mathf.Sign(game.Hull.Port.Seat.x),0,-4);
+            if(sleeves)
+            {
+                Helmet(false);
+                Resize(1920,1080);
+                Place(start+Vector3.back*7,yaw);
+                Face(yaw,82);
+                yield return Frames(90);
+                for(int i=1;i<=12;i++) { Face(yaw-i*4,82); yield return Frames(1); }
+                Save("sleeves-1-standing");
+                yield return TakeMultiTool();
+                SetMode(HeldTools.ClawMode.Dig);
+                Face(yaw,81);
+                yield return Frames(60);
+                Squeeze(UnityEngine.InputSystem.LowLevel.MouseButton.Left);
+                for(int i=0;i<36;i++) { Face(yaw+i,81); Press(); yield return Frames(1); }
+                Save("sleeves-2-digging");
+                Squeeze(null);
+                Press();
+                yield return Frames(12);
+            }
             Place(start,yaw);
             yield return Frames(60);
             var p=game.Rotation*Ground(start);
@@ -34,6 +55,32 @@ namespace Heliopause
             yield return Frames(120);
             float prior=Time.captureDeltaTime;
             Time.captureDeltaTime=1f/60;
+            if(sleeves)
+            {
+                // Start the normal hoist on a reachable section of the actual rim.
+                var motor=game.GetComponent<CharacterController>();
+                for(int j=0;j<72;j++)
+                {
+                    float way=yaw+j*5;
+                    var forward=Quaternion.Euler(0,way,0)*Vector3.forward;
+                    for(float r=1.1f;r<2.4f;r+=.05f)
+                    {
+                        var feet=Ground(start+forward*r)+Vector3.up*.04f;
+                        if(!Ledge.Find(feet,Vector3.up,forward,.38f,1.32f,motor.radius,1.3f,out var lip)
+                            || lip.Stand.y-feet.y<.8f) continue;
+                        Stand(feet,way,61);
+                        Call(game.Feet,"Reach",lip);
+                        yield return Frames(14);
+                        if((float)Get(game.Feet,"clasp")<=0) throw new InvalidOperationException("Missed grip");
+                        Save("sleeves-3-rim");
+                        yield return Frames(90);
+                        Time.captureDeltaTime=prior;
+                        game.Pack.Reset();
+                        yield break;
+                    }
+                }
+                throw new InvalidOperationException("No reachable edge");
+            }
             var skin=new Mesh();
             // Lowest point of a glove over the ground below it, in mm, and its middle in the view.
             (float gap,Vector2 seen) Glove(Transform wrist)

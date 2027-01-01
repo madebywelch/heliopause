@@ -38,6 +38,10 @@ namespace Heliopause
         static bool Landed(in CrewFrame frame) =>
             frame.Landed && !frame.InTransfer && !frame.Lost && !frame.Orbit;
 
+        // The lock at the helm keeps people out. On the ground nobody is kept in:
+        // the side door always opens from the inside. In flight it stays shut.
+        internal static bool LockedFor(in CrewFrame ship, bool outside) => ship.DoorsLocked && (outside || !Landed(ship));
+
         public static bool Can(CrewPilot[] pilots, int sender, CrewAction action, int peer) =>
             Judge(pilots, sender, action, peer) == CrewAnswer.Done;
 
@@ -77,7 +81,7 @@ namespace Heliopause
                     var leader = Find(pilots, actor.Leader);
                     if (leader == null || leader.Leader != leader.Peer) return CrewAnswer.Party;
                     if (action == CrewAction.Hatch)
-                        return actor.Aboard != peer ? CrewAnswer.Aboard : target.Frame.DoorsLocked ? CrewAnswer.Locked :
+                        return actor.Aboard != peer ? CrewAnswer.Aboard : LockedFor(target.Frame, actor.Frame.Outside) ? CrewAnswer.Locked :
                             Rule(!actor.Frame.Seated, CrewAnswer.Unfit);
                     if (actor.Aboard != sender) return CrewAnswer.Stale;
                     if (!Landed(actor.Frame) || !Landed(target.Frame)) return CrewAnswer.Landing;

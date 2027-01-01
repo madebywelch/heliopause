@@ -9,7 +9,8 @@ namespace Heliopause
         bool CanPulse => OreSweep.AtHelm(game) && CanSurvey && MapMount;
         internal void ResetScan()
         {
-            OreMode=LifeMap=fullScope=false;
+            RestorePages(default);
+            fullScope=false;
             lifeZoom=0;
             selected=null;
             next=0;
@@ -24,6 +25,7 @@ namespace Heliopause
         internal void SwitchScan()
         {
             if(!CanPulse || OreMode && Detector==null) return;
+            if(AirOnNav) LeaveAir();
             OreMode=!OreMode;
             LifeMap=true;
             fullScope=false;

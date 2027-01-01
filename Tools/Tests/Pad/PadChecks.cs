@@ -1343,13 +1343,6 @@ namespace Heliopause
             Require(game.Pack.Open && game.Pack.Dragging<0,"Circle puts back what is in hand first");
             yield return Tap(Btn.Circle);
             Require(!game.Pack.Open && !game.Paused,"then it closes the inventory");
-            typeof(Expedition).GetField("suitSeconds",Any).SetValue(game,300d);
-            yield return Frames(2);
-            float air=game.Air;
-            yield return Choose(Act.Refill);
-            yield return Tap(Btn.Cross);
-            Require(game.Air>air+20,"a spare bottle fills the suit from the list");
-            yield return Frames(50);
             yield return Tap(Btn.Up);
             yield return Frames(4);
             yield return FindGrip();
@@ -1608,6 +1601,23 @@ namespace Heliopause
         IEnumerator Outing()
         {
             yield return Hold(Inventory.Tool.None,Btn.L1);
+            if(game.Hull==ShipType.Swift)
+            {
+                Place(new Vector3(-.2f,.05f,-2.75f));
+                yield return Until(() => !game.Outside && game.Feet.Grounded,5,"beside Swift's suit rail");
+                yield return Aim(ShipPlan.Load(game.Hull.Plan).suits.pegs[0]-Vector3.up*.68f);
+                yield return Tap(Btn.Square);
+                yield return Until(() => game.Outfit==Outfit.Cabin && game.Closet.Slots[0].Empty,5,"Square takes the cabin suit off the rail");
+            }
+            game.SpendAir(game.SuitSeconds*.5);
+            yield return Frames(2);
+            float airBefore=game.Air;
+            double reserve=game.Pack.Reserve;
+            yield return Choose(Act.Refill);
+            yield return Tap(Btn.Cross);
+            Require(game.Air>airBefore+20 && game.Pack.Reserve<reserve,"a spare bottle fills the suit from the list");
+            yield return Frames(50);
+
             var landing=game.Hull.Side.Landing;
             Place(new Vector3(0,.05f,landing.z));
             Orbiting(true);
@@ -2079,9 +2089,9 @@ namespace Heliopause
             yield return Until(()=>game.HatchAperture==0,4,"tap Square shuts it");
             yield return Frames(5);
             Set(Btn.Square,true);
-            yield return Until(()=>hands.ActionProgress is >0 and <1,2,"Square shows progress before the wheel");
+            yield return Until(()=>hands.ActionPending && !hands.ActionWheel,2,"Square waits for the wheel");
             yield return Until(()=>hands.ActionWheel,3,"hold Square for options");
-            Require(hands.ActionChoice==0 && hands.ActionProgress==0 && !game.HatchRequested,"Open waits for release");
+            Require(hands.ActionChoice==0 && !game.HatchRequested,"Open waits for release");
             Rest();
             yield return Until(()=>game.HatchAperture==1,4,"release without steering opens the door");
             yield return Tap(Btn.Square);

@@ -560,6 +560,9 @@ namespace Heliopause
 
         internal string Reading(Site site) => BedReading(site,out _);
 
+        (string name,string state,bool rest) liftReading;
+        string liftHint;
+
         internal bool AimSedge(double east,double north,out Change move,out string prompt)
         {
             prompt=null;
@@ -597,12 +600,20 @@ namespace Heliopause
             else if(move.carrier==-2) prompt="E   Press soil around "+move.Name;
             else
             {
-                prompt=$"Hold E   Lift {move.Name} with soil   {Expedition.Digging:0.0}s";
+                string state=null;
+                bool rest=false;
                 if(sedges.TryGetValue(move.Donor,out var plug))
                 {
-                    prompt+=plug.composted?"     Composted":!plug.suitable?"     Wilting":plug.Rooted(game.EcologyTime)?"     Rooted":"     Taking root";
-                    if(plug.bloom && plug.CutsThisSeason(game.EcologyTime)>=2) prompt+="     Leave for Wickwings until next season";
+                    state=plug.composted?"     Composted":!plug.suitable?"     Wilting":plug.Rooted(game.EcologyTime)?"     Rooted":"     Taking root";
+                    rest=plug.bloom && plug.CutsThisSeason(game.EcologyTime)>=2;
                 }
+                if(liftReading!=(move.Name,state,rest))
+                {
+                    liftReading=(move.Name,state,rest);
+                    liftHint=$"Hold E   Lift {move.Name} with soil   {Expedition.Digging:0.0}s"+state+
+                        (rest?"     Leave for Wickwings until next season":"");
+                }
+                prompt=liftHint;
             }
             move.time=game.EcologyTime;
             return true;
@@ -1003,7 +1014,7 @@ namespace Heliopause
             }
             if(move.carrier>=0 || liftReed)
             {
-                // Lifting takes a hold that began on this tuft. A tap only shows the bar.
+                // Lifting takes a hold that began on this tuft.
                 uprooted=(move.Donor,move.Bed,move.revision);
                 liftingReed=move.kind==Change.Reed;
                 Uprooting=.001f;

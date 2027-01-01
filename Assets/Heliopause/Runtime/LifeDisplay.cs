@@ -23,6 +23,7 @@ namespace Heliopause
         {
             var sensor=Detector;
             if(!CanPulse || !OreMode && sensor==null) return;
+            if(AirOnNav) LeaveAir();
             LifeMap=true;
             bool sent=false;
             if(OreMode) sent=Minerals.Start(game);

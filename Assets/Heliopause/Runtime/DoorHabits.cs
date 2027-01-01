@@ -49,8 +49,6 @@ namespace Heliopause
         int actionSlot;
         string usual,otherLabel;
         internal bool BareHands => Pack.Held==Inventory.Tool.None && Home?.Carried==null;
-        internal bool HandChoices => PlantChoices || DoorChoices || second is Alternative.Brace or
-            Alternative.Shelf or Alternative.Recover or Alternative.Fill or Alternative.Lash or Alternative.Unlash;
         internal bool ActionChoices => PlantChoices || !Build.Active && Inventory.OnFoot(this) && focus!=Use.Return && second!=Alternative.None;
         internal int ActionCount => PlantChoices || third==Alternative.None?2:3;
         internal bool RepairOffered => second==Alternative.Brace || third==Alternative.Brace;

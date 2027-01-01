@@ -14,6 +14,10 @@ float4 _GroundObserver; // Eye in ship-centred tangent metres when walking outsi
 #include "Relief.hlsl"
 #include "../Shaders/Snow.hlsl"
 #include "Highland.hlsl"
+#ifndef ROOT_SAMPLE_LOOP
+#define ROOT_SAMPLE_LOOP [unroll]
+#endif
+
 // FloraField supplies only roots beyond the last mesh. RG is the offset
 // in a half-metre cell, B the radius in half-millimetres.
 TEXTURE2D(_PaneRoots);
@@ -30,7 +34,7 @@ float3 PanewortPaint(float3 ground, float2 arc, float2 dx, float2 dy, float3 lig
         // touching the nearest corner can reach this point.
         float2 grid = at*2+64;
         int2 start = (int2)floor(grid-.5);
-        [unroll] for (int j=0; j<4; ++j)
+        ROOT_SAMPLE_LOOP for (int j=0; j<4; ++j)
         {
             int2 cell = start+int2(j&1,j>>1);
             float3 root = LOAD_TEXTURE2D(_PaneRoots,cell+int2(0,128*bed)).rgb;
@@ -555,7 +559,7 @@ float WillowShade(float2 xz, float altitude, float3 normal, float3 sun, float ca
     float incidence = max(.12,dot(sun,normal));
     float mass = 0, stem = 0;
     float3 through = 0;
-    [unroll] for (int k=0; k<3; k++)
+    ROOT_SAMPLE_LOOP for (int k=0; k<3; k++)
     {
         float2 shift = sun.xz*((.9+2.6*k)*normal.y/incidence);
         float3 site;

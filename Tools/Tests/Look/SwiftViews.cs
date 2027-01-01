@@ -192,11 +192,11 @@ namespace Heliopause
             var eye=camera.transform.localPosition;
             var look=camera.transform.localRotation;
             float fov=camera.fieldOfView, limit=game.Limiter;
-            Save("swift-air-flight");
 
             IEnumerator Select()
             {
-                Vector2 tab=camera.WorldToScreenPoint(face.TransformPoint(-.174f,.123f,0));
+                var screen=game.avionics.LifeSupport?game.avionics.MapMount:face;
+                Vector2 tab=camera.WorldToScreenPoint(screen.TransformPoint(-.174f,.123f,0));
                 for(int i=0;i<90;i++)
                 {
                     Press(Key.LeftAlt);
@@ -205,7 +205,7 @@ namespace Heliopause
                     Rub(i<3?Vector2.zero:delta*.13f,false);
                     yield return Frames(1);
                 }
-                Expect(game.pointer.Free && game.pointer.Hot,"Swift sees the port tab under Option");
+                Expect(game.pointer.Free && game.pointer.Hot,"Swift sees the page tab under Option");
                 Rub(Vector2.zero,false,0,true);
                 yield return Frames(1);
                 Rub(Vector2.zero,false);
@@ -215,11 +215,11 @@ namespace Heliopause
 
             yield return Select();
             Expect(game.avionics.LifeSupport && game.pointer.Free,"the pilot can let go of Option");
-            // This spot would change the limiter on the flight page.
+            // The air table must not pass clicks to the chart beneath it.
             var origin=camera.transform.position;
-            var ray=face.TransformPoint(-.121f,.081f,0)-origin;
+            var ray=game.avionics.MapMount.TransformPoint(-.121f,.081f,0)-origin;
             Expect(game.avionics.PointAt(origin,ray.normalized,true,true)==null && game.Limiter==limit,
-                "Swift air table shields the dial");
+                "Swift air table shields the chart");
             Rub(Vector2.zero,false,game.Settings.wheelInverted?2:-2);
             yield return Frames(1);
             Rub(Vector2.zero,false);
@@ -235,7 +235,6 @@ namespace Heliopause
             // Ten minutes on Rime.
             game.Atmosphere.FollowHeat(new ShipAir.Temperatures { Cabin=4.8f,Engineering=4.1f,Cargo=3.3f,Wet=-4.6f });
             yield return Frames(45);
-            Save("swift-air-cold");
             game.systems.Toggle("Heater");
             yield return Select();
             Expect(!game.avionics.LifeSupport && !game.pointer.MapFocused && camera.transform.localPosition==eye &&
@@ -244,7 +243,24 @@ namespace Heliopause
             yield return Select();
             yield return Tap(Key.Escape);
             Expect(!game.Paused && !game.pointer.MapFocused && game.Seat==Expedition.Station.Helm &&
-                game.Limiter==limit && !game.EngineOn,"Esc returns straight to flight");
+                game.Limiter==limit && !game.EngineOn && game.avionics.LifeSupport,"Esc leaves AIR on the chart");
+            Call(game,"SetStation",Expedition.Station.Walking);
+            yield return Frames(30);
+            Call(game,"SetStation",Expedition.Station.Helm);
+            yield return Frames(30);
+            var saved=JsonUtility.FromJson<FlightRecord>(JsonUtility.ToJson(game.CaptureFlight()));
+            Expect(saved.Pages.Air && game.avionics.LifeSupport,"AIR survives leaving the helm and saving");
+            yield return Select();
+            Expect(!game.avionics.LifeSupport,"one touch returns from AIR at the helm");
+            game.avionics.RestorePages(saved.Pages);
+            game.HelmAction("Engine");
+            yield return Frames(150);
+            var site=LandingSite.Current;
+            game.Local.ManualEntry(site.Latitude,site.Longitude,site.Deck+120,game.Rotation*Vector3.forward*20);
+            game.StopTurn(site.Pose);
+            yield return Frames(40);
+            Expect(game.Hovering && game.avionics.LifeSupport && !game.pointer.MapFocused,"AIR stays up in flight");
+            Save("swift-air-flight");
         }
 
         // HELIOPAUSE_SHIP=Swift HELIOPAUSE_LOOK_VIEWS=swift-roof-drop

@@ -297,8 +297,9 @@ namespace Heliopause
             float felt=game.Settings.Motion;
             if(suit) rig.Pose(phase,direction,stride,Mathf.SmoothStep(0,1,gait),0,stance,airborne,false,knees.Step-1.5f*knees.Bend,breath:game.Visor.Lungs.Swell);
             clasp=Mathf.MoveTowards(clasp,haul<Letting ? 1 : 0,dt/(haul<Letting ? .09f : .12f));
-            rig?.Hold(grasped,face,edgeAhead.Ahead,Apart,Mathf.SmoothStep(0,1,clasp));
-            if(control) Eyes(felt);
+            float grip=Mathf.SmoothStep(0,1,clasp);
+            rig?.Hold(grasped,face,edgeAhead.Ahead,Apart,grip);
+            if(control) Eyes(felt,grip);
             if(haul<1) return true;
             // Up, and on at the pace of somebody who gets to his feet.
             haul=-1;
@@ -357,7 +358,20 @@ namespace Heliopause
         float uphill;
 
         // Where the eyes are over the boots.
-        void Eyes(float felt) => game.eyes.transform.localPosition=new Vector3(0,
-            1.62f-(StandingHeight-motor.height)-Stooped+knees.Step-(1.5f*knees.Bend+.085f*Dip)*felt,.11f+stance*.065f);
+        void Eyes(float felt,float grip=0)
+        {
+            var eye=new Vector3(0,1.62f-(StandingHeight-motor.height)-Stooped+knees.Step-
+                (1.5f*knees.Bend+.085f*Dip)*felt,.11f+stance*.065f);
+            if(grip>0 && suit)
+            {
+                // The chest leans and slides towards the palms after the capsule
+                // crouches. Keep the eyes ahead of it without turning the view.
+                var offset=new Vector3(0,1.62f,.11f)-rig.Hips;
+                var head=balance.InverseTransformPoint(rig.Spine.position+rig.Spine.rotation*offset);
+                eye.y=Mathf.Lerp(eye.y,Mathf.Max(eye.y,head.y),grip);
+                eye.z=Mathf.Lerp(eye.z,Mathf.Max(eye.z,head.z),grip);
+            }
+            game.eyes.transform.localPosition=eye;
+        }
     }
 }

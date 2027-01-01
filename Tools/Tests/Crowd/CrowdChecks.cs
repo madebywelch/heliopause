@@ -230,7 +230,7 @@ namespace Heliopause
 
         // The nearest friend keeps a full rig. The others recede through the
         // crowd levels, all with the same gear on the same stretch of ground.
-        static IEnumerator Clothes(float side)
+        static IEnumerator Clothes(float side,bool faces)
         {
             using var display=new CrewDisplay(game);
             using var channel=new CrewGear(game.Crew,game);
@@ -243,9 +243,12 @@ namespace Heliopause
             var origin=new Vector3(side*16,0,-24);
             if(!Floor(origin,out var ground)) throw new InvalidOperationException("No ground at the viewpoint");
             var eye=ground+Vector3.up*1.56f;
-            Look(eye,eye+new Vector3(0,-.095f,1),34);
+            Look(eye,eye+new Vector3(0,faces?-.055f:-.095f,1),faces?24:34);
             int peer=0;
-            foreach(var (distance,angle,turn) in new[]{(5,-16,149),(14,-3,210),(20,7,154),(45,15,204)})
+            // The two nearest keep their rigs. Put the next two in plain sight.
+            var group=faces?new[]{(2,-19,151),(2,20,204),(3,-6,166),(5,7,191)}
+                :new[]{(5,-16,149),(14,-3,210),(20,7,154),(45,15,204)};
+            foreach(var (distance,angle,turn) in group)
             {
                 var point=origin+Quaternion.Euler(0,angle,0)*Vector3.forward*distance;
                 if(!Floor(point,out var feet)) throw new InvalidOperationException($"No ground at {distance} m");
@@ -268,7 +271,7 @@ namespace Heliopause
                     yield return frames(1);
                 }
                 if(settled<40) throw new InvalidOperationException("The clothes did not reach the crowd");
-                save("crowd-clothes");
+                save(faces?"crowd-faces":"crowd-clothes");
             }
             finally { channels.SetValue(game.Crew,saved); }
         }
@@ -281,7 +284,7 @@ namespace Heliopause
             bool Wanted(string label) => Array.IndexOf(only.Split(','),label)>=0;
             game.enabled=false;
             float side=light.x>0?1:-1;
-            if(Wanted("crowd-clothes")) { yield return Clothes(side); yield break; }
+            if(Wanted("crowd-clothes") || Wanted("crowd-faces")) { yield return Clothes(side,Wanted("crowd-faces")); yield break; }
             var other=new Vector3(side*30,0,4);
             if(Floor(other,out var ground)) other.y=ground.y-(Floor(new(7,0,0),out var home)?home.y:ground.y);
             if(Wanted("crowd-pose")) Poses();

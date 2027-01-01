@@ -82,7 +82,7 @@ namespace Heliopause
         NativeArray<int> starts;
         NativeArray<float> tight;
         readonly GraphicsBuffer people, joints, shown, mirrored;
-        readonly Material near, loose, far, glass, looseGlass, card;
+        readonly Material near, loose, far, glass, looseGlass, card, glove;
         readonly Mesh quad;
         readonly MaterialPropertyBlock[] blocks=new MaterialPropertyBlock[Buckets*2+Figures];
         readonly Plane[] planes=new Plane[6];
@@ -166,7 +166,13 @@ namespace Heliopause
                 return m;
             }
             near=Make("SuitSurface","_CROWD");
+            glove=Make("SuitSurface","_CROWD_HAND");
             loose=Make("SuitSurface","_CROWD_LOOSE");
+            foreach(var m in new[]{near,loose})
+            {
+                m.SetTexture("_CrowdSkin",Resources.Load<Texture2D>("ManSkin"));
+                m.SetTexture("_CrowdLashes",Resources.Load<Texture2D>("ManLashes"));
+            }
             far=Make("SuitSurface","_CROWD_FAR");
             glass=Make("BubbleGlass","_CROWD");
             looseGlass=Make("BubbleGlass","_CROWD_LOOSE");
@@ -178,7 +184,7 @@ namespace Heliopause
             sky=new DomeSky();
         }
 
-        byte Paint(Material m,bool tab=false)
+        byte Paint(Material m,bool tab=false,bool face=false)
         {
             if(!m) return Paint(new(.2f,.2f,.2f,2),Vector4.zero);
             var color=m.HasProperty("_BaseColor")?m.GetColor("_BaseColor").linear:Color.grey;
@@ -187,6 +193,8 @@ namespace Heliopause
             // Glass and lenses keep only their gloss, and a lens its light.
             if(m.shader.name=="Heliopause/Pressure glass") (color,smooth,metal)=(new Color(.012f,.014f,.016f),.92f,0);
             int lens=m.name switch { "Driving lights"=>1, "Rear markers"=>2, _=>0 };
+            // Negative values mark the four Man.shader layers on the head.
+            if(face) lens=-1-(int)m.GetFloat("_Layer");
             float kind=m.HasProperty("_Kind")?m.GetFloat("_Kind"):metal>.5f?3:smooth<.4f?1:2;
             return Paint(new Vector4(color.r,color.g,color.b,kind),new Vector4(smooth,metal,lens,tab?1:0));
         }
@@ -232,15 +240,18 @@ namespace Heliopause
                     string name=layers[i]?layers[i].name:"";
                     bool tab=name=="Wool" && bone/2==SuitPose.Arm/2 || name=="Orange" && part.name==BubbleHelmet.Ring;
                     if(dome) used[i]=mirror;
-                    else if(!tab) used[i]=Paint(layers[i]);
+                    else if(!tab) used[i]=Paint(layers[i],face:bone==SuitPose.Face);
                     else if(!tabs.TryGetValue(name,out used[i])) tabs[name]=used[i]=Paint(layers[i],true);
                 }
                 // A face has paints of its own. It hangs in the dome, whose glass knows its place.
                 var known=Array.Find(layers,m=>m && m.HasProperty("_Rest"));
                 if(!known) known=part.transform.parent.GetComponent<MeshRenderer>().sharedMaterial;
+                if(part.name=="RightGlove") glovePaint=used;
                 var pose=known.GetMatrix("_Rest");
                 unrest[bone]=pose.inverse;
-                source.Add((part.GetComponent<MeshFilter>().sharedMesh,pose,(byte)bone,used,dome));
+                var mesh=part.GetComponent<MeshFilter>().sharedMesh;
+                if(bone==SuitPose.Face) mesh=crowdFace=ManModel.Get().CrowdFace(pose.inverse);
+                source.Add((mesh,pose,(byte)bone,used,dome));
             }
             Vector3 V(float x,float y,float z) => new(x,y,z);
             var limbs=new List<(int,Vector3,Vector3,int)>{(SuitPose.Chest,V(0,.85f,0),V(0,1.4f,0),9),(SuitPose.Helmet,V(0,1.38f,.01f),V(0,1.45f,.01f),1),
@@ -255,7 +266,7 @@ namespace Heliopause
                 limbs.Add((SuitPose.Shin+k,J(SuitPose.Shin),J(SuitPose.Boot),5));
                 limbs.Add((SuitPose.Boot+k,J(SuitPose.Boot)+V(0,-.09f,-.1f),J(SuitPose.Boot)+V(0,-.09f,.2f),4));
             }
-            return new ThrongFigure("Crowd suit",new(){SeparateSuit=true,Whole=true,Targets=new[]{36000,7000,2200,-6},Limbs=limbs.ToArray()},source);
+            return new ThrongFigure("Crowd suit",new(){FaceBone=SuitPose.Face,SeparateSuit=true,Whole=true,Targets=new[]{36000,7000,2200,-6},Limbs=limbs.ToArray()},source);
         }
 
         // The jacket uses the field rig, with the man's own head and hands.
@@ -277,16 +288,17 @@ namespace Heliopause
                     }
                     foreach(var (mesh,bone,coat) in PilotBody.Pieces(true))
                     {
-                        source.Add((mesh,Matrix4x4.identity,(byte)bone,Array.ConvertAll(coat,m=>Paint(m)),false));
+                        source.Add((mesh,Matrix4x4.identity,(byte)bone,Array.ConvertAll(coat,m=>Paint(m,face:bone==SuitPose.Helmet)),false));
                         handsAndHead.Add(mesh);
                     }
-                    figures[Clothes]=new ThrongFigure("Crowd clothes",new(){Whole=true,Targets=new[]{36000,7000,2200,900}},source);
+                    figures[Clothes]=new ThrongFigure("Crowd clothes",new(){FaceBone=SuitPose.Helmet,Whole=true,Targets=new[]{36000,7000,2200,900}},source);
                     Bind();
                 }
                 catch(Exception error) { Debug.LogError($"Friends in clothes keep their complete figures. {error}"); }
             }
             return Ready(Clothes);
         }
+        Mesh crowdFace;
         readonly List<Mesh> handsAndHead=new();
 
         // The man without a suit, standing on the same bones.
@@ -297,8 +309,8 @@ namespace Heliopause
             try
             {
                 var source=new List<(Mesh,Matrix4x4,byte,byte[],bool)>();
-                foreach(var (mesh,bone,coats) in PilotBody.Pieces()) source.Add((mesh,Matrix4x4.identity,(byte)bone,Array.ConvertAll(coats,m=>Paint(m)),false));
-                figures[Bare]=new ThrongFigure("Crowd without suits",new(){Whole=true,Targets=new[]{5000,2400,900}},source);
+                foreach(var (mesh,bone,coats) in PilotBody.Pieces()) source.Add((mesh,Matrix4x4.identity,(byte)bone,Array.ConvertAll(coats,m=>Paint(m,face:bone==SuitPose.Helmet)),false));
+                figures[Bare]=new ThrongFigure("Crowd without suits",new(){FaceBone=SuitPose.Helmet,Whole=true,Targets=new[]{5000,2400,900}},source);
                 Bind();
             }
             catch(Exception error) { Debug.LogError($"Nobody in the crowd is seen without a suit. {error}"); }
@@ -403,6 +415,90 @@ namespace Heliopause
                     Shift=new(m.m03,m.m13,m.m23,((Vector3)m.GetColumn(0)).magnitude-1)};
             }
             return true;
+        }
+
+        // Grips can be stretched and mirrored. Fingers on a rung blend two
+        // joints. Neither fits the single uniform scale of a suit bone.
+        byte[] glovePaint;
+        readonly Hands[] hands=new Hands[4];
+        internal bool TakesHands { get; set; } = true;
+
+        internal bool Hand(Renderer part,bool left,Glove.Hand moving=null)
+        {
+            if(!TakesHands || !part || !part.enabled || !part.gameObject.activeInHierarchy || glovePaint==null) return false;
+            int index=(moving==null?0:2)+(left?1:0);
+            var group=hands[index]??=new Hands(glovePaint,left,moving?.skin);
+            return group.Add(part,moving);
+        }
+
+        sealed class Hands : IDisposable
+        {
+            readonly Mesh mesh;
+            readonly Matrix4x4[] bind;
+            readonly MaterialPropertyBlock block=new();
+            readonly int stride, triangles;
+            Vector4[] data;
+            GraphicsBuffer buffer;
+            Bounds box;
+            int count;
+
+            internal Hands(byte[] paints,bool left,SkinnedMeshRenderer skin)
+            {
+                mesh=Glove.Crowd(paints,skin,left);
+                triangles=(int)mesh.GetIndexCount(0)/3;
+                if(skin) bind=skin.sharedMesh.bindposes;
+                stride=skin?3*bind.Length:6;
+                data=new Vector4[stride*16];
+                block.SetInteger("_HandStride",stride);
+            }
+
+            void Write(int at,Matrix4x4 m)
+            {
+                for(int i=0;i<3;i++) data[at+i]=m.GetRow(i);
+            }
+
+            internal bool Add(Renderer part,Glove.Hand moving)
+            {
+                int at=count*stride;
+                if(at==data.Length) Array.Resize(ref data,data.Length*2);
+                if(moving==null)
+                {
+                    Write(at,part.localToWorldMatrix);
+                    Write(at+3,part.worldToLocalMatrix.transpose);
+                }
+                else for(int i=0;i<bind.Length;i++)
+                    Write(at+3*i,moving.parts[i].localToWorldMatrix*bind[i]);
+                var centre=part.transform.position;
+                if(count++==0) box=new Bounds(centre,Vector3.zero);
+                else box.Encapsulate(centre);
+                return true;
+            }
+
+            internal void Submit(Throng crowd)
+            {
+                if(count==0) return;
+                if(buffer==null || buffer.count<data.Length)
+                {
+                    buffer?.Dispose();
+                    buffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,data.Length,16);
+                    block.SetBuffer("_HandRows",buffer);
+                }
+                buffer.SetData(data,0,0,count*stride);
+                box.Expand(1);
+                var render=new RenderParams(crowd.glove) {
+                    worldBounds=box,matProps=block,shadowCastingMode=ShadowCastingMode.On,
+                    receiveShadows=true,lightProbeUsage=LightProbeUsage.Off,layer=FloraField.Scenery };
+                Graphics.RenderMeshPrimitives(render,mesh,0,count);
+                crowd.Submitted++;
+                crowd.Triangles+=(long)triangles*count;
+                count=0;
+            }
+
+            public void Dispose()
+            {
+                buffer?.Dispose();
+                Object.Destroy(mesh);
+            }
         }
 
         // Tests draw every rig as a complete suit again.
@@ -744,6 +840,7 @@ namespace Heliopause
                     figures[f]=null;
                 }
             }
+            if(crowdFace && figures[People]?.Settled!=false) { Object.Destroy(crowdFace); crowdFace=null; }
             if(handsAndHead.Count>0 && figures[Clothes]?.Settled!=false)
             {
                 foreach(var mesh in handsAndHead) Object.Destroy(mesh);
@@ -778,6 +875,7 @@ namespace Heliopause
             int total=math.min(starts[Buckets],draws.Length);
             if(total>0) shown.SetData(draws,0,0,total);
             Submit(eyes);
+            foreach(var group in hands) group?.Submit(this);
             sky.Tick();
         }
 
@@ -907,7 +1005,7 @@ namespace Heliopause
 
         void Bind()
         {
-            foreach(var m in new[]{near,loose,far})
+            foreach(var m in new[]{near,loose,far,glove})
             {
                 m.SetVectorArray("_CrowdPaint",paint);
                 m.SetVectorArray("_CrowdGloss",gloss);
@@ -920,8 +1018,10 @@ namespace Heliopause
             sample?.Dispose();
             if(bench) Object.Destroy(bench.gameObject);
             foreach(var figure in figures) figure?.Dispose();
+            if(crowdFace) Object.Destroy(crowdFace);
             foreach(var mesh in handsAndHead) Object.Destroy(mesh);
-            foreach(var m in new[]{near,loose,far,glass,looseGlass,card}) Object.Destroy(m);
+            foreach(var group in hands) group?.Dispose();
+            foreach(var m in new[]{near,loose,far,glove,glass,looseGlass,card}) Object.Destroy(m);
             Object.Destroy(quad);
             foreach(var b in new[]{people,joints,shown,mirrored}) b.Dispose();
             bodies.Dispose(); bones.Dispose(); rows.Dispose(); draws.Dispose(); starts.Dispose(); frustum.Dispose(); tight.Dispose(); prominent.Dispose();

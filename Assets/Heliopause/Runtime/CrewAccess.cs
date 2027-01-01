@@ -7,6 +7,7 @@ namespace Heliopause
     {
         public SternGate VisitingRamp => Visiting?display?.GuestRamp:null;
         public bool VisitingLocked => Visiting && Find(Me.Aboard)?.Frame.DoorsLocked==true;
+        internal bool VisitingHatchLocked => Visiting && Find(Me.Aboard) is CrewPilot captain && CrewParty.LockedFor(captain.Frame,game.Outside);
         public bool VisitingRampRequested => Visiting && Find(Me.Aboard)?.Frame.RampRequested==true;
 
         // Only guests on this deck occupy its moving parts. A pilot's feet
@@ -135,7 +136,8 @@ namespace Heliopause
             if(!Guest(Me,captain)) return false;
             var eye=game.eyes.transform;
             var ray=new Ray(eye.position,eye.forward);
-            if((what==CrewAsk.Hatch || what==CrewAsk.Gate && game.Skylight==null) && captain.Frame.DoorsLocked) return false;
+            if(what==CrewAsk.Hatch && VisitingHatchLocked) return false;
+            if(what==CrewAsk.Gate && game.Skylight==null && captain.Frame.DoorsLocked) return false;
             if(what==CrewAsk.Gate && !(game.Skylight?.Aim(ray)??VisitingRamp?.Aim(ray)??false)) return false;
             if(what==CrewAsk.Hatch && !game.CrewHatchAim(ray,game.Outside)) return false;
             if(what==CrewAsk.Bay && (game.Outside || !game.Bay.Door.Aim(ray))) return false;
@@ -166,7 +168,7 @@ namespace Heliopause
             {
                 case CrewAsk.Hatch:
                     if(game.HatchRequested==r.Open) return CrewAnswer.Done;
-                    if(game.DoorsLocked) return CrewAnswer.Locked;
+                    if(CrewParty.LockedFor(Me.Frame,suit.Outside)) return CrewAnswer.Locked;
                     var party=CrewParty.Judge(Pilots,actor.Peer,CrewAction.Hatch,Me.Peer);
                     if(party!=CrewAnswer.Done) return party;
                     if(!game.CrewHatchAim(ray,suit.Outside)) return CrewAnswer.Reach;

@@ -281,7 +281,7 @@ namespace Heliopause
         internal void Return(JourneyRecord data)
         {
             // A pending move needs the exact saved pocket for its refund or withdrawal.
-            if(data.Stay.LockerOrder==0) RestoreOre(Kept,data);
+            if(!data.Stay.PocketPending) RestoreOre(Kept,data);
             waiting=data.Stay.WaitingOre;
         }
 

@@ -71,6 +71,14 @@ Then, in this order, the runner
 5. lets a trike rider quit in the middle of the others and kills one more player, and starts both again,
 6. compares the worlds again, with the two latecomers.
 
+## Ore after a crash
+
+Run `python3 -B Tools/Tests/Crew/run.py orerestart` with the award journal from hp-l8uba. Each case has one Swift guest, its own save root and a server with `-crew-ground`. The guest takes a whole stone and cuts a seam. An empty grid in the fixture lets the headless server generate the stone as it would for a distant guest (hp-52s69).
+
+The runner kills both processes before the guest checkpoint, both after the server records it, then just the guest before the checkpoint in a fresh world. Each case rejoins twice. The check compares the saved pack, ship stores, waiting lumps and partial seam with the committed slips. The log includes the time spent in each decision’s `Flush(true)`.
+
+The fourth case starts from `ground-69e287a2b.bin`, written by that revision’s GroundJournal and CrewGroundBook for a synthetic pilot. Two iron decisions straddle a Heard entry for the first. Neither may pay on join.
+
 ## Server load
 
 [serverload.py](serverload.py) starts a server without a pilot and a crowd of runners, miners and Swift pilots ([Swarm.cs](Swarm.cs)) over real sockets, all on one square and then in groups of ten. Plain and `--profile` measure time.
@@ -87,7 +95,7 @@ The counters stand in `COUNTERS` in [tickprofile.py](tickprofile.py), each with 
 
 A golden check that fails means the bytes on the wire changed. Raise the layout number next to the walk, then paste the new value.
 
-[Listeners/compare.py](Listeners/compare.py) needs only a .NET 8 SDK. It runs the real `CrewHost.PublishFrames` with 100 and 300 pilots on 1, 4 and 8 threads and requires the same bytes on every line as from an older commit. A race here shows in some runs only, so run it several times after a change to what threads share.
+[Listeners/compare.py](Listeners/compare.py) needs only a .NET 8 SDK. It runs the real `CrewHost.PublishFrames` and `PublishFacts` with 100 and 300 pilots on 1, 4 and 8 threads and requires the same bytes on every line as from an older commit. A race here shows in some runs only, so run it several times after a change to what threads share.
 
 ## Two players
 

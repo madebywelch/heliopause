@@ -22,6 +22,7 @@ struct Heap
     float mass;   // one near the middle, nought at the skin, negative outside
     float hn, depth;
     float clear;  // metres of empty air at least
+    float tail;   // how far downwind of the middle, in widths of the heap
 };
 
 // Share of the places that hold a heap. They keep company in streets along the
@@ -42,13 +43,13 @@ float HeapShare(float3 layer, float3 surface, float storm)
 Heap HeapAt(float3 layer, float3 up, float y, float share, float level)
 {
     Heap h;
-    h.mass = -9; h.hn = (y-HeapFoot)/900; h.depth = 900; h.clear = 1e5;
-    float3 at = RotateBand(layer)/HeapCell-.5, low = floor(at), part = at-low, axis = RotateBand(up);
+    h.mass = -9; h.hn = (y-HeapFoot)/900; h.depth = 900; h.clear = 1e5; h.tail = 0;
+    float3 at = RotateBand(layer)/HeapCell-.5, low = floor(at), part = at-low, axis = RotateBand(up), lee = RotateBand(_CloudTrade.xyz);
     // No middle outside the eight about this place is nearer than this.
     float3 rim = 1+min(part,1-part);
     float open = (min(rim.x,min(rim.y,rim.z))-HeapStray)*HeapCell;
     h.clear = max(0,sqrt(max(0,open*open-HeapLife*HeapLife))-1565)/level;
-    float rise = max(0,y-HeapFoot), sum = 0, tall = 0;
+    float rise = max(0,y-HeapFoot), sum = 0, tall = 0, tail = 0;
     [loop] for (int i=0;i<8;i++)
     {
         float3 step = float3(i&1,(i>>1)&1,i>>2);
@@ -72,7 +73,7 @@ Heap HeapAt(float3 layer, float3 up, float y, float share, float level)
         float e2 = a*a+b*b;
         // Heaps that touch grow together. Taking the nearest left a straight seam.
         float w = exp(-6*min(sqrt(e2+.84*tuck*tuck),12));
-        sum += w; tall += w*high;
+        sum += w; tall += w*high; tail -= w*dot(d,lee)/wide;
         h.clear = min(h.clear,max((sqrt(e2)-1-.62*HeapRough)*min(wide,high),(a-1-.62*HeapRough)*wide/level));
     }
     h.clear = max(h.clear,HeapFoot-y);
@@ -82,6 +83,7 @@ Heap HeapAt(float3 layer, float3 up, float y, float share, float level)
         float cap = saturate(1-(HeapLid-y)/320);
         h.mass = 1+log(sum)/6-cap*cap;
         h.depth = tall/sum;
+        h.tail = tail/sum;
         h.hn = (y-HeapFoot)/h.depth;
     }
     return h;

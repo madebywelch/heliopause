@@ -1,0 +1,82 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Access private fixtures in their own classes. Renamed or removed checks fail compilation.
+    internal static partial class NetChecks
+    {
+        internal static void Offline()
+        {
+            verify=Logic.Check;
+            Logic.Group("NetChecks",Wire,Places,Snapshots,Requests,Probe,Playback,Lists,Transitions,Shares,Adrift);
+            Logic.Run("NetChecks.Spread(9)",()=>Spread(9));
+            Logic.Run("NetChecks.Spread(99)",()=>Spread(99));
+        }
+    }
+
+    public sealed partial class TwoPilots
+    {
+        internal static void Offline() =>
+            Logic.Group("TwoPilots",CheckGear,CheckPlacePackets,WildlifeChecks,MortalityChecks);
+    }
+
+    public static partial class HomeChecks
+    {
+        internal static void Offline() =>
+            Logic.Group("HomeChecks",Bearing,Rooms,Goods,Wire,WideStores,Suns,Winds,Law,Guests,Line,Openings);
+    }
+
+    static class Logic
+    {
+        static int assertions, passed, failed;
+
+        internal static void Check(bool ok,string message)
+        {
+            assertions++;
+            if(!ok) throw new InvalidOperationException(message);
+        }
+
+        static void Require(bool ok,string message) => Check(ok,message);
+        static void Log(FormattableString message) => Console.WriteLine(FormattableString.Invariant(message));
+
+        internal static void Group(string suite,params Action[] tests)
+        {
+            foreach(var test in tests) Run(suite+"."+test.Method.Name,test);
+        }
+
+        internal static void Run(string name,Action test)
+        {
+            int before=assertions;
+            try
+            {
+                test();
+                passed++;
+                int count=assertions-before;
+                Console.WriteLine($"PASS {name}"+(count==0 ? "" : $" ({count} assertions)"));
+            }
+            catch(Exception error)
+            {
+                failed++;
+                Console.Error.WriteLine($"FAIL {name} {error}");
+            }
+        }
+
+        static int Main()
+        {
+            Run("ChatChecks.Run",()=>ChatChecks.Run(Check));
+            NetChecks.Offline();
+            TwoPilots.Offline();
+            HomeChecks.Offline();
+            Group("RunChecks",CheckShotHistory,CheckShotNumbers,CheckRenderScale);
+            Group("RutChecks",CrushMarks);
+            Console.WriteLine($"{passed+failed} checks run, {failed} failed, {assertions} explicit assertions");
+            return failed==0 ? 0 : 1;
+        }
+
+        // METHODS
+    }
+}

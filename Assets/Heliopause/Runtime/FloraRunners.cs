@@ -199,6 +199,9 @@ namespace Heliopause
             return holding;
         }
 
+        static readonly string LiftRunner=$"Pipereed     Hold E   Lift runner   {Expedition.Digging:0.0}s";
+        static readonly string LiftRooting=$"Pipereed rooting     Hold E   Lift runner   {Expedition.Digging:0.0}s";
+
         bool AimClump(Vector3 p,Clump root,Change bed,bool holding,ref Change move,ref ReedAction action,
             ref bool lift,ref string hint)
         {
@@ -221,11 +224,11 @@ namespace Heliopause
             if(!runner && !CloseTo(p,at,.4f)) return false;
             bool wet=!runner || WetBed(ref at,game.Drill,bed);
             move=bed;
-            hint=runner && BinarySystem.Time<bed.time+RootSeconds?"Pipereed rooting":"Pipereed";
+            hint="Pipereed";
             if(runner || bed.carrier==-1)
             {
                 lift=true;
-                hint+=$"     Hold E   Lift runner   {Expedition.Digging:0.0}s";
+                hint=runner && BinarySystem.Time<bed.time+RootSeconds?LiftRooting:LiftRunner;
                 MarkBed(bed.ReedOriginX+at.x,bed.ReedOriginZ+at.z,BedMark.Lift);
             }
             if(wet && Ready(bed,runner,at,root.Scale,BinarySystem.Time))

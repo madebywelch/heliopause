@@ -89,7 +89,18 @@ namespace Heliopause
         internal Texture2D Preview { get; private set; }
         internal ShotReport Report { get; private set; }
         internal ReadOnlyMemory<byte> Image { get; private set; }
-        internal string Note="";
+        string note="";
+        internal string Note
+        {
+            get => note;
+            set
+            {
+                if(note==value) return;
+                note=value;
+                NoteIssue=Problem(value);
+            }
+        }
+        internal string NoteIssue { get; private set; }="";
         bool PrivateContent => game.Writing || game.Crew?.Connecting==true || (!WithCrew && game.Chat && game.Chat.enabled);
         bool WithCrew => game.Crew?.Active==true;
         bool Unsafe => PrivateContent || game.Boarding || game.Lost || game.Hands.Context==Ctx.Entry || (Busy && crewShot!=WithCrew);
@@ -383,11 +394,8 @@ namespace Heliopause
             Fill(603,72+(last>0?(342-thumb)*firstLine/last:0),5,thumb,rail);
         }
 
-        void DrawReview(float w,float h)
+        void DrawReportDetails()
         {
-            GUI.depth=-12;
-            Fill(0,0,w,h,CabinLight.Hull);
-            GUI.BeginGroup(new Rect((w-932)/2,(h-676)/2,932,676));
             Text(0,0,$"Report a problem   /   Shot {shots.Number}",26,frost);
             Plain(500,8,shots.Arrived?"Arrived":shots.Sending?"Sending":shots.Frozen?"Saved on this device":"Nothing is sent yet",16,water,432,TextAnchor.MiddleRight);
             Fill(0,52,932,1,rail);
@@ -415,6 +423,13 @@ namespace Heliopause
             Plain(636,431,$"JPEG    {shots.Preview.width} × {shots.Preview.height}    {shots.Image.Length:N0} bytes",13,muted,296,TextAnchor.MiddleLeft);
             Text(0,426,"Note (optional)",16,frost,190);
             Plain(182,427,"The image and your words may identify you or others.",14,muted,426,TextAnchor.MiddleRight);
+        }
+
+        void DrawReview(float w,float h)
+        {
+            GUI.depth=-12;
+            Fill(0,0,w,h,CabinLight.Hull);
+            GUI.BeginGroup(new Rect((w-932)/2,(h-676)/2,932,676));
             noteStyle??=new GUIStyle(GUI.skin.textArea){ fontSize=16,wordWrap=true,richText=false,padding=new RectOffset(10,10,8,8) };
             GUI.SetNextControlName("Shot note");
             bool enabled=GUI.enabled;
@@ -422,7 +437,11 @@ namespace Heliopause
             shots.Note=GUI.TextArea(new Rect(0,462,608,76),shots.Note,noteStyle);
             GUI.enabled=enabled;
             if(focusNote) { GUI.FocusControl("Shot note"); focusNote=false; }
-            string issue=Snapshots.Problem(shots.Note);
+            // Keep the text control first on every pass, including when
+            // switching between the picture and the scrollable log.
+            if(Event.current.type==EventType.Used) { GUI.EndGroup(); return; }
+            if(Event.current.type is EventType.Repaint or EventType.ScrollWheel) DrawReportDetails();
+            string issue=shots.NoteIssue;
             string say=shots.Said ?? (issue==""?"Closing keeps one report with a note on this device.":issue);
             if(confirmDiscard) say="Discard this report? The screenshot stays in Shots.";
             Plain(0,542,say,16,confirmDiscard?CabinLight.Flare:shots.Arrived || shots.Sending?water:shots.Said!=null || issue!=""?amber:muted,932,TextAnchor.MiddleLeft);

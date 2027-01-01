@@ -1798,6 +1798,7 @@ namespace Heliopause
             }
 
             Glove.Hand hand;
+            internal Glove.Hand Working => hand;
 
             // The wrist is where the sleeve ends, whatever the hand was meant to reach.
             void Wear(Quaternion palm,Glove.Shape open,Glove.Shape shut,float t,float weight)

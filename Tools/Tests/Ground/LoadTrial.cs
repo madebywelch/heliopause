@@ -309,7 +309,18 @@ namespace Heliopause
             yield return frames(150);
             float sat=game.Local.Position.y;
             var mass=game.Mass;
-            Load($"{what}: {mass.LoadKg:F0} of {mass.RatedKg:F0} kg, strain {mass.Strain:F2}, lift {mass.Lift:F2} against {Orbit.GravityAt(game.Altitude):F2}, deck at {sat:F3} m, says '{game.Message}'");
+            float lift=mass.LiftAt(game.Altitude);
+            if(game.Hull==ShipType.Swift)
+            {
+                Require((game.SwiftUnloadHint!=null)==(kg>=2000),"Swift asks to unload only at twice the starting rating");
+                float Drop(float spool) => Avionics.VerticalBrakeDistance(Vector3.down*12,game.Altitude,
+                    Quaternion.identity,mass.AccelerationScale,mass.Lift,mass.DragScale,spool);
+                if(kg==900)
+                    Require(Drop(0)>Drop(1) && Drop(1)>ProximityFlight.BrakeDistance(12,mass.AccelerationScale),
+                        "landing advice allows for ignition and limited vertical lift");
+                if(kg>=2000) Require(float.IsPositiveInfinity(Drop(1)),"helm reports insufficient lift");
+            }
+            Load($"{what}: {mass.LoadKg:F0} of {mass.RatedKg:F0} kg, strain {mass.Strain:F2}, lift {lift:F2} against {Orbit.GravityAt(game.Altitude):F2}, deck at {sat:F3} m, says '{game.Message}'");
             typeof(Expedition).GetMethod("SetStation",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(game,new object[]{Expedition.Station.Helm});
             yield return frames(60);
             if(!game.EngineOn) yield return Tap(Key.I);
@@ -323,8 +334,8 @@ namespace Heliopause
             for(int s=0;s<8;s++) { yield return frames(30); heights[s]=game.Local.Position.y-sat; }
             press(Array.Empty<Key>());
             Load($"{what}: metres up after each second {string.Join(" ",heights.Select(h=>h.ToString("F1",System.Globalization.CultureInfo.InvariantCulture)))}, says '{game.Message}'");
-            if(mass.Strain>=1 && Orbit.GravityAt(game.Altitude)>mass.Lift) Require(heights.Max()<.5f,"a load beyond the lift stays down");
-            if(mass.Strain==0 && mass.Lift>Orbit.GravityAt(game.Altitude)+.5f) Require(heights.Max()>1,"a light load can fly");
+            if(mass.Strain>=1 && Orbit.GravityAt(game.Altitude)>lift) Require(heights.Max()<.5f,"a load beyond the lift stays down");
+            if(mass.Strain==0 && lift>Orbit.GravityAt(game.Altitude)+.5f) Require(heights.Max()>1,"a light load can fly");
             // Back over the same ground, or a light ship would take minutes to come down.
             if(game.Hovering && game.Local.Position.y>sat+6) game.Local.ManualEntry(lat,lon,sat+4,Vector3.zero);
             for(int i=0;i<900 && game.Hovering;i++) { if(i==20) press(new[]{Key.C}); yield return frames(1); }

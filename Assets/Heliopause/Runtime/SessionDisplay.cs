@@ -416,7 +416,7 @@ namespace Heliopause
             // Leaving the chair still works when a door or a fault prevents launch.
             const string leave="F   Leave the helm";
             bool launch=(questCard.width==0 || game.QuestPin!=Quest.Graphite) && game.LearningLaunch &&
-                !game.Local.Embedded && !game.Starting && game.Power.Live && !game.Bay.Isolated &&
+                !game.Local.Embedded && !game.Starting && game.SwiftUnloadHint==null && game.Power.Live && !game.Bay.Isolated &&
                 game.damage.Integrity>0 && !game.CrewOutside &&
                 (!game.EngineOn || !(game.RampUnsealed || game.DoorOpen || !game.damage.CanSeal));
             string action=game.EngineOn?"Hold Space to lift off":"I   Start engines";

@@ -243,20 +243,20 @@ namespace Heliopause
 
         // Every piece in one mesh, glass after the rest in a part of its own. Each corner
         // carries its batch and the finish and body that the caller numbers.
-        internal Mesh Gather(string name,Func<Piece,(byte finish,byte body,bool clear)> number)
+        internal static Mesh Gather(string name,IEnumerable<(ShipPack pack,Piece piece)> pieces,Func<Piece,(byte finish,byte body,bool clear)> number)
         {
             var points=new List<Vector3>();
             var tags=new List<Color32>();
             var faces=new[]{ new List<int>(),new List<int>() };
-            foreach(var piece in Pieces)
+            foreach(var (pack,piece) in pieces)
             {
                 if(piece.Empty) continue;
                 var (finish,body,clear)=number(piece);
                 int first=tags.Count;
-                foreach(var v in Corners(piece)) points.Add(v);
+                foreach(var v in pack.Corners(piece)) points.Add(v);
                 var tag=new Color32(Batch(piece.Path,piece.Name),finish,body,0);
                 for(int i=0;i<piece.Vertices;i++) tags.Add(tag);
-                var own=data.AsSpan(piece.Faces,piece.Indices*(piece.Small ? 2 : 4));
+                var own=pack.data.AsSpan(piece.Faces,piece.Indices*(piece.Small ? 2 : 4));
                 var to=faces[clear ? 1 : 0];
                 if(piece.Small) foreach(ushort index in MemoryMarshal.Cast<byte,ushort>(own)) to.Add(first+index);
                 else foreach(int index in MemoryMarshal.Cast<byte,int>(own)) to.Add(first+index);

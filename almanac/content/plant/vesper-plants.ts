@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0528",
+  changed: "0534",
   related: [
     "vesper",
     "swift",
@@ -59,7 +59,7 @@ export default {
     // Runtime/FloraHollowheath.cs (HollowheathSite), Hollowheath.cs (Opening), FloraHeathTread.cs (damage and scanner).
     {
       heading: "Hollowheath",
-      body: "On mild heath, look for low shrubs around patches of bare ground. The rolled leaves are dark red in the midday sun. On a damp, mild morning they open flat and turn green. Aim the life detector at a standing shoot to read its name. Boots bend the twigs and snap a few. Trike wheels break most of the shoots in their path.",
+      body: "On mild heath, look for low shrubs around patches of bare ground. The rolled leaves are dark red in the midday sun. On a damp, mild morning they open flat and turn green. Aim the life detector at a standing shoot to read its name. To leave more shoots standing, cross on foot. Boots snap a few stems. Trike tyres break most of them.",
       picture: {
         src: "/hollowheath.webp",
         alt: "A gap cuts through a ring of rust-red Hollowheath beside a patch of bare ground.",

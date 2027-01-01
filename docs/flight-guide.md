@@ -323,7 +323,7 @@ Aim at a chair, door or drawer until its prompt appears. Click or press **E**. T
 
 Step clear of the side hatch and aim through the opening to close it. It stays open until you do. Press **F** at the hatch to make it close behind you. Kestrel’s ladder retracts before the cover shuts. In a crosswind, rain can blow through a partly open door and wet the deck.
 
-**SEAL + LOCK** closes the exterior doors and keeps guests from reopening them. An occupied doorway or ramp can block closure. Check **SECURE** on Habitat. **UNLOCK** releases the lock and leaves the doors shut. On dry ground the captain can also press **E** at a door control to unlock and open it.
+**SEAL + LOCK** closes the exterior doors and keeps guests from reopening them. On the ground a guest inside can still open the side door, which releases the lock. An occupied doorway or ramp can block closure. Check **SECURE** on Habitat. **UNLOCK** releases the lock and leaves the doors shut. On dry ground the captain can also press **E** at a door control to unlock and open it.
 
 ### Keep a room pressurized
 

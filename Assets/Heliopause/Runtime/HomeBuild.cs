@@ -48,6 +48,7 @@ namespace Heliopause
             site==null?default:new HomeCost(Field.BuildStock(site,carry))+Field.Bars(site);
         HomeSite purse; // The home that the stock in the wheel is counted for.
         internal float Undoing { get; private set; }
+        internal float RemovalProgress => Hands.HoldProgress(Undoing,Lifting);
         (HomeSite site,int revision,ushort part,ushort fitting) removal;
         float lastRemoval;
         // Worked past a tap, slips included, L2 belongs to removal and its release undoes nothing.

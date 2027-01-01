@@ -34,7 +34,7 @@ namespace Heliopause
             // Add can extend a survey after a lookup. Clear starts over with
             // fresh Person records, so the roster size stamps both answers.
             internal int OwnerAt,Owner,AudienceAt;
-            internal bool Audience;
+            internal int NextAnimal,FirstFollower,NextFollower;
         }
 
         Person[] people=new Person[16];
@@ -89,7 +89,7 @@ namespace Heliopause
             ready=true;
         }
 
-        internal void Clear() { count=0; firstDown=-1; index.Clear(); ready=false; }
+        internal void Clear() { count=0; firstDown=-1; animalsAt=0; index.Clear(); ready=false; }
 
         // Once per round, everybody. A deck gives the place of whoever is on it.
         internal void Add(CrewPilot pilot,CrewPilot deck)
@@ -123,6 +123,66 @@ namespace Heliopause
 
         const double Herd=CrewWildlife.AuthorityRadius;
 
+        // Animal reports use feet only. A box two radii wide touches at
+        // most eight cells, including across the longitude seam.
+        readonly Dictionary<int4,int> animals=new();
+        int animalsAt;
+        static int3 AnimalCell(double3 feet) => (int3)math.floor(feet/(2*Herd));
+
+        AnimalNeighbours Neighbours(in Person me)
+        {
+            if(animalsAt!=count)
+            {
+                animals.Clear();
+                for(int i=count-1;i>=0;i--)
+                {
+                    ref var p=ref people[i];
+                    if(!p.Down) continue;
+                    var key=new int4(AnimalCell(p.Feet),p.World);
+                    animals.TryGetValue(key,out p.NextAnimal);
+                    animals[key]=i+1;
+                }
+                animalsAt=count;
+            }
+            return new AnimalNeighbours(this,me);
+        }
+
+        struct AnimalNeighbours
+        {
+            readonly CrewInterest survey;
+            readonly int3 low,high;
+            readonly int world;
+            int3 cell;
+            int node;
+
+            internal AnimalNeighbours(CrewInterest survey,in Person me)
+            {
+                this.survey=survey;
+                world=me.World;
+                low=AnimalCell(me.Feet-Herd);
+                high=AnimalCell(me.Feet+Herd);
+                cell=low;
+                node=0;
+            }
+
+            internal int Next()
+            {
+                while(node==0)
+                {
+                    if(cell.z>high.z) return -1;
+                    survey.animals.TryGetValue(new int4(cell,world),out node);
+                    if(++cell.x<=high.x) continue;
+                    cell.x=low.x;
+                    if(++cell.y<=high.y) continue;
+                    cell.y=low.y;
+                    cell.z++;
+                }
+                int i=node-1;
+                node=survey.people[i].NextAnimal;
+                return i;
+            }
+        }
+
         // Try the lowest eligible ID first. On one square it wins
         // immediately, regardless of the order people joined in.
         void AnimalOwner(ref Person me)
@@ -137,35 +197,44 @@ namespace Heliopause
                 me.Owner=first.Peer;
                 return;
             }
-            for(int i=0;i<count;i++)
+            var near=Neighbours(me);
+            for(int i=near.Next();i>=0;i=near.Next())
             {
                 ref var p=ref people[i];
-                if(p.Peer>=me.Owner || !p.Down || p.World!=me.World) continue;
-                if(math.distancesq(p.Feet,me.Feet)<Herd*Herd) me.Owner=p.Peer;
+                if(p.Peer<me.Owner && math.distancesq(p.Feet,me.Feet)<Herd*Herd) me.Owner=p.Peer;
             }
         }
 
-        // Only higher IDs within the inner radius can follow this pilot.
-        // A follower can itself have listeners further along a chain.
-        internal bool AnimalAudience(int peer)
+        // Each listener has one direct owner, so one link suffices even
+        // when a follower has listeners of its own. Zero ends the list.
+        internal int AnimalFollowers(int peer)
         {
-            if(!Down(peer)) return false;
-            ref var me=ref people[index[peer]];
-            if(me.AudienceAt==count) return me.Audience;
+            if(!index.TryGetValue(peer,out int source) || !people[source].Down) return 0;
+            ref var me=ref people[source];
+            if(me.AudienceAt==count) return me.FirstFollower;
             me.AudienceAt=count;
-            me.Audience=false;
-            for(int i=0;i<count;i++)
+            me.FirstFollower=0;
+            var near=Neighbours(me);
+            for(int i=near.Next();i>=0;i=near.Next())
             {
                 ref var p=ref people[i];
-                if(p.Peer<=peer || !p.Down || p.World!=me.World ||
-                    math.distancesq(p.Feet,me.Feet)>=Herd*Herd) continue;
+                if(p.Peer<=peer || math.distancesq(p.Feet,me.Feet)>=Herd*Herd) continue;
                 AnimalOwner(ref p);
                 if(p.Owner!=peer) continue;
-                me.Audience=true;
-                break;
+                p.NextFollower=me.FirstFollower;
+                me.FirstFollower=i+1;
             }
-            return me.Audience;
+            return me.FirstFollower;
         }
+
+        internal int TakeFollower(ref int node)
+        {
+            ref var p=ref people[node-1];
+            node=p.NextFollower;
+            return p.Peer;
+        }
+
+        internal bool AnimalAudience(int peer) => AnimalFollowers(peer)!=0;
 
         // The lowest number within reach of someone, their own if alone.
         internal int Lowest(int peer,double radius)

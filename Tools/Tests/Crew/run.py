@@ -17,7 +17,7 @@ import tempfile
 import time
 
 TWO_GUESTS = ('serverpair', 'sedge', 'keepers')
-LISTENERS = ('server', *TWO_GUESTS)
+LISTENERS = ('server', 'orerestart', *TWO_GUESTS)
 TEST = Path(__file__).resolve().parent
 ROOT = TEST.parents[2]
 sys.dont_write_bytecode = True
@@ -85,6 +85,28 @@ def build(work, logs, instrument=None):
     if count != 1:
         raise RuntimeError('Cannot fix the test session seed')
     session.write_text(source)
+    ore_restart = 'orerestart' in sys.argv[1:]
+    if ore_restart:
+        journal = runtime / 'GroundJournal.cs'
+        if not (runtime / 'CrewGroundBook.cs').exists() or 'Entry.Award' not in (runtime / 'CrewGroundBook.cs').read_text():
+            raise RuntimeError('orerestart requires the persistent award journal from hp-l8uba')
+        # Time the actual durable flush on the same file as the two decisions.
+        flush = '            stream.Flush(true);'
+        book = runtime / 'CrewGroundBook.cs'
+        after = 'if(CrewTerrain.Pays(slip))'
+        if book.read_text().count(after) != 1:
+            raise RuntimeError('CrewGroundBook.Decide moved')
+        book.write_text(book.read_text().replace(after,
+            'UnityEngine.Debug.Log($"CREW ORE award {id} Flush(true) {GroundLog.Order.File.LastFlushMs:F4} ms");\n            ' + after))
+        source = journal.read_text()
+        if flush not in source:
+            raise RuntimeError('GroundJournal.Append flush moved')
+        journal.write_text(source.replace(flush, """
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            stream.Flush(true);
+            watch.Stop();
+            LastFlushMs=watch.Elapsed.TotalMilliseconds;""", 1).replace(
+            'void Append(MemoryStream bytes)', 'internal double LastFlushMs;\n        void Append(MemoryStream bytes)'))
     if instrument:
         instrument(runtime)
 
@@ -93,7 +115,7 @@ def build(work, logs, instrument=None):
     app = work / 'Pilots.app'
     subprocess.run([editor, '-batchmode', '-nographics', '-disable-audio', '-quit', '-job-worker-count', '3', '-projectPath', project,
                     '-logFile', logs / 'build.log', '-executeMethod', 'Heliopause.TwoPilots.Build'],
-                   env=dict(os.environ, TMPDIR=str(work), CREW_APP=str(app)), check=True,
+                   env=dict(os.environ, TMPDIR=str(work), CREW_APP=str(app), CREW_ORE_RESTART=str(int(ore_restart))), check=True,
                    timeout=float(os.environ.get('UNITY_TIMEOUT', 1200)))
     # Unity can emit a working executable even when a Metal pass fails.
     _, _, failure, _ = verify.evidence(logs / 'build.log')
@@ -115,6 +137,8 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
     unseen = [] if os.environ.get('CREW_SEE') and seen else ['-batchmode', '-nographics']
     if role == 'load' or extra.get('CREW_PART') in LISTENERS and role == 'host':
         unseen = ['-batchmode', '-nographics', '-crew-server']
+        if extra.get('CREW_PART') == 'orerestart':
+            unseen.extend(['-crew-ground', work / 'ground.bin'])
     if extra.get('CREW_EARLYBOARD') or extra.get('CREW_FREIGHT'):
         unseen.append('-noaudio')
     # A small window of the guest leaves most of the captain's in sight, so neither stalls.
@@ -184,6 +208,66 @@ def parallel_pair(player, work, logs, parts):
                 print(f'PASS {part} ({elapsed:.1f}s)', flush=True)
     if failures:
         raise RuntimeError(f'Crew pair failed in {", ".join(failures)}. See {logs}')
+
+
+def ore_restart(player, port, work, logs):
+    deadline = time.monotonic() + float(os.environ.get('CREW_LIMIT', 720))
+    for case in ('before', 'after', 'live', 'legacy'):
+        root = work / case
+        root.mkdir()
+        if case == 'legacy':
+            shutil.copyfile(TEST / 'ground-69e287a2b.bin', root / 'ground.bin')
+        running = {}
+
+        def start(role, visit):
+            name = f'{case}-{visit}-{role}'
+            running[name] = launch(player, root, logs, role, port, name=name, seen=False,
+                                   saves=root / (role + '-saves'), CREW_PART='orerestart',
+                                   CREW_HULLS='Swift,Swift', HELIOPAUSE_SHIP='Swift',
+                                   ORE_CASE=case, ORE_VISIT=str(visit))
+            return name
+
+        def wait(marker):
+            while time.monotonic() < deadline:
+                for name, child in running.items():
+                    if child.poll() is not None:
+                        raise RuntimeError(f'{name} exited before {marker} ({child.returncode})')
+                if (root / marker).exists():
+                    return
+                time.sleep(.05)
+            raise TimeoutError(f'{case} waiting for {marker}')
+
+        def crash(name):
+            child = running[name]
+            child.kill()
+            if child.wait(timeout=10) != -signal.SIGKILL:
+                raise RuntimeError(f'{name} exited before the crash')
+            del running[name]
+
+        try:
+            for visit in range(3):
+                if case != 'live' or visit == 0:
+                    host = start('host', visit)
+                    wait(f'listening-{visit}')
+                guest = start('guest', visit)
+                wait(f'checked-{visit}')
+                if case != 'legacy' and (visit or case == 'after'):
+                    wait('settled-0' if case == 'live' else f'settled-{visit}')
+                crash(guest)
+                if case != 'live' or visit == 2:
+                    crash(host)
+            print(f'PASS ore restart {case}, two rejoins', flush=True)
+        finally:
+            for child in running.values():
+                if child.poll() is None:
+                    child.kill()
+                child.wait(timeout=10)
+            for path in sorted(logs.glob(case + '-*.log')):
+                lines = path.read_text(errors='replace').splitlines()
+                print(path.name, *[line for line in lines if line.startswith(('CREW ORE ', 'CREW FAIL '))],
+                      *[line for line in lines if line.startswith('CREW PASS ')][-1:], sep='\n', flush=True)
+                if os.getenv('OUT'):
+                    shutil.copyfile(path, Path(os.environ['OUT']) / path.name)
 
 
 def pair(player, port, work, logs, part=''):
@@ -861,6 +945,8 @@ if __name__ == '__main__':
                 elif kind == 'slings':
                     aboard(player, port, run, logs / kind, 'CREW_SLINGS', 'Swift')
                     print('PASS Two players at the slings')
+                elif kind == 'orerestart':
+                    ore_restart(player, port, run, logs / kind)
                 elif kind in LISTENERS:
                     try:
                         pair(player, port, run, logs / kind, kind)
