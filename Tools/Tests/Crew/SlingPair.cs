@@ -5,6 +5,16 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    public sealed partial class Expedition
+    {
+        internal bool CanOpenRoof => focus==Use.Roof && DoorChoices && !Skylight.Open && !RoofHeld && RoofCover<=.12f;
+        internal bool AtSuit(Outfit suit) => focus==Use.Closet && !Dressing &&
+            Outfits.Worn(aimed.Store.Slots[hanger].Item)==suit && (suit!=Outfit.None || Outfits.Suited(outfit));
+        internal bool CanLiftCase => focus==Use.Freight && freightSlot>=0 && freightAction==FreightAction.Lift;
+        internal bool CanHangCase => focus==Use.Freight && slinging==Slinging.Hang;
+        internal bool CanTakeInCases => focus==Use.Freight && slinging==Slinging.TakeIn;
+    }
+
     // Two players and the slings under the captain's ship. The guest hangs a box with his own hands, both
     // see the same, and he also sees it from his own ship.
     public sealed partial class TwoPilots
@@ -44,7 +54,7 @@ namespace Heliopause
             {
                 Place(new(-.15f,.04f,-2.45f));
                 yield return AimControl(panel);
-                yield return Wait("guest sees roof plate",()=>Offered().Contains("Open roof window") && game.DoorChoices);
+                yield return Wait("guest sees roof plate",()=>Offered().Length>0 && game.CanOpenRoof);
                 typeof(Expedition).GetMethod("TurnHabit",BindingFlags.Instance|BindingFlags.NonPublic)
                     .Invoke(game,new object[]{ShipAir.Control.Ramp});
             }
@@ -78,7 +88,7 @@ namespace Heliopause
             yield return Wait("standing by the bunk",()=>Inventory.OnFoot(game) && game.Feet.Grounded);
             var hook=ShipPlan.Load(game.Hull.Plan).suits.pegs[0]-Vector3.up*.68f;
             yield return AimControl(hook);
-            yield return Wait("each sees a cabin suit",()=>Offered().Contains("Put on the cabin suit"));
+            yield return Wait("each sees a cabin suit",()=>Offered().Length>0 && game.AtSuit(Outfit.Cabin));
             yield return Sync("reach");
             Hand("Interact");
             yield return Wait("both wearing cabin suits",()=>game.Outfit==Outfit.Cabin &&
@@ -87,7 +97,7 @@ namespace Heliopause
             if(IsHost)
             {
                 yield return AimControl(hook);
-                Verify(Offered().Contains("Hang up"),"the captain can return the suit");
+                Verify(Offered().Length>0 && game.AtSuit(Outfit.None),"the captain can return the suit");
                 Hand("Interact");
                 yield return Wait("captain back in clothes",()=>game.Outfit==Outfit.Clothes);
             }
@@ -103,7 +113,7 @@ namespace Heliopause
             {
                 yield return Wait("suited guest left",()=>crew.Pilots.Length==1,60);
                 yield return AimControl(hook);
-                Verify(Offered().Contains("Put on the cabin suit"),"captain still has a suit");
+                Verify(Offered().Length>0 && game.AtSuit(Outfit.Cabin),"captain still has a suit");
                 Hand("Interact");
                 Verify(game.Outfit==Outfit.Cabin && game.Closet.Slots[0].Empty,"captain can suit up alone");
             }
@@ -155,11 +165,11 @@ namespace Heliopause
                 Place(box.position+new Vector3(side*.85f,.02f,0));
                 yield return null;
                 yield return AimControl(box.position);
-                yield return Wait("a box to pick up",()=>Offered().Contains("Pick up"),10);
+                yield return Wait("a box to pick up",()=>Offered().Length>0 && game.CanLiftCase,10);
                 Hand("Interact");
                 yield return Wait("box in his hands",()=>game.Freight.CarriedBy(guest)!=null);
                 yield return AimControl(new Vector3(side*(bay.Flank-.6f),bay.Rim,bay.Row(1)));
-                yield return Wait("the slings offer to take it",()=>Offered().Contains("Hang it in the slings"),10);
+                yield return Wait("the slings offer to take it",()=>Offered().Length>0 && game.CanHangCase,10);
                 Hand("Interact");
             }
             yield return Wait("one box hangs for both",()=>Hanging(game.Freight)==1 && Drawn(GameObject.Find(game.ObservedHull.Name+" cargo/Slings")?.transform)==1,60);
@@ -169,7 +179,7 @@ namespace Heliopause
                 Place(new Vector3(side*(bay.Flank+2.2f),.02f+bay.Ground,bay.Row(2)));
                 yield return null;
                 yield return AimControl(new Vector3(side*(bay.Flank-.3f),bay.Rim+.35f,bay.Row(2)));
-                yield return Wait("the rest is offered",()=>Offered().Contains("Take in"),10);
+                yield return Wait("the rest is offered",()=>Offered().Length>0 && game.CanTakeInCases,10);
                 Hand("Interact");
             }
             yield return Wait("all four hang for both",()=>Hanging(game.Freight)==4 && Standing(game.Freight)==0,60);

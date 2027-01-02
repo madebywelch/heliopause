@@ -264,7 +264,8 @@ namespace Heliopause
     internal sealed class GroundPumpDrive
     {
         static readonly string Rate=$"{GroundPump.Litres} L/s";
-        internal static string Status(Drilling drill) => drill.PumpStatus==Rate?"Pumping":drill.PumpStatus;
+        internal static bool Pumping(Drilling drill) => drill.PumpStatus==Rate;
+        internal static string Status(Drilling drill) => Pumping(drill)?"Pumping":drill.PumpStatus;
 
         int sampledCuts=-1;
         double sampledEast, sampledNorth;

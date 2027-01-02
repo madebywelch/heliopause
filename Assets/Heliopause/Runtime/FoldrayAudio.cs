@@ -62,8 +62,10 @@ namespace Heliopause
                 Forget();
                 return;
             }
-            Play(dt,game.eyes.transform.position,game.Settings.nature*game.sounds.Others*game.Passage.Gain,weather.LocalAir.Density,
-                game.Passage.Indoors?1:weather.StormSound.Exposure,weather.Surroundings,game.Passage.Cutoff);
+            float exposure=game.Passage.Indoors?1:weather.StormSound.Exposure;
+            float gain=game.Settings.nature*game.sounds.Others*game.Passage.Gain*Hearing.CallGain(game,exposure);
+            Play(dt,game.eyes.transform.position,gain,weather.LocalAir.Density,exposure,weather.Surroundings,
+                Hearing.HullCutoff(game,game.Passage.Cutoff,exposure));
         }
 
         void Forget()

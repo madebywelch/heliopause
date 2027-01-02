@@ -471,7 +471,8 @@ namespace Heliopause
             // Creative printing skips both payment and the time on the bench.
             bool creative=Ledger.Creative;
             Ledger.Creative=false;
-            yield return Aim(World(site,printer+Vector3.up*.9f));
+            // The centre of the glass on the double-size, south-facing machine.
+            yield return Aim(World(site,printer+new Vector3(-.18f,1.1f,-.41f)));
             yield return Tap(Key.E);
             Require(game.Pack.Open && game.Goods.Yard==site,"E opens its page");
             yield return frames(20);

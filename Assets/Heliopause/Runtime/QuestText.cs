@@ -444,7 +444,8 @@ namespace Heliopause
                     Tool.Grip=>"multi-tool", Tool.Canister=>withOil?"canister with oil":"oil canister", _=>Items.Of(tool).Name
                 };
                 // A number selects from the belt, so sending the player to the inventory would mislead.
-                return slot<0?$"{key}   Move the {name} from your pack to your belt.":$"{key}   Select the {name}.";
+                if(slot<0) return $"{key}   Move the {name} from your pack to your belt.";
+                return tool==Tool.Grip?$"{key}   Take out your multi-tool.":$"{key}   Select the {name}.";
             }
             string Set(HomeKind part) => part switch
             {

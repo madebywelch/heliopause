@@ -736,14 +736,15 @@ float WindScour(float3 normal, float2 xz, float footprint)
     return cut*smoothstep(.08,.14,slope)*(1-smoothstep(1,4,footprint));
 }
 
-float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u, bool stained, float grains = 0, float4 fern = 0)
+float3 UplandSurface(out float green, out float3 grit, float3 p, float footprint, float2 xz, float3 normal, Upland u, bool stained, float grains = 0, float4 fern = 0)
 {
     float3 q = Domain(p,_WorldVariant);
     Slope s = SlopeOf(u,normal);
     float4 kind; float2 climate; float3 hold;
     float wood, eye = footprint*max(1,_ScaledScreenParams.y);
     float near = 1-smoothstep(520,1500,eye);
-    float3 rock = HighlandGround(q,s,footprint,near,kind,climate,wood,hold);
+    float3 rock = HighlandGround(q,s,footprint,near,kind,climate,wood,hold,grit);
+    green = hold.y*saturate(1-climate.x-climate.y)*(1-kind.x);
     [branch] if (stained && _LodeMains>0) rock = HillStain(rock,p,xz,u.height,footprint,normal);
     rock = lerp(rock,fern.rgb,fern.a);
     [branch] if (near>0) rock = lerp(rock,Canopy(rock,p,s.rise,xz,s.held,eye,kind,climate,hold,s.height,max(s.flow,saturate(-s.cut)),true),near*(1-wood));
@@ -764,6 +765,12 @@ float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u,
         rock = SnowOver(rock,snow,normal.y,tint);
     }
     return rock;
+}
+
+float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u, bool stained, float grains = 0, float4 fern = 0)
+{
+    float green; float3 grit;
+    return UplandSurface(green,grit,p,footprint,xz,normal,u,stained,grains,fern);
 }
 
 float3 HighlandLight(float3 rock, float facing, float beam, Upland u)

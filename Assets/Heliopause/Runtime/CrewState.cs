@@ -327,6 +327,8 @@ namespace Heliopause
     {
         public int Peer, Dock, Leader, Aboard, InvitedBy=-1;
         public string Name;
+        [NonSerialized] internal string Help;
+        [NonSerialized] internal float HelpUntil;
         // Only the host keeps the original greeting for existing guest saves.
         // A reserved display name can arrive later and never becomes this key.
         [NonSerialized] internal string GuestKey;

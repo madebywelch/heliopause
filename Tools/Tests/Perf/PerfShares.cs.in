@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using UnityEngine;
+using UnityEngine.LowLevel;
+using UnityEngine.PlayerLoop;
+using UnityEngine.Rendering;
+
+namespace Heliopause
+{
+    // Only compiled into the player of shares.py. One part of the crowd at a time
+    // stays undrawn for a second, in a new order every round, so that other work
+    // on the machine weighs on all of them alike. What the game computes for the
+    // part goes on. Phase says what the main thread spends on that.
+    sealed partial class PerfRoute
+    {
+        static readonly string[] Shares={"all","people","gloves","tools","ships","shadows","crowd"};
+        static readonly System.Random order=new(77);
+        readonly string[] shuffled=(string[])Shares.Clone();
+        int block=-1;
+        static string off="all";
+        const int Unseen=31;
+        readonly List<(GameObject part,int layer)> put=new();
+        LightShadows cast;
+
+        internal static bool Undrawn(string part) => off==part || off=="crowd" && part!="shadows";
+
+        void Share(double elapsed)
+        {
+            int now=(int)elapsed;
+            if(now==block) return;
+            block=now;
+            int at=now%shuffled.Length;
+            if(at==0)
+                for(int i=shuffled.Length-1;i>0;i--)
+                {
+                    int j=order.Next(i+1);
+                    (shuffled[i],shuffled[j])=(shuffled[j],shuffled[i]);
+                }
+            Draw(shuffled[at]);
+            Leg(shuffled[at]+"."+now/shuffled.Length);
+        }
+
+        void Draw(string without)
+        {
+            foreach(var (part,layer) in put) if(part) part.layer=layer;
+            put.Clear();
+            var sun=RenderSettings.sun;
+            if(off=="shadows" && sun) sun.shadows=cast;
+            off=without;
+            if(off=="shadows" && sun) { cast=sun.shadows; sun.shadows=LightShadows.None; }
+            game.eyes.cullingMask&=~(1<<Unseen);
+            if(off is "all" or "shadows") return;
+            foreach(var root in FindObjectsByType<Transform>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+            {
+                if(root.parent) continue;
+                var part=root.name.StartsWith("Crew grip",StringComparison.Ordinal) ? "tools" :
+                    root.name.StartsWith("Remote ",StringComparison.Ordinal) ? "ships" :
+                    root.name.StartsWith("Crew ",StringComparison.Ordinal) && char.IsDigit(root.name[5]) ? "people" : null;
+                if(part==null || !Undrawn(part)) continue;
+                foreach(var renderer in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    put.Add((renderer.gameObject,renderer.gameObject.layer));
+                    renderer.gameObject.layer=Unseen;
+                }
+            }
+        }
+
+        // Exclusive main thread time. Whatever no scope names belongs to its part of the player loop.
+        internal readonly struct Phase : IDisposable
+        {
+            static readonly List<string> names=new();
+            static readonly double[] times=new double[64];
+            static readonly List<(string leg,double[] spent)> frames=new();
+            static int current;
+            static double last;
+            readonly int parent;
+
+            static int Of(string name)
+            {
+                int i=names.IndexOf(name);
+                if(i<0) { i=names.Count; names.Add(name); }
+                return i;
+            }
+
+            static void Charge()
+            {
+                double now=CrewTransport.Now;
+                times[current]+=now-last;
+                last=now;
+            }
+
+            internal Phase(string name)
+            {
+                Charge();
+                parent=current;
+                current=Of(name);
+            }
+
+            public void Dispose()
+            {
+                Charge();
+                current=parent;
+            }
+
+            internal static void Hook(PerfRoute route)
+            {
+                var loop=PlayerLoop.GetCurrentPlayerLoop();
+                for(int i=0;i<loop.subSystemList.Length;i++)
+                {
+                    var part=loop.subSystemList[i];
+                    int id=Of("loop "+part.type.Name);
+                    bool first=i==0;
+                    var systems=new List<PlayerLoopSystem>(part.subSystemList ?? Array.Empty<PlayerLoopSystem>());
+                    systems.Insert(0,new PlayerLoopSystem{type=typeof(Phase),updateDelegate=()=>
+                    {
+                        Charge();
+                        current=id;
+                        if(!first) return;
+                        if(route.pending==0) frames.Add((route.legs[^1],times.AsSpan().ToArray()));
+                        Array.Clear(times,0,times.Length);
+                    }});
+                    loop.subSystemList[i].subSystemList=systems.ToArray();
+                }
+                PlayerLoop.SetPlayerLoop(loop);
+                var open=new Stack<Phase>();
+                RenderPipelineManager.beginContextRendering+=(_,_)=>open.Push(new Phase("cameras"));
+                RenderPipelineManager.endContextRendering+=(_,_)=>{ if(open.TryPop(out var phase)) phase.Dispose(); };
+            }
+
+            internal static void Write(string path)
+            {
+                var text=new StringBuilder("leg");
+                foreach(var name in names) text.Append('\t').Append(name);
+                text.AppendLine();
+                foreach(var (leg,spent) in frames)
+                {
+                    text.Append(leg);
+                    for(int i=0;i<names.Count;i++) text.Append('\t').Append((1000*spent[i]).ToString("F4",CultureInfo.InvariantCulture));
+                    text.AppendLine();
+                }
+                File.WriteAllText(path,text.ToString());
+            }
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using NurseryFault=Heliopause.KeeperNursery.Fault;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -739,23 +740,27 @@ namespace Heliopause
             var sand=new HomeFitting { Id=1, Kind=HomeKind.SandBed };
             sand.Set(HomeShape.Centre(mouth),0);
             site.Fittings.Add(1,sand);
-            string Preview() => KeeperNursery.Preview(site,sand);
-            Quiet(Preview().Contains(CellarerRoom.Space),"one bed cannot hold a pair");
+            NurseryFault Preview()
+            {
+                KeeperNursery.Preview(site,sand,out var cause);
+                return cause;
+            }
+            Quiet(Preview()==NurseryFault.Space,"one bed cannot hold a pair");
             var second=new HomeFitting { Id=2, Kind=HomeKind.SandBed };
             second.Set(HomeShape.Centre(tray),0);
             site.Fittings.Add(2,second);
             gas.Celsius=16;
-            Quiet(Preview().Contains("16 °C, needs 22 to 28 °C"),"show measured room heat before missing sand");
+            Quiet(Preview()==NurseryFault.Room,"show measured room heat before missing sand");
             gas.Celsius=28;
-            Quiet(Preview().Contains("Sand unknown"),"room air cannot stand in for sand");
+            Quiet(Preview()==NurseryFault.SandHeat,"room air cannot stand in for sand");
             var bed=new KeeperNursery.Readings { Drained=true, SandC=26, SandWater=.18, TraySandC=26, TraySandWater=.18, Day=false,
                 MouthLight=0, DrinkingWater=true, SkinGrams=30, Covered=true, StarterC=15, StarterWater=.58 };
             var cold=KeeperNursery.Check(site,mouth,tray,bed);
-            Quiet(cold.Pair==Condition.Fine && cold.Issue==cold.Starter && cold.Issue.Contains("25 to 30"),
+            Quiet(cold.Pair==Condition.Fine && cold.Cause==NurseryFault.StarterHeat && cold.Starter!=null,
                 "cold starter blocks founding without hurting the pair");
             bed.StarterC=25;
             Quiet(KeeperNursery.Check(site,mouth,tray,bed).Issue==null,"dark mouth at night");
-            Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("day or night"),"never trust cached darkness without a clock");
+            Quiet(KeeperNursery.Read(site,mouth,tray,bed).Cause==NurseryFault.Clock,"never trust cached darkness without a clock");
             double day=SolarSystem.DayOf(site.Anchor.World);
             bool night=false,lit=false;
             for(int i=0;i<24 && !(night && lit);i++)
@@ -765,7 +770,7 @@ namespace Heliopause
                 if(sky.Star.Direction.y>.1f && HomeSources.Daylight(sky)>0) lit=true;
                 if(night || sky.Star.Direction.y>=-.1f) continue;
                 night=true;
-                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("drinking water"),"unreserved supplies at night");
+                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Cause==NurseryFault.Water,"unreserved supplies at night");
                 sand.State=HomeFitting.On;
                 site.Fittings[1]=sand;
                 float runoff=0;
@@ -779,7 +784,7 @@ namespace Heliopause
                 Quiet(KeeperSupply.Stock(site,ref sand,30)==HomeRefusal.Stock && locker.Holds(Tool.PaneSkin)==29,
                     "leave a short ration in the locker");
                 locker.Put(Tool.PaneSkin,1,-1);
-                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("skins 0"),"loose skins are not reserved");
+                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Cause==NurseryFault.Skins,"loose skins are not reserved");
                 Quiet(KeeperSupply.Stock(site,ref sand,30)==HomeRefusal.None && locker.Empty && KeeperSupply.Skins(sand)==30 &&
                     KeeperSupply.Stock(site,ref second,30)==HomeRefusal.Stock,"one pair owns the ration");
                 var saved=new byte[HomeCode.FittingBytes];
@@ -795,7 +800,7 @@ namespace Heliopause
                 Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue==null,"unpowered lamp leaves the bed dark");
                 site.Power.Book(site.Power.Want(1));
                 site.Power.Step(1,0,0,load,HomeLever.FromShip);
-                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("Mouth light"),"powered lamp disturbs the dark bed");
+                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Cause==NurseryFault.Light,"powered lamp disturbs the dark bed");
                 site.Fittings.Remove(3);
                 site.Power.Unplug();
                 site.Power.Step(1,0,0,HomePower.Idle(site));
@@ -807,7 +812,7 @@ namespace Heliopause
             }
             Check(night && lit,"read local night and sunlight across a day");
             bed.MouthLight=null;
-            Quiet(KeeperNursery.Check(site,mouth,tray,bed).Issue.Contains("unknown"),"missing light is not darkness");
+            Quiet(KeeperNursery.Check(site,mouth,tray,bed).Cause==NurseryFault.Light,"missing light is not darkness");
             bed.SandC=16;
             Quiet(KeeperNursery.Check(site,mouth,tray,bed).Pair==Condition.Suffers,"cold sand despite warm air");
             var wall=K(1,0,2,HomeShape.West);
@@ -816,30 +821,30 @@ namespace Heliopause
             var firstPan=site.Beds[sand.Id];
             var secondPan=site.Beds[second.Id];
             firstPan.Restore(16,28,.18,.58);
-            Quiet(Preview().Contains("Sand 16"),"cold mouth sand in a warm room");
+            Quiet(Preview()==NurseryFault.SandHeat,"cold mouth sand in a warm room");
             firstPan.Restore(26,15,.18,.1);
             secondPan.Restore(26,26,.4,.58);
-            Quiet(Preview().Contains("Tray sand moisture 0.4"),"wet sand under the starter");
+            Quiet(Preview()==NurseryFault.TrayWater,"wet sand under the starter");
             secondPan.Restore(16,26,.18,.58);
-            Quiet(Preview().Contains("Tray sand 16"),"cold sand under the starter");
+            Quiet(Preview()==NurseryFault.TrayHeat,"cold sand under the starter");
             site.Parts[wall]=new HomePart(wall,HomeKind.Wall);
             HomeLedger.Settle(site);
-            Quiet(Preview().Contains(CellarerRoom.Space),"partition blocks bed preview");
+            Quiet(Preview()==NurseryFault.Space,"partition blocks bed preview");
             Quiet(Read()==(Condition.Unsupported,Fault.Space),"wall separates the starter from the mouth");
             site.Parts.Remove(wall);
             HomeLedger.Settle(site);
-            Check(Read()==(Condition.Fine,Fault.None) && Preview().Contains("Tray sand 16"),"repair preserves the cold half");
+            Check(Read()==(Condition.Fine,Fault.None) && Preview()==NurseryFault.TrayHeat,"repair preserves the cold half");
             secondPan.Restore(26,15,.18,.58);
-            Quiet(Preview().Contains("Starter 15"),"starter heat before missing light");
+            Quiet(Preview()==NurseryFault.StarterHeat,"starter heat before missing light");
             second.State=HomeFitting.On;
             site.Fittings[second.Id]=second;
             FloraStarterTray.Step(site,900);
-            Quiet(Preview().Contains("Starter moisture") && firstPan.SandWater==secondPan.SandWater,
+            Quiet(Preview()==NurseryFault.StarterWater && firstPan.SandWater==secondPan.SandWater,
                 "stopped wick dries only the covered tray");
             second.State=0;
             site.Fittings[second.Id]=second;
             FloraStarterTray.Step(site,300);
-            Check(Preview().Contains("Mouth light"),"restored wick leaves both sands in range and light unknown");
+            Check(Preview()==NurseryFault.Clock,"restored wick leaves both sands in range and light unknown");
             site.Fittings.Clear();
             site.Parts.Clear();
             foreach(var part in Box(2,2)) site.Parts.Add(part.Key,part.Value);

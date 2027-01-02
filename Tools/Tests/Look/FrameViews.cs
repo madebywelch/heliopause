@@ -140,7 +140,7 @@ namespace Heliopause
             Ledger.Provision(0,500);
             Look(World(site,new Vector3(3,1.6f,8)));
             yield return Down(Key.E);
-            for(int i=0;i<400 && !game.Message.Contains("missing");i++) yield return frames(1);
+            for(int i=0;i<400 && !game.Build.ShowingShortage(site);i++) yield return frames(1);
             int waits=site.Waiting(out _), due=site.Owed.Blocks;
             Require(waits is >6 and <20 && game.Message.StartsWith($"{due-Ledger.Stock(0)} blocks missing. {waits} frames wait. ") &&
                 game.Message.Contains("SITE") && game.Message.Contains("Helm map > Ship") &&

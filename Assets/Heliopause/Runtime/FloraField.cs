@@ -303,10 +303,11 @@ namespace Heliopause
             new(4,8,4,6,14)
         };
         internal const int LinesPerSpecies=FloraLineage.Varieties*FloraLineage.Populations;
-        const int LineCount=FloraLineage.SpeciesCount*LinesPerSpecies;
         readonly FloraLineage[] lines=new FloraLineage[LineCount];
-        readonly Vector3[] basins=new Vector3[LineCount/FloraLineage.Populations];
-        const int KnotFirst=LineCount+3, FirstKeepnut=KnotFirst+Knotbloom.Forms, Models=FirstKeepnut+Keepnut.Forms;
+        readonly Vector3[] basins=new Vector3[BaseLines/FloraLineage.Populations];
+        static int KnotFirst => LineCount+3;
+        static int FirstKeepnut => KnotFirst+Knotbloom.Forms;
+        static int Models => FirstKeepnut+Keepnut.Forms;
         Batch distantWillows;
         readonly Batch[] batches=new Batch[Models*3];
         internal const int GrazerLimit=8, PoseStride=9;
@@ -319,10 +320,10 @@ namespace Heliopause
         const float VerticalTreeScale=.56f;
         bool firstView;
         readonly bool[] approaching=new bool[Models];
-        readonly Mesh[] stems=new Mesh[LinesPerSpecies];
-        readonly Mesh[] willowStumps=new Mesh[LinesPerSpecies];
-        readonly Mesh[] willowLogs=new Mesh[LinesPerSpecies];
-        readonly Mesh[] rootedWillows=new Mesh[LinesPerSpecies];
+        readonly Mesh[] stems=new Mesh[LineCount];
+        readonly Mesh[] willowStumps=new Mesh[LineCount];
+        readonly Mesh[] willowLogs=new Mesh[LineCount];
+        readonly Mesh[] rootedWillows=new Mesh[LineCount];
         readonly Stack<int> unused=new();
         readonly Dictionary<(int world,uint seed,int x,int z),TreeFall> fallen=new();
         readonly List<Vector3> bark=new(96);
@@ -449,12 +450,12 @@ namespace Heliopause
                 lightProbeUsage=LightProbeUsage.Off,layer=Scenery};
             farParams=nearParams;
             farParams.shadowCastingMode=ShadowCastingMode.Off;
-            for(int i=0;i<batches.Length;i++) batches[i]=new Batch(i>=FirstKeepnut*3?1:i>=KnotFirst*3?3:i/(3*LinesPerSpecies),grazers);
+            for(int i=0;i<batches.Length;i++) batches[i]=new Batch(i>=FirstKeepnut*3?1:i>=KnotFirst*3?3:i>=LineCount*3?4:i>=BaseLines*3?0:i/(3*LinesPerSpecies),grazers);
             hooves=new(GrazerLimit,Allocator.Persistent);
             for(int i=0;i<layers.Length;i++)
             {
-                // Layer three reaches past the fungi to the four flower meshes.
-                int models=i switch { 1=>LinesPerSpecies+Keepnut.Forms, 3=>FirstKeepnut-3*LinesPerSpecies, 4=>3, _=>LinesPerSpecies };
+                // Trees share the global line numbers. Flowers and shrubs pack tightly after their hosts.
+                int models=i switch { 0=>LineCount, 1=>LinesPerSpecies+Keepnut.Forms, 3=>LinesPerSpecies+Knotbloom.Forms, 4=>3, _=>LinesPerSpecies };
                 layers[i].soil=soils[i]=new Soil(i,layers[i].patches.Length+(i is 1 or 3?1:0),layers[i].rows*layers[i].rows,models);
             }
         }
@@ -509,7 +510,7 @@ namespace Heliopause
                 Destroy(canopy);
                 soils[0].Dispose();
                 var trees=layers[0]=new Layer(0,TreeSide,rows,35,100);
-                trees.soil=soils[0]=new Soil(0,trees.patches.Length,rows*rows,LinesPerSpecies);
+                trees.soil=soils[0]=new Soil(0,trees.patches.Length,rows*rows,LineCount);
                 InitialiseCanopy();
             }
             world=World;
@@ -518,9 +519,11 @@ namespace Heliopause
             Array.Clear(bodies,0,bodies.Length);
             shreds.Clear();
             rolling=false;
-            for(int i=0;i<lines.Length;i++)
+            for(int i=0;i<BaseLines;i++)
                 lines[i]=FloraLineage.FromSeed(world,seed,i/LinesPerSpecies,
                     i%LinesPerSpecies/FloraLineage.Populations,i%FloraLineage.Populations);
+            for(int i=BaseLines;i<lines.Length;i++)
+                lines[i]=lines[i%FloraLineage.Populations].AsTree(1+(i-BaseLines)/FloraLineage.Populations);
             MeasureMats();
             for(int i=0;i<basins.Length;i++)
             {
@@ -645,7 +648,7 @@ namespace Heliopause
             stemX=stemZ=0;
             float nearest=float.PositiveInfinity;
             var layer=layers[0];
-            float edge=reach+girth*1.8f; // Up to 1.34 * 1.14 * 1.16 in woodland.
+            float edge=reach+girth*1.8f*MaxTrunkRatio; // Up to 1.34 * 1.14 * 1.16 in woodland.
             int west=(int)Math.Floor((x-edge)/layer.side), right=(int)Math.Floor((x+edge)/layer.side);
             int south=(int)Math.Floor((z-edge)/layer.side), top=(int)Math.Floor((z+edge)/layer.side);
             for(int j=south;j<=top;j++)
@@ -657,7 +660,7 @@ namespace Heliopause
                 {
                     ref readonly var tree=ref patch.plants[k];
                     double tx=i*(double)layer.side+tree.root.x, tz=j*(double)layer.side+tree.root.z;
-                    float gap=(float)Math.Sqrt((tx-x)*(tx-x)+(tz-z)*(tz-z))-girth*tree.scale;
+                    float gap=(float)Math.Sqrt((tx-x)*(tx-x)+(tz-z)*(tz-z))-girth*tree.scale*(lines[tree.line].Tree.Trunk/.5f);
                     if(gap>=reach || gap>=nearest || world!=0 && Fallen(patch,layer,tree.site)) continue;
                     nearest=gap;
                     (stemX,stemZ)=(tx,tz);
@@ -714,7 +717,7 @@ namespace Heliopause
                 // A fallen tree can rest away from its root. Low plants
                 // follow the vertices of the one metre ImpactPatch triangles.
                 float half=layer.side*.5f;
-                var reach=run+Vector2.one*(radius+(species==0?16:1.5f));
+                var reach=run+Vector2.one*(radius+(species==0?Mathf.Max(16,MaxCrownReach):1.5f));
                 if(species==1) DisturbNuts(x,z,reach);
                 foreach(var patch in layer.patches)
                 {
@@ -791,7 +794,8 @@ namespace Heliopause
                     if(species==0)
                     {
                         int n=layer.rows;
-                        gone=LostSupport(patch.x*n+plant.site%n,patch.z*n+plant.site/n,x,z)
+                        gone=plant.line>=BaseLines && Crowded(lines[plant.line].Tree,x,z,plant.adultScale)
+                            || LostSupport(patch.x*n+plant.site%n,patch.z*n+plant.site/n,x,z)
                             || !RootZone(x,z,floor,plant.scale);
                     }
                     plant.ground=floor;
@@ -857,6 +861,7 @@ namespace Heliopause
             int planet=survey<0?World:survey;
             float reach=Mathf.Clamp(3.4f*scale,2.8f,4);
             int deep=0;
+            bool bank=false;
             float hollow=0;
             for(int i=-1;i<=1;i++)
             for(int j=-1;j<=1;j++)
@@ -865,15 +870,22 @@ namespace Heliopause
                 float step=i*j==0?reach:reach*.70710678f;
                 double x=east+i*step,z=north+j*step;
                 if(!CachedFloor(x,z,out float y,out var normal,survey) || ImpactField.Intensity(planet,x,z)>.25f ||
-                    Mathf.Abs(y-bed)>.28f*reach || normal.y<.90f) return false;
+                    Mathf.Abs(y-bed)>.40f*reach || normal.y<.90f) return false;
                 var pocket=Habitat.Sample(planet,x,z,y,normal);
                 if(!pocket.Suitable(3) || pocket.Rock>.60f) return false;
+                // Accept a continuous damp bank up to the planting grade,
+                // never a lip over a drop. Keep all eight support probes.
+                if(Mathf.Abs(y-bed)>.28f*reach)
+                {
+                    if(!Habitat.SlopeBands(planet) || Mathf.Abs(y-bed)>reach*pocket.BankGrade) return false;
+                    bank=true;
+                }
                 if(pocket.Suitable(0)) deep++;
                 hollow+=y-bed;
             }
             // Reject even a shallow convex crest. Lumen's weak gravity
             // makes a wind-blown root pad the first thing to let go.
-            return deep>=6 && (planet!=2 || hollow>.08f);
+            return deep>=6 && (!bank || hollow>=0) && (planet!=2 || hollow>.08f);
         }
 
         // Match the rendered 4 m triangle as well as the exact planting
@@ -1100,6 +1112,8 @@ namespace Heliopause
                     chance=BankCover(e,b,species,habitat,chance);
                     chance=BrushCover(e,b,species,habitat,chance);
                 }
+                if(species<=2 && Habitat.SlopeBands(world))
+                    chance=Mathf.Lerp(chance,1,.65f*habitat.SlopeRecruitment(species));
                 vacant=Draw(ref selection)>chance;
                 if(vacant && !nuts) return false;
             }
@@ -1297,6 +1311,15 @@ namespace Heliopause
                         && !Fallen(patch,layer,a)) continue;
                     if(!VisibleRoot(e,b) || !RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b)) continue;
                     if(grove<1) scale*=GroveScale(grove);
+                }
+                if(species==0 && world==0 && ReliefMap.Revision>=2)
+                {
+                    int kind=TreeKindAt(in habitat,i*n+col,j*n+row,n);
+                    if(kind!=0)
+                    {
+                        if(Crowded(FloraGeometry.Trees[kind],e,b,scale)) continue;
+                        line=BaseLines+(kind-1)*FloraLineage.Populations+line%FloraLineage.Populations;
+                    }
                 }
                 bool bank=false;
                 if(world==2 && species==3)
@@ -1600,7 +1623,7 @@ namespace Heliopause
             if(world==0 && !upright) PoseStump(stem,foot,stump);
             else if(stem.stump && stem.stump.gameObject.activeSelf) stem.stump.gameObject.SetActive(false);
             // A broken sapling is no obstacle. Its stem gives under a tyre.
-            stem.shape.enabled=!falling && (upright || Body(plant.line<LinesPerSpecies?plant.line:0).Hold(plant.scale)>FloraBody.Shove);
+            stem.shape.enabled=!falling && (upright || Body(plant.line).Hold(plant.scale)>FloraBody.Shove);
             if(upright) turn=stem.Flex*turn;
             stem.transform.SetLocalPositionAndRotation(root,turn);
         }

@@ -75,7 +75,7 @@ namespace Heliopause
         ParticleSystem haze, sparks;
         Light glow;
         OreAudio oreAudio;
-        AudioSource hum, rush, pour;
+        AudioSource hum, rush, pour, vent;
         AudioLowPassFilter muffle;
         GroundHiss hiss;
         readonly AudioSource[] stones=new AudioSource[3];
@@ -192,6 +192,10 @@ namespace Heliopause
             }
             for(int i=0;i<stones.Length;i++) stones[i]=Voice(null);
             pour=Voice(Resources.Load<AudioClip>("Outdoors/RunningSand"));
+            vent=Voice(Resources.Load<AudioClip>("Flight/OxygenRelease"));
+            vent.loop=false;
+            vent.pitch=.78f;
+            vent.outputAudioMixerGroup=VesselAudio.Workshop;
             oreAudio=new OreAudio(game,go.transform);
             // Keep the motor under the recorded tumble of soil.
             hum=Voice(CrashPlume.Synthesize("Soil hose motor",2,(_,t) =>
@@ -546,6 +550,12 @@ namespace Heliopause
             cutoff=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(sky.Cutoff(metres),open));
             return 4/(4+metres)*(1-metres/Earshot)*game.Passage.Gain*Mathf.Lerp(.05f,1,open)*
                 Hearing.Level(game.weather.LocalAir.Density)*(1-sky.Here.Submerged);
+        }
+
+        internal void Vent()
+        {
+            vent.volume=.45f*game.Settings.cues*(game.sounds?game.sounds.Others:1);
+            vent.Play();
         }
 
         void Sound(in Source hose,float dt)

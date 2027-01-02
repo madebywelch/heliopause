@@ -35,7 +35,7 @@ namespace Heliopause
         }
 
         // Three detail levels each for standing trees, logs and stumps.
-        const int TreeSlots=LinesPerSpecies*3;
+        static int TreeSlots => LineCount*3;
         readonly Batch[] cutWillows=new Batch[2*TreeSlots];
 
         Batch CutBatch(int slot) => cutWillows[slot]??=new Batch(0,grazers);
@@ -76,7 +76,7 @@ namespace Heliopause
             public bool meadow, pumpSet;
             public float2 pump;
             public float distantCoverage;
-            public int species,firstLine,patches;
+            public int species,firstLine,patches,treeSlots;
 
             public void Execute()
             {
@@ -106,7 +106,7 @@ namespace Heliopause
                         byte drawn=0;
                         if(Choose(in plant,in bed,p,turn,limit,margin,shadows,survey,out var shoot))
                         {
-                            if(cut) shoot.batch+=TreeSlots;
+                            if(cut) shoot.batch+=treeSlots;
                             int lod=shoot.batch%3;
                             if(shoot.mix>0 && shoot.mix<1) crossing++;
                             visible++;
@@ -114,7 +114,7 @@ namespace Heliopause
                             Add(shoot);
                             if(cut)
                             {
-                                shoot.batch+=TreeSlots;
+                                shoot.batch+=treeSlots;
                                 shoot.root=(float3)plant.root+bed.offset;
                                 shoot.turn=posed[i].stump;
                                 Add(shoot);
@@ -184,7 +184,11 @@ namespace Heliopause
                 // A ragged limit keeps the meadow from ending on an arc.
                 if(meadow) reach/=math.lerp(SedgeInner/SedgeOuter,1,Hash01(plant.lineageSite));
                 else if(species==3) reach/=.80f+.20f*math.frac(plant.site*.754878f);
-                float coverage=1-Blend(.75f,1,reach);
+                // A broad crown must never turn into the shared hanging willow fans.
+                bool distinct=species==0 && plant.line>=BaseLines;
+                float coverage=distinct && distantCoverage>0
+                    ? 1-Blend(.75f,1+62*distantCoverage/far,reach)
+                    : 1-Blend(.75f,1,reach);
                 float arrival=1;
                 // Stagger late arrivals per plant, not per square. The opening
                 // frame and plants prepared before the approach are complete.
@@ -195,7 +199,7 @@ namespace Heliopause
                 }
                 // Fill only the missing grazing silhouette from an existing root.
                 // Leave the actual plant's LOD, visibility and contact state alone.
-                if(distantCoverage>0 && coverage<1 && plant.ecology.LeafLoss<1)
+                if(!distinct && distantCoverage>0 && coverage<1 && plant.ecology.LeafLoss<1)
                 {
                     float grazing=1-Blend(.06f,.32f,math.abs(delta.y)*math.rsqrt(distance));
                     // The fans open while the real trunk still stands. Everything else sinks
@@ -252,7 +256,8 @@ namespace Heliopause
                 }
                 shoot=new Shoot {
                     root=p,turn=turn,scale=plant.scale,hidden=hidden,coverage=coverage,mix=Blend(.86f*boundary,1.1f*boundary,metres),
-                    batch=(plant.shrub==0 ? plant.Model-firstLine : LinesPerSpecies+plant.shrub-1)*3+lod,contact=contact,brush=plant.brush,
+                    batch=(plant.shrub!=0 ? LinesPerSpecies+plant.shrub-1 :
+                        plant.bloom ? LinesPerSpecies+(int)(plant.lineageSite%Knotbloom.Forms) : plant.line-firstLine)*3+lod,contact=contact,brush=plant.brush,
                     life=plant.Life(species,harmed?plant.harm.Pack((int)plant.ecology.Mutation,bed.clock):(int)plant.ecology.Mutation)
                 };
                 return true;
@@ -448,7 +453,8 @@ namespace Heliopause
                     // Fade the silhouette above the horizon before dropping the extra range.
                     distantCoverage=species==0 && field.world==0 && field.view.cone!=Vector3.zero
                         ? 1-Blend(0,.12f,field.view.cone.normalized.y) : 0,
-                    species=species,firstLine=species*LinesPerSpecies,sun=field.sun,now=field.game.EcologyTime,
+                    treeSlots=TreeSlots,
+                    species=species,firstLine=species==4?LineCount:species*LinesPerSpecies,sun=field.sun,now=field.game.EcologyTime,
                     patches=count
                 }.Schedule();
             }
@@ -500,7 +506,12 @@ namespace Heliopause
                         continue;
                     }
                     int local=i/3;
-                    int model=species!=1 || local<LinesPerSpecies ? species*LinesPerSpecies+local : FirstKeepnut+local-LinesPerSpecies;
+                    int model=species switch {
+                        4 => LineCount+local,
+                        3 when local>=LinesPerSpecies => KnotFirst+local-LinesPerSpecies,
+                        1 when local>=LinesPerSpecies => FirstKeepnut+local-LinesPerSpecies,
+                        _ => species*LinesPerSpecies+local
+                    };
                     field.Submit(model,i%3,poses.AsArray(),weights.AsArray(),life.AsArray(),ranges[i].x,ranges[i].y);
                 }
             }

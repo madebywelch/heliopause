@@ -415,7 +415,7 @@ namespace Heliopause
             var overhead=GroundJudge.Now(0,GroundJudge.Heap(x,Turf(x,z+4),z+4,.6f,0,0,0));
             Require(overhead.poured>.3f,$"earth can be poured over a tunnel with somebody in it, '{overhead.refusal}'");
             var on=GroundJudge.Now(0,GroundJudge.Heap(x,floor+1,z+4,.6f,0,0,0));
-            Require(on.poured==0 && on.refusal=="Step back to pour here",$"but not on his boots, '{on.refusal}'");
+            Require(on.poured==0 && on.refusal==GroundTool.BootsRefusal,$"but not on his boots, '{on.refusal}'");
             Dig(x,floor+.35,z-2,1.5f,new float3(0,0,4),true);
             float highest=float.MinValue;
             for(float until=Time.time+6;Time.time<until;) { yield return null; highest=math.max(highest,Level(root.position)-turf); }

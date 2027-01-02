@@ -274,7 +274,7 @@ namespace Heliopause
                 var plate=game.Model.Rig.Plan.Door("Door helm").panels.First(p=>p.normal.z<0);
                 yield return Aim(plate.position+plate.normal*.055f);
                 yield return frames(6);
-                Require(game.Prompt.Contains("Open door to the helm"),$"helm control prompt '{game.Prompt}'");
+                Require(game.AtClosedHelmDoor,$"helm control prompt '{game.Prompt}'");
                 Note($"opening helm door from {game.transform.position:F2}");
                 yield return Tap(Key.E);
                 yield return PlayFor(1.5f);
@@ -282,12 +282,12 @@ namespace Heliopause
             yield return Go("through helm door",()=>door+Vector3.forward*.47f,.18f,false,4,true);
             Note($"through at {game.transform.position:F2}");
             yield return Aim(chair+Vector3.up);
-            for(int i=0;i<80 && !game.Prompt.Contains("Take the helm");i++)
+            for(int i=0;i<80 && !game.PointingAtHelm;i++)
             {
                 face((i%10-7)*15,5+15*(i/10%4));
                 yield return frames(3);
             }
-            Require(game.Prompt.Contains("Take the helm"),$"found helm at {chair}, prompt '{game.Prompt}'");
+            Require(game.PointingAtHelm,$"found helm at {chair}, prompt '{game.Prompt}'");
             yield return Tap(Key.E);
             yield return PlayFor(3);
             Require(game.Seat==Expedition.Station.Helm,"took helm");

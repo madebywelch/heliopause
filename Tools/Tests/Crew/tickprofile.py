@@ -1,5 +1,7 @@
 """Exclusive main-thread phase times in serverload's disposable player."""
 import math
+from pathlib import Path
+import re
 import statistics
 
 
@@ -15,13 +17,24 @@ SCOPES = [
     ('GroundJudge', 'void Sifted(LinkedListNode<Case> node)', 'sifted'),
     ('CrewSession', 'void Present(float dt)', 'present'),
     ('CrewHost', 'void Survey()', 'survey'),
-    ('CrewHost', 'void PublishFrames(double now)', 'writeFrames'),
-    ('CrewReplica', 'void PresentReplicas(float dt,bool publish)', 'channels'),
+    ('CrewHost', 'void PublishFrames(double now)', 'prepareFrames'),
+    ('CrewReplica', 'void PresentReplicas(float dt,bool publish,bool sendFacts=false)', 'channels'),
     ('CrewContacts', 'void Tick(float dt,bool publish)', 'contacts'),
     ('CrewTerrain', 'void Tick(float dt,bool publish)', 'terrain'),
     ('CrewHost', 'void PublishFacts(CrewFacts facts,double now)', 'facts'),
 ]
-NAMES = ['other'] + [name for _, _, name in SCOPES]
+# One more phase for each channel, in the order of the contract.
+REPLICA = Path(__file__).resolve().parents[3] / 'Assets/Heliopause/Runtime/CrewReplica.cs'
+CHANNELS = re.findall(r'^ +new\("(\w+)",Flow\.', REPLICA.read_text(), re.M)
+# Time the parallel dispatch once on the main thread, including its join.
+# Serve runs concurrently and Dispatch also serves facts, so wrap only these
+# two statements in PublishFrames. Its remaining time is preparation.
+FRAME_STEPS = [
+    ('dispatchFrames', 'Dispatch(now,null);'),
+    ('sendFrames', 'foreach(var (_,member) in listeners)\n                if(member.Written!=0) Transmit(member,member.Page.AsSpan(0,member.Written));'),
+]
+NAMES = (['other'] + [name for _, _, name in SCOPES] + ['channel' + name for name in CHANNELS]
+         + [name for name, _ in FRAME_STEPS])
 
 
 def instrument(runtime):
@@ -32,6 +45,21 @@ def instrument(runtime):
             raise RuntimeError(f'Check {file} {signature}')
         at = source.index('{', source.index(signature)) + 1
         path.write_text(source[:at] + f'\n            using var phaseTimer=new TickPhase({index});' + source[at:])
+
+    path = runtime / 'CrewHost.cs'
+    source = path.read_text()
+    for name, statement in FRAME_STEPS:
+        if source.count(statement) != 1:
+            raise RuntimeError(f'Check CrewHost {name}')
+        source = source.replace(statement, f'using(new TickPhase({NAMES.index(name)}))\n            ' + statement)
+    path.write_text(source)
+
+    path = runtime / 'CrewReplica.cs'
+    source = path.read_text()
+    call = 'channel.Tick(dt,publish);'
+    if source.count(call) != 1:
+        raise RuntimeError('Check CrewReplica ' + call)
+    path.write_text(source.replace(call, f'using(new TickPhase({len(SCOPES)+1}+channel.Channel)) ' + call))
 
     path = runtime / 'CrewServer.cs'
     source = path.read_text().replace('double began=CrewTransport.Now;', '''double began=CrewTransport.Now;

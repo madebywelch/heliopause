@@ -5,6 +5,8 @@ namespace Heliopause
 {
     public sealed partial class TwoPilots
     {
+        bool OffersClimb() => Offered().Length>0 && game.ClimbOffered;
+
         IEnumerator StepsPart()
         {
             yield return Wait("ready on land",()=>!game.Boarding && game.Local.Settled,120);
@@ -54,13 +56,13 @@ namespace Heliopause
                     yield return Wait("visitor stands below the captain's steps",()=>game.Outside && game.Feet.Grounded &&
                         game.steps.BelowSteps(game.transform.position,game.Feet.LocalUp));
                     yield return AimControl(game.steps.HoistFlight.center);
-                    yield return Wait("reachable tread offers climb",()=>Offered().Contains("Climb aboard"));
+                    yield return Wait("reachable tread offers climb",()=>OffersClimb());
                 }
                 yield return Wait("captain sees visitor clear of the door",()=>Find(guest).Frame.Outside && !game.HatchBlocked);
                 yield return Sync("below");
                 if(!IsHost)
                 {
-                    Verify(Offered().Contains("Climb aboard"),"climb still in reach");
+                    Verify(OffersClimb(),"climb still in reach");
                     Hand("Interact");
                     Verify(game.ChangingSeat && game.Outside && !game.seal.enabled,"climb starts outside the open door");
                 }
@@ -73,7 +75,7 @@ namespace Heliopause
                     if(!IsHost) Verify(!game.ChangingSeat && game.Outside,"the visitor lets go as the seal closes");
                     yield return Wait("door shut and locked",()=>game.DoorsLocked && !game.SideHatchOpen && Find(guest).Frame.Outside);
                     if(!IsHost)
-                        Verify(game.Outside && !Offered().Contains("Climb aboard"),"no climb through the closed door");
+                        Verify(game.Outside && !OffersClimb(),"no climb through the closed door");
                 }
                 else
                 {

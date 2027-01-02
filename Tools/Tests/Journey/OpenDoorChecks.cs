@@ -428,7 +428,7 @@ namespace Heliopause
             float before=game.Walk.Position.magnitude;
             for(float t=0;t<6;t+=Tick) { Call(game,"Flight",null,Tick); game.Walk.Tick(Tick); }
             Call(game,"Focus");
-            Expect(game.Walk.Floating && game.Walk.Position.magnitude>before+40 && game.Cruising && game.Prompt.Contains("Call the ship"),
+            Expect(game.Walk.Floating && game.Walk.Position.magnitude>before+40 && game.Cruising && game.PickupOffered,
                 $"after 6 s it is {game.Walk.Position.magnitude:F0} m away under cruise, and there is a way back, \"{game.Prompt}\"");
             Expect(game.Prompt.Contains("Hold E for 1s"),"the pickup says how long to hold");
             if(game.Hull==ShipType.Swift)
@@ -442,11 +442,11 @@ namespace Heliopause
             Expect(game.Prompt.Contains("75%"),"the call shows progress before it is sent");
             Call(game,"Call",false,2f);
             Call(game,"Focus");
-            Expect(game.Outside && game.Prompt.Contains("Call the ship") && !game.Prompt.Contains("%"),
+            Expect(game.Outside && game.PickupOffered && !game.Prompt.Contains("%"),
                 "letting go early cancels the call");
             for(int i=0;i<60;i++) Call(game,"Call",true,1f/60);
             Call(game,"Focus");
-            Expect(game.Outside && game.Prompt.Contains("The ship is coming") && !game.Prompt.Contains("Hold E"),
+            Expect(game.Outside && game.PickupConfirmed && !game.Prompt.Contains("Hold E"),
                 "one second confirms the call");
             Call(game,"Call",false,.7f);
             Expect(!game.Walk.Floating && !game.Outside && game.Recovery>0,"the pickup finishes in the cabin after release");
@@ -590,7 +590,7 @@ namespace Heliopause
                 else
                 {
                     Call(game,"Focus");
-                    Expect(game.Prompt=="E   Climb aboard",$"back at the {rail}, \"{game.Prompt}\", feet {game.transform.position:F1}, step {step:F1}, hatch {game.HatchAperture:F2}, water {game.Feet.Water:F1}, ship {game.Local.Velocity:F1}");
+                    Expect(game.ClimbOffered,$"back at the {rail}, \"{game.Prompt}\", feet {game.transform.position:F1}, step {step:F1}, hatch {game.HatchAperture:F2}, water {game.Feet.Water:F1}, ship {game.Local.Velocity:F1}");
                     ReturnToShip(game);
                 }
                 Expect(!game.Outside && !game.Fall.Active && game.Recovery==0,$"and up again without a rescue, {game.transform.position:F1}");
@@ -600,7 +600,7 @@ namespace Heliopause
             Ashore(game,game.Hull.Side.Sill+game.Hull.Side.Out*24+Vector3.down*2);
             Live(game,2,rise:true);
             Call(game,"Focus");
-            Expect(game.Outside && game.Prompt.Contains("Call the ship"),$"a swimmer whom the ship has left has a way back, \"{game.Prompt}\", {game.transform.position:F1}");
+            Expect(game.Outside && game.PickupOffered,$"a swimmer whom the ship has left has a way back, \"{game.Prompt}\", {game.transform.position:F1}");
             ReturnToShip(game);
             Expect(!game.Outside && game.Recovery>0,"and it brings them aboard");
             Set(game,"Recovery",0f);

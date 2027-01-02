@@ -141,6 +141,7 @@ namespace Heliopause
         {
             var stem = new FloraGeometry(lineage,0,collision:true);
             if (lineage.World==2) stem.WickwoodStems();
+            else if (lineage.TreeKind!=0) stem.Tree();
             else stem.Core(8, 10);
             stem.name = $"Trunk {lineage.World}/{lineage.Variant}";
             stem.collision = true;
@@ -579,6 +580,12 @@ namespace Heliopause
         }
 
         void Tree(WillowPart part = WillowPart.Whole)
+        {
+            if (Willow) lineage.Tree.Grow(this,part);
+            else TidewillowTree(part);
+        }
+
+        void TidewillowTree(WillowPart part)
         {
             int steps = Pick(21,8,3);
             bool willow = !ochre && lineage.World != 3 && (lod < 2 || part != WillowPart.Whole);

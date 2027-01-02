@@ -2280,7 +2280,7 @@ namespace Heliopause
             var b=new Bulb
             {
                 Caged=lens,
-                Id=v.Site.Id<<18|(lens?piece.Fitting:1<<16|piece.Key)<<1, Distance=distance, Power=lens?24:15, Range=lens?11:8,
+                Id=v.Site.Id<<18|(lens?piece.Fitting:1<<16|piece.Key)<<1, Distance=distance, Power=lens?24:6, Range=lens?11:8,
                 At=pose.MultiplyPoint3x4(lens?new Vector3(0,0,.11f):new Vector3(0,2.22f,.2f)),
                 Way=pose.MultiplyVector(lens?new Vector3(0,-.28f,1):new Vector3(0,-.55f,1)).normalized,
                 Inside=room>=0 && RoomAt(v.Site,piece.Pose.MultiplyPoint3x4(lens?new Vector3(0,0,.3f):new Vector3(0,1.2f,.6f)))==room

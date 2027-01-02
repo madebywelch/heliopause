@@ -15,10 +15,10 @@ namespace Heliopause
         struct Shy
         {
             public uint id;
-            public float still,hold,bark,gone,look,turned;
+            public float still,hold,bark,gone,look,closing,turned;
             public float best,stuck;     // The nearest it has come to the end of a dive, and for how long it has come no nearer
             public Vector2 tried;        // A way that proved to be shut
-            public bool diving,watched;
+            public bool diving;
             public int heading;
             public float score;
             public Vector2 away;
@@ -134,8 +134,8 @@ namespace Heliopause
         static bool Parents(float at) => at%930 is >700 and <850;
         static bool Nursing(float at) => at%930 is >765 and <835;
 
-        internal static bool DiveNow(bool shipward,float near,float dive,float freeze,float look,float hunter) =>
-            shipward || near<dive || near<freeze && (look>4.2f || hunter<freeze*.8f);
+        internal static bool DiveNow(bool shipward,float near,float dive,float freeze,float closing,float hunter) =>
+            shipward || near<dive || near<freeze && (closing>4.2f || hunter<freeze*.8f);
 
         partial void DecideShy(int index,float dt,ref bool decided)
         {
@@ -145,6 +145,7 @@ namespace Heliopause
             ref var state=ref a.member;
             ref var shy=ref Shyness(p.Id);
             shy.gone=Time.time;
+            p.Focus=default;
             a.food=false; a.plant=default;
             state.Feeding=state.Regrouping=state.Sentinel=false;
             state.Goal=state.Facing=default;
@@ -165,13 +166,16 @@ namespace Heliopause
             // Measure the stranger on the ground. Closing the gap on its own
             // first step used to make a motionless watcher startling again.
             double eSeen=p.East+where.x,nSeen=p.North+where.z;
-            float speed=0;
+            float speed=0,closing=0;
             if(shy.tracking && near<80 && dt>0)
-                speed=Min(20,Sqrt(DistanceSq(eSeen-shy.seenEast,nSeen-shy.seenNorth))/dt);
+            {
+                var drift=new Vector2((float)(eSeen-shy.seenEast),(float)(nSeen-shy.seenNorth))/dt;
+                speed=Min(20,drift.magnitude);
+                closing=Clamp(-Vector2.Dot(drift,shy.threat.normalized),0,20);
+            }
+            shy.closing=Lerp(closing,shy.closing,Exp(-5*dt));
             shy.look=Lerp(speed,shy.look,Exp(-5*dt));
             bool seen=near<80;
-            // One it has grown used to stays dull while out of sight, as long as he is found where he was.
-            if(seen && !shy.tracking && DistanceSq(eSeen-shy.seenEast,nSeen-shy.seenNorth)>1.5f*1.5f) shy.still=0;
             shy.tracking=seen;
             if(seen) (shy.seenEast,shy.seenNorth)=(eSeen,nSeen);
             // Bolder in the dusk and at night, when it is hard to see.
@@ -194,28 +198,50 @@ namespace Heliopause
                 return;
             }
             // The field has already folded any shove into the ship alert.
-            bool alarmed=DiveNow(a.shipward,near,dive,freeze,shy.look,hunter);
+            bool alarmed=DiveNow(a.shipward,near,dive,freeze,shy.closing,hunter);
             if(alarmed) { shy.tried=default; Plunge(ref a,ref shy,calf); Pose(ref a,ref p,1,shy.threat,dt); return; }
-            if(near<freeze || shy.hold>0 && near<freeze+9)
+            // Outside the freeze distance it can still see us. Keep a little
+            // margin on departure so a step at the edge cannot restart its patrol.
+            float notice=calf?freeze:freeze+9;
+            if(near<notice) shy.hold=3.5f;
+            else shy.hold=Max(0,shy.hold-dt);
+            bool wary=shy.hold>0 && near<notice+3;
+            if(wary)
             {
-                // Dead still in plain sight with a foot in the air. It ends only when the stranger has gone, or has stood for so long that it stops being one.
-                shy.hold=near<freeze?3.5f:shy.hold-dt;
-                shy.still+=shy.look<.35f?dt:-shy.still;
-                bool dull=shy.still>45;
-                if(!dull)
+                shy.still=shy.look<.35f?shy.still+dt:0;
+                if(calf || shy.still<45 || near<freeze+3)
                 {
-                    p.Act=calf?FaunaAct.Lie:FaunaAct.Freeze;
+                    bool frozen=near<freeze && shy.still<45;
+                    p.Act=calf?FaunaAct.Lie:frozen?FaunaAct.Freeze:FaunaAct.Watch;
                     p.Focus=shy.threat;
+                    if(!calf)
+                    {
+                        state.Facing=shy.threat.normalized;
+                        // After a long pause put the foot down and back away.
+                        // Short steps let Herd.Drive keep the nose on the walker.
+                        if(shy.still>=45)
+                        {
+                            var step=-state.Facing*(.8f*size);
+                            if(Passage(in p,step,Relative(p.East,p.North,a.ground).sqrMagnitude))
+                            {
+                                // A slow retreat cannot cover the usual 1.5 m in
+                                // 2.4 s. Count one full step away as progress
+                                // before the trail planner turns it around.
+                                var trail=a.trail;
+                                var moved=new Vector2((float)(p.East-trail.originX),(float)(p.North-trail.originZ));
+                                if(Vector2.Dot(moved,step)>=step.sqrMagnitude) trail.duration=0;
+                                p.Act=FaunaAct.Walk;
+                                state.Goal=step;
+                                state.Pace=.78f;
+                            }
+                        }
+                    }
                     Settle(ref a,ref p,calf,dt);
                     Pose(ref a,ref p,calf?0:.45f,shy.threat,dt);
                     return;
                 }
             }
-            else
-            {
-                shy.hold=0;
-                if(shy.still<=45 || shy.look>=.35f) shy.still=0;
-            }
+            else shy.still=0;
 
             // A sound without a pursuer is a reason to hide in place.
             for(int c=0;c<cueCount;c++)
@@ -244,12 +270,12 @@ namespace Heliopause
             var (e,n,act)=(shy.wantEast,shy.wantNorth,shy.want);
             var goal=new Vector2((float)(e-p.East),(float)(n-p.North));
             float far=goal.magnitude;
-            bool rests=act==FaunaAct.Lie && far<2.5f;
+            bool rests=!wary && act==FaunaAct.Lie && far<2.5f;
             p.Act=act;
             // Start looking at the post. Keep following a claimed plant beyond
             // it, bounded by the arrival radius plus FindFood's 5.6 m search.
             bool browse=act==FaunaAct.Graze && (far<=1.6f || a.forage.HasTarget && far<=7.2f);
-            if(!browse && far>(act is FaunaAct.Mark or FaunaAct.Walk?.35f:1.6f) && !rests)
+            if(!wary && !browse && far>(act is FaunaAct.Mark or FaunaAct.Walk?.35f:1.6f) && !rests)
             {
                 state.Goal=Sheltered(in p,goal,far);
                 state.Pace=Min(1.7f,.45f+.35f*far)/Max(.5f,p.PaceFactor==0?1:p.PaceFactor);
@@ -282,6 +308,25 @@ namespace Heliopause
                     }
                     else state.Feeding=Vector2.Dot(state.Facing,p.Direction)>.993f;
                 }
+            }
+            if(wary)
+            {
+                // Take a bite only within reach, with the stranger beside the
+                // muzzle, outside its blind spot even when the head goes down.
+                float side=Vector2.Dot(state.Facing.normalized,shy.threat.normalized);
+                p.Focus=shy.threat;
+                if(a.food && state.Goal==Vector2.zero && state.Facing!=Vector2.zero && side>-.4f && side<.7f)
+                {
+                    Pose(ref a,ref p,0,shy.threat,dt);
+                    return;
+                }
+                state.Goal=default;
+                state.Pace=0;
+                state.Feeding=false;
+                state.Facing=shy.threat.normalized;
+                p.Act=act==FaunaAct.Guard && far<=1.6f?FaunaAct.Guard:FaunaAct.Watch;
+                Pose(ref a,ref p,.45f,shy.threat,dt);
+                return;
             }
             Pose(ref a,ref p,p.Act==FaunaAct.Watch?.5f:0,default,dt);
         }
@@ -488,8 +533,7 @@ namespace Heliopause
                 shy.bark=1; p.Act=FaunaAct.Call; p.ActAge=0;
             }
             if(near<9 && shy.hold>.8f && shy.turned<14) { shy.tried=default; Plunge(ref a,ref shy,calf); shy.bark=1; return; }
-            // A stranger still in sight goes through the ordinary freeze
-            // and habituation rules again after the look back.
+            // After the look back, keep watching a stranger still in sight.
             if(shy.hold<16+20*Herd.Vigilance(p.Id^0x51u)) return;
             shy.diving=false; shy.hold=shy.still=0;
         }

@@ -88,7 +88,7 @@ namespace Heliopause
                 yield return ActOn(captain,PumpOrder.Place,()=>Kit().Set && Stock(-1,total));
                 yield return ActOn(captain,PumpOrder.Lower,()=>Kit().Surface && Kit().Laid);
                 yield return ActOn(captain,PumpOrder.Plug,()=>Kit().Plugged && game.Drill.PumpShip==0 &&
-                    game.Drill.PumpStatus=="5 L/s" && Kit().Grams>0 && Lost==total+Kit().Grams);
+                    GroundPumpDrive.Pumping(game.Drill) && Kit().Grams>0 && Lost==total+Kit().Grams);
                 if(captain) yield return ActOn(false,PumpOrder.Unplug,()=>!Kit().Plugged);
                 else
                 {

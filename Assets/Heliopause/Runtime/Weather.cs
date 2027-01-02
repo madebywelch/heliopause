@@ -444,7 +444,8 @@ namespace Heliopause
             Color daylightFog = Color.Lerp(fog,new Color32(125,105,82,255),dust);
             daylightFog=Color.Lerp(daylightFog,new Color32(133,119,83,255),acid);
             Color haze = Color.Lerp(new Color32(19,27,45,255),daylightFog,skylight);
-            haze = Color.Lerp(haze,new Color32(232,172,104,255),twilight*.71f);
+            var horizonTint = OceanWorld.World==0 ? new Color32(235,137,167,255) : new Color32(232,172,104,255);
+            haze = Color.Lerp(haze,horizonTint,twilight*.71f);
             haze=Color.Lerp(haze,Color.Lerp(new Color(.87f,.88f,.89f),new Color(1,.81f,.62f),dust),regional*.85f);
             haze=Color.Lerp(haze,new Color(.60f,.635f,.675f)*Mathf.Lerp(.16f,1,skylight),.9f*white);
             float glow = Mathf.Pow(power,1/2.2f); // These colours are not linear yet.

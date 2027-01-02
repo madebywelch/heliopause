@@ -18,6 +18,17 @@ namespace Heliopause
             float over=Mathf.Max(0,Kg-allowance)/Half;
             return Mathf.Max(Least,1/(1+over*over));
         }
+
+        // Weight has no hard cap. The last stage starts when walking speed bottoms out.
+        internal static string Slowdown(float pace)
+        {
+            if(pace>=1) return "";
+            string state=pace<=Least?"Over-encumbered":"Encumbered";
+            float loss=100*(1-pace);
+            string amount=loss<1?"<1":Mathf.RoundToInt(loss).ToString();
+            return $"{state} · {amount}% slower";
+        }
+
         // Every kilogram rises on each rung, even below the walking allowance.
         // At Half the extra mass doubles the time for a step.
         internal float Climb => Mathf.Clamp(Half/(Half+Kg),Least,Pace);
@@ -31,7 +42,7 @@ namespace Heliopause
         internal float HandsKg => (Freight?.CarriedBy(FreightPeer)?.Kilograms??0)+(Cells?.Held!=null?FuelCell.Kilograms:0);
         internal Burden Load => new(Pack.Store.Kg+HandsKg);
 
-        // Warn when the pack first shows less than 100%, once per heavy load.
+        // Warn once per heavy load when the slowdown rounds to a whole percent.
         bool groaned;
         void Groan()
         {
@@ -41,7 +52,7 @@ namespace Heliopause
             // Let the craft or pickup receipt finish. A window's answer vanishes on close.
             if(ScreenNow!=Surface.World || Answer.Length>0) return;
             groaned=true;
-            Notify($"{Load.Kg:0} kg carried. Walk speed {100*pace:0}%",4);
+            Notify($"{Load.Kg:0} kg · {Burden.Slowdown(pace)}",4);
         }
     }
 }

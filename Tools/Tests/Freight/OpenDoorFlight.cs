@@ -62,14 +62,14 @@ namespace Heliopause
             var stood=game.Rotation*game.transform.position+game.Local.Position;
             yield return Until(()=>(game.Rotation*game.transform.position+game.Local.Position-stood).magnitude>2.5f,6,"where they can walk",Key.W);
             yield return Turned(dray?Vector3.back:Vector3.right);
-            if(game.Prompt.Contains("Call the ship"))
+            if(game.PickupOffered)
             {
                 yield return Until(()=>!game.Outside,4,"hold E for pickup",Key.E);
                 yield return Until(()=>game.Recovery==0,4,"back on the deck");
             }
             else
             {
-                Require(game.Prompt.Contains("Climb aboard"),"with a way back, "+game.Prompt);
+                Require(game.ClimbOffered,"with a way back, "+game.Prompt);
                 yield return Tap(Key.E);
             }
             Require(!game.Outside && Falling=="Aboard" && !game.Lost,"E takes it");

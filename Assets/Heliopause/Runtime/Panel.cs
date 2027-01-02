@@ -42,6 +42,19 @@ namespace Heliopause
             return true;
         }
 
+        // Geometry behind the touch plane stays in the same transparent draw.
+        public int VertexCount => vertices.Count;
+        public void Recess(int first,float metres)
+        {
+            float depth=metres/Mount.lossyScale.z;
+            for(int i=first;i<vertices.Count;i++)
+            {
+                var v=vertices[i];
+                v.z=depth;
+                vertices[i]=v;
+            }
+        }
+
         void Quad(Vector2 a,Vector2 b,Vector2 c,Vector2 d,Color color)
         {
             int i=vertices.Count;
@@ -101,10 +114,10 @@ namespace Heliopause
         public void Bar(float x,float y,float w,float h,Color tint) =>
             Line(new Vector2(x,y),new Vector2(x+w,y),h,tint);
 
-        public void Circle(Vector2 center,float r,float thick,Color c,float degrees=360,float start=0)
+        public void Circle(Vector2 center,float r,float thick,Color c,float degrees=360,float start=0,float segmentDegrees=6)
         {
             if(degrees<=0) return;
-            int count=Mathf.Max(8,Mathf.CeilToInt(degrees/6));
+            int count=Mathf.Max(8,Mathf.CeilToInt(degrees/segmentDegrees));
             float inner=Mathf.Max(0,r-thick*.5f);
             float outer=r+thick*.5f;
             Vector2 Unit(int i)

@@ -437,4 +437,74 @@ namespace Heliopause
             return (alongX?ox:oz)+t*size;
         }
     }
+
+    // Use the final triangles so a second scoop removes the clods it cuts
+    // through. The detail mesh shares the ground material but never the collider.
+    [BurstCompile(FloatPrecision.Standard,FloatMode.Strict)]
+    struct SoilClods : IJob
+    {
+        [ReadOnly] internal GroundField field;
+        internal int3 key;
+        [ReadOnly] internal NativeList<GroundVertex> surface;
+        [ReadOnly] internal NativeList<int> faces;
+        internal NativeList<GroundVertex> vertices;
+        internal NativeList<int> indices;
+
+        public void Execute()
+        {
+            for(int i=0;i<faces.Length;i+=3)
+            {
+                var a=surface[faces[i]];
+                var b=surface[faces[i+1]];
+                var c=surface[faces[i+2]];
+                if(a.weather.b+b.weather.b+c.weather.b>3*220 ||
+                   a.ground.w+b.ground.w+c.ground.w>0) continue;
+                var p=(a.position+b.position+c.position)/3;
+                var n=cross(b.position-a.position,c.position-a.position);
+                if(n.y<.65f*length(n) || n.y<.002f) continue;
+                var rand=new Unity.Mathematics.Random((hash(int3(floor(p*64)))^hash(key)) | 1u);
+                if(rand.NextFloat()>.34f || !field.HoseLip(key.x*(double)GroundLedger.Chunk+p.x,p.y,
+                    key.z*(double)GroundLedger.Chunk+p.z)) continue;
+
+                n=normalize(n);
+                var along=normalize(cross(n,float3(0,0,1)));
+                var across=cross(n,along);
+                float radius=rand.NextFloat(.043f,.105f);
+                a.ground.x=.10f; // Exposed soil rather than intact grass.
+                Clod(a,p,n,along,across,radius,ref rand);
+                if(rand.NextBool())
+                    Clod(a,p+along*radius*.95f,n,along,across,radius*.52f,ref rand);
+            }
+        }
+
+        void Clod(GroundVertex v,float3 p,float3 n,float3 along,float3 across,float r,ref Unity.Mathematics.Random rand)
+        {
+            int start=vertices.Length;
+            float phase=rand.NextFloat(0,6.28f);
+            v.position=p+r*(n*rand.NextFloat(.48f,.93f)+along*rand.NextFloat(-.3f,.3f));
+            v.normal=n;
+            vertices.Add(v);
+            for(int j=0;j<5;j++)
+            {
+                sincos(phase+j*(2*PI/5),out float s,out float c);
+                var side=along*c+across*(.78f*s);
+                v.position=p+r*(side*rand.NextFloat(.62f,1.18f)+n*rand.NextFloat(.06f,.36f));
+                v.normal=normalize(side+n*.54f);
+                vertices.Add(v);
+                v.position=p+r*(side*.73f-n*.65f);
+                vertices.Add(v);
+                int here=start+1+2*j, next=start+1+2*((j+1)%5);
+                Triangle(start,here,next);
+                Triangle(here,here+1,next);
+                Triangle(next,here+1,next+1);
+            }
+        }
+
+        void Triangle(int a,int b,int c)
+        {
+            indices.Add(a);
+            indices.Add(b);
+            indices.Add(c);
+        }
+    }
 }

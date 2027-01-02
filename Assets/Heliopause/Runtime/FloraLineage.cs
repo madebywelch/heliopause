@@ -8,12 +8,26 @@ namespace Heliopause
     {
         public const int SpeciesCount=4, Varieties=3, Populations=2;
         public readonly int World, Species, Variant, Population;
+        internal readonly int TreeKind;
+        internal FloraGeometry.TreeKind Tree => FloraGeometry.Trees[TreeKind];
+
+        internal FloraLineage AsTree(int kind)
+        {
+            return new FloraLineage(this,kind);
+        }
+
+        FloraLineage(FloraLineage original,int kind)
+        {
+            this=original;
+            TreeKind=kind;
+            Seed=Branch(original.Seed,kind);
+        }
         public readonly uint ParentSeed, VarietySeed, Seed;
         public readonly float Length, Width, Spread, Stiffness, Curl, Hue;
 
         public bool Thawfold => World==2 && Species==3 && Variant==2 && Population==1;
 
-        public string SpeciesName => Thawfold ? "Thawfold" : (World,Species) switch
+        public string SpeciesName => TreeKind!=0 ? Tree.Name : Thawfold ? "Thawfold" : (World,Species) switch
         {
             (0,0)=>"Tidewillow", (0,1)=>"Rainfern", (0,2)=>"Lantern Mat", (0,3)=>"Ribbon Sedge",
             (1,0)=>"Crown Spire", (1,1)=>"Shield Coral", (1,2)=>"Amber Cushion", (1,3)=>"Spear Reed",
@@ -21,7 +35,7 @@ namespace Heliopause
             (3,0)=>"Cairn Pine", (3,1)=>"Rimebrush", (3,2)=>"Frost Rosette", _=>"Quill Moss"
         };
 
-        public string Habitat => Thawfold ? "Meltwater channels" : World==2 && Species==1
+        public string Habitat => TreeKind!=0 ? Tree.Habitat : Thawfold ? "Meltwater channels" : World==2 && Species==1
             ? Variant switch { 1=>"Dry sheltered banks", 2=>"Moist moss hollows", _=>"Sheltered peat" }
             : World==2 && Species==2
             ? Variant switch { 1=>"Dry ledges", 2=>"Seeping rock", _=>"Rock joints" }
@@ -40,7 +54,7 @@ namespace Heliopause
         public string Traits => Description.traits;
 
         // The gallery and live field use the same identities as the mesh builder.
-        (string name,string traits) Description => Thawfold ? ("Thawfold","Fans fold silver over buried runners") : (World,Species,Variant) switch
+        (string name,string traits) Description => TreeKind!=0 ? (Tree.Name,Tree.Traits) : Thawfold ? ("Thawfold","Fans fold silver over buried runners") : (World,Species,Variant) switch
         {
             (0,0,0)=>("Green Tidewillow","An open crown with paired fronds"),
             (0,0,1)=>("Flag Tidewillow","Short, narrow fronds on swept boughs"),
@@ -122,6 +136,7 @@ namespace Heliopause
 
         FloraLineage(int world,uint worldSeed,int species,int variant,int population)
         {
+            TreeKind=0;
             World=world;
             Species=species;
             Variant=variant;

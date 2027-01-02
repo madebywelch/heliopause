@@ -110,7 +110,7 @@ namespace Heliopause
         {
             transmission.Fill(1);
             // Allow for the longest bough at full scale on either side of a seam.
-            const int margin=12;
+            int margin=MaxCrownReach;
             int west=(int)Math.Floor((x-margin)/TreeSide),east=(int)Math.Floor((x+side+margin)/TreeSide);
             int south=(int)Math.Floor((z-margin)/TreeSide),north=(int)Math.Floor((z+side+margin)/TreeSide);
             var trees=layers[0];
@@ -124,7 +124,8 @@ namespace Heliopause
                 {
                     ref readonly var tree=ref stems[k];
                     ref readonly var line=ref lines[tree.line];
-                    float radius=(line.Variant==1?2.28f:2.85f)*line.Spread*tree.CrownScale*1.25f;
+                    float radius=(line.TreeKind==0 ? (line.Variant==1?2.28f:line.Tree.Crown)*line.Spread*1.25f
+                        : line.Tree.Crown)*tree.CrownScale;
                     float cx=(float)(i*(double)TreeSide-x)+tree.root.x;
                     float cz=(float)(j*(double)TreeSide-z)+tree.root.z;
                     if(radius<=0 || cx< -radius || cx>side+radius || cz< -radius || cz>side+radius ||
@@ -134,7 +135,7 @@ namespace Heliopause
                     {
                         float dx=plants[n].root.x-cx,dz=plants[n].root.z-cz;
                         float edge=(dx*dx+dz*dz)*inverse;
-                        if(edge<1) transmission[n]*=1-.90f*(1-edge);
+                        if(edge<1) transmission[n]*=1-line.Tree.Shade*(1-edge);
                     }
                 }
             }

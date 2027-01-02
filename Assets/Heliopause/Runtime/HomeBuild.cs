@@ -441,13 +441,15 @@ namespace Heliopause
             if(no!=HomeRefusal.None) game.CrewNotice(RefusalText(no));
         }
 
+        internal static string SteelShortage(int missingSteel) => $"{missingSteel} steel missing";
+
         // The host has turned something down. While frames close, a friend may have been
         // faster and the card tells about the stock, so neither is worth a word.
         internal void Heard(HomeRefusal no,int missingSteel=0)
         {
             Last=no;
             if(Time.time<hushed && no is HomeRefusal.Changed or HomeRefusal.Stock) return;
-            if(no==HomeRefusal.Steel && missingSteel>0) game.CrewNotice($"{missingSteel} steel missing");
+            if(no==HomeRefusal.Steel && missingSteel>0) game.CrewNotice(SteelShortage(missingSteel));
             else Refuse(no);
         }
 

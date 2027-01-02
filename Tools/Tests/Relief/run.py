@@ -38,6 +38,9 @@ def run():
         check = "LandingReach"
         source = HERE.parent / "Ores"
         files[Path("Assets/Heliopause/Runtime/FirstRoom.cs")] = (HERE.parent / "Home/FirstRoom.cs").read_bytes()
+    if sys.argv[1:] == ["--treeline"]:
+        check = "TreelineSurvey"
+        source = HERE.parent / "Flora"
     if sys.argv[1:] == ["--dawnflush"]:
         check = "DawnflushChecks"
         source = HERE.parent / "Flora"
@@ -74,8 +77,10 @@ def run():
                    HELIOPAUSE_SAVE_ROOT=str(root), HELIOPAUSE_OLD_SAVES=str(HERE.parent / "Journey/Saves"))
         if sys.argv[1:] == ["--check-landings"]:
             env["VESPER_CHECK_LIST"] = "1"
-        if check in ("LandingBake", "LandingReach", "StartLife"):
+        if check in ("LandingBake", "LandingReach", "StartLife", "TreelineSurvey"):
             env["HELIOPAUSE_SHIP"] = "Swift"
+        if check == "TreelineSurvey":
+            env["TREELINE_SITES"] = str(source / "TreelineSites.csv")
         if check == "LandingReach":
             env["HELIOPAUSE_VARIED_LANDINGS"] = "1"
         try:

@@ -105,7 +105,7 @@ namespace Heliopause
         Rect RampTab { get { float w=304f/(game.Bay.CargoDoor!=null?4:3); return new Rect(-232+w,-147,w-6,43); } }
         const float CircuitTop=26, CircuitHeight=26;
         const float Sweep=132, Refresh=.10f;
-        static readonly Vector2 Dial=new(-121,-6);
+        Vector2 Dial => Swift && !game.Route.Active ? new(0,-6) : new(-121,-6);
         static readonly Color Red=CabinLight.Flare;
         const string Glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789akm.,-+°:%/ <>×²";
         static readonly Color Cyan=CabinLight.Sounding;
@@ -794,7 +794,7 @@ namespace Heliopause
 
         // Swift's glass is 490 x 316 panel units. Leave the cabin reflection
         // visible through the backing and keep the rim outside the touch areas.
-        static void SwiftGlass(Panel p)
+        static void SwiftGlass(Panel p,bool layered=false)
         {
             p.Bar(-242,0,484,304,CabinLight.Alpha(CabinLight.Hull,.58f));
             // The bezel shades the upper edge. Fade inward behind the page.
@@ -814,7 +814,7 @@ namespace Heliopause
                 p.Line(new(x,139),new(230*side,151),3,edge);
                 p.Line(new(x,-139),new(230*side,-151),3,edge);
             }
-            p.Bar(-230,151,110,3,Cyan);
+            if(!layered) p.Bar(-230,151,110,3,Cyan);
         }
 
         void Tab(Panel p,Rect area,int index,string label,bool lit=true,float inset=0)
@@ -1226,20 +1226,79 @@ namespace Heliopause
             return new(Mathf.Asin(Mathf.Clamp(vertical.z,-1,1))*Mathf.Rad2Deg,bank);
         }
 
-        static void Horizon(Panel p,Vector2 attitude)
+        // A continuation of the dial's pitch scale behind both readouts.
+        // Clip each parallel to the glass, including during inverted flight.
+        static void HorizonBand(Panel p,Vector2 dial,Vector2 attitude,float light,bool reflections)
         {
-            const float r=62, scale=2.55f;
+            int rear=p.VertexCount;
+            var up=Direction(-attitude.y);
+            var right=new Vector2(up.y,-up.x);
+            for(int step=-3;step<=3;step++)
+            {
+                var center=dial+up*((step*5-attitude.x)*PitchScale);
+                float start=-300,end=300;
+                if(!Clip(center.x,right.x,232,ref start,ref end) ||
+                   !Clip(center.y+5,right.y,87,ref start,ref end)) continue;
+                var a=center+right*start;
+                var b=center+right*end;
+                if(reflections) p.Line(a,b,PitchScale*5,CabinLight.Alpha(Sky,light*(.52f-.11f*Mathf.Abs(step))));
+                p.Line(a,b,step==0?3:1.5f,CabinLight.Alpha(Cyan,light*(step==0?.36f:.12f)));
+            }
+            p.Recess(rear,.003f);
+
+            static bool Clip(float origin,float slope,float half,ref float start,ref float end)
+            {
+                if(Mathf.Abs(slope)<.00001f) return Mathf.Abs(origin)<=half;
+                float mid=-origin/slope, reach=half/Mathf.Abs(slope);
+                start=Mathf.Max(start,mid-reach);
+                end=Mathf.Min(end,mid+reach);
+                return end>start;
+            }
+        }
+
+        const float PitchScale=2.55f;
+        static readonly Color Sky=new(.024f,.14f,.235f);
+
+        void FlightGlass(Panel p,Vector2 attitude,bool engine,bool gear,Color gearColor,bool takeover)
+        {
+            float sun=Mathf.InverseLerp(-.1f,.3f,game.Sun.Direction.y);
+            float light=Mathf.Lerp(.55f,1,sun)*Mathf.Lerp(.4f,1,Mathf.Clamp01(game.PowerPercent/15));
+            bool reflections=game.Settings.reflections;
+            HorizonBand(p,Dial,attitude,light,reflections);
+            // A shallow reflection of the bright canopy tracks the eye on the
+            // cover, below the ink. No camera, bloom pass or extra material.
+            if(reflections)
+            {
+                var eye=p.Mount.InverseTransformPoint(game.eyes.transform.position);
+                float x=Mathf.Clamp(eye.x/Mathf.Max(.1f,-eye.z)*180,-150,150);
+                p.Line(new(x-44,87),new(x+44,-92),48,CabinLight.Alpha(Muted,.012f+.028f*sun));
+            }
+            void Edge(float center,float y,Color tint)
+            {
+                if(reflections) p.Bar(center-41,y,82,9,CabinLight.Alpha(tint,.13f*light));
+                p.Bar(center-41,y,82,3,CabinLight.Alpha(tint,light));
+            }
+            if(gear && !takeover) Edge(-16,107,gearColor==White?Cyan:gearColor);
+            if(engine) Edge(0,-76,game.Boosting?Gold:Cyan);
+        }
+
+        static void Horizon(Panel p,Vector2 attitude,Vector2 dial,bool glass)
+        {
+            const float r=62, scale=PitchScale;
             var up=Direction(-attitude.y);
             var right=new Vector2(up.y,-up.x);
             float offset=-attitude.x*scale;
-            p.Circle(Dial,r*.5f,r,new Color(.14f,.062f,.024f));
-            p.Cap(Dial,r,up,offset,new Color(.024f,.14f,.235f));
+            int rear=p.VertexCount;
+            var earth=new Color(.14f,.062f,.024f);
+            if(glass) p.Cap(dial,r,-up,-offset,earth);
+            else p.Circle(dial,r*.5f,r,earth);
+            p.Cap(dial,r,up,offset,Sky);
             for(int pitch=-85;pitch<=85;pitch+=5)
             {
                 float y=pitch*scale+offset;
                 if(Mathf.Abs(y)>=r) continue;
                 float span=Mathf.Sqrt(r*r-y*y);
-                var center=Dial+up*y;
+                var center=dial+up*y;
                 if(pitch==0)
                 {
                     p.Line(center-right*span,center+right*span,3.5f,White);
@@ -1254,26 +1313,27 @@ namespace Heliopause
                 }
                 else p.Line(center-right*width,center+right*width,2,White);
             }
-            p.Circle(Dial,r,2,Muted);
+            if(glass) p.Recess(rear,.003f);
+            p.Circle(dial,r,2,glass?Cyan:Muted);
             for(int i=-6;i<=6;i++)
             {
                 var d=Direction(i*15);
-                p.Line(Dial+d*65,Dial+d*(i%2==0?76:70),i==0?4:2,White);
+                p.Line(dial+d*65,dial+d*(i%2==0?76:70),i==0?4:2,White);
             }
-            p.Line(Dial+up*76-right*6,Dial+up*64,3,Gold);
-            p.Line(Dial+up*76+right*6,Dial+up*64,3,Gold);
+            p.Line(dial+up*76-right*6,dial+up*64,3,Gold);
+            p.Line(dial+up*76+right*6,dial+up*64,3,Gold);
             // Fixed aircraft symbol remains visible across the horizon.
             for(int pass=0;pass<2;pass++)
             {
                 float thickness=pass==0?8:4;
-                Color color=pass==0?CabinLight.Hull:Gold;
+                Color color=pass==0?CabinLight.Hull:glass?Cyan:Gold;
                 for(int side=-1;side<=1;side+=2)
                 {
-                    Vector2 corner=Dial+Vector2.right*(side*17);
+                    Vector2 corner=dial+Vector2.right*(side*17);
                     p.Bar(corner.x,corner.y,side*25,thickness,color);
                     p.Line(corner+Vector2.up*2,corner-Vector2.up*9,thickness,color);
                 }
-                p.Bar(Dial.x-5,Dial.y,10,thickness,color);
+                p.Bar(dial.x-5,dial.y,10,thickness,color);
             }
         }
 
@@ -1345,7 +1405,7 @@ namespace Heliopause
 
         void Flight(Panel p)
         {
-            if(Swift) SwiftGlass(p);
+            if(Swift) SwiftGlass(p,!game.Route.Active);
             bool takeover=game.SafeBraking && game.Crew?.Visiting!=true;
             if(Driller && wellPage && !takeover) { ShowWell(p); return; }
             var mass=game.Mass;
@@ -1402,14 +1462,18 @@ namespace Heliopause
                 if(Driller) Tab(p,WellTab,WellFocus,"WELL >");
                 string gear=game.GearDown || game.GearBlocked ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
                 if(!takeover) p.Text(-16,118,gear,17,gearColor,true,150);
+                var attitude=warp?Vector2.zero:AttitudeDegrees(game.Rotation,game.Bank);
+                bool glass=Swift && !warp;
+                if(glass) FlightGlass(p,attitude,engine,game.GearDown,gearColor,takeover);
                 float limiter=game.Limiter;
                 Color tint=focus==LimiterFocus || game.Boosting?Gold:Cyan;
                 p.Circle(Dial,87,8,Grid,2*Sweep,-Sweep);
                 // The bar is the ship's speed and the thumb the limit, on one scale.
                 if(space || flying || game.Afloat) p.Circle(Dial,87,8,tint,2*Sweep*Expedition.LimiterAt(game.PilotSpeed),-Sweep);
                 var thumb=Dial+Direction((2*limiter-1)*Sweep)*87;
-                p.Circle(thumb,6,7,White);
-                p.Circle(thumb,3,6,tint);
+                // The tiny knob needs fewer segments than the rail.
+                p.Circle(thumb,6,7,White,segmentDegrees:glass?18:6);
+                p.Circle(thumb,3,6,tint,segmentDegrees:glass?30:6);
                 if(warp)
                 {
                     p.Text(Dial.x,Dial.y+10,"SPEED LIMIT",15,Muted,true);
@@ -1422,31 +1486,46 @@ namespace Heliopause
                 }
                 else
                 {
-                    var attitude=AttitudeDegrees(game.Rotation,game.Bank);
-                    Horizon(p,attitude);
+                    Horizon(p,attitude,Dial,glass);
                     // Keep the course visible when stopping distance takes the bottom line.
                     string mode=game.Boosting?"BOOST":game.Cruising?"CRUISE":$"LIM  {game.LimitText}";
                     if(game.Cruising && (approach || flying && rate< -limit || fastLevel)) mode=game.CruiseWay+mode;
                     // Wait for the warning row before drawing Swift’s steady off state.
                     if(!offAtDial) p.Text(Dial.x,-99,game.Starting?$"SPOOL  {game.EngineSpool*100:0}%":engine?mode:game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,132);
 
-                    p.Text(3,72,"PITCH",17,Muted);
-                    p.Text(125,72,"BANK",17,Muted);
-                    p.Text(3,40,$"{attitude.x:+0.0;-0.0;0.0}°",23,White,false,108);
-                    p.Text(125,40,$"{attitude.y:R 0.0;L 0.0;0.0}°",23,Mathf.Abs(attitude.y)>45?Gold:White,false,110);
-                    p.Bar(3,24,230,1.5f,Grid);
+                    if(glass)
+                    {
+                        p.Text(-167,-57,$"PITCH {attitude.x:+0.0;-0.0;0.0}°",21,White,true,141,keepHeight:true);
+                        p.Text(167,-57,$"BANK {attitude.y:R 0.0;L 0.0;0.0}°",21,Mathf.Abs(attitude.y)>45?Gold:White,true,141,keepHeight:true);
+                    }
+                    else
+                    {
+                        p.Text(3,72,"PITCH",17,Muted);
+                        p.Text(125,72,"BANK",17,Muted);
+                        p.Text(3,40,$"{attitude.x:+0.0;-0.0;0.0}°",23,White,false,108);
+                        p.Text(125,40,$"{attitude.y:R 0.0;L 0.0;0.0}°",23,Mathf.Abs(attitude.y)>45?Gold:White,false,110);
+                        p.Bar(3,24,230,1.5f,Grid);
+                    }
 
                     void Metric(float y,string name,string value,Color color)
                     {
+                        if(glass)
+                        {
+                            p.Text(155,-96,$"{name} {value}",20,color,true,160,keepHeight:true);
+                            return;
+                        }
                         p.Text(3,y,name,17,Muted);
                         p.Text(65,y,value,23,color,false,170);
                     }
                     void Primary(float y,string name,string value)
                     {
-                        if(!Swift) { Metric(y,name,value,White); return; }
-                        y-=5;
-                        p.Text(-14,y,name,SwiftReading,Cyan,false,66,keepHeight:true);
-                        p.Text(60,y,value,SwiftReading,White,false,175,keepHeight:true);
+                        if(!glass) { Metric(y,name,value,White); return; }
+                        float x=name is "SPD" or "REL"?-167:167;
+                        int unit=value.LastIndexOf(' ');
+                        string label=name switch { "SPD"=>"SPEED", "ALT"=>"ALTITUDE", _=>name };
+                        p.Text(x,55,label+"  "+value.Substring(unit+1),21,Cyan,true,138,keepHeight:true);
+                        var ink=Color.Lerp(Muted,White,Mathf.Clamp01(game.PowerPercent/15));
+                        p.Text(x,-15,value.Substring(0,unit),54,ink,true,138,keepHeight:true);
                     }
                     Primary(-8,rocks?"REL":"SPD",game.PilotSpeed>=10000?$"{game.PilotSpeed*.001f:0.00} KM/S":$"{game.PilotSpeed:0.0} M/S");
                     if(flying && game.Local.Clearance<200) Primary(-47,"AGL",$"{game.Local.Clearance:0.0} M");

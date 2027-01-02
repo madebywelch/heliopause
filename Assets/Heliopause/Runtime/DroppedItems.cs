@@ -284,6 +284,12 @@ namespace Heliopause
             }
         }
 
+        static string PileName(ItemStack stack) =>
+            stack.Item==Tool.Fitting?HomeShape.Name(stack.Fitting):Crafting.Plain(stack.Item);
+
+        internal static string PickupReceipt(ItemStack stack,int count) =>
+            $"{PileName(stack)} ×{count} → Pack";
+
         bool AimPile(Ray ray)
         {
             aimedPile=null;
@@ -301,9 +307,7 @@ namespace Heliopause
             }
             if(aimedPile==null) return false;
             focus=Use.Pile;
-            var stack=aimedPile.Data.First;
-            string name=stack.Item==Inventory.Tool.Fitting?HomeShape.Name(stack.Fitting):Crafting.Plain(stack.Item);
-            Prompt=$"E   Take {name} ×{aimedPile.Data.Count}";
+            Prompt=$"E   Take {PileName(aimedPile.Data.First)} ×{aimedPile.Data.Count}";
             return true;
         }
 
@@ -327,7 +331,7 @@ namespace Heliopause
             }
             else if(first.Item==Inventory.Tool.Grip) aimedPile.Hide();
             Feet?.boots.PickUp();
-            CrewNotice($"Picked up {taken}");
+            CrewNotice(PickupReceipt(first,taken));
             aimedPile=null;
         }
     }

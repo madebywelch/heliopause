@@ -405,7 +405,8 @@ namespace Heliopause
                 drawing?.SetIndices(indices,MeshTopology.Triangles,i,false,first);
                 // Each finish owns a run of vertices, so the number never blends.
                 // Only upright shelter panels catch soil. The roof and furniture share their cloth.
-                var number=new Vector2(part is Part.FieldWall or Part.FieldDoor ? 1 : 0,finish);
+                // The door strip shares the lamp finish with the caged room lamp.
+                var number=new Vector2(part is Part.FieldWall or Part.FieldDoor or Part.FieldGlow ? 1 : 0,finish);
                 for(int k=first;k<count;k++) numbers[k]=number;
                 foreach(var index in indices) all.Add(first+index);
             }

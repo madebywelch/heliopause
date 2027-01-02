@@ -65,7 +65,7 @@ namespace Heliopause
 
         // Moving parts of the hull are heard through the walls of a home. They
         // share a place of their own, or its filter would dull the suit as well.
-        AudioLowPassFilter walls, washroom, machinery, entry, hold;
+        AudioLowPassFilter walls, driveFilter, washroom, machinery, entry, hold;
 
         AudioSource Voice(bool loop=false,GameObject on=null)
         {
@@ -101,6 +101,7 @@ namespace Heliopause
                 return child;
             }
             var hull=Group("Hull cues");
+            var drive=Group("Drive cues");
             var wet=Group("Washroom cues");
             var bay=Group("Machinery cues");
             var hatch=Group("Entry cues");
@@ -123,10 +124,10 @@ namespace Heliopause
                 reserve[i].bypassListenerEffects=true;
             }
             door=Voice(on:hatch);
-            starter=Voice(on:hull);
-            crank=Voice(on:hull);
+            starter=Voice(on:drive);
+            crank=Voice(on:drive);
             turnover=Resources.Load<AudioClip>("Flight/DriveCrank");
-            takeoff=Voice(on:hull);
+            takeoff=Voice(on:drive);
             crossing=Voice();
             transit=Voice(true);
             water=Voice(true,wet);
@@ -157,6 +158,8 @@ namespace Heliopause
             // before Voice can turn off playOnAwake. Install the filter last.
             walls=hull.AddComponent<AudioLowPassFilter>();
             walls.enabled=false;
+            driveFilter=drive.AddComponent<AudioLowPassFilter>();
+            driveFilter.enabled=false;
             handling=Voice();
             handling.volume=1;
             pack=Voice();
@@ -693,8 +696,19 @@ namespace Heliopause
             var home=game.Passage;
             driveGain*=home.Gain;
             cutoff=Mathf.Min(cutoff,home.Cutoff);
-            return driveGain;
+            // The loop has its own filter. Keep the start and lift transients
+            // on a separate bus so the landing gear and alarms stay clear.
+            bool swift=Hearing.InsideSwift(game);
+            float open=swift ? DriveOpening : 1;
+            driveFilter.enabled=swift || home.Gain<.999f;
+            driveFilter.cutoffFrequency=Mathf.Min(home.Cutoff,swift ? Mathf.Lerp(490,12000,open) : home.Cutoff);
+            float transmission=driveGain;
+            if(swift) driveGain*=Mathf.Lerp(.32f,1,open);
+            return transmission;
         }
+
+        internal float DriveOpening => game.InOrbit ? 0 :
+            StormAudio.Aperture(game)*Hearing.Level(Squall.DensityAt(game.Altitude));
 
         public void Ignition(bool on)
         {

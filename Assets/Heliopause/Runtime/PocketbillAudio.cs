@@ -65,10 +65,11 @@ namespace Heliopause
                 float exposure=game.Passage.Indoors?1:weather.StormSound.Exposure;
                 bool struck=frame && !game.Outside && !game.Exterior;
                 float level=game.Settings.nature*game.sounds.Others*game.Passage.Gain*Hearing.Level(weather.LocalAir.Density)
-                    *(struck?1:Lerp(.08f,1,exposure))*SmoothStep(1,0,InverseLerp(.5f*reach,reach,metres));
+                    *(struck?1:Lerp(.08f,1,exposure)*Hearing.CallGain(game,exposure))*SmoothStep(1,0,InverseLerp(.5f*reach,reach,metres));
                 if(level<=.001f) return false;
                 voice.transform.position=at;
-                tone.cutoffFrequency=Min(game.Passage.Cutoff,Max(struck?3000:0,Hearing.Aperture(weather.Surroundings.Cutoff(metres),exposure)));
+                float cutoff=Hearing.Aperture(weather.Surroundings.Cutoff(metres),exposure);
+                tone.cutoffFrequency=Min(game.Passage.Cutoff,struck?Max(3000,cutoff):Hearing.HullCutoff(game,cutoff,exposure));
                 voice.volume=level;
                 voice.clip=takes.Next();
                 voice.Play();

@@ -17,7 +17,7 @@ namespace Heliopause
         // Revision zero is the catalogue field. Only local objects feel the
         // extra pull, never the worlds, the frame selection or the tide.
         internal const int CurrentGravity=1;
-        internal const int DefaultGravity=0;
+        internal const int DefaultGravity=CurrentGravity;
         internal const int FadeTop=50000;
         internal static int GravityRevision { get; set; } = DefaultGravity;
         internal static bool LocalGravity => DefaultGravity!=0 && GravityRevision!=0;

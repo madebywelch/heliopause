@@ -38,6 +38,25 @@ trap 'rmdir "$cache/.running"' EXIT
 for part in Assets Packages ProjectSettings; do
     rsync -a --delete "$source_root/$part/" "$cache/$part/"
 done
+# Exchange the expensive painted crown probes only inside the surveyed
+# stands. Keep the broad ground tint and today's shader everywhere else.
+if [[ ${HELIOPAUSE_LOOK_VIEWS:-} == crown-trial ]]; then
+    python3 - "$cache/Assets/Heliopause/Shore/Regional.hlsl" <<'PYTHON'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+source = path.read_text()
+uniform = 'float4 _CanopyPatch;'
+detail = 'float detail = 1-smoothstep(520,1180,distanceToEye);'
+if source.count(uniform) != 1 or source.count(detail) != 1:
+    raise SystemExit("Check the canopy handover in Regional.hlsl")
+source = source.replace(uniform, uniform + '\nfloat4 _TrialStand;')
+path.write_text(source.replace(detail, detail + """
+    float2 edge = abs(xz-_TrialStand.xy);
+    if (willow && _TrialStand.w>0)
+        detail *= smoothstep(_TrialStand.z-24,_TrialStand.z,max(edge.x,edge.y));"""))
+PYTHON
+fi
 # Every script here comes along, a new one needs no line. What adds to LookViews
 # is a script of the editor, the rest needs the game's internals and compiles
 # beside them. farm/strict.sh runs the lines that begin with cp by themselves, so

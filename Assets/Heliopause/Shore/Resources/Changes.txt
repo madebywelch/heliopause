@@ -1,3 +1,25 @@
+0548
+- Vesper's mountains show basalt ledges, scree and shaded gullies
+- Earth-like gravity on Vesper brings you down sooner after a jump
+- Digging slows in firm basalt and even more in dense rock
+- Vesper's daytime sky on Mac shows sunlit clouds again
+- Swift is quieter with the door shut. Its idle hum fades away
+- Tidewillows grow farther up Vesper's damp, sheltered banks
+- Broad-crowned Sunroofs now grow on Vesper's open plains
+- Swift's horizon banks behind steady speed and height readings
+- Deep snow looks brighter in daylight on valley floors and ridges
+- The lamp above the shelter door casts a softer light
+- Printer screens show the growing part, time left and power draw
+- Wild Ferndivers watch you and back away if you stand still
+- A small spot glows orange where the mining beam hits the rock
+- The Soil Hose leaves clumps of earth around the rim of each hole
+- All four fingers now curl around each of Swift's flight sticks
+- Deeper noon shade, violet seas at dusk and a cool white hand lamp
+- Your pack shows how much its weight slows you down
+- On long digs the tool glows, cools for two seconds and resumes
+- Door prompts show "Hold for options" beside the usual action
+- Ask for help in Nearby chat to show the job beside your name
+
 0547
 - Print a field suit, coast in orbit and walk on Lumen
 - Drop items from your pack for nearby crewmates to pick up with E

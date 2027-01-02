@@ -453,7 +453,7 @@ namespace Heliopause
         // again with the smaller brush, then test the measured boundary.
         static IEnumerator FineFill(HomeSite site,Vector2 low,float level)
         {
-            const string less="Not enough earth. Use a smaller brush";
+            const string less=GroundJudge.EarthRefusal;
             float held=game.Cutter.Hopper;
             var target=new Vector3(low.x,level-site.Anchor.Level,low.y);
             Stand(World(site,target+Vector3.forward*2.35f+Vector3.up*.1f));

@@ -14,6 +14,7 @@ namespace Heliopause
             if(game.Pack.Held==Inventory.Tool.Grip) nose.Rig.Fit(game.Pack.HeldFit);
             nose.Tick(wanted,game.Paused?0:dt,game.Settings.nature*(game.sounds?game.sounds.Others:1));
             var cut=game.Cutter;
+            nose.Rig.Heat(nose.Digging?cut.HeatGlow:0);
             nose.Rig.Flow(nose.Digging?cut.Flow:GroundTool.Work.None,cut.Level,game.Paused?0:dt);
             return nose.Rig;
         }

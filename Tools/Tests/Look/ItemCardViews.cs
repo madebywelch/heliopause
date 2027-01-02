@@ -279,6 +279,48 @@ namespace Heliopause
             Debug.Log("LOOK pack drop inputs passed");
         }
 
+        [LookView("pack-weight")]
+        static IEnumerator PackWeight(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            Lit(48,121);
+            Stand(new Vector3(-.31f,.05f,.72f),270,14);
+            yield return Frames(90);
+            var pack=game.Pack;
+            pack.Reset();
+            pack.Fit(Outfit.Field);
+            pack.LoadBelt(true);
+            var pad=InputSystem.AddDevice<Gamepad>();
+            foreach(int width in new[]{1920,2560})
+            {
+                Resize(width,1080);
+                yield return Frames(12);
+                InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(12,12) });
+                InputSystem.Update();
+                Call(pack,"Show",game);
+                pack.SelectPackPage(false);
+                yield return Frames(15);
+                Save("pack-weight-"+width);
+                int crates=width==1920?4:32;
+                if(pack.Store.Put(Tool.Kit,crates,-1,Inventory.BeltSize)!=crates)
+                    throw new InvalidOperationException("Could not load the pack for the weight view");
+                pack.Recount();
+                InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(GamepadButton.DpadRight));
+                InputSystem.Update();
+                yield return Frames(3);
+                InputSystem.QueueStateEvent(pad,new GamepadState());
+                InputSystem.Update();
+                yield return Frames(8);
+                Save("pack-weight-pad-"+width);
+                yield return Tap(Key.LeftShift);
+                pack.Close(game);
+            }
+            InputSystem.RemoveDevice(pad);
+        }
+
         [LookView("fixed-pack")]
         static IEnumerator FixedPack(Vector3 spot,Vector3 light)
         {

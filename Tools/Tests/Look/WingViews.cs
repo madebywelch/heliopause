@@ -444,14 +444,25 @@ namespace Heliopause
             float owed=0;
             const float dt=1f/24;
             Time.captureDeltaTime=dt;
-            for(int k=0;k<240;k++)
+            for(int k=0;k<312;k++)
             {
                 BinarySystem.Advance(dt);
-                var foot=at+way*Mathf.Max(19.5f,28-1.65f*k*dt);
+                var foot=at+way*Mathf.Max(15,26-1.65f*k*dt);
                 var w=game.Rotation*foot;
                 double x=game.Latitude*OceanWorld.Radius+w.x,z=game.SurfaceAngle*OceanWorld.Radius+w.z;
                 OceanWorld.TryFloor(x,z,out var ground);
                 foot=Place(x,z,ground);
+                // Cut out the middle of the wait, but let the animal live
+                // through it with the same walker standing in the same place.
+                if(k==8*24)
+                {
+                    notes.WriteLine("43 seconds standing still");
+                    for(int tick=0;tick<43*24;tick++)
+                    {
+                        BinarySystem.Advance(dt);
+                        field.ApproachDiver(foot,dt);
+                    }
+                }
                 game.transform.position=foot;
                 var eye=foot+up*1.65f;
                 game.eyes.fieldOfView=game.Settings.viewFoot;
@@ -462,7 +473,7 @@ namespace Heliopause
                 models.All.Look(game.eyes);
                 models.All.Draw(in p,true,20+k*dt);
                 models.All.Flush();
-                notes.WriteLine($"{k} {(foot-p.Position).magnitude:F2} {p.Act} {p.Speed:F2} {p.Vigilance:F2} {field.Brushed(p.East,p.North):F3} {p.Position:F2}");
+                notes.WriteLine($"{k} {(foot-p.Position).magnitude:F2} {p.Act} {p.Speed:F2} {p.Vigilance:F2} {field.Brushed(p.East,p.North):F3} {p.Position:F2} sight={FaunaSight.See(in p,p.Focus,0):F2}");
                 yield return Frames(1);
                 if(recording)
                 {

@@ -32,7 +32,7 @@ namespace Heliopause
         readonly Dictionary<(int x,int z),TreeLitter> treeLitter=new();
         readonly List<(int x,int z)> staleLitter=new();
         readonly List<Scrap> scrapWork=new();
-        readonly Batch[] litterBatches=new Batch[LinesPerSpecies*FloraGeometry.LitterForms];
+        readonly Batch[] litterBatches=new Batch[LineCount*FloraGeometry.LitterForms];
         double litterEast=double.NaN,litterNorth;
         bool litterPending, waitingForLitter;
 

@@ -500,6 +500,23 @@ namespace Heliopause
             return next+near*near*Melt*.25f*saturate(1-cut/Melt);
         }
 
+        // Only the round Soil Hose pass tears up clods. Called on near
+        // surface triangles already marked as bordering a cut.
+        internal bool HoseLip(double east,float y,double north)
+        {
+            if(!Find(east,y,north,out int at,out int end,out _)) return false;
+            var c=At(east,north);
+            var grain=new Grain();
+            for(int i=at;i<end;i++)
+            {
+                var op=ops[ids[i]];
+                if(op.kind!=GroundKind.Dig || op.form!=GroundForm.Round || op.filter!=Matter.Soil) continue;
+                var p=float3((float)(east-op.x),y-op.y,(float)(north-op.z));
+                if(abs(Limited(p,op,east,y,north,c,false,ref grain))<.16f) return true;
+            }
+            return false;
+        }
+
         public Sample Evaluate(double east,float y,double north,in Column c)
         {
             var s=new Sample { distance=(y-c.height)*c.steep, touch=1e3f };

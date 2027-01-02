@@ -109,6 +109,9 @@ namespace Heliopause
         // On its screen while it digs: what a stroke does, how wide, and how much is loaded.
         void Draw(Panel p,GroundTool cutter)
         {
+            // Looking straight down hides the blades. Warm the backlight too.
+            float heat=cutter.HeatGlow;
+            if(heat>0) p.Bar(-47,0,94,52,new Color(.48f,.055f,.006f)*heat);
             var ore=cutter.Mining;
             if(ore.Spent)
             {
@@ -152,6 +155,7 @@ namespace Heliopause
             internal static int Look(ClawMode mode,ClawFit fit) => (int)mode+4*(int)fit;
             internal readonly (Mesh mesh,Material[] finish) Body, Collar, Blade, BrightCollar, AmberBlade, Link, Lamps, Grate, Eye, Halo, Hose, Soil;
             internal Material Lit => finishes[Shine];
+            internal Material Edge => finishes[Steel];
             internal Material Dark => finishes[Lens];
             internal Material Search => finishes[Casting.Teal];
             internal Material Rim => finishes[AmberSeal];
@@ -368,6 +372,28 @@ namespace Heliopause
             ClawFit fit;
             internal bool Upgraded => fit==ClawFit.Upgraded;
 
+            // Only the held claw gets hot. Other pilots and pack portraits
+            // share the original steel, even when they have the same fitting.
+            Material hotEdge;
+            internal void Heat(float glow)
+            {
+                if(!hotEdge)
+                {
+                    if(glow<=0) return;
+                    hotEdge=new Material(stock.Edge) { name="Heated cutting edges" };
+                    hotEdge.EnableKeyword("_EMISSION");
+                    DressEdges();
+                }
+                hotEdge.SetColor("_EmissionColor",new Color(6,.55f,.04f)*glow);
+            }
+
+            void DressEdges()
+            {
+                var finish=(Material[])(Upgraded?stock.AmberBlade:stock.Blade).finish.Clone();
+                finish[System.Array.IndexOf(finish,stock.Edge)]=hotEdge;
+                for(int i=1;i<=6;i++) noseParts[i].GetComponent<MeshRenderer>().sharedMaterials=finish;
+            }
+
             internal void Fit(ClawFit next)
             {
                 if(next==fit) return;
@@ -383,6 +409,7 @@ namespace Heliopause
                     for(int i=1;i<=6;i++) Dress(noseParts[i],upgraded?stock.AmberBlade:stock.Blade);
                 }
                 fit=next;
+                if(hotEdge) DressEdges();
                 Rest(Mode);
             }
 
@@ -485,6 +512,7 @@ namespace Heliopause
             public void Dispose()
             {
                 if(nosePose!=null) stock.Remove(this);
+                if(hotEdge) Object.Destroy(hotEdge);
                 if(pipe) Object.Destroy(pipe);
                 Object.Destroy(soil);
                 if(Root) Object.Destroy(Root.gameObject);

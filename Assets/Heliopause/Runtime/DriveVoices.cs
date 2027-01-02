@@ -122,7 +122,7 @@ namespace Heliopause
                 neighbours.pitch=Mathf.Lerp(neighbours.pitch,.76f+.26f*load/sum,blend);
                 float cutoff=Hearing.Cutoff(range/sum,density,0);
                 float exposure=outside?1:StormAudio.Aperture(game);
-                neighbourTone.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(cutoff,exposure));
+                neighbourTone.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.HullCutoff(game,Hearing.Aperture(cutoff,exposure),exposure));
                 // The sealed hull must leave the 100 Hz attack of PULL UP clear.
                 target=power*game.Passage.Rumble*Mathf.Max(.025f,exposure)*Mathf.Sqrt(density*sum/(1+sum));
             }

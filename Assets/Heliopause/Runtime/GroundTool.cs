@@ -11,6 +11,7 @@ namespace Heliopause
     // grows with every step of the ground and becomes one record when it is done.
     sealed partial class GroundTool : IDisposable
     {
+        internal const string BootsRefusal="Step back to pour here";
         internal const float Range=6, Full=40, Deepest=100, Least=.2f, Most=1.5f;
         // Longest stroke, and how long one stays in hand.
         internal const float Stretch=2.4f;
@@ -134,7 +135,7 @@ namespace Heliopause
                 if(!Near(x,z)) return null;
                 var p=pose*feet;
                 // A heap that starts over his head lies on a roof. The tool lifts him.
-                if(outside && !change.Fine && Rise(x+p.x,y+p.y,z+p.z)>.35f && change.Y-change.Radius*tan<y+p.y+1.8) return "Step back to pour here";
+                if(outside && !change.Fine && Rise(x+p.x,y+p.y,z+p.z)>.35f && change.Y-change.Radius*tan<y+p.y+1.8) return BootsRefusal;
                 foreach(var station in Kestrel.Active ? ship.Form.Stations : LandingSupport.Stations)
                 {
                     p=pose*station;

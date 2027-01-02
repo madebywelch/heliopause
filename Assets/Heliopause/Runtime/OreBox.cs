@@ -246,10 +246,10 @@ namespace Heliopause
 
         Shipment Destination(Tool item) => Near(game.Cutter.Contact,job=>job.FitsLump(item));
 
+        internal const string NoRoomWarning="Ore lost. Free a slot in your pack.";
         void NoRoom()
         {
-            const string warning="Ore lost. Free a slot in your pack.";
-            if(game.Answer!=warning || game.AnswerAt!=game.ScreenNow) game.CrewNotice(warning);
+            if(game.Answer!=NoRoomWarning || game.AnswerAt!=game.ScreenNow) game.CrewNotice(NoRoomWarning);
         }
 
         internal void Tick(float dt)

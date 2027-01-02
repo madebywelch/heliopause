@@ -354,7 +354,20 @@ namespace Heliopause
             if(people) Closed(list);
             else History(list);
             Tabs(tabs);
-            Text(Left+Pad,words+4,Inner,who,14,listeners==0?Muted:tint,TextAnchor.UpperLeft,20);
+            string call=channel==ChatText.Nearby && listeners>0 && chat?.Hidden(channel)==false &&
+                composer.Text.Length==0 && !composer.Composing ? CrewHelp.Call(game.Pack.Function) : null;
+            if(call!=null)
+            {
+                float x=Left+Width-Pad-Wide(call,14)-4;
+                Text(Left+Pad,words+4,x-Left-Pad-12,$"Nearby, {listeners} within 100 m.",14,tint,TextAnchor.UpperLeft,20);
+                if(Word(ref x,words+4,call,true,Amber))
+                {
+                    composer.Typed(call,call.Length);
+                    Send(false);
+                    return;
+                }
+            }
+            else Text(Left+Pad,words+4,Inner,who,14,listeners==0?Muted:tint,TextAnchor.UpperLeft,20);
             Fill(Left+Pad,input,Inner,box,Dim);
             Fill(Left+Pad,input,3,box,tint);
             Fill(Left+Pad,input+box-1,Inner,1,Rule);

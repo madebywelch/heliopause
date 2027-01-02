@@ -77,7 +77,7 @@ namespace Heliopause
                     var model=(MakerPrinter)stove.model;
                     var state=Benches.State(site,f.Id);
                     // The home pays for the panel of the printer with its lights.
-                    model.Receive(site.Lockers[f.Id].Kg,state,!site.Power.Dark,dt);
+                    model.Receive(site.Lockers[f.Id],state,site.Power,dt);
                     continue;
                 }
                 stove.root.SetLocalPositionAndRotation(f.Position,f.Rotation);

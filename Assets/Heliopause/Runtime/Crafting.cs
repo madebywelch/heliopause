@@ -530,6 +530,7 @@ namespace Heliopause
                 ref readonly var row=ref Print.Table[own.Recipe-1];
                 double want=game.Creative?0:row.KWh*dt/row.Seconds;
                 float share=want>0?(float)(game.Power.Give(want)/want):0;
+                own.Heat=share;
                 own.Starved=share<.9f;
                 own.Done=game.Creative?1:own.Done+share*dt/row.Seconds;
                 if(own.Done>=1)

@@ -608,53 +608,52 @@ namespace Heliopause
             game.Feet.Reset();
             yield return frames(15);
             yield return Aim(World(site,post+Vector3.up*.55f));
-            Require(game.Prompt=="E   Take the power cable","deck post offers its cable: "+game.Prompt);
+            Require(site.Find(HomeKind.PowerPost,out var column) && game.CanTakeCable(site,column),"deck post offers its cable: "+game.Prompt);
             yield return Tap(Key.E);
             Require(game.Home.Carried==site,"pilot holds the lead");
             yield return Aim(Port.Seat);
-            bool matches=game.Prompt=="Step closer to the ship socket";
+            bool matches=game.Prompt==Expedition.StepCloser("ship socket");
             Debug.Log($"LOOK plug approaching prompt={game.Prompt}");
             var port=game.Home.Into(site,Port.Contact);
             Stand(World(site,new Vector3(port.x-1.25f,0,port.z)));
             game.Feet.Reset();
             yield return frames(15);
             yield return Aim(Port.Seat);
-            Require(game.Prompt=="E   Connect the power cable","settled port: "+game.Prompt);
+            Require(game.CableReadyToConnect==site,"settled port: "+game.Prompt);
             var aim=typeof(Expedition).GetMethod("Aim",BindingFlags.Instance|BindingFlags.NonPublic);
             var active=typeof(ProximityFlight).GetProperty("Active");
             var velocity=typeof(ProximityFlight).GetProperty("Velocity");
             var original=game.Local.Velocity;
-            site.Find(HomeKind.PowerPost,out var column);
-            void Reject(string label,string reason)
+            void Reject(string label,HomeRefusal reason)
             {
                 aim.Invoke(game,null);
                 var refusal=game.Home.Ask(site,CableAsk.Connect);
                 var feet=game.Home.Into(site,game.transform.position);
                 var source=site.Fittings[column.Id].Position+Vector3.up*.505f+Vector3.forward*.09f;
                 Debug.Log($"LOOK plug {label} hover={game.Hovering} speed={game.PilotSpeed:F3} cable={Vector3.Distance(port,source):F3} feet={Vector3.Distance(port,feet):F3} prompt={game.Prompt} host={HomeLedger.Explain(refusal)}");
-                matches&=game.Prompt==reason && HomeLedger.Explain(refusal)==reason && game.Home.Carried==site;
+                matches&=refusal==reason && game.Prompt==HomeLedger.Explain(refusal) && game.Home.Carried==site;
             }
             active.SetValue(game.Local,true);
-            Reject("hover","Wait for the ship to settle");
+            Reject("hover",HomeRefusal.Unsettled);
             active.SetValue(game.Local,false);
             velocity.SetValue(game.Local,Vector3.right*.4f);
-            Reject("moving","Wait for the ship to settle");
+            Reject("moving",HomeRefusal.Unsettled);
             velocity.SetValue(game.Local,original);
             var far=column;
             far.Set(port+Vector3.left*30.5f,0);
             site.Fittings[column.Id]=far;
-            Reject("short",game.Hull==ShipType.Swift?"Swift is too far. Park closer.":"The cable is too short");
+            Reject("short",game.Hull==ShipType.Swift?HomeRefusal.SwiftTooFar:HomeRefusal.ShortCable);
             site.Fittings[column.Id]=column;
             // Keep the same sight line while the host sees the pilot farther away.
             var saved=game.transform.position;
             var eye=game.eyes.transform.position;
             game.transform.position+=Vector3.left*3;
             game.eyes.transform.position=eye;
-            Reject("far","Out of reach");
+            Reject("far",HomeRefusal.Reach);
             game.transform.position=saved;
             game.eyes.transform.position=eye;
             aim.Invoke(game,null);
-            Require(game.Prompt=="E   Connect the power cable","port is ready immediately: "+game.Prompt);
+            Require(game.CableReadyToConnect==site,"port is ready immediately: "+game.Prompt);
             yield return Tap(Key.E);
             Require(site.Cable.Plugged && site.Cable.Lever==HomeLever.FromShip,"E connects the lead");
             double before=site.Power.Stored;
@@ -662,7 +661,7 @@ namespace Heliopause
             double gain=site.Power.Stored-before;
             Require(gain>0 && game.Home.ShipKW(0)>0,$"deck gained {gain:F4} kWh at {game.Home.ShipKW(0):F1} kW");
             yield return Aim(Port.Seat);
-            Require(game.Prompt=="E   Unplug the power cable","disconnect offered: "+game.Prompt);
+            Require(game.CanUnplugCable(site),"disconnect offered: "+game.Prompt);
             yield return Tap(Key.E);
             Require(game.Home.Carried==site && game.Home.ShipKW(0)==0,"E unplugs and stops power");
             Require(matches,"port prompts agree with host refusals");
@@ -682,7 +681,7 @@ namespace Heliopause
             place(front,0);
             yield return Settle(20);
             yield return Aim(World(site,column.Position+new Vector3(0,.55f,0)));
-            Require(game.Prompt=="E   Take the power cable","the post offers its cable, "+game.Prompt);
+            Require(game.CanTakeCable(site,column),"the post offers its cable, "+game.Prompt);
             yield return Tap(Key.E);
             Require(site.Cable.Carrier==0 && game.Home.Carried==site && game.Tools.Current==Inventory.Tool.None,"E takes the plug and the tools go away");
             if(only=="power-socket-aim")
@@ -749,7 +748,7 @@ namespace Heliopause
             place(Before(1.35f),0);
             yield return Settle(20);
             yield return Aim(Port.Seat);
-            Require(game.Prompt=="E   Connect the power cable","the port takes it, "+game.Prompt);
+            Require(game.CableReadyToConnect==site,"the port takes it, "+game.Prompt);
             yield return Tap(Key.E);
             Require(site.Cable.Ship==0 && site.Cable.Lever==HomeLever.FromShip,"it connects and feeds the home at once");
             double pack=game.Power.Charge, before=site.Power.Stored;

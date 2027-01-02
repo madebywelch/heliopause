@@ -521,14 +521,21 @@ namespace Heliopause
                 work.handle=new Hollow { vertices=work.job.vertices, indices=work.job.indices,
                     x=key.x*(double)Chunk, z=key.z*(double)Chunk }.Schedule(work.handle);
             var tube=work.job.field.tube;
-            if(tube.active && level<=2 && work.job.y<=tube.floor+tube.high.y && work.job.y+Chunk>=tube.floor)
+            bool lava=tube.active && level<=2 && work.job.y<=tube.floor+tube.high.y && work.job.y+Chunk>=tube.floor;
+            if(lava || level==0)
             {
                 work.detail=new LavaDetail {
-                    tube=tube, origin=tube.Local(work.job.x,0,work.job.z),
+                    tube=tube, origin=lava?tube.Local(work.job.x,0,work.job.z):default,
                     rock=work.job.vertices, faces=work.job.indices,
                     vertices=new NativeList<GroundVertex>(Allocator.Persistent), indices=new NativeList<int>(Allocator.Persistent)
                 };
-                work.handle=work.detail.Schedule(work.handle);
+                if(lava) work.handle=work.detail.Schedule(work.handle);
+                if(level==0)
+                    work.handle=new SoilClods {
+                        field=work.job.field, key=key,
+                        surface=work.job.vertices, faces=work.job.indices,
+                        vertices=work.detail.vertices, indices=work.detail.indices
+                    }.Schedule(work.handle);
             }
             batch.Add(work);
         }
@@ -574,7 +581,7 @@ namespace Heliopause
             Fill(mesh,piece.key,vertices,indices);
             if(work.detail.indices.IsCreated && work.detail.indices.Length>0)
             {
-                work.trim=new Mesh { name="Frozen lava" };
+                work.trim=new Mesh { name="Ground detail" };
                 Fill(work.trim,piece.key,work.detail.vertices,work.detail.indices);
             }
             work.handle=new Bake { mesh=mesh.GetEntityId(), options=Cooking }.Schedule();
@@ -606,7 +613,7 @@ namespace Heliopause
             if(!piece.shape) Create(piece,east,north);
             if(work.trim && !piece.trim)
             {
-                var trim=new GameObject("Frozen lava");
+                var trim=new GameObject("Ground detail");
                 trim.transform.SetParent(piece.shape.transform,false);
                 piece.trim=trim.AddComponent<MeshFilter>();
                 trim.AddComponent<MeshRenderer>().sharedMaterial=surface;

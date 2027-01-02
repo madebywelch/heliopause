@@ -54,6 +54,16 @@ namespace Heliopause
             public static readonly Passage Open=new(false,0,0);
         }
 
+        internal static bool InsideSwift(Expedition game) =>
+            !game.Outside && !game.Exterior && game.ObservedHull==ShipType.Swift;
+
+        // Keep a little of a nearby call. The door supplies the direct path.
+        internal static float CallGain(Expedition game,float exposure) =>
+            InsideSwift(game) ? Mathf.Lerp(.25f,1,Mathf.Clamp01(exposure*4)) : 1;
+
+        internal static float HullCutoff(Expedition game,float cutoff,float exposure) =>
+            InsideSwift(game) ? Mathf.Lerp(360,cutoff,Mathf.Clamp01(exposure*4)) : cutoff;
+
         // Through a hatch or a ramp the opening passes the highs last.
         public static float Aperture(float cutoff,float exposure) => Mathf.Lerp(900,cutoff,exposure*exposure);
 

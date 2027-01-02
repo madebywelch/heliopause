@@ -159,13 +159,21 @@ float SunPhase(float cosine)
     return .5625*wide*sqrt(wide)+.25*min(16,.36*narrow*sqrt(narrow));
 }
 
+// Follow the sun into the horizon. Leave the daylight sky and the direct beam alone.
+float RoseDusk(float cosine)
+{
+    return _WorldVariant==0 ? (1-smoothstep(.08,.24,abs(_LocalSun.x)))*smoothstep(.25,.94,cosine) : 0;
+}
+
 // The colour every distant surface fades into. Land, sea, plants and the sky
 // at the horizon share it, so no edge shows where one takes over from another.
 float3 HazeRadiance(float3 direction)
 {
     float3 sun = SolarTint(_LocalSun.x,Aerosol(_WorldVariant))*smoothstep(-.05,.06,_LocalSun.x)
                * _LocalSun.y*_LocalSun.z*(1-.86*_LocalSun.w)*(1-smoothstep(.12,.76,_CloudLayer.z));
-    float glow = SunPhase(dot(direction,_SunObserver.xyz));
+    float cosine = dot(direction,_SunObserver.xyz);
+    float glow = SunPhase(cosine);
+    sun = lerp(sun,sun.r*float3(1,.40,.94),RoseDusk(cosine));
     return _MarineFog.rgb*lerp(float3(1,1,1),float3(1,1.04,1.09),saturate(sun.g))+sun*float3(.31,.196,.086)*glow;
 }
 
@@ -221,6 +229,7 @@ float3 MarineSky(float3 ray, float roughness)
     float twilight = exp2(-lerp(15,8,low)*abs(elevationSun+.023));
     float scatter = lerp(.16+.84*pow(cosine,4),.55+.65*pow(cosine,3),low);
     float3 dusk = lerp(lerp(float3(.81,.19,.035),float3(.95,.62,.25),low),float3(1,.28,.062),dust);
+    dusk = lerp(dusk,lerp(float3(.81,.13,.32),float3(.98,.32,.46),low),RoseDusk(cosine));
     float clearing = (1-smoothstep(.12,.76,storm))*smoothstep(.05,.45,elevationSun)*
                      (1-.86*_LocalSun.w)*_LocalSun.z;
     // What the low sun turns warm is the light on the ground. The sky away from

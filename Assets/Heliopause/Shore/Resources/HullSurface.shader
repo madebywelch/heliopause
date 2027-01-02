@@ -218,6 +218,8 @@ Shader "Heliopause/Hull surface"
                 float coat=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom).w, lamp=fmod(coat,10);
                 if(row==8 && coat>9.5) homeColor.rgb=homeTint.rgb=_HomePaint[(int)(coat*.1+.01)].rgb;
                 homeGlow=homeDirt.z*(lamp<1.5?half3(1,.62,.30):lamp<2.5?0:lamp>6.5?half3(1.3,.36,.08):.34*(lamp<3.5?half3(.10,.85,.52):lamp<4.5?half3(1,.36,.05):lamp<5.5?half3(1,.08,.03):0));
+                // Only the inward strip above the shelter door. The porch faces -Z.
+                if(row==10*4 && i.uv.x>0 && i.local.z>0) homeGlow*=.2;
                 if(lamp>2.5) homeColor.rgb*=.05;
                 if(!hardware) i.uv=0;
                 #endif

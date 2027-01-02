@@ -101,7 +101,7 @@ namespace Heliopause
             return mesh;
         }
 
-        internal void Tick(GroundTool.Work doing,float level,Color tint,float dt,float progress=0)
+        internal void Tick(GroundTool.Work doing,float level,Color tint,float dt,float progress=0,float heat=0)
         {
             var at=game.Cutter.Place;
             shown=Lerp(shown,level,1-Exp(-9*dt));
@@ -126,7 +126,8 @@ namespace Heliopause
                 runner=-1;
                 tint=CabinLight.Cabin;
             }
-            lit.SetColor("_Glow",tint*1.6f);
+            if(heat>0) full=Lamps;
+            lit.SetColor("_Glow",Color.Lerp(tint*1.6f,new Color(6,.55f,.04f),heat));
             for(int i=0;i<Lamps;i++)
             {
                 var wanted=i<full || i==0 || busy && i==runner?lit:off;

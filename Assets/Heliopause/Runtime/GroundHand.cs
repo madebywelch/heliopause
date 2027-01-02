@@ -139,6 +139,33 @@ namespace Heliopause
 
         bool ironFace;
 
+        const float CoolTime=2;
+        float cutSeconds, cooling;
+        float CutLimit => game.Pack.HeldFit==ClawFit.Upgraded?12.75f:8.5f;
+        internal float HeatGlow => cooling>0 ? Mathf.SmoothStep(0,1,cooling/CoolTime) :
+            Mathf.SmoothStep(0,1,1-(CutLimit-cutSeconds)/1.5f);
+
+        // Only a sustained round ground cut heats the blades. Keep the time
+        // across brief gaps in terrain contact while the trigger stays down.
+        void Heat(bool held,float dt)
+        {
+            if(cooling>0)
+            {
+                cooling=Mathf.Max(0,cooling-dt);
+                if(cooling<.0001f) cooling=0;
+                return;
+            }
+            if(!held || Levels || mining.Aimed || CuttingTree) cutSeconds=0;
+            else if(Doing==Work.Take && !blocked)
+            {
+                cutSeconds+=dt;
+                if(cutSeconds+.0001f<CutLimit) return;
+                cutSeconds=0;
+                cooling=CoolTime;
+                stream.Vent();
+            }
+        }
+
         internal Vector3 Contact => aim;
         internal Vector3 Outward => Quaternion.Inverse(game.Rotation)*(Vector3)up;
         internal float Hard => hard;
@@ -302,13 +329,13 @@ namespace Heliopause
                 }
                 else Look(dt,heldDig,hands?.Held(Act.Pour)==true && !heldDig,out tree);
                 mining.Spent=locked && !mining.Aimed;
-                bool take=hands?.Held(Act.Dig)==true, give=!take && hands?.Held(Act.Pour)==true;
+                bool take=heldDig && cooling<=0, give=!heldDig && hands?.Held(Act.Pour)==true;
                 // Release the beam immediately. Only the unfinished chip stays, and
                 // only while the ordinary sight line still reaches the same face.
                 if(!locked && mining.Progress>0 && (give || !mining.Aimed || mining.Ore!=chipOre ||
                     (mining.Point-Scene(anchor)).sqrMagnitude>.14f*.14f ||
                     !Hands.CanResume(mining.Progress*Beat,lastChip))) mining.Progress=0;
-                if(mining.Aimed && !take && !give) TreePrompt="Hold click   Dig";
+                if(mining.Aimed && !heldDig && !give) TreePrompt="Hold click   Dig";
                 if(CutTree(tree,take,hands,dt)) take=false;
                 if(!take || blocked) { plane=bound=false; grading=null; }
                 if(!take) hollowed=false;
@@ -331,6 +358,7 @@ namespace Heliopause
                     else Hint(bare?"Solid rock. Aim at the soil beside it":blocked?"The tool is blocked":"Too far away");
                 }
             }
+            Heat(heldDig,dt);
             if(Doing!=Work.Take || !mining.Aimed) mining.Active=false;
             if(mining.Active)
             {
@@ -380,6 +408,7 @@ namespace Heliopause
         void Forget(bool keepStrokes=false)
         {
             locked=false;
+            if(!keepStrokes) cutSeconds=cooling=0;
             tried.Clear();
             refusedDig=null;
             surveyed=-1;
@@ -576,7 +605,8 @@ namespace Heliopause
             spotAt=place;
             aim=hit.point;
             distance=hit.distance;
-            hard=Mathf.MoveTowards(hard,GroundLedger.Rock(World,place.x,place.y-.1,place.z)?1:0,dt*4);
+            FaceLayer=GroundLedger.LayerAt(World,place.x,place.y-.1,place.z,Layers);
+            hard=Mathf.MoveTowards(hard,FaceLayer==Layer.Soil?0:1,dt*4);
             stuff=math.lerp(stuff,GroundLedger.Stuff(World,place.x,place.y-.1,place.z),1-Mathf.Exp(-9*dt));
         }
 
@@ -618,16 +648,23 @@ namespace Heliopause
                 math.length(offset)>1.5f*Brush+.3f)
             {
                 Close(dig);
+                // In solid rock start with the rim against the face. Otherwise
+                // repeated taps would each remove a full brush for free.
+                bool solid=FaceLayer is Layer.Firm or Layer.Dense;
+                if(solid) contact-=way*Brush;
                 dig.Start(GroundKind.Dig,GroundForm.Round,Brush,0,contact,Matter.Soil);
-                if(SupportsFloor(contact+way*Lead))
+                if(SupportsFloor(solid?contact:contact+way*Lead))
                 {
                     dig.on=false;
                     blocked=true;
                     Hint(GroundJudge.FloorRefusal);
                     return;
                 }
-                dig.now=dig.good=contact+way*Lead;
-                moved+=math.PI*Brush*Brush*(2*Brush/3+Lead)*GroundJudge.Bulk;
+                if(!solid)
+                {
+                    dig.now=dig.good=contact+way*Lead;
+                    moved+=math.PI*Brush*Brush*(2*Brush/3+Lead)*GroundJudge.Bulk;
+                }
             }
             Doing=Work.Take;
             float speed=CutSpeed*(game.Goods.Flight.Behind?.3f:1);
@@ -776,8 +813,39 @@ namespace Heliopause
             return math.normalizesafe(way,new float3(0,0,1));
         }
 
+        internal enum Profile { Today, Basalt, Deep }
+        internal enum Layer { Soil, Broken, Firm, Dense }
+        internal Profile Layers { get; set; }=Profile.Deep;
+        internal Layer FaceLayer { get; private set; }
+
+        // Measured from the intact surface. Thicker cover shelters a deeper
+        // weathered zone. Bare cliffs have lost the soil altogether.
+        internal static Layer LayerBelow(Profile profile,float depth,float soil,float steep)
+        {
+            float cover=soil*math.smoothstep(.55f,.75f,steep);
+            float rock=depth-cover;
+            if(rock<0) return Layer.Soil;
+            float weather=math.saturate(cover/2);
+            if(profile==Profile.Today || rock<1+weather) return Layer.Broken;
+            if(profile==Profile.Deep && rock>=4+2*weather) return Layer.Dense;
+            return Layer.Firm;
+        }
+
+        // Held round cuts in metres per second. Keep the original short
+        // transition at the soil boundary for the baseline comparison.
+        internal static float Rate(Layer layer,float hardness,bool upgraded)
+        {
+            float speed=layer switch
+            {
+                Layer.Firm=>.82f,
+                Layer.Dense=>.20f,
+                _=>Mathf.Lerp(2.6f,1.45f,hardness)
+            };
+            return speed*(upgraded?1.25f:1);
+        }
+
         // Metres of passage in a second, and how fast the pilot follows.
-        internal float CutSpeed => Opening*(game.Pack.HeldFit==ClawFit.Upgraded?1.25f:1);
+        internal float CutSpeed => Rate(FaceLayer,hard,game.Pack.HeldFit==ClawFit.Upgraded);
         float Opening => Mathf.Lerp(2.6f,1.45f,hard);
         internal float Pace => Opening*.82f;
 

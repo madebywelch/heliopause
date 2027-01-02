@@ -41,8 +41,8 @@ def install(runtime):
         internal Verdict MegaRecord(int source,Record said)
         {
             var pilot=Pilot(source);""")
-    patch("CrewHose", "hose.suit.Mine(ore,hose.broke,dt);", """PerfRoute.Beams++;
-                    if(PerfRoute.Omit!="beams") hose.suit.Mine(ore,hose.broke,dt);""")
+    patch("CrewHose", "hose.miner.Mine(game,ore,hose.broke,!hose.front,dt);", """PerfRoute.Beams++;
+                    if(PerfRoute.Omit!="beams") hose.miner.Mine(game,ore,hose.broke,!hose.front,dt);""")
     patch("CrewHose", "hose.stream.Tick(source,null,!seen,dt);", """if(hose.on) PerfRoute.Streams++;
             hose.stream.Tick(source,null,!seen,dt);""")
     patch("GroundStream", "if(OceanWorld.HasAir(OceanWorld.World)) dusty+=",
@@ -53,8 +53,8 @@ def install(runtime):
           'if(PerfRoute.Omit=="ships") return;\n                var model=display.Vessel(Pilot.Hull);')
     patch("CrewDisplay", "bool ground=frame.Grounded;",
           'if(PerfRoute.Omit=="suits" && Peer%3!=2) return;\n                bool ground=frame.Grounded;')
-    patch("CrewDisplay", "!game.InOrbit,!whole,glass.Shut",
-          '!game.InOrbit,!whole && PerfRoute.Omit!="suits",glass.Shut')
+    patch("CrewDisplay", "!game.InOrbit,!whole && !insideBody,glass.Shut",
+          '!game.InOrbit,!whole && !insideBody && PerfRoute.Omit!="suits",glass.Shut')
     # Wear also calls Dress, even when the same outfit only needs new markings.
     # Hide the figures, including both stock gloves. The separate right tool grip
     # under body keeps its glove, claw, streams and ore even on a reused rig.

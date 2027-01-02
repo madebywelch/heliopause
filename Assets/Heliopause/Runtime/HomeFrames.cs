@@ -173,6 +173,7 @@ namespace Heliopause
         float pressed, next, hushed;
         HomeSite shortHome;
         string closeNotice;
+        internal bool ShowingShortage(HomeSite site) => site==shortHome && game.Answer==closeNotice;
         int shut, enclosed;
         HomeSite closing;
         Vector3 reached;
@@ -625,8 +626,8 @@ namespace Heliopause
             int wait=(Shutting?closing:near)?.Waiting(out _) ?? 0;
             FramesLeft=wait;
             // Releasing E can put the next room under the aim while the shortage is still on screen.
-            bool showWaiting=shut==0 && Drawing && !rectangle && wait>0 && near==shortHome &&
-                Why==HomeRefusal.Steel && game.Answer==closeNotice;
+            bool showWaiting=shut==0 && Drawing && !rectangle && wait>0 && Why==HomeRefusal.Steel &&
+                ShowingShortage(near);
             Card=showWaiting?Waiting(near,wait):shut>0?wait>0?"Closing":"Closed":PreviewCard(painted);
             string detail=null;
             Note=showWaiting || shut>0 && wait>0?"":

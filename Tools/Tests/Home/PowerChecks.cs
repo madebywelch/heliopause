@@ -792,7 +792,8 @@ namespace Heliopause
                 store=site.Lockers[2];
             }
             Continue();
-            Check(site.Printers[2].State.Recipe==row && site.Printers[2].State.Waiting && Benches.Missing(store,site.Printers[2].State)=="Needs 1 glass",
+            Check(site.Printers[2].State.Recipe==row && site.Printers[2].State.Waiting &&
+                store.Free(Print.Table[row-1].Makes)>=0 && Benches.Shortfall(store,site.Printers[2].State) is { Kg:1, Glass:1 },
                 "Continue remembers the order and the exact shortage");
             site.Lockers[1].Add(Stuff.Item(Matter.Quartz));
             site.Power.Settle(site,660,660);

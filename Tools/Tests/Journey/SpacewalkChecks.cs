@@ -629,7 +629,7 @@ namespace Heliopause
             Journey.Save(game);
             Require(Journey.Available && Journey.Seed==Seed && Journey.Summary!="","a journey saved outside is a valid journey from the last landing");
             var saved=new JourneyStore(DirectoryPath).Latest;
-            Require(saved.Suit==130 && saved.Air.Present && saved.Air.CabinPressure==0 && !game.Message.Contains("not saved"),
+            Require(saved.Suit==130 && saved.Air.Present && saved.Air.CabinPressure==0 && Journey.SaveAccepted,
                 "it keeps the empty cabin and the suit air as they were");
             game.Walk.Release();
             Set(game,"InOrbit",false);

@@ -300,7 +300,7 @@ namespace Heliopause
                 yield return Sync("above"+k);
                 yield return Scan("lid from above "+k,x,z,()=>flora.MatsForCrewTest(x,z,.05f) is { Count:>0 } m?
                     FormattableString.Invariant($"plant {m[0].hidden:F2} hidden, lid {m[0].lid:F2} closed"):"no mat");
-                Tell("read"+k,reading=="FLORA"?"1":"0");
+                Tell("read"+k,reading==HandheldScanner.FloraFamily?"1":"0");
                 string other=null;
                 yield return Wait("both have read lid "+k,()=>(other=Said("read"+k,!IsHost))!=null);
                 read=other=="1" && Said("read"+k,IsHost)=="1";

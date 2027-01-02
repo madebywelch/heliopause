@@ -491,36 +491,36 @@ namespace Heliopause
             h += keep * fine * lerp(.55f, 1, worn) * min(1, 1.2f * bed.w) * 3.4f * bench
                 * (1 - .7f * Ease(.3f, .7f, grade)) * (1 - saturate(2 * s.flow));
 
-            // Each 24 m interval may contain one resistant seam. Move its
-            // centre and vary its thickness independently along the folded stack.
+            // Concentrate part of each folded 64 m rise into one face. Both
+            // ramps end flat, so the residual and its slope match across beds
+            // even when the next layer has a different centre and thickness.
             float strata = h + 18 * fold + 2 * joint;
-            float band = floor(strata / 24);
-            uint key = unchecked((uint)(int)band);
-            // Leave a soft bed in each group of three. Shifting it by one
-            // slot allows at most three adjacent ledges, even on bare cliffs.
-            uint soft = 1u + (Mix32((key / 3u) ^ 198u) & 1u);
-            bool resistant = key % 3u != soft;
-            // Keep width and strength from reusing the hash of a neighbour.
-            key <<= 3;
-            float offset = strata - 24 * band - lerp(7, 17, Unit(key ^ 195u));
-            // A wall is some 9 m wide on the ground. Measured in height alone it
-            // would smear over a gentle slope and be lost. Coarse maps widen it.
-            float width = clamp(grade * max(4.5f, 1.2f * px) * lerp(.7f, 1.4f, Unit(key ^ 196u)), .45f, 6.0f);
+            float band = floor(strata / 64);
+            uint key = unchecked((uint)(int)band) << 3;
+            float level = strata - 64 * band;
+            float centre = lerp(28, 36, Unit(key ^ 195u));
+            // Five or more 4 m cells across the face on a uniform slope.
+            // Broaden on the 8 and 16 m rings, then fade under-resolved beds.
+            float span = max(lerp(10, 15, Unit(key ^ 196u)), 1.25f * px);
+            float width = clamp(grade * span, 4, 24);
+            float face = Ease(centre - width, centre + width, level);
+            float talus = Ease(max(0, centre - width - 16), centre, level);
+            float profile = lerp(face, talus, .16f) - level / 64;
 
-            // A stream strips cover on shallower slopes. Fractures and weak
-            // layers interrupt the outcrop even where the regional rock is hard.
-            float exposure = Ease(.05f, .20f, grade * (1 + 1.8f * s.flow));
-            float strength = Ease(.22f, .78f, Unit(key ^ 197u) + .6f * joint + .35f * fold);
-            // Both ramps agree in value and slope outside the seam's shoulders,
-            // so switching bands cannot leave a rim.
-            float ledge = resistant ? 7 * lerp(.45f, 1, hard) * exposure * strength
-                * (Ease(-width, width, offset) - Ease(-7, 7, offset)) : 0;
+            // Hard country retains caps between rain cuts. Let the cuts
+            // deepen through the shelves and give the river its whole floor.
+            float mountain = Ease(.08f, .31f, grade) * (1 - saturate(2 * s.flow));
+            float rock = lerp(.58f, .94f, hard) * saturate(.48f + .52f * bed.x);
+            float cap = 64 * rock * profile;
+            float incision = side * saturate(gully);
+            float ledge = mountain * Keep(px * grade, 48)
+                * (cap - incision * (12 + .8f * max(0, cap)));
             float slope = Ease(.025f, .16f, grade);
             float damp = (1 - slope) * (1 - saturate(2 * s.flow)) * Ease(.15f, .75f, moist);
             float hollow = damp * Ease(-.04f, -.42f, fold + .45f * joint);
             // Cut ground is damp and dark, and shrubs take shelter in it.
             s.cut = min(s.cut, -keep * max(.8f * side * min(1, gully), .6f * hollow));
-            return h + keep * (bed.x * ledge + bed.y * (.35f + hard) * joint + bed.z * grain - bed.w * hollow);
+            return h + keep * (ledge + bed.y * (.35f + hard) * joint + bed.z * grain - bed.w * hollow);
         }
 
         // Half the open water of a small channel, as Join and the pockets leave it.

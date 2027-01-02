@@ -220,7 +220,7 @@ namespace Heliopause
                     yield return Wait("the guest sees it dry",()=>Lost==Seepage.Stock,5);
                     Verify(Wells.Fill(0,2,east,north),"asks a dry bed");
                     yield return Wait("the dry bed is answered",()=>Wells.Dipping==0);
-                    Verify(InCan<=1000 && Wells.Refusal=="The seep is dry","a dry bed gives nothing");
+                    Verify(InCan<=1000 && Wells.Dry,"a dry bed gives nothing");
                 }
                 yield return Sync(step+"-over");
             }

@@ -60,8 +60,32 @@ namespace Heliopause
             SuitRig.SetHelmetView(dome,false);
         }
 
+        [LookView("crew-help")]
+        static IEnumerator HelpBySwift(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Resize(1920,1080);
+            game.Wear(Outfit.Clothes);
+            game.Pack.Reset();
+            Helmet(false);
+            var side=game.Hull.Side;
+            float yaw=Mathf.Atan2(-side.Out.x,-side.Out.z)*Mathf.Rad2Deg;
+            var flat=Quaternion.Euler(0,yaw,0);
+            Place(side.Sill+side.Out*9,yaw);
+            yield return Frames(60);
+            yield return TakeMultiTool();
+            SetMode(Mode.Dig);
+            Face(yaw,9);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            game.Settings.hud=true;
+            yield return Frames(40);
+            yield return Friend(Ground(game.transform.position+flat*new Vector3(-.8f,0,4)),flat,true);
+        }
+
         // The live way of a crew mate, from the gear that is sent to the suit that is drawn.
-        static IEnumerator Friend(Vector3 at,Quaternion flat)
+        static IEnumerator Friend(Vector3 at,Quaternion flat,bool help=false)
         {
             var gear=game.Pack.CaptureGear(game);
             if(!gear.Valid || gear.Outfit!=Outfit.Clothes) throw new InvalidOperationException("The gear lost the clothes");
@@ -77,6 +101,14 @@ namespace Heliopause
             var read=new CrewWire();
             channels.SetValue(game.Crew,new CrewReplica[]{channel});
             active[3]=gear;
+            var field=typeof(CrewSession).GetField("display",Instance);
+            var prior=field.GetValue(game.Crew);
+            if(help)
+            {
+                pilots[1].Name="Kit";
+                CrewHelp.Show(pilots[1],CrewHelp.Call(game.Pack.Function));
+                field.SetValue(game.Crew,display);
+            }
             try
             {
                 foreach(var (label,turned,pitch,lens,aim,fov) in new[]
@@ -103,6 +135,11 @@ namespace Heliopause
                         display.Crowd(1f/30);
                         yield return Frames(1);
                     }
+                    if(help)
+                    {
+                        Save("crew-help");
+                        yield break;
+                    }
                     local.SetActive(false);
                     yield return Still("clothes-friend-"+label,at+heading*lens,at+heading*aim,game.transform.up,fov);
                     local.SetActive(true);
@@ -111,6 +148,7 @@ namespace Heliopause
             finally
             {
                 local.SetActive(true);
+                if(help) field.SetValue(game.Crew,prior);
                 channels.SetValue(game.Crew,saved);
             }
         }

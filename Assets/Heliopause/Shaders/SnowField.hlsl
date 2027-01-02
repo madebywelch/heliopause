@@ -151,6 +151,15 @@ float SnowHeld(float depth, float rise, float tone)
 #define HELIOPAUSE_SNOW_TINT
 static const float3 SnowTint = float3(.65,.695,.74);
 #endif
+// Deep ground snow scatters more light than the thin coat on equipment.
+// Leave headroom for crust variation even in the cached ground colour.
+static const float3 GroundSnowTint = float3(.90,.92,.94);
+
+float3 SnowReflectance(float tone)
+{
+    return GroundSnowTint*(.84+.22*tone);
+}
+
 // Old crust lets some soil colour through even where no grains are exposed.
 static const float SnowOpacity = .93;
 struct SnowLayer
@@ -171,7 +180,7 @@ SnowLayer GroundSnow(SnowMap s, float warm, float rise, float tone)
 float3 SnowOver(float3 ground, SnowLayer s, float rise, float tone)
 {
     ground *= 1-.36*s.wet*smoothstep(.5,.9,rise);
-    return lerp(ground,SnowTint*(.80+.34*tone),SnowOpacity*s.cover);
+    return lerp(ground,SnowReflectance(tone),SnowOpacity*s.cover);
 }
 
 float3 SnowOver(float3 ground, SnowMap s, float warm, float rise, float tone)

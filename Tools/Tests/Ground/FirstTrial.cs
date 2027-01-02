@@ -10,6 +10,20 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
+    public sealed partial class Expedition
+    {
+        internal bool FurnaceAdviceVisible => Answer.Length==0 && advice is { Seen:true, Furnace:true } && advice.Live();
+        internal bool CanFillWithOre => ActionChoices && !PlantChoices && second==Alternative.Fill;
+        internal bool CanPlaceBox(Shipment box) => focus==Use.Freight && freightSlot==box.Slot &&
+            (freightAction==FreightAction.Secure || freightAction==FreightAction.SetDown && freightBed==0);
+        internal bool CanTakeCable(HomeSite site,in HomeFitting post) => LooseCableInReach==site ||
+            !Full && site.Cable.Carrier<0 && !site.Cable.Plugged && !site.Cable.Lies && PointingAtCable(site,post,stow:false);
+        internal bool CanUnplugCable(HomeSite site) => focus==Use.Home && portShip>=0 && homeView?.Site==site &&
+            site.Cable.Plugged && site.Cable.Ship==portShip;
+        internal bool CanReelCable(HomeSite site) => focus==Use.Home && homeView?.Site==site &&
+            (atShelter || promptMachine==HomeKind.PowerPost) && !atPlug && site.Cable.Lies;
+    }
+
     // The first two hours of a new journey in one go, on foot and with keys, by somebody who has
     // never seen the game. No jump from place to place: every metre is walked and every lump dug.
     // HELIOPAUSE_LOOK_VIEWS=power-first, HELIOPAUSE_SHIP=Swift, HELIOPAUSE_SITE_SEED=987735 and a HELIOPAUSE_SAVE_ROOT.
@@ -285,7 +299,7 @@ namespace Heliopause
                     yield return Go("line up",()=>Yard1,.18f,false,5,true);
                     yield return Go("jump point",()=>Step+game.Hull.Side.Out*1.3f,.15f,false,5,true);
                     yield return Aim(Hatch1);
-                    bool Climb()=>game.Prompt.Contains("Climb aboard") || game.Prompt.Contains("Squeeze in");
+                    bool Climb()=>game.ClimbOffered;
                     yield return PlayFor(.9f,()=>!game.Outside || Climb(),Key.W,Key.Space);
                     if(game.Outside && Climb()) yield return Tap(Key.E);
                 }
@@ -597,7 +611,7 @@ namespace Heliopause
             yield return Stoke("first-08-furnace");
             if(only=="home-quest") yield break;
             yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
-            if(onStopwatch) yield return PlayFor(14,()=>game.Message.Contains("Almost no power"));
+            if(onStopwatch) yield return PlayFor(14,()=>game.FurnaceAdviceVisible);
             else yield return frames(100);
             Snap("first-09-cold");
             Note($"in front of it: '{game.Prompt}'");
@@ -882,7 +896,7 @@ namespace Heliopause
                     yield return frames(8);
                     Note($"at the plug '{game.Prompt}'");
                 }
-                if(!game.Prompt.Contains("Take the power cable"))
+                if(game.LooseCableInReach!=site && game.ShelterCableInReach!=site)
                 {
                     yield return Go("shelter socket",()=>Door(1.6f),.35f,false,25,!site.Cable.Lies);
                     yield return Aim(World(site,HomeField.DoorPort(column).Seat));
@@ -895,13 +909,13 @@ namespace Heliopause
             }
             yield return frames(8);
             Note($"at the outlet '{game.Prompt}'");
-            if(only=="home-quest" && game.Prompt.Contains("Wind in"))
+            if(only=="home-quest" && game.CanReelCable(site))
             {
                 yield return Tap(Key.E);
                 yield return PlayFor(1);
                 Note($"reeled in '{game.Prompt}'");
             }
-            if(FirstFive) Require(game.Prompt.Contains("Take the power cable"),"power cable in reach");
+            if(FirstFive) Require(game.CanTakeCable(site,column),"power cable in reach");
             yield return Tap(Key.E);
             yield return frames(5);
             var front=game.Hull.Port.Contact+game.Hull.Port.Facing*Vector3.forward*1.5f;
@@ -952,7 +966,7 @@ namespace Heliopause
             {
                 yield return Aim(game.transform.position+Quaternion.Euler(0,(aboard?180:0)+i*30,0)*Vector3.forward*(aboard?1.4f:1.5f));
                 yield return frames(4);
-                if(game.Prompt.Contains("Set down")) yield return Tap(Key.E);
+                if(game.CanPlaceBox(box)) yield return Tap(Key.E);
                 yield return frames(4);
             }
             Note($"the box is {box.Stage}");
@@ -982,7 +996,7 @@ namespace Heliopause
                     Note($"box {box.Slot} at {p.position:F2}, eye {game.eyes.transform.position:F2}, prompt '{game.Prompt}'");
                     continue;
                 }
-                if(game.ActionChoices && game.ActionLabel(1)=="Put your ore in") { yield return ChooseOther(); yield return frames(10); }
+                if(game.CanFillWithOre) { yield return ChooseOther(); yield return frames(10); }
                 yield return Tap(Key.E);
                 yield return frames(6);
             }

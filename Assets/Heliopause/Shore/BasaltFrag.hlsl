@@ -1081,7 +1081,7 @@
                     #endif
                     n = normalize(lerp(n,bed,snow));
                     // Old crust shows between the drifts as a duller, bluer white.
-                    albedo = lerp(albedo,SnowTint*lerp(float3(.80,.85,.91),1.06,crust)*lerp(1,float3(.80,.87,.95),.7*tread.packing),snow);
+                    albedo = lerp(albedo,GroundSnowTint*lerp(float3(.80,.85,.91),1.06,crust)*lerp(1,float3(.80,.87,.95),.7*tread.packing),snow);
                     gloss *= 1-snow;
                     pool *= 1-snow;
                     seep *= 1-snow;
@@ -1190,6 +1190,8 @@
                     float indirect = dot(color,float3(.2126,.7152,.0722))/.035;
                     // Limit the gain on very dark materials even in full shadow.
                     float fillGain = min(1.6,2.9/(1+indirect*indirect));
+                    // Keep the low sun fill, but let the rocks cast deep shade at noon.
+                    fillGain *= 1-.82*smoothstep(.32,.72,_LocalSun.x);
                     color += diffuseSky*(exposure*clearDay*shadow*fillGain*(1-cutShare));
                 }
                 color += wake*float3(.065,.14,.31)*(.34+.66*pool)*(cavities+.23);
@@ -1275,7 +1277,7 @@
                 // The threads lie flat on the land. Down a steep wall they would run as
                 // long flickering streaks, and in a hole the wind does not reach them.
                 drift *= smoothstep(.80,.96,normalize(i.normal).y)*(1-max(scar.a,cutShare));
-                color = lerp(color,SnowTint*(daylight*.52+.45*sun.color*sun.shadowAttenuation*saturate(sunward.y+.15)),.45*drift);
+                color = lerp(color,GroundSnowTint*(daylight*.52+.45*sun.color*sun.shadowAttenuation*saturate(sunward.y+.15)),.45*drift);
                 #ifndef GROUND_KEPT
                 [branch] if (_TubeOpening.w>0 && sunward.y>.04 && cutShare>0 && length(vault.xz)<18)
                     color += .009*sun.color*cloudBeam*TubeLight(vault,v,dist,sunward);

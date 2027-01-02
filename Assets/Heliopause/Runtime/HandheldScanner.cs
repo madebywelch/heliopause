@@ -28,6 +28,7 @@ namespace Heliopause
         public string Name { get; private set; }
         public string Detail { get; private set; }
         // Readings without a full ecology, animal or mineral profile.
+        internal const string FloraFamily="FLORA";
         internal string Family { get; private set; }
         public float Distance { get; private set; }
         public FloraEcology? Plant { get; private set; }
@@ -241,7 +242,7 @@ namespace Heliopause
                 if(rangeToLeaves<limit)
                 {
                     Distance=Away=rangeToLeaves;
-                    Family="FLORA";
+                    Family=FloraFamily;
                     Name="Atrium fern";
                     Detail="Cultivated";
                     State=Verdict.Read;
@@ -341,7 +342,7 @@ namespace Heliopause
                 if(!flora) flora=game.weather.GetComponent<FloraField>();
                 if(flora && flora.Opening(east,north,out var plant,out bool down))
                 {
-                    (Family,Name,Detail)=("FLORA",plant,down?"Drawn into the ground":"The mouth of its tube");
+                    (Family,Name,Detail)=(FloraFamily,plant,down?"Drawn into the ground":"The mouth of its tube");
                     Read(limit,clarity);
                     return;
                 }

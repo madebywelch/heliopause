@@ -363,7 +363,9 @@ namespace Heliopause
             // One pass of soft air over metal. Settle before the recording ends.
             crossing=through>0 ? crossing+dt : 0;
             float swell=through*(1-Mathf.InverseLerp(6,14,crossing));
-            Skin(rush,.48f*mix*swell*Mathf.Sqrt(sky.Density),1250-550*deep,.72f+.26f*speed);
+            float shell=weatherHull==ShipType.Swift ? enclosed : 0;
+            float skinGain=Mathf.Lerp(1,.07f,shell);
+            Skin(rush,.48f*mix*swell*Mathf.Sqrt(sky.Density)*skinGain,Mathf.Lerp(1250-550*deep,360,shell),.72f+.26f*speed);
 
             float water=sky.Rain;
             float ice=sky.Conditions.Rain*sky.Frozen*through;
@@ -374,10 +376,9 @@ namespace Heliopause
             // Near Swift's windscreen the glass alone could match outdoor rain.
             // Fade the impacts with the listener crossing the hull. The open
             // hatch still admits the outside wash through StormAudio.
-            float skinGain=weatherHull==ShipType.Swift ? Mathf.Lerp(1,.14f,enclosed) : 1;
             rain*=skinGain;
-            Skin(glass,aft?0:rain,9000,rate);
-            Skin(plate,aft?rain:0,6500,rate);
+            Skin(glass,aft?0:rain,Mathf.Lerp(9000,500,shell),rate);
+            Skin(plate,aft?rain:0,Mathf.Lerp(6500,500,shell),rate);
 
             // Sparse hits give way to the continuous patter. Frozen grains stay distinct.
             float sparse=water*(1-dense);
@@ -392,7 +393,7 @@ namespace Heliopause
             at.x+=(float)random.NextDouble()*1.6f-.8f;
             float gain=mix*Exposed(at,out float cutoff)*Mathf.Lerp(.4f,1,Mathf.Clamp01(6*flux));
             float pitch=(ice>sparse?1.65f:aft?.74f:1)+.18f*(float)random.NextDouble();
-            PlayStrike(clip,at,gain*skinGain,pitch,Mathf.Min(cutoff,aft?4500:12000));
+            PlayStrike(clip,at,gain*skinGain,pitch,Mathf.Min(cutoff,Mathf.Lerp(aft?4500:12000,500,shell)));
         }
 
         internal void Tick(float dt)
@@ -414,8 +415,15 @@ namespace Heliopause
             }
             Reverberate(air);
             bool Running(Emitter fan) => game.Atmosphere.Pumping(game.ObservedHull.Air.At(fan.Source.transform.position));
-            Set(grille,Running(grille)?.10f*ambience*owner.Others:0);
-            Set(extract,Running(extract)?.06f*ambience*owner.Others:0);
+            bool swift=Hearing.InsideSwift(game);
+            float fans=ambience*owner.Others*(swift?.25f:1);
+            Set(grille,Running(grille)?.10f*fans:0);
+            Set(extract,Running(extract)?.06f*fans:0);
+            if(swift)
+            {
+                grille.Tone=Mathf.Min(grille.Tone,420);
+                extract.Tone=Mathf.Min(extract.Tone,420);
+            }
             Set(tap,systems.IsOn("Tap")?.34f*ambience*owner.Others:0);
             Set(basin,systems.IsOn("Basin tap")?.30f*ambience*owner.Others:0,1.06f);
             if(crane!=null && game.Cargo.Controller is ICraneView hoist)

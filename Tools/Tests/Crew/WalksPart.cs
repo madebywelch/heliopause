@@ -12,6 +12,13 @@ namespace Heliopause
         IEnumerator WalksPart()
         {
             yield return FormParty();
+            if(game.Hull==ShipType.Swift)
+            {
+                if(game.Seat!=Expedition.Station.Walking) Take(Expedition.Station.Walking);
+                yield return Wait("standing on deck to suit up",()=>Inventory.OnFoot(game) && game.Feet.Grounded);
+                Verify(game.ChangeInto(game.Closet,0) && game.Outfit==Outfit.Cabin,"put on the cabin suit");
+                yield return Sync("walk-suits");
+            }
             yield return JoinFreighter("boarding");
             yield return Depart();
             yield return Outside();
@@ -21,7 +28,7 @@ namespace Heliopause
                 yield return Wait("captain alone aboard",()=>crew.Pilots.Length==1);
                 LastAir();
                 yield return new WaitForSeconds(3);
-                Verify(game.OnSuit && game.SuitSeconds<110 && game.HatchRequested && game.HatchAperture==1,
+                Verify(game.OnSuit && game.SuitSeconds<LowCharge && game.HatchRequested && game.HatchAperture==1,
                     $"captain alone keeps the hatch open with {game.SuitSeconds:F1} s left");
             }
             if(!IsHost) Debug.Log($"CREW LINK {Role} quitting {crew.DepartureLink(Other)}");
@@ -33,7 +40,7 @@ namespace Heliopause
             {
                 Place(AtHatch(game.ObservedHull,1.4f));
                 LookAt(game.steps.HatchBounds.center);
-                yield return Wait("guest can vent the cabin",()=>game.steps.CanOpen && game.Prompt.Contains("Open side door"));
+                yield return Wait("guest can vent the cabin",()=>game.OpenHatchOffered);
                 yield return Tap(Key.E);
                 Place(Forward(game.ObservedHull));
             }
@@ -45,10 +52,8 @@ namespace Heliopause
                 if(!game.EngineOn) yield return Tap(Key.I);
                 yield return Wait("drive available for warp",()=>game.DriveReady);
             }
-            // Only a hatch directly into the helm vents the captain's room.
-            yield return Wait("cabin vented with passenger inside",()=>game.HatchAperture>.96f && game.OnSuit==(Helper || game.ObservedHull.Air.Entry==ShipAir.Room.Cabin));
-            // Stay in reach until the hatch opens. In orbit the draught
-            // can pull a standing passenger out of the Kestrel's aft aisle.
+            // An open hatch can still admit breathable air on the ground.
+            yield return Wait("side door open with passenger inside",()=>game.HatchAperture>.96f);
             var station=Freighter ? Forward(OwnerHull) : OwnerHull.Deck.Spawn;
             if(Helper && !Freighter) Place(station);
             yield return Sync("vented");
@@ -78,6 +83,9 @@ namespace Heliopause
                 yield return Tap(Key.J);
                 Verify(!game.Route.Assisting && !game.Route.Active,"J again cancels the turn");
             }
+            // Swift's side door vents the lock while the helm stays sealed.
+            yield return Wait("crew breathing in orbit",()=>game.InOrbit && game.SideHatchOpen &&
+                game.OnSuit==(Helper || game.ObservedHull.Air.Entry==ShipAir.Room.Cabin) && !game.Choking);
             yield return Sync("refused");
         }
 
@@ -114,7 +122,7 @@ namespace Heliopause
                         !game.Route.Active && !game.Route.Assisting && game.FlightInput==Vector3.zero;
                     KeyState();
                     yield return null;
-                    Verify(still && told=="DRIVES LOCKED   CREW OUTSIDE" && !game.Message.StartsWith("DRIVES LOCKED"),$"{string.Join("+",keys)} moves nothing with a passenger outside and says so, {told}");
+                    Verify(still && told==Expedition.DrivesLocked && game.Message!=Expedition.DrivesLocked,$"{string.Join("+",keys)} moves nothing with a passenger outside and says so, {told}");
                 }
                 Verify(game.CrewOutside && Quaternion.Angle(course,game.Rotation)<1 && (game.Path.LocalVelocity-pace).magnitude<20 &&
                     !game.SealDoors() && game.SideHatchOpen,"the ship only coasts and the hatch stays open for a passenger outside");
@@ -139,10 +147,13 @@ namespace Heliopause
             yield return BothOutside();
         }
 
+        // Ten seconds below the recall threshold, with forty seconds to seal and refill.
+        double LowCharge => Spacewalk.Recall(game.Outfit)-10d;
+
         void LastAir()
         {
             game.Pack.Draw(game.Pack.Reserve);
-            typeof(Expedition).GetField("suitSeconds",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(game,110d);
+            typeof(Expedition).GetField("suitSeconds",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(game,LowCharge);
         }
 
         static int Lines()
@@ -170,9 +181,9 @@ namespace Heliopause
             {
                 Place(AtHatch(game.ObservedHull,1.4f));
                 LookAt(game.steps.HatchBounds.center);
-                yield return Wait("passenger may open the hatch in orbit",()=>game.Prompt.Contains("Open the side door"));
+                yield return Wait("passenger may open the hatch in orbit",()=>game.OpenHatchOffered);
                 yield return Tap(Key.E);
-                yield return Wait("passenger is told that the air is going out",()=>game.Prompt.Contains("Venting"),5);
+                yield return Wait("passenger is told that the air is going out",()=>game.PointingAtDoor && game.Bleeding,5);
                 yield return Tap(Key.E);
                 yield return Wait("the hatch is open",()=>game.HatchAperture>.99f,30);
                 Verify(!game.Outside && !game.Walk.Floating && game.transform.position.x*game.ObservedHull.Entry.Out<2.2f,
@@ -189,7 +200,7 @@ namespace Heliopause
             if(Helper)
             {
                 // The host can start closing the door as soon as it hears about the low tank.
-                yield return Wait("passenger can close the open door",()=>game.Prompt.Contains("Close side door"),5);
+                yield return Wait("passenger can close the open door",()=>game.CloseHatchOffered,5);
                 var tones=Field<AudioSource[]>(game.sounds,"reserve");
                 double previous=Field<double>(game.sounds,"reserveUntil");
                 LastAir();
@@ -201,8 +212,8 @@ namespace Heliopause
             }
             yield return Wait("the ship shuts itself for a passenger out of air",()=>!game.SideHatchOpen);
             yield return Wait("the passenger breathes cabin air again",()=>!game.OnSuit,60);
-            Verify(!game.Lost && (!Helper || game.SuitSeconds>70),$"with {game.SuitSeconds:F0} s left in the suit");
-            if(Helper) typeof(Expedition).GetField("suitSeconds",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(game,600d);
+            Verify(!game.Lost && (!Helper || game.SuitSeconds>LowCharge-40),$"with {game.SuitSeconds:F0} s left in the suit");
+            if(Helper) typeof(Expedition).GetField("suitSeconds",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(game,Outfits.Of(game.Outfit).Tank);
             yield return Sync("breathing");
             if(!Helper) Verify(game.OpenToSpace(),"captain opens the hatch from the helm for another trip");
             yield return Wait("the hatch is open again",()=>game.HatchAperture>.99f,40);
@@ -259,7 +270,7 @@ namespace Heliopause
                 Take(Expedition.Station.Helm);
                 yield return null;
                 yield return Tap(Key.W);
-                Verify(game.CrewFlightCue=="DRIVES LOCKED   CREW OUTSIDE" && !game.Message.StartsWith("DRIVES LOCKED") && game.FlightInput==Vector3.zero,"the helm is still locked, "+game.Message);
+                Verify(game.CrewFlightCue==Expedition.DrivesLocked && game.Message!=Expedition.DrivesLocked && game.FlightInput==Vector3.zero,"the helm is still locked, "+game.Message);
             }
             yield return Sync("captain-in");
             if(Helper)

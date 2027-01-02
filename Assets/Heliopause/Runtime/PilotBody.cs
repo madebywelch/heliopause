@@ -16,7 +16,7 @@ namespace Heliopause
         // Fingers part of the way from one shape to another. A cast has one shape.
         internal Glove.Shape Open, Shut;
         internal float Closed;
-        internal Quaternion[] Knuckles;
+        internal bool SwiftGrip;
         internal bool Working { get; private set; }
         MeshFilter cast;
         Mesh known;
@@ -696,8 +696,7 @@ namespace Heliopause
             Set(roll,Vector3.Lerp(elbow,wrist,(pivot[roll]-pivot[fore]).magnitude/b),below*Quaternion.Slerp(Quaternion.identity,about,.6f),Lerp(near,size,.6f));
             Set(hand,wrist,end,size);
 
-            if(held && held.Knuckles is {} turns)
-                for(int k=0;k<ManModel.Digits;k++) l.Bends[3*k]=turns[k]*l.Bends[3*k];
+            if(held && held.SwiftGrip) PilotSeat.FitSwiftGrip(l.Bends);
             for(int k=0;k<ManModel.Digits;k++)
             {
                 var chain=Quaternion.identity;

@@ -11,6 +11,8 @@ Shader "Heliopause/Horizon"
             // FXC takes minutes for each variant, its time grows with the square
             // of the size. DXC takes three seconds.
             #pragma use_dxc
+            // Keep the pre-0544 Metal compiler for the daylight sky and clouds.
+            #pragma never_use_dxc metal
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_fragment _ _CLOUD_MARCH

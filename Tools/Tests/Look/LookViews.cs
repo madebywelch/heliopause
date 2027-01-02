@@ -96,7 +96,13 @@ namespace Heliopause
             if(Only=="home-quest" && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")))
                 Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",Path.Combine(Folder,"profile"));
             if(Only is "quest-fifty" or "claw-progress" or "claw-upgrade" or "home-first-iron" or "power-shelter-cable" or "power-shelter-stow" or "home-graphite-helm" or "home-swift-boarding" or "vesper-bay" or "vesper-water" or "vesper-water-cost") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
-            if(Only=="bay-183") PrepareBay183();
+            if(Only=="river-mountains")
+            {
+                ReliefMap.NewFlight=2;
+                Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED","987735");
+                Environment.SetEnvironmentVariable("HELIOPAUSE_LOOK_SIZE","3456x2168");
+            }
+            else if(Only=="bay-183") PrepareBay183();
             else if(Only=="helm-valley") LandingSite.DriveStart();
             else if(Requested.StartsWith("legacy:",StringComparison.Ordinal)) ReliefMap.NewFlight=0;
             else if(Requested.StartsWith("relief:",StringComparison.Ordinal)) ReliefMap.NewFlight=ReliefMap.Current;

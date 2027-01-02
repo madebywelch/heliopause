@@ -28,7 +28,7 @@ namespace Heliopause
         }
 
         const float CutT = 12f/63;
-        enum WillowPart { Whole, Stump, Log }
+        internal enum WillowPart { Whole, Stump, Log }
 
         internal static FloraGeometry CutWillow(FloraLineage line, int lod, bool stump)
         {
@@ -42,6 +42,7 @@ namespace Heliopause
         internal static FloraGeometry WillowStump(FloraLineage line)
         {
             var tree = new FloraGeometry(line,0,collision:true) { name = "Willow stump collider" };
+            if (line.TreeKind!=0) { tree.Tree(WillowPart.Stump); return tree; }
             tree.WillowBole(20,21,WillowPart.Stump);
             tree.WillowRoots();
             return tree;
@@ -50,7 +51,8 @@ namespace Heliopause
         internal static FloraGeometry WillowLogCollider(FloraLineage line)
         {
             var tree = new FloraGeometry(line,0,collision:true) { name = "Willow log collider" };
-            tree.WillowBole(20,21,WillowPart.Log);
+            if (line.TreeKind!=0) tree.Tree(WillowPart.Log);
+            else tree.WillowBole(20,21,WillowPart.Log);
             return tree;
         }
 
@@ -143,7 +145,7 @@ namespace Heliopause
         internal static Mesh RootedWillow(FloraLineage line)
         {
             var stem = GrowTrunk(line);
-            stem.WillowRoots();
+            if (line.TreeKind==0) stem.WillowRoots();
             return stem.Finish();
         }
 

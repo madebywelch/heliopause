@@ -100,7 +100,7 @@ namespace Heliopause
                 posed=false;
                 hold++;
                 Journey.Save(game);
-                Require(Journey.SaveError==null && !game.Message.Contains("not saved"),Holds[hold-1]+": the save is accepted");
+                Require(Journey.SaveAccepted,Holds[hold-1]+": the save is accepted");
                 held=new JourneyStore(DirectoryPath).Latest.Now.Pilot;
                 heldPose=game.Rotation;
                 bool cable=hold is 1 or Toppled+1;

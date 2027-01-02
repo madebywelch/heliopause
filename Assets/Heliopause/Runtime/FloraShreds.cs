@@ -20,7 +20,7 @@ namespace Heliopause
         }
 
         readonly Shred[] shreds=new Shred[Capacity];
-        readonly Mesh[] shapes=new Mesh[FloraLineage.SpeciesCount*FloraLineage.Varieties*FloraLineage.Populations+3];
+        readonly Mesh[] shapes=new Mesh[FloraField.LineCount+3];
         readonly Matrix4x4[] poses=new Matrix4x4[Capacity];
         int next;
         float budget,last;

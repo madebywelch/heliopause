@@ -38,7 +38,7 @@ Shader "Heliopause/Highland"
             Varyings o;
             int level = int(k.y+.5);
             float slide;
-            float3 vertex = RingPoint(k.xz,level,_GroundObserver.xz,slide);
+            float3 vertex = RingPoint(k.xz,level,_GroundObserver.xz,slide,_UplandPhase[level].z);
             float2 arc = vertex.xy, at = arc-_GroundObserver.xz;
             float h = vertex.z;
             float extent = max(abs(at.x),abs(at.y));
@@ -148,6 +148,44 @@ Shader "Heliopause/Highland"
             TEXTURE2D(_CloudMarch);
             TEXTURE2D(_CloudPassed); float4 _CloudPassed_TexelSize;
 
+            float _PlainMountain;
+
+            // Successive basalt flows form hard lips above softer, recessed beds.
+            // Warp their height slowly so a bed can be followed across a spur.
+            void MountainBeds(float3 q, Upland u, float footprint, float green, float3 grit, float joint,
+                float split, float spur, float2 crags, float amount, inout float3 rock, inout float2 relief)
+            {
+                float warp = Field(q*.004)-.5;
+                float level = u.height+38*warp+7*joint+2*split;
+                float bed = Field(float3(q.xz*.009,level*.064));
+                float fine = 1-smoothstep(1.6,6,footprint);
+                float chips = 0;
+                [branch] if (fine>0) chips = fine*(Field(RotateBand(q)*.14)-.5);
+                float hard = smoothstep(.40,.61,bed+.27*split+.19*chips);
+                float hollow = smoothstep(.02,.55,-u.cut-.38*spur-.48*joint-.22*split);
+                float grade = length(u.slope);
+                float wall = smoothstep(.35,.81,grade+.27*joint+.24*hard-.12*hollow);
+                // Loose stone collects below cliffs at the angle of repose.
+                float fan = smoothstep(.26,.55,grade)*(1-smoothstep(.63,.88,grade))
+                    *smoothstep(.12,.58,hollow+.65*split+.32*chips);
+                float3 basalt = lerp(float3(.041,.039,.038),float3(.164,.139,.113),hard);
+                basalt *= 1+.52*joint+.46*split+.51*chips;
+                // Reuse the mineral bands sampled by OpenSlope. Replacing its
+                // colour with smooth fields alone erases fractures at river level.
+                float3 face = lerp(rock,basalt*grit,.88*wall);
+                face = lerp(face,float3(.166,.157,.137)*grit*(1+.86*chips+.36*split),.79*fan);
+                // Broken green shelves climb higher in shelter. Use this site's
+                // living cover and climate, even when the rock beneath is bare.
+                float plants = green*(1-smoothstep(320,1050,u.rise+180*joint-130*hollow))
+                    *(1-smoothstep(.40,.94,grade+.22*hard+.21*split-.16*hollow))
+                    *(1-.8*fan);
+                face = lerp(face,float3(.054,.096,.029)*lerp(1,grit,.55)*(1+.76*chips+.48*split),plants);
+                rock = lerp(rock,face*(1-.48*hollow),amount);
+                // Tilt hard courses into scarps and flatten the benches between.
+                // The existing sun and sky light both through the survey shadow.
+                relief += amount*(wall*(hard-.5)*.88*u.slope+(.23+.40*fan+.29*wall)*crags);
+            }
+
             // The march passed through the ranges, which it cannot see. On Vesper it
             // meets single heaps that stand before a slope or behind it. How much of
             // the light from the ground their nearer part takes away.
@@ -185,7 +223,8 @@ Shader "Heliopause/Highland"
                 // samples of the same grassy hillside into alternate bare rock.
                 float2 crags = Crags(arc,u.height,u.slope,footprint);
                 float3 up = normalize(float3(-u.slope.x,1,-u.slope.y));
-                float3 rock = UplandRock(p,footprint,arc,up,u,true);
+                float green; float3 grit;
+                float3 rock = UplandSurface(green,grit,p,footprint,arc,up,u,true);
                 float2 relief = u.slope*(1+.6*smoothstep(3,20,footprint))+.16*crags;
                 // The survey's cut is positive on ribs and negative in gullies.
                 // Expose pale broken rock on steep shoulders between the contact
@@ -252,6 +291,10 @@ Shader "Heliopause/Highland"
                     // Rain leaves broken ledges exposed but stains the channels.
                     float ledge = smoothstep(-.08,.18,split+.45*joint+.38*spur);
                     rock *= 1+face*(.42*spur+.61*near*(ledge-.5));
+                    float mountain = hill*smoothstep(38,112,u.rise)*smoothstep(.21,.44,length(u.slope))
+                        *(1-smoothstep(4,11,footprint))*(1-smoothstep(.16,.35,rock.g));
+                    [branch] if (mountain>0 && _PlainMountain<.5)
+                        MountainBeds(q,u,footprint,green,grit,joint,split,spur,crags,mountain,rock,relief);
                 }
                 float3 normal = TransformObjectToWorldDir(normalize(float3(-relief.x,1,-relief.y)));
                 float4 scar = ExcavatedStone(float3(arc.x,u.height,arc.y),footprint,-1,false,0);
@@ -278,12 +321,25 @@ Shader "Heliopause/Highland"
                 }
                 rock = ExteriorAir(lerp(rock,horizon,fog),i.world,dist,fog,1);
 
-                // Short paths scatter mostly blue skylight. Multiple scattering
-                // in deep air tends back to the weather's own horizon colour.
-                float air = 1-exp(-dry*max(0,dist-400)/58000);
-                float daylight = smoothstep(-.08,.22,_LocalSun.x)*(1-saturate(_CloudLayer.z));
-                float3 sky = horizon*lerp(1,float3(.10,.38,1),daylight*(1-air));
-                rock = lerp(rock,sky,air);
+                if (_RiverTreeOn>.5)
+                {
+                    // Replace the grey dry-air term only. Integrate to this
+                    // ridge using the mean density of the 9.6 km column.
+                    // Blue scatters out sooner and the same share of the
+                    // sun-facing sky scatters in. Rain and mist stay separate.
+                    float column = dry*max(0,dist-400);
+                    float3 depth = column*float3(.000018,.000033,.000056);
+                    rock = lerp(rock,horizon,1-exp(-depth));
+                }
+                else
+                {
+                    // Short paths scatter mostly blue skylight. Multiple scattering
+                    // in deep air tends back to the weather's own horizon colour.
+                    float air = 1-exp(-dry*max(0,dist-400)/58000);
+                    float daylight = smoothstep(-.08,.22,_LocalSun.x)*(1-saturate(_CloudLayer.z));
+                    float3 sky = horizon*lerp(1,float3(.10,.38,1),daylight*(1-air));
+                    rock = lerp(rock,sky,air);
+                }
                 #if _CLOUD_MARCH
                     // The sky marched this ray through the whole deck. Take the
                     // part of it that lies on this side of the ground.

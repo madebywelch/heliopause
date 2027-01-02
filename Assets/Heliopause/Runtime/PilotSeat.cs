@@ -169,14 +169,27 @@ namespace Heliopause
             ankle.rotation=body.rotation*Quaternion.Euler(0,side*5,0);
         }
 
+        // Fit the bare handle pose to Swift's 47 mm grips before mirroring the hand.
+        static readonly Quaternion Index=Quaternion.Euler(10,12,0), Middle=Quaternion.Euler(-6,16.5f,0),
+            Ring=Quaternion.Euler(-12,9.5f,0), Thumb=Quaternion.Euler(0,-12.5f,0);
+        static readonly Quaternion LittleBase=Quaternion.Euler(-21,2,0), LittleMiddle=Quaternion.Euler(0,16,0),
+            LittleTip=Quaternion.Euler(0,-42,0);
+
+        internal static void FitSwiftGrip(Quaternion[] bends)
+        {
+            bends[0]=Index*bends[0];
+            bends[3]=Middle*bends[3];
+            bends[6]=Ring*bends[6];
+            // The tool pose tucks the little finger behind the handle. Reach around
+            // the outside of the stick instead, then turn the tip in towards the palm.
+            bends[9]=LittleBase;
+            bends[10]=LittleMiddle;
+            bends[11]=LittleTip;
+            bends[12]=Thumb*bends[12];
+        }
+
         sealed class Arm
         {
-            // Open the bare hand around Swift's 47 mm rubber grip. First joint of
-            // each finger, index through little finger, then the opposing thumb.
-            static readonly Quaternion[] SwiftKnuckles={
-                Quaternion.Euler(0,12,0), Quaternion.Euler(0,16.5f,0), Quaternion.Euler(0,9.5f,0),
-                Quaternion.Euler(0,11,0), Quaternion.Euler(0,-12.5f,0)
-            };
             readonly int side;
             readonly Transform shoulder, elbow, wrist, grip;
             readonly Renderer open;
@@ -233,12 +246,12 @@ namespace Heliopause
                         turn=bearing.localRotation;
                         grip.localPosition=bearing.localPosition-KestrelHelm.Seat+turn*control.localPosition;
                     }
-                    handGrip.Knuckles=swift ? SwiftKnuckles : null;
+                    handGrip.SwiftGrip=swift;
                     if(swift)
                     {
                         // When bare, only the hidden glove's cuff locates the wrist.
                         // Shift it 16.32 mm outwards, keeping the hand itself at unit scale.
-                        var scale=suited ? new Vector3(side*1.38f,1,1.18f) : new Vector3(side*1.48f,1,1);
+                        var scale=suited && outfit!=Outfit.Clothes ? new Vector3(side*1.38f,1,1.18f) : new Vector3(side*1.48f,1,1);
                         if(grip.localScale!=scale) grip.localScale=scale;
                         grip.localPosition+=turn*KestrelHelm.SwiftOffset;
                     }

@@ -11,11 +11,13 @@ namespace Heliopause
     public sealed partial class FloraField
     {
         enum Part { Plant, Trunk, LogCollider, StumpCollider, Log, Stump }
-        const int Trunks=LineCount*3, LogColliders=Trunks+LinesPerSpecies;
-        const int StumpColliders=LogColliders+LinesPerSpecies, Cuts=StumpColliders+LinesPerSpecies;
+        static int Trunks => LineCount*3;
+        static int LogColliders => Trunks+LineCount;
+        static int StumpColliders => LogColliders+LineCount;
+        static int Cuts => StumpColliders+LineCount;
         const int CutPieces=2+2*3; // Two colliders and three detail levels for each part.
         readonly Task<FloraGeometry>[] seedlings=new Task<FloraGeometry>[Cuts+2*TreeSlots];
-        readonly bool[] cutsReady=new bool[LinesPerSpecies];
+        readonly bool[] cutsReady=new bool[LineCount];
         int waiting;
         bool waitingForHunts;
 
@@ -42,7 +44,7 @@ namespace Heliopause
                     }
                     if(batch.mesh) ready++; else waiting++;
                 }
-                if(line>=stems.Length) continue;
+                if(!TreeLine(line)) continue;
                 if(!stems[line]) stems[line]=Pick(Trunks+line,lines[line],0,Part.Trunk,until);
                 if(stems[line]) ready++; else waiting++;
                 if(world==0)
@@ -86,7 +88,7 @@ namespace Heliopause
         {
             foreach(ref readonly var plant in patch.plants[..patch.count])
             {
-                if(world==0 && plant.Model<LinesPerSpecies && !cutsReady[plant.Model]) return false;
+                if(world==0 && TreeLine(plant.Model) && !cutsReady[plant.Model]) return false;
                 for(int lod=0;lod<3;lod++)
                     if(!batches[plant.Model*3+lod].mesh) return false;
             }

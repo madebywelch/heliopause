@@ -273,7 +273,7 @@ namespace Heliopause
             Tell($"at the furnace: '{game.Message}', heat {site.Power.Now.Heat:F2} kW");
             yield return Aim(World(site,oven.Position+Vector3.up*.7f));
             yield return frames(10);
-            Require(!game.Message.Contains("Almost no power") && game.QuestText((int)Quest.Power,site).Machine==HomeKind.PowerPost,"the power quest points to the post without a second message");
+            Require(!game.FurnaceAdviceVisible && game.QuestText((int)Quest.Power,site).Machine==HomeKind.PowerPost,"the power quest points to the post without a second message");
             yield return hold("journey-no-power");
             Tell($"prompt '{game.Prompt}'");
             var port=game.Home.Into(site,game.Hull.Port.Contact);

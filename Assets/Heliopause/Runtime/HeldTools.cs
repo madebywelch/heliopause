@@ -1024,7 +1024,7 @@ namespace Heliopause
             mount.localScale=left.Mount.localScale;
             mount.localPosition=grip*(mount.localScale.x/scale);
             hand.Pose((int)Tool.Mover,raised,scale,placed:true);
-            mover.Tick(game.Cutter.Doing,game.Cutter.Level,game.Cutter.Tint,dt,game.Cutter.DigProgress);
+            mover.Tick(game.Cutter.Doing,game.Cutter.Level,game.Cutter.Tint,dt,game.Cutter.DigProgress,game.Cutter.HeatGlow);
         }
 
         // The builder's own small screen: the part, its weight and the stock.

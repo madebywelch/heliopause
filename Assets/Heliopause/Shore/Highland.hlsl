@@ -87,7 +87,7 @@ float3 Erosion(float3 q, Slope s, float footprint)
 }
 
 // Everything but the trees.
-float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands, float3 cover, float3 erosion)
+float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands, float3 cover, float3 erosion, out float3 grit)
 {
     float detail = Field(RotateBand(q)*.00027);
     float patch = .5;
@@ -97,7 +97,7 @@ float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands
     // Bedrock adds the ship's phase. Supply the displacement from it so
     // the mineral bands stay on the same face when the ship moves.
     float3 offset = HighlandStonePoint(q,s.height)-Domain(_SphereOrigin.xyz,_WorldVariant);
-    float3 grit = Bedrock(offset,float3(1,1,1),s.height,footprint);
+    grit = Bedrock(offset,float3(1,1,1),s.height,footprint);
     // Turf reaches up the gully floors and gives out on the ribs between them.
     // A texel of the far maps averages a face with the ground below it, so
     // the same face looks less steep from there.
@@ -163,7 +163,7 @@ float WoodShare(float3 q, Slope s, float4 region, float2 bands, float footprint)
 
 // Slopes from afar, with the woods painted on. near is the share of them that
 // the caller draws itself.
-float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4 kind, out float2 climate, out float wood, out float3 cover, float snowHold = 1)
+float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4 kind, out float2 climate, out float wood, out float3 cover, out float3 grit, float snowHold = 1)
 {
     float3 climateField = Climate(q,0);
     kind = BiomeWeights(q,s.rise,footprint,climateField,0);
@@ -182,7 +182,7 @@ float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4
     [branch] if (footprint<70) stand = lerp(Field(q*.021),.5,smoothstep(18,70,footprint));
     // Thin both the frost tint and the snow above it without changing the woods.
     float2 surface = float2(climate.x*snowHold,climate.y);
-    return lerp(OpenSlope(q,s,footprint,kind,surface,cover,erosion),lerp(float3(.021,.043,.022),float3(.044,.066,.024),stand)*(.45+1.1*crown),wood);
+    return lerp(OpenSlope(q,s,footprint,kind,surface,cover,erosion,grit),lerp(float3(.021,.043,.022),float3(.044,.066,.024),stand)*(.45+1.1*crown),wood);
 }
 
 // Broken ground between a texel of the maps and a pixel, as an extra slope.
@@ -223,8 +223,8 @@ float3 HighlandNormal(float3 n, Upland u)
 
 float3 HighlandDisc(float3 n, float3 q, Upland u, float footprint, float snowHold = 1)
 {
-    float4 kind; float2 climate; float wood; float3 cover;
+    float4 kind; float2 climate; float wood; float3 cover, grit;
     Slope s = SlopeOf(u,normalize(float3(-u.slope.x,1,-u.slope.y)));
-    return HighlandGround(q,s,footprint,0,kind,climate,wood,cover,snowHold);
+    return HighlandGround(q,s,footprint,0,kind,climate,wood,cover,grit,snowHold);
 }
 #endif

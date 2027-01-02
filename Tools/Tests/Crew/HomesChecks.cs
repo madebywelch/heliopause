@@ -286,7 +286,7 @@ namespace Heliopause
             Verify(homes.Building!=0 && !build.Aimed && build.Price.Steel==0 &&
                 Field<HomeEdit>(homes,"requested").MissingSteel==25,"the pending room keeps its shortfall after aim clears");
             yield return Wait("partial room receipt",()=>!homes.Busy);
-            Verify(build.Last==HomeRefusal.Steel && game.Answer=="25 steel missing" && build.Bars.Steel==0,
+            Verify(build.Last==HomeRefusal.Steel && game.Answer==HomeBuild.SteelShortage(25) && build.Bars.Steel==0,
                 $"the guest spent five steel and still needs 25, got {build.Last}, '{game.Answer}', {build.Bars.Steel} held");
 
             // Return the floor's five steel for the single deck check on this plot.

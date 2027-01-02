@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0547";
+        public const string BuildNumber="0548";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -325,7 +325,8 @@ namespace Heliopause
         static readonly System.Text.RegularExpressions.Regex detail=
             new(@"\n| {3,}| +[·/] +");
         const int AimLimit=40;
-        const string Options=" · Hold for options";
+        const string HoldHint="Hold for options";
+        const string Options=" · "+HoldHint;
 
         static string ShortAction(string act) => act switch
         {
@@ -432,7 +433,7 @@ namespace Heliopause
         internal static bool ValidAim(string label) => label.Length<=AimLimit &&
             !label.Contains('\n') && !label.Contains("    ") && label.IndexOf('·')==label.LastIndexOf('·');
 
-        void AimLine(string label,float w,float top,int size,Color ink,bool wheel=false)
+        void AimLine(string label,float w,float top,int size,Color ink,bool wheel=false,bool doorHint=false)
         {
 #if UNITY_EDITOR
             if(!ValidAim(label) && UnityEditor.SessionState.GetBool(FlightSettings.FlightChecksSession,false))
@@ -442,7 +443,13 @@ namespace Heliopause
             if(label.Length>AimLimit) label=label[..(AimLimit-1)].TrimEnd()+"…";
             using var type=Printed();
             face.fontSize=size;
-            float width=PadSigns.Measure(label,game.Hands.Sony,face)+(wheel?34:12);
+            float actionWidth=PadSigns.Measure(label,game.Hands.Sony,face)+12;
+            float width=actionWidth+(wheel?22:0);
+            if(doorHint)
+            {
+                face.fontSize=size-1;
+                width+=12+PadSigns.Measure(HoldHint,game.Hands.Sony,face);
+            }
             float scale=Mathf.Min(1,(w-2*VisorInset(w))/width);
             var matrix=GUI.matrix;
             GUI.matrix=matrix*Matrix4x4.TRS(new Vector3((w-width*scale)*.5f,top),Quaternion.identity,new Vector3(scale,scale,1));
@@ -453,17 +460,23 @@ namespace Heliopause
                 GUI.DrawTexture(new Rect(6,7,17,17),SignFor(4));
                 GUI.color=Color.white;
             }
-            Plain(wheel?22:0,0,label,size,ink,width-(wheel?22:0),TextAnchor.MiddleCenter);
+            Plain(wheel?22:0,0,label,size,ink,actionWidth,TextAnchor.MiddleCenter);
+            if(doorHint)
+                Plain(actionWidth,0.5f,HoldHint,size-1,muted,width-actionWidth,TextAnchor.MiddleCenter);
             GUI.matrix=matrix;
         }
 
         void WalkingAction(string prompt,float w,float y)
         {
             bool choices=game.ActionChoices;
-            string label=AimText(prompt,game.DoorChoices?game.DoorVerb:null,
-                game.AmbientPressure<Expedition.Vacuum,choices && game.Hands.TeachWheel);
-            bool wheel=choices && label.StartsWith("E   ");
-            AimLine(game.Hands.Prompt(label),w,y,17,Ivory,wheel);
+            bool door=game.DoorChoices;
+            string label=AimText(prompt,door?game.DoorVerb:null,
+                game.AmbientPressure<Expedition.Vacuum,choices && (door?game.Settings.hints:game.Hands.TeachWheel));
+            // Split only after AimText has given warnings and the length limit priority.
+            bool doorHint=door && label.EndsWith(Options,System.StringComparison.Ordinal);
+            if(doorHint) label=label[..^Options.Length];
+            bool wheel=choices && !door && label.StartsWith("E   ");
+            AimLine(game.Hands.Prompt(label),w,y,17,Ivory,wheel,doorHint);
         }
 
         void WalkingAim(float w,float h)
@@ -590,6 +603,8 @@ namespace Heliopause
             {
                 string name=tag.pilot.Name;
                 if(string.IsNullOrEmpty(name)) return false;
+                bool help=tag.pilot.Help!=null && Time.unscaledTime<tag.pilot.HelpUntil;
+                if(help) name+="  •  "+tag.pilot.Help;
                 face.fontSize=15;
                 float width=StarMap.Measure(face,name)+20;
                 var box=new Rect(tag.at.x-width*.5f,tag.at.y-28,width,26);
@@ -601,7 +616,7 @@ namespace Heliopause
                 if(Physics.Linecast(game.eyes.transform.position,tag.head,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
                 placeTags.Add(box);
                 VisorStrip(box);
-                Plain(box.x,box.y-2,name,15,tag.party?water:frost,width,TextAnchor.MiddleCenter);
+                Plain(box.x,box.y-2,name,15,help?amber:tag.party?water:frost,width,TextAnchor.MiddleCenter);
                 drawn++;
                 return true;
             }

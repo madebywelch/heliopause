@@ -298,7 +298,7 @@ namespace Heliopause
                 using(var sha=SHA256.Create()) File.WriteAllBytes(file,payload.Concat(sha.ComputeHash(payload)).ToArray());
                 var before=File.ReadAllBytes(file);
                 var store=new JourneyStore(dir.FullName);
-                Check(store.Latest==null && !store.Recovered && store.Problem=="Invalid queued work","a flight with a doubled battery is not opened, nor an older one in its place");
+                Check(store.Latest==null && !store.Recovered && store.NewerVersion,"a flight with a doubled battery is not opened, nor an older one in its place");
                 Check(!store.Write(loaded) && File.ReadAllBytes(file).SequenceEqual(before),"and nothing is written over it");
             }
             finally { dir.Delete(true); }

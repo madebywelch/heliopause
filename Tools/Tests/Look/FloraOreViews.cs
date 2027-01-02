@@ -8,7 +8,33 @@ namespace Heliopause
     public static partial class LookViews
     {
         [LookView("flora-ore")]
-        static IEnumerator FloraOre(Vector3 spot,Vector3 light)
+        static IEnumerator FloraOre(Vector3 spot,Vector3 light) => OreWalk(false);
+
+        [LookView("vesper-light")]
+        static IEnumerator VesperLight(Vector3 spot,Vector3 light)
+        {
+            yield return VisorStage();
+            SunBetween(-1,-.3f);
+            var side=game.Hull.Side;
+            Place(side.Sill+side.Out*6,0);
+            Call(game,"RequestHatch",true);
+            yield return Frames(200);
+            var look=side.Sill-game.transform.position;
+            Face(Mathf.Atan2(look.x,look.z)*Mathf.Rad2Deg+24,2);
+            if(!game.Pack.LampOn) game.Pack.SwitchLamp(game);
+            yield return Frames(90);
+            Save("swift-white-lamp");
+            game.Pack.Stow();
+            game.GetComponent<Instruments>().enabled=false;
+            yield return Frames(30);
+
+            yield return OreWalk(true);
+            var sea=Scout("vesper-light",.04f,.075f,15,(a,b,c)=>
+                Sees(a,b,c,h=>h<0,0,45,260,700,2000,4000,7000,11000,16000));
+            yield return Sky("vesper-light",sea,32,6,-4,52,0,WeatherPreset.Clear);
+        }
+
+        static IEnumerator OreWalk(bool lighting)
         {
             Helmet(false);
             game.enabled=false;
@@ -18,6 +44,7 @@ namespace Heliopause
             var veins=new List<Lode>();
             var blocks=new List<ShoreBuilder.Geometry.Block>();
             var wanted=new List<Matter>{Matter.Iron,Matter.Copper,Matter.Quartz,Matter.Graphite,Matter.Quartz,Matter.Iron};
+            if(lighting) wanted=new List<Matter>{Matter.Quartz};
             var seen=new HashSet<double>();
             var random=new System.Random(193);
             double r=OceanWorld.Radius;
@@ -51,10 +78,12 @@ namespace Heliopause
                     wanted.Remove(body.ore);
                     string name=$"flora-ore-{6-wanted.Count}-{body.ore}";
                     Log($"{name} at {x:R},{z:R} direction {way} block distance {best}");
-                    BinarySystem.Reset(Hour(new Strand{East=x,North=z,Out=way},.45f,.73f,.7f));
+                    var strand=new Strand{East=x,North=z,Out=way};
+                    BinarySystem.Reset(lighting ? Hour(strand,.64f,.82f,.45f) : Hour(strand,.45f,.73f,.7f));
                     double sx=x+38*way.y,sz=z-38*way.x;
                     game.Local.ManualEntry(sx/r,sz/r,OceanWorld.Height(sx,sz)+4,Vector3.zero);
                     game.StopTurn(Quaternion.identity);
+                    if(lighting) game.weather.DebugPanel.Set(game,WeatherPreset.Live);
                     game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
                     float Floor(double e,double n) => OceanWorld.TryFloor(e,n,out float y)?y:OceanWorld.Height(e,n);
                     IEnumerator Run(int frames)
@@ -76,7 +105,16 @@ namespace Heliopause
                         game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,Plumb));
                         game.eyes.fieldOfView=57;
                         yield return Run(65);
-                        Save(name+"-"+range);
+                        Save(lighting ? "quartz-noon" : name+"-"+range);
+                        if(lighting)
+                        {
+                            BinarySystem.Reset(Hour(strand,.13f,.20f,.50f));
+                            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+                            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                            yield return Run(120);
+                            Save("quartz-low-sun");
+                            yield break;
+                        }
                     }
                 }
             }

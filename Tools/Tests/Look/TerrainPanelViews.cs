@@ -5,6 +5,27 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("layered-helm")]
+        static IEnumerator LayeredHelm(Vector3 spot,Vector3 light)
+        {
+            game.enabled=true;
+            yield return Home();
+            SitMinute(Expedition.Station.Helm);
+            Set("Exterior",false);
+            groundEast=LandingSite.Current.East;
+            groundNorth=LandingSite.Current.North;
+            Drop(135,0,Quaternion.identity,true);
+            yield return Frames(120);
+            Drop(135,2,Quaternion.Euler(-3,0,-14),true);
+            yield return Frames(8);
+            var screen=game.avionics.transform.Find("MFD 1");
+            var eye=game.eyes.transform.position;
+            // Frame the left glass from the seated eye, including its bezel.
+            float height=.48f*screen.lossyScale.x;
+            float fov=2*Mathf.Rad2Deg*Mathf.Atan2(height*.5f,Vector3.Distance(eye,screen.position));
+            yield return Still("layered-helm",eye,screen.position,game.eyes.transform.up,fov);
+        }
+
         [LookView("descent-panels")]
         static IEnumerator DescentPanels(Vector3 spot,Vector3 light)
         {

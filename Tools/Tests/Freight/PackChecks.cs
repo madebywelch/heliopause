@@ -197,7 +197,12 @@ namespace Heliopause
             Require(bag.Open && game.Paused && Time.timeScale==1 && bag.Reserve==600,
                 "Tab opens the carried supplies while simulation continues");
             yield return Tap(Key.Digit1);
-            Require(bag.Open && bag.Reserve==600 && game.SuitSeconds==600,"a full suit cannot waste stored oxygen");
+            if(game.Hull==ShipType.Swift)
+                Require(bag.Open && bag.Reserve==600 && game.Outfit==Outfit.Clothes && game.SuitSeconds==0,
+                    "using the bottle in everyday clothes leaves the spare oxygen untouched");
+            else
+                Require(bag.Open && bag.Reserve==600 && game.Outfit==Outfit.Field && game.SuitSeconds==600,
+                    "a full field suit cannot waste stored oxygen");
             yield return Tap(Key.Escape);
             Require(!bag.Open && !game.Paused,"Escape closes inventory directly to play");
             yield return Tap(Key.Tab);

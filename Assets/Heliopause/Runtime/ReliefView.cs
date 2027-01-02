@@ -17,8 +17,13 @@ namespace Heliopause
         const int Levels = 10, Size = 1024, Chunk = 8, Half = Size / 2;
         // Texels filled in one frame. A cold start takes ten frames, coarse maps first.
         const int Budget = Size * Size;
-        // A block is 32 cells wide. Each ring is eight blocks across.
-        const int Block = 32, Across = 8, Rings = 9;
+        const int Rings = 9;
+        // Keep the 8 to 64 m surveys in geometry half as far again. The
+        // inner rim is always half the previous radius in this ring's cells.
+        readonly bool beds = ReliefMap.Revision == 4;
+        int Radius(int level) => beds && level >= 1 && level <= 4 ? 192 : 128;
+        // Use larger blocks where both rims divide evenly, to limit draw calls.
+        int Block(int level) => beds && level >= 2 && level <= 4 ? 48 : 32;
         internal const float Ceiling = 60000;
         const float Peak = 5200;
 
@@ -124,41 +129,52 @@ namespace Heliopause
 
         // Vertices hold whole steps of their ring. The shader turns them into
         // ground, so the bounds are the only thing that moves on this side.
-        (MeshRenderer[], (int, int, int)[]) Ring()
+        static ushort[] Triangles(int width)
         {
-            const int side = Block + 1;
-            var indices = new ushort[6 * Block * Block];
-            for (int j = 0, n = 0; j < Block; j++)
-            for (int i = 0; i < Block; i++)
+            int side = width + 1;
+            var indices = new ushort[6 * width * width];
+            for (int j = 0, n = 0; j < width; j++)
+            for (int i = 0; i < width; i++)
             {
                 int a = j * side + i;
                 // The collision mesh splits its cells on the same diagonal.
                 foreach (int k in new[] { a, a + side, a + 1, a + 1, a + side, a + side + 1 }) indices[n++] = (ushort)k;
             }
+            return indices;
+        }
+
+        (MeshRenderer[], (int, int, int)[]) Ring()
+        {
             var drawn = new System.Collections.Generic.List<MeshRenderer>();
             var places = new System.Collections.Generic.List<(int, int, int)>();
+            var regular = Triangles(32);
+            var wide = beds ? Triangles(48) : null;
             for (int level = 0; level < Rings; level++)
-            for (int z = -Across / 2; z < Across / 2; z++)
-            for (int x = -Across / 2; x < Across / 2; x++)
             {
-                const int hole = Across / 4;
-                if (level > 0 && x >= -hole && x < hole && z >= -hole && z < hole) continue;
-                var points = new Vector3[side * side];
-                for (int k = 0; k < points.Length; k++) points[k] = new Vector3(x * Block + k % side, level, z * Block + k / side);
-                var mesh = new Mesh { name = "Ground ring", hideFlags = HideFlags.HideAndDontSave, vertices = points };
-                mesh.SetIndices(indices, MeshTopology.Triangles, 0, false);
-                mesh.UploadMeshData(true);
-                var seat = new GameObject("Ground", typeof(MeshFilter), typeof(MeshRenderer));
-                seat.transform.SetParent(root, false);
-                seat.GetComponent<MeshFilter>().sharedMesh = mesh;
-                var renderer = seat.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = surface;
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                renderer.lightProbeUsage = LightProbeUsage.Off;
-                renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-                drawn.Add(renderer);
-                places.Add((level, x, z));
+                int width = Block(level), side = width + 1;
+                int rim = Radius(level) / width, hole = Radius(level - 1) / (2 * width);
+                var indices = width == 32 ? regular : wide;
+                for (int z = -rim; z < rim; z++)
+                for (int x = -rim; x < rim; x++)
+                {
+                    if (level > 0 && x >= -hole && x < hole && z >= -hole && z < hole) continue;
+                    var points = new Vector3[side * side];
+                    for (int k = 0; k < points.Length; k++) points[k] = new Vector3(x * width + k % side, level, z * width + k / side);
+                    var mesh = new Mesh { name = "Ground ring", hideFlags = HideFlags.HideAndDontSave, vertices = points };
+                    mesh.SetIndices(indices, MeshTopology.Triangles, 0, false);
+                    mesh.UploadMeshData(true);
+                    var seat = new GameObject("Ground", typeof(MeshFilter), typeof(MeshRenderer));
+                    seat.transform.SetParent(root, false);
+                    seat.GetComponent<MeshFilter>().sharedMesh = mesh;
+                    var renderer = seat.GetComponent<MeshRenderer>();
+                    renderer.sharedMaterial = surface;
+                    renderer.shadowCastingMode = ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                    renderer.lightProbeUsage = LightProbeUsage.Off;
+                    renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                    drawn.Add(renderer);
+                    places.Add((level, x, z));
+                }
             }
             return (drawn.ToArray(), places.ToArray());
         }
@@ -186,7 +202,7 @@ namespace Heliopause
             {
                 double texel = OceanWorld.Spacing << i;
                 double x = east / texel, z = north / texel;
-                phase[i] = new Vector4((float)(x - Math.Floor(x / Size) * Size), (float)(z - Math.Floor(z / Size) * Size));
+                phase[i] = new Vector4((float)(x - Math.Floor(x / Size) * Size), (float)(z - Math.Floor(z / Size) * Size), Radius(i));
                 var r = levels[i].filled;
                 rect[i] = r.width == 0 ? new Vector4(1, 1, 0, 0) : new Vector4((float)(r.xMin * texel - east),
                     (float)(r.yMin * texel - north), (float)((r.xMax - 1) * texel - east), (float)((r.yMax - 1) * texel - north));
@@ -199,7 +215,7 @@ namespace Heliopause
             for (int i = 0; i < blocks.Length; i++)
             {
                 var (level, x, z) = seats[i];
-                float step = OceanWorld.Spacing << level, w = step * Block;
+                float step = OceanWorld.Spacing << level, w = step * Block(level);
                 var low = new Vector3(x * w - step + observer.x, 0, z * w - step + observer.z);
                 var high = low + new Vector3(w + 2 * step, 0, w + 2 * step);
                 float far = Mathf.Max(Mathf.Abs(low.x), Mathf.Abs(high.x)) + Mathf.Max(Mathf.Abs(low.z), Mathf.Abs(high.z));

@@ -93,7 +93,8 @@ namespace Heliopause
                 draw.sharedMaterial=light;
                 draw.shadowCastingMode=ShadowCastingMode.Off;
                 spot=Child(root.transform,"Hot rock").gameObject.AddComponent<Light>();
-                spot.range=.58f;
+                // Only the rock under the beam is hot, the rest of the face stays dark.
+                spot.range=.26f;
                 spot.color=new Color(1,.49f,.21f);
                 // Remote hoses tick once per displayed frame. Keep the receipt
                 // separate because it can come from a different ore.
@@ -223,8 +224,8 @@ namespace Heliopause
                 if(lit) Shine(ore,lens,air,plain);
                 bool gritty=lit && !plain;
                 spot.enabled=gritty;
-                spot.transform.position=contact+face*.16f;
-                spot.intensity=.48f*strength;
+                spot.transform.position=contact+face*.09f;
+                spot.intensity=.25f*strength;
 
                 float t=Clamp01(age/Travel);
                 if(plain && t<.82f) piece.Straight(mouth,start+normal*.125f);
@@ -415,7 +416,7 @@ namespace Heliopause
                 }
                 Line(previous,contact+face*.04f,.034f,ray*(.32f*air));
                 Line(previous,contact+face*.04f,.009f,ray*3.4f);
-                Puff(at,.22f,ember*.64f);
+                Puff(at,.13f,ember*1.1f);
                 Puff(at,.064f,new Color(4,1.6f,.55f)*strength);
                 if(plain) return;
                 for(int i=0;i<6;i++)
@@ -426,7 +427,7 @@ namespace Heliopause
                     {
                         float grow=Clamp01(p*3.6f-j-i*.1f);
                         if(grow<=0) break;
-                        var b=a+grow*(way*.055f+Vector3.Cross(way,face)*(.032f*Sin(7*i+4*j)));
+                        var b=a+grow*(way*.036f+Vector3.Cross(way,face)*(.021f*Sin(7*i+4*j)));
                         if(!Clear(a,b,.009f)) break;
                         Line(a,b,.008f-j*.0018f,ember*(1.7f-.4f*j));
                         a=b;

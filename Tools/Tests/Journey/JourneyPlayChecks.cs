@@ -13,6 +13,11 @@ using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
+    public static partial class Journey
+    {
+        internal static bool SaveAccepted => SaveError==null && store!=null && store.Problem==null;
+    }
+
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static partial class JourneyPlayChecks
     {
@@ -496,7 +501,7 @@ namespace Heliopause
                 game.Map.SurfacePinCount(aground)==settled+2,"one spot holds one place");
             Journey.Save(game);
             Require(new JourneyStore(DirectoryPath).Latest.SurfacePins.FindAll(p=>p.World==aground).Count==settled+2 &&
-                !game.Message.Contains("not saved"),"the flight still saves after an undo on a spot marked again");
+                Journey.SaveAccepted,"the flight still saves after an undo on a spot marked again");
             game.Map.Delete(game,aground,hut);
             game.Map.Delete(game,aground,settled);
             int here=OceanWorld.World;

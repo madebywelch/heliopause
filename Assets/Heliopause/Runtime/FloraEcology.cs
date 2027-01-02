@@ -34,7 +34,7 @@ namespace Heliopause
                 (2,1)=>FloraRole.Cushion, (2,2)=>FloraRole.GrazerFood, (2,3)=>FloraRole.PeatFormer, _=>(FloraRole)line.Species
             };
             return new(role,line.World,line.Seed,site,line.Width,line.Stiffness,
-                sunlight,moisture,detritus,seconds,spread,line.Thawfold,mixedAges);
+                sunlight,moisture,detritus,seconds,spread,line.Thawfold,mixedAges,line.World==0 && line.Species==0 ? line.Tree : null);
         }
 
         public static FloraEcology Fungus(int world,uint site,float sunlight,float moisture,
@@ -86,7 +86,8 @@ namespace Heliopause
         }
 
         FloraEcology(FloraRole role,int world,uint seed,uint site,float width,float stiffness,
-            float sunlight,float moisture,float detritus,double seconds,float spread=1,bool fan=false,bool mixedAges=false)
+            float sunlight,float moisture,float detritus,double seconds,float spread=1,bool fan=false,bool mixedAges=false,
+            FloraGeometry.TreeKind tree=null)
         {
             Role=role;
             // Each rare form occupies one of 128 slots. Separate bits phase
@@ -121,6 +122,7 @@ namespace Heliopause
             LightNeed=fungus ? 0 : Unit(light-.37f*breadth+(pale ? .16f : 0));
             WaterNeed=Unit(water+climate+.45f*breadth-.42f*(stiffness-1)-(dwarf ? .12f : 0));
             NutrientNeed=Unit(food+.23f*breadth-(dwarf ? .09f : 0));
+            if(tree!=null) (lifetime,browse,shed)=(tree.Lifetime,tree.Browse,tree.Litter);
             LifetimeSeconds=lifetime*stiffness;
             double start=Phase(individual);
             // In a new grove a third of stems are still rising under older

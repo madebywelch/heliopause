@@ -172,6 +172,7 @@ namespace Heliopause
                 (slip[AtHead]&15)<=(int)GroundKind.Fill && slip[AtHead+1]<=(byte)Matter.Diamond;
         }
 
+        internal const string StoppedRefusal="Pour stopped. Release the hose and try again";
         sealed class Cursor
         {
             internal int sent, historyEnd, through, offset;
@@ -879,7 +880,7 @@ namespace Heliopause
             {
                 GroundJudge.Reject(got=>
                 {
-                    if(fineFill) got.refusal="Pour stopped. Release the hose and try again";
+                    if(fineFill) got.refusal=StoppedRefusal;
                     Reply(got);
                 },cursor);
                 return Verdict.Ignored;

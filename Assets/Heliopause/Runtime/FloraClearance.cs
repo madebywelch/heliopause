@@ -95,6 +95,16 @@ namespace Heliopause
                     var point=PointOn(world,e/globe,b/globe);
                     int family=FamilyPopulation(point,Basin(line.VarietySeed),Draw(ref state));
                     if(family!=0) line=FloraLineage.For(world,0,variant,family);
+                    if(rows!=TreeRows && log==null && !WoodEdge(point,in habitat,in line,site)) continue;
+                    if(world==0 && ReliefMap.Revision>=2)
+                    {
+                        int kind=TreeKindAt(in habitat,i*rows+a%rows,j*rows+a/rows,rows);
+                        if(kind!=0)
+                        {
+                            if(Crowded(FloraGeometry.Trees[kind],e,b,scale)) continue;
+                            line=FloraLineage.For(world,0,0,family).AsTree(kind);
+                        }
+                    }
                     // Age and mutation are deterministic. Bound the effect of
                     // local weather and litter by using full resource supply.
                     if(log!=null)
@@ -104,7 +114,6 @@ namespace Heliopause
                     }
                     else
                     {
-                        if(rows!=TreeRows && !WoodEdge(point,in habitat,in line,site)) continue;
                         scale*=FloraEcology.At(in line,site,1,1,1,LifeClock.Now,mixedAges:rows!=TreeRows).Scale;
                         if(world==2) scale=Mathf.Max(Wickwood.Minimum,scale);
                     }

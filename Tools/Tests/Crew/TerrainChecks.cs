@@ -295,7 +295,7 @@ namespace Heliopause
                 Verify(GroundLedger.Submit(GroundJudge.Heap(x,turf,z,.6f,0,0,0)),"guest asks to pour on his own feet");
                 yield return Wait("the reason of the host",()=>said!=null);
                 game.Cutter.Said-=Hear;
-                Verify(said=="Step back to pour here" && game.Cutter.Hopper>held-.02f,$"the guest reads '{said}' and keeps his {game.Cutter.Hopper:F2} m3");
+                Verify(said==GroundTool.BootsRefusal && game.Cutter.Hopper>held-.02f,$"the guest reads '{said}' and keeps his {game.Cutter.Hopper:F2} m3");
                 Verify(GroundLedger.Submit(GroundJudge.Heap(x-2.2,turf,z,.6f,0,0,0)),"guest asks to pour");
                 yield return new WaitForSeconds(2);
                 Verify(game.Cutter.Hopper<held-.3f,$"the pour is on the bill, {held:F2} m3 before and {game.Cutter.Hopper:F2} m3 after it. {game.Message}");
@@ -327,7 +327,7 @@ namespace Heliopause
         // sees a refusal in its own tool, never a speculative terrain edit.
         IEnumerator GuestFineFill()
         {
-            const string refusal="Not enough earth. Use a smaller brush";
+            const string refusal=GroundJudge.EarthRefusal;
             var aboard=game.transform.position;
             float initial=game.Cutter.Hopper;
             if(!IsHost)
@@ -406,7 +406,7 @@ namespace Heliopause
                     game.Pack.Use(game,game.BeltTool(Inventory.Tool.Builder));
                     crew.Get<CrewGear>().Tick(0,true);
                     yield return Wait("late pour receipt",()=>said!=null || game.Cutter.Hopper!=held);
-                    Verify(said=="Pour stopped. Release the hose and try again" && game.Cutter.Hopper==held &&
+                    Verify(said==CrewTerrain.StoppedRefusal && game.Cutter.Hopper==held &&
                         GroundLog.Order.Count==before+1,"switching to Build left the guest's soil and ground unchanged");
                     game.Pack.Use(game,slot);
                     crew.Get<CrewTerrain>().LetGo();

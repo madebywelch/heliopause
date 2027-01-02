@@ -33,8 +33,7 @@ namespace Heliopause
             yield return Still("door-in-orbit");
         }
 
-        [LookView("door-wheel")]
-        static IEnumerator DoorWheel(Vector3 spot,Vector3 light)
+        static IEnumerator AimAtSwiftDoor()
         {
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
@@ -48,6 +47,26 @@ namespace Heliopause
             yield return Frames(12);
             Debug.Log("LOOK door wheel "+game.Prompt);
             if(!game.DoorChoices) throw new InvalidOperationException("No door at aim");
+        }
+
+        [LookView("door-hint")]
+        static IEnumerator DoorHint(Vector3 spot,Vector3 light)
+        {
+            yield return AimAtSwiftDoor();
+            yield return Tap(Key.E);
+            for(int i=0;i<150 && game.HatchAperture<1;i++) yield return Frames(1);
+            var panels=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Hatch)).panels;
+            Look(Array.Find(panels,p=>p.normal.x<0).position);
+            yield return Frames(15);
+            if(!game.CloseHatchOffered || !game.ActionChoices || !game.DoorChoices)
+                throw new InvalidOperationException("Expected Swift's close action and door wheel: "+game.Prompt);
+            yield return Still("door-hint");
+        }
+
+        [LookView("door-wheel")]
+        static IEnumerator DoorWheel(Vector3 spot,Vector3 light)
+        {
+            yield return AimAtSwiftDoor();
             Press(Key.E);
             yield return Frames(2);
             Save("door-tap");
@@ -109,7 +128,7 @@ namespace Heliopause
             InputSystem.RemoveDevice(pad);
         }
 
-        // The ship's printer as a player uses it: E opens it, the prompt counts down, Square takes the lamp.
+        // The ship's printer as a player uses it: E opens it, the screen counts down, Square takes the lamp.
         [LookView("printer-door")]
         static IEnumerator PrinterDoor(Vector3 spot,Vector3 light)
         {
@@ -130,7 +149,7 @@ namespace Heliopause
             foreach(var part in new[]{Tool.Steel,Tool.Glass,Tool.Wire}) pack.Store.Add(ItemStack.Of(part,1),Inventory.BeltSize);
             var glass=game.Hull.Printer.Value;
             var middle=glass.position+glass.rotation*new Vector3(.09f,.46f,.41f);
-            Look(middle);
+            Look(glass.position+glass.rotation*new Vector3(.09f,.55f,.412f));
             yield return Frames(15);
             Require(game.AtPrinter() && game.Prompt.Contains("E   Open the printer"),"the prompt offers Open");
             yield return Tap(Key.E);

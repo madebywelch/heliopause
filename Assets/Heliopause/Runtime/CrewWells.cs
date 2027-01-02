@@ -43,6 +43,7 @@ namespace Heliopause
         float again;
         Word word;
         internal int Dipping {get;private set;}
+        internal bool Dry => word==Word.Dry;
         internal string Refusal => word==Word.Reach?"Step closer to the seep":word==Word.Dry?"The seep is dry":null;
         internal bool Settled(int peer,int number) => settled.TryGetValue(peer,out var last) && last.number==number;
 

@@ -170,7 +170,7 @@ namespace Heliopause
             Holding=Leveling=false;
         }
 
-        const string DrivesLocked="DRIVES LOCKED   CREW OUTSIDE";
+        internal const string DrivesLocked="DRIVES LOCKED   CREW OUTSIDE";
 
         // A line in thin air warns the pilot but leaves thrust available.
         bool LineUnderLoad => !InOrbit && Hovering && Seat==Station.Helm &&

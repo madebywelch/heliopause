@@ -5,6 +5,12 @@ namespace Heliopause
 {
     internal static class KeeperNursery
     {
+        internal enum Fault
+        {
+            None, Space, Room, SandHeat, SandWater, TrayHeat, TrayWater, Drainage,
+            Cover, StarterHeat, StarterWater, Clock, Light, Water, Skins
+        }
+
         // All fractions are measured at the bed. Zero light at night is a reading.
         internal struct Readings
         {
@@ -24,7 +30,7 @@ namespace Heliopause
 
         // Read again at release after the host has settled the home. Guests
         // preview with their local sky because only the host runs the power clock.
-        internal static (Condition Pair,string Starter,string Issue) Read(HomeSite site,ushort mouth,ushort tray,Readings bed,HomeSky? preview=null,bool celsius=true)
+        internal static (Condition Pair,string Starter,string Issue,Fault Cause) Read(HomeSite site,ushort mouth,ushort tray,Readings bed,HomeSky? preview=null,bool celsius=true)
         {
             // Loose stock and wick water do not belong to the founders.
             KeeperSupply.Read(site,mouth,ref bed);
@@ -62,29 +68,48 @@ namespace Heliopause
         static readonly KeeperBand sandWater=new(.1,.25,.15);
 
         // A bad tray stops founding. It never adds to the pair's exposure.
-        internal static (Condition Pair,string Starter,string Issue) Check(HomeSite site,ushort mouth,ushort tray,in Readings bed,bool celsius=true)
+        internal static (Condition Pair,string Starter,string Issue,Fault Cause) Check(HomeSite site,ushort mouth,ushort tray,in Readings bed,bool celsius=true)
         {
             var room=CellarerRoom.Read(site,mouth,tray,out string issue,celsius);
-            if(room.Cause==CellarerRoom.Fault.Space) return (Condition.Unsupported,null,issue);
-
-            string starter=bed.Covered!=true?"Needs a covered starter tray":
-                Band("Starter",bed.StarterC,25,30,celsius) ??
-                Band("Starter moisture",bed.StarterWater,.5,.65);
+            if(room.Cause==CellarerRoom.Fault.Space) return (Condition.Unsupported,null,issue,Fault.Space);
 
             var reading=new KeeperReading(room.State,issue);
-            CellarerRoom.Heat.Check(ref reading,"Sand",bed.SandC,celsius);
-            sandWater.Check(ref reading,"Sand moisture",bed.SandWater);
-            CellarerRoom.Heat.Check(ref reading,"Tray sand",bed.TraySandC,celsius);
-            sandWater.Check(ref reading,"Tray sand moisture",bed.TraySandWater);
+            var cause=issue==null?Fault.None:Fault.Room;
+            if(CellarerRoom.Heat.Check(ref reading,"Sand",bed.SandC,celsius)) cause=Fault.SandHeat;
+            if(sandWater.Check(ref reading,"Sand moisture",bed.SandWater)) cause=Fault.SandWater;
+            if(CellarerRoom.Heat.Check(ref reading,"Tray sand",bed.TraySandC,celsius)) cause=Fault.TrayHeat;
+            if(sandWater.Check(ref reading,"Tray sand moisture",bed.TraySandWater)) cause=Fault.TrayWater;
             var pair=reading.Pair;
             issue=reading.Issue;
-            issue??=bed.Drained==true?null:"Needs drained sand";
-            string needs=bed.Day is not bool day?"Mouth light needs a day or night reading":
-                Band("Mouth light",bed.MouthLight,day?.05:0,day?.30:.05);
-            needs??=bed.DrinkingWater==true?null:"Needs drinking water";
-            needs??=bed.StarterFed || bed.SkinGrams>=KeeperSupply.Ration?null:$"Panewort skins {bed.SkinGrams?.ToString() ?? "unknown"}, needs {KeeperSupply.Ration} g";
+            if(issue==null && bed.Drained!=true) (issue,cause)=("Needs drained sand",Fault.Drainage);
+
+            var starterCause=Fault.Cover;
+            string starter="Needs a covered starter tray";
+            if(bed.Covered==true)
+            {
+                starter=Band("Starter",bed.StarterC,25,30,celsius);
+                starterCause=Fault.StarterHeat;
+                if(starter==null)
+                {
+                    starter=Band("Starter moisture",bed.StarterWater,.5,.65);
+                    starterCause=Fault.StarterWater;
+                }
+            }
+
+            string needs;
+            Fault need;
+            if(bed.Day is not bool day) (needs,need)=("Mouth light needs a day or night reading",Fault.Clock);
+            else
+            {
+                needs=Band("Mouth light",bed.MouthLight,day?.05:0,day?.30:.05);
+                need=Fault.Light;
+            }
+            if(needs==null && bed.DrinkingWater!=true) (needs,need)=("Needs drinking water",Fault.Water);
+            if(needs==null && !bed.StarterFed && !(bed.SkinGrams>=KeeperSupply.Ration))
+                (needs,need)=($"Panewort skins {bed.SkinGrams?.ToString() ?? "unknown"}, needs {KeeperSupply.Ration} g",Fault.Skins);
             if((issue!=null || needs!=null) && pair==Condition.Fine) pair=Condition.Copes;
-            return (pair,starter,issue ?? starter ?? needs);
+            if(issue==null) cause=starter!=null?starterCause:needs!=null?need:Fault.None;
+            return (pair,starter,issue ?? starter ?? needs,cause);
         }
 
         // The gravel break drains each pan. Only the second pan holds the starter.
@@ -102,8 +127,12 @@ namespace Heliopause
         }
 
         // Preview an unassigned bed. Never substitute a nearby room for a missing half.
-        internal static string Preview(HomeSite site,in HomeFitting bed,HomeSky? sky=null,bool celsius=true)
+        internal static string Preview(HomeSite site,in HomeFitting bed,HomeSky? sky=null,bool celsius=true) =>
+            Preview(site,bed,out _,sky,celsius);
+
+        internal static string Preview(HomeSite site,in HomeFitting bed,out Fault cause,HomeSky? sky=null,bool celsius=true)
         {
+            cause=Fault.Space;
             const string title="Cellarers    ";
             if(!HomeShape.Host(bed,out var mouth)) return title+"Needs a floor";
             foreach(var other in site.Fittings.Values)
@@ -111,7 +140,9 @@ namespace Heliopause
                 if(other.Kind!=HomeKind.SandBed || other.Id==bed.Id || !HomeShape.Host(other,out var tray)) continue;
                 if(!CellarerRoom.Joined(site,mouth,tray)) continue;
                 var readings=Measure(site,bed,other);
-                return title+(Read(site,mouth,tray,readings,sky,celsius).Issue ?? "Ready for Cellarers");
+                var result=Read(site,mouth,tray,readings,sky,celsius);
+                cause=result.Cause;
+                return title+(result.Issue ?? "Ready for Cellarers");
             }
             return title+CellarerRoom.Space;
         }

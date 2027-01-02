@@ -133,7 +133,7 @@ namespace Heliopause
                 Field(game,"pitch",0f);
                 Call(game,"Focus");
                 string held=cell?"fuel cell":"case";
-                Expect(game.Fall.Afoot && game.Prompt.Contains("Call the ship"),$"on the ground with a {held} in hand there is a way back, {game.Fall.State} at {game.transform.position:F1}, \"{game.Prompt}\"");
+                Expect(game.Fall.Afoot && game.PickupOffered,$"on the ground with a {held} in hand there is a way back, {game.Fall.State} at {game.transform.position:F1}, \"{game.Prompt}\"");
                 ReturnToShip(game);
                 Expect(!game.Outside && (cell?game.Cells.Held!=null:game.Manifest.CarriedBy(0)!=null),$"and the {held} comes along");
                 game.Manifest.Restore(Array.Empty<Shipment>(),500);

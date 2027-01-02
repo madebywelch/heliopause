@@ -288,7 +288,7 @@ float3 SnowOnDune(float3 lit, float2 xz, float h, float3 n, float3 lay, float sh
     depth = min(depth,lerp(.75,1.6,share*share))*share;
     [branch] if (depth<=.004) return lit;
     float tone = Field(RotateBand(q)*.00027), fine = Field(q*.13)*(1-smoothstep(2,7,footprint));
-    return lerp(lit,SnowTint*(.80+.34*tone)*TerrainLight(dot(lay,sun),beam),.93*SnowHeld(depth,n.y,lerp(tone,fine,.4)));
+    return lerp(lit,SnowReflectance(tone)*TerrainLight(dot(lay,sun),beam),SnowOpacity*SnowHeld(depth,n.y,lerp(tone,fine,.4)));
 }
 
 float3 SnowOnDune(float3 lit, float2 xz, float h, float3 n, float footprint, float beam)

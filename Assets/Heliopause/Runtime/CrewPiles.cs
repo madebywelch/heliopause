@@ -428,7 +428,7 @@ namespace Heliopause
                 pack.Revision++;
                 if(ok)
                 {
-                    game.CrewNotice($"Picked up {stack.Count}");
+                    game.CrewNotice(Expedition.PickupReceipt(stack,stack.Count));
                     if(!taking.Empty) continueAt=slip.Remainder;
                 }
             }

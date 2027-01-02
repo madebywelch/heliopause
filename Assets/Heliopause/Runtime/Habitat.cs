@@ -36,7 +36,44 @@ namespace Heliopause
         internal float StandingCanopy => Canopy*PlantLine.Hold(0,warmth);
         internal readonly float Fringe;
         // See PlantLine. The degrees that decide what can grow.
-        readonly float warmth;
+        readonly float warmth, drainage;
+
+#if UNITY_EDITOR
+        internal static bool OldTreeline;
+#endif
+        internal static bool SlopeBands(int world)
+        {
+#if UNITY_EDITOR
+            if(OldTreeline) return false;
+#endif
+            return world==0 && ReliefMap.Revision==4 && Highland(world);
+        }
+
+        // Use long-term warmth at the actual ground altitude. Drainage follows
+        // incised channels, while Wind already includes the prevailing aspect.
+        // A cold or exposed bench is left for hardier trees to come.
+        float WillowShelter => Ramp(3,7,warmth+1.2f*drainage)*
+            Ramp(.36f,.76f,Soil)*Ramp(.53f,.75f,Moisture)*
+            (1-Ramp(.16f,.47f,Wind-.08f*drainage))*Ramp(.94f,.98f,Up);
+
+        internal float BankGrade => .28f+.12f*Ramp(12,18,Elevation)*WillowShelter;
+
+        // Add only the lower, damp woodland fringe. Ferns and low mats
+        // tolerate successively shallower, windier ground beyond it.
+        internal float SlopeRecruitment(int kind)
+        {
+            float slope=Ramp(12,18,Elevation);
+            if(slope<=0) return 0;
+            float lee=WillowShelter;
+            float band=kind switch
+            {
+                0 => lee*(.35f+.65f*drainage)*(1-glade),
+                1 => (1-lee)*Ramp(.36f,.62f,Soil)*(1-Ramp(.32f,.65f,Wind)),
+                2 => (1-lee)*Ramp(.20f,.40f,Soil)*(1-Ramp(.55f,.82f,Wind)),
+                _ => 0
+            };
+            return slope*band*PlantLine.Hold(kind,warmth);
+        }
         // How far above its lowest foothold a blade stands here. On marsh
         // the reeds go on into the shallows.
         readonly float foothold;
@@ -175,10 +212,12 @@ namespace Heliopause
             float scoured=1-Ramp(.18f,.43f,fines-.09f*Wind);
             canopy=Fringe=glade=youth=0;
             float retained=0;
+            drainage=0;
             if(highland)
             {
                 // Follow the same streams and incised gullies that cut the land.
                 float drain=Mathf.Max(flow,Mathf.Clamp01(-cut));
+                drainage=Mathf.Clamp01(drain);
                 float bank=Ramp(.3f,1.2f,Clearance)*(1-Ramp(5,13,Clearance));
                 // Wind throws old crowns on a slope, and the light lets young ones
                 // up around the gap. A wet gully closes again sooner. Match Glade
@@ -186,6 +225,8 @@ namespace Heliopause
                 float gap=Noise(q*.0173f+new Vector3(67,11,29))+1.6f*(1-Up)-.12f*drain;
                 glade=Ramp(.62f,.67f,gap);
                 youth=Ramp(.54f,.62f,gap);
+                // Legacy canopy also sets soil retention and visible turf.
+                // Keep that substrate stable as the actual tree line moves.
                 float site=Ramp(.82f,.90f,Up)*Ramp(.25f,.7f,Clearance)*(1-Ramp(36,49,height))*
                     (1-Zone.Frost)*(1-Zone.Heat)*(1-bed.y);
                 if(site>0)
@@ -282,17 +323,18 @@ namespace Heliopause
 
         public bool Suitable(int species)
         {
-            if(!((species==3 ? foothold : Clearance)>.10f && Up>.53f && Elevation<95)) return false;
+            bool slope=species is >=0 and <=2 && SlopeBands(World);
+            if(!((species==3 ? foothold : Clearance)>.10f && Up>.53f && (slope || Elevation<95))) return false;
             if(World==2 && species==0) return Wickwood.Density(in this)>0;
             if(World==2 && species==1) return Stovecushion.Density(in this)>0;
             if(World==2) return species==3 && Grass>.19f || species==2 && lichen>0;
             if(species<4 && Zone.Frost>.6f && Highland(World)) return false;
             return species switch
             {
-                0 => Up>.92f && Elevation<49 && Clearance>.40f && Wind<.47f &&
+                0 => Up>.92f && (slope ? PlantLine.Hold(0,warmth)>0 : Elevation<49) && Clearance>.40f && Wind<.47f &&
                     Rootable(Cover) && Moisture>(arid?.40f:.53f),
                 1 => Up>.82f && Soil>.36f && Rock<.59f && Wind<.65f &&
-                    Moisture>(arid?.26f:.47f) && Clearance>.24f && Elevation<65,
+                    Moisture>(arid?.26f:.47f) && Clearance>.24f && (slope ? PlantLine.Hold(1,warmth)>0 : Elevation<65),
                 2 => Up>.73f && Soil>.20f && Rock<.80f && Wind<.82f &&
                     Moisture>(arid?.18f:.41f) && Clearance>.14f,
                 3 => Grass>.19f,

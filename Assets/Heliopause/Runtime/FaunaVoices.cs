@@ -167,11 +167,11 @@ namespace Heliopause
         // A home takes its share whole, without the body a hull lets through.
         float Path(float distanceSquared,float range,bool marine=false,float depth=0) =>
             Transmission(distanceSquared,range,game.Passage.Indoors ? 1 : exposure,marine,water,depth)*
-                (marine ? 1 : Hearing.Level(game.weather.LocalAir.Density))*game.Passage.Gain;
+                (marine ? 1 : Hearing.Level(game.weather.LocalAir.Density)*Hearing.CallGain(game,exposure))*game.Passage.Gain;
 
         // A closed cabin leaves only the body of a nearby call.
         float Tone(Vector3 source,bool marine) => Mathf.Min(game.Passage.Cutoff,marine ? game.Exterior || game.Outside?5200:900 :
-            Hearing.Aperture(game.weather.Surroundings.Cutoff((source-listener).magnitude),exposure));
+            Hearing.HullCutoff(game,Hearing.Aperture(game.weather.Surroundings.Cutoff((source-listener).magnitude),exposure),exposure));
 
         void Offer(uint id,int species,Vector3 position,Call call,float range,float depth=0)
         {

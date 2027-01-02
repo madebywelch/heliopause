@@ -98,7 +98,7 @@ namespace Heliopause
             light.spotAngle=74;
             light.innerSpotAngle=12;
             light.intensity=60;
-            light.color=new Color(1,.94f,.84f);
+            light.color=new Color(.93f,.97f,1);
             light.shadows=own?LightShadows.Soft:LightShadows.None;
             return light;
         }

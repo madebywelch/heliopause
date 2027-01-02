@@ -75,7 +75,7 @@ namespace Heliopause
         {
             var air=game.weather.LocalAir;
             cloth=game.Outside && !game.Exterior && UnderCloth(game.Home,game.eyes.transform.position);
-            swift=!game.Outside && !game.Exterior && game.ObservedHull==ShipType.Swift;
+            swift=Hearing.InsideSwift(game);
             bool exposed=game.Seat==Expedition.Station.Walking && !game.Exterior && game.Outside &&
                 !game.InOrbit && !Home.Indoors && air.Density>0 && game.Settings.weather>0;
             float storm=exposed ? Rise(.2f,.45f,air.Storm)*Sky : 0;
@@ -267,7 +267,7 @@ namespace Heliopause
             float hum=Hole*Blow(air.SurfaceWind.magnitude);
             // Swift transmits a little storm vibration even when sealed. The open
             // path replaces it. Air rushing past in flight still needs an opening.
-            hull=Mathf.MoveTowards(hull,swift ? .09f : 0,dt*.45f);
+            hull=Mathf.MoveTowards(hull,swift ? .04f : 0,dt*.45f);
             float windPath=Mathf.Max(Exposure,hull);
             float heardWind=Mathf.Max(windPath*steady,Exposure*rush);
             Level(Wind,bed*(.55f*heardWind+.24f*hum)*WeatherGain);
@@ -309,6 +309,7 @@ namespace Heliopause
             Gust.panStereo = pan*.65f;
             Gust.volume = bed*WeatherGain*(1-downpour)*gustGain*Mathf.Sqrt(weather)*.34f*windPath;
             float cutoff = Mathf.Min(Home.Cutoff,Hearing.Aperture(Cutoff,Exposure));
+            if(swift) cutoff=Mathf.Lerp(360,cutoff,Mathf.Clamp01(Exposure*4));
             // Dull the distant weather, leaving nearby impacts and warnings clear.
             cloud=Mathf.Lerp(cloud,Immersion(air),1-Mathf.Exp(-7*dt));
             windFilter.cutoffFrequency = rainFilter.cutoffFrequency = gustFilter.cutoffFrequency =
@@ -356,9 +357,9 @@ namespace Heliopause
                 if(!roll.source.clip) continue;
                 // A new strike takes over from the previous tail.
                 if(roll.source!=Thunder) roll.fade = Mathf.MoveTowards(roll.fade,OnFoot,dt/.25f);
-                roll.source.volume = gain*(1-Cave)*(1-roll.fade)*roll.strength*(Home.Indoors ? Home.Rumble : Mathf.Lerp(.58f,1,Exposure));
+                roll.source.volume = gain*(1-Cave)*(1-roll.fade)*roll.strength*(Home.Indoors ? Home.Rumble : Mathf.Lerp(swift?.09f:.58f,1,Exposure));
                 roll.source.panStereo = .58f*Vector3.Dot(roll.direction,right);
-                roll.filter.cutoffFrequency = Mathf.Min(Home.Cutoff,Mathf.Min(Cutoff,Mathf.Lerp(1400,13500,Exposure*Exposure))*(1-.47f*roll.range));
+                roll.filter.cutoffFrequency = Mathf.Min(Home.Cutoff,Mathf.Min(Cutoff,Mathf.Lerp(swift?450:1400,13500,Exposure*Exposure))*(1-.47f*roll.range));
             }
         }
     }

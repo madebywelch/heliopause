@@ -310,7 +310,9 @@ namespace Heliopause
             string place=lifted.Item==Tool.Kit && Aft(to,out var shelf,out _)?
                 (shelf.Site==null?"Ship":"Home")+" blocks":Place(to);
             string action=swap?"Swap with":n<Amount?$"{n} fit in":"To";
-            return $"{label}     /     {action} {place}     /     {100*new Burden(load.Kg+delta).PaceAt(allowance):0}% pace";
+            string move=$"{label} / {action} {place}";
+            string effect=Burden.Slowdown(new Burden(load.Kg+delta).PaceAt(allowance));
+            return effect.Length==0?move:$"{move} / {effect}";
         }
 
         // Null if crates have no part in this move.

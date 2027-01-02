@@ -45,18 +45,21 @@ namespace Heliopause
             At(planet,Make(planet),Cell(x,Chunk),Cell(z,Chunk)).field;
 
         // Loose fill can sit below the original rock surface.
-        internal static bool Rock(int planet,double east,double height,double north)
+        internal static GroundTool.Layer LayerAt(int planet,double east,double height,double north,GroundTool.Profile profile)
         {
             var field=At(planet,Make(planet),Cell(east,Chunk),Cell(north,Chunk)).field;
             var c=field.At(east,north);
-            return height<c.head && !field.Evaluate(east,(float)height,north,c).spoil;
+            if(field.Evaluate(east,(float)height,north,c).spoil) return GroundTool.Layer.Soil;
+            if(profile==GroundTool.Profile.Today)
+                return height<c.head?GroundTool.Layer.Broken:GroundTool.Layer.Soil;
+            return GroundTool.LayerBelow(profile,(float)(c.height-c.moved-height),c.height-c.head,c.steep);
         }
 
         // What a hose takes there, as shares of loam, sand, clay and rock. The same
         // rule paints the cut wall in Strata.hlsl: clay lies in the lower part of the
         // soil. It takes water to make it, so ice and airless worlds have none.
         // Ground that somebody poured is a mixture, also where it fills a hole in rock.
-        // It is only for the eye and the ear. Rock above decides how fast one digs.
+        // It is only for the eye and the ear. LayerAt above decides how fast one digs.
         internal static float4 Stuff(int planet,double east,double height,double north)
         {
             var field=At(planet,Make(planet),Cell(east,Chunk),Cell(north,Chunk)).field;

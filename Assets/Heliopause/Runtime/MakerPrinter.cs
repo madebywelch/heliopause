@@ -35,6 +35,13 @@ namespace Heliopause
         float made, open, slide, heat, white, amber, lit, share, feed, gulp=1;
         // Power for its lamps and small drives. A print can wait for more while this is there.
         bool live;
+        readonly Panel screen;
+        readonly Font type;
+        readonly Material ink;
+        ItemStore tray;
+        HomePower supply;
+        bool redraw=true;
+        (int recipe,int layers,int seconds,int revision,bool running,bool low,int watts,int charge,bool preview) reading;
         Vector3 tip;
         protected override float Voice => .92f+.16f*Sin(share*2*PI)*Sin(share*2*PI);
 
@@ -85,6 +92,18 @@ namespace Heliopause
 
             room=Shine(root,"Printer light",new Vector3(Cx,455,250)*.001f,1.7f);
             spark=Shine(head,"Molten light",new Vector3(0,.035f,.085f),.8f);
+
+            if(game && game.avionics)
+            {
+                var glass=Node(root,"Printer screen",new Vector3(Cx,550,407)*.001f);
+                glass.localRotation=Quaternion.Euler(0,180,0);
+                type=game.avionics.Typeface;
+                ink=new Material(game.avionics.Graphics);
+                owned.Add(ink);
+                screen=new Panel(glass,type,ink);
+                works.Add(glass.GetComponent<MeshRenderer>());
+                Font.textureRebuilt+=Rebuilt;
+            }
 
             tip=new Vector3(Cx-130,Bed+Rest*1000,110)*.001f;
         }
@@ -171,11 +190,173 @@ namespace Heliopause
             Show(state,dt);
         }
         float held=-1;
-        internal void Receive(float kg,in MakerState state,bool live,float dt)
+        internal void Receive(ItemStore store,in MakerState state,HomePower power,float dt)
         {
+            if(tray!=store) redraw=true;
+            tray=store;
+            supply=power;
+            float kg=store.Kg;
             if(held>=0 && kg>held) gulp=0;
             held=kg;
-            Show(state,live,dt);
+            Show(state,!power.Dark,dt);
+        }
+
+        void Rebuilt(Font font) { if(font==type) redraw=true; }
+
+        protected override void Closing()
+        {
+            if(screen==null) return;
+            Font.textureRebuilt-=Rebuilt;
+            screen.Dispose();
+        }
+
+        // Four seconds of measured print load. Leave unobserved time blank.
+        readonly int[] samples=new int[41];
+        int count;
+        float elapsed;
+        void Sample(int watts,float dt)
+        {
+            elapsed+=dt;
+            if(count>0 && elapsed<.1f) return;
+            elapsed=dt>.2f?0:Max(0,elapsed-.1f);
+            if(count==samples.Length)
+            {
+                bool flat=true;
+                foreach(int sample in samples) if(sample!=watts) { flat=false; break; }
+                if(flat) return;
+                count--;
+                System.Array.Copy(samples,1,samples,0,count);
+            }
+            samples[count++]=watts;
+            redraw=true;
+        }
+
+        void Trace(int watts)
+        {
+            for(int i=0;i<=8;i++) screen.Bar(112+i*14,-34,.65f,44,CabinLight.Rule);
+            for(int i=0;i<=3;i++) screen.Bar(112,-56+i*14.67f,112,.65f,CabinLight.Rule);
+            int peak=Max(1,watts);
+            for(int i=0;i<count;i++) peak=Max(peak,samples[i]);
+            Vector2 point=new(224,-55+39f*watts/peak);
+            screen.Circle(point,1.4f,2.8f,CabinLight.Sounding);
+            for(int i=count-2;i>=0;i--)
+            {
+                Vector2 next=new(224-2.8f*(count-1-i),-55+39f*samples[i]/peak);
+                screen.Line(point,next,1.2f,CabinLight.Sounding);
+                point=next;
+            }
+        }
+
+        // Project the nozzle paths onto the glass, looking slightly down on the part.
+        void Preview(int layers,Color accent)
+        {
+            const int total=MakerThing.Layers;
+            Vector2 centre=new(-169,0);
+            for(int i=0;i<total;i++)
+            {
+                float angle=i*2*PI/total;
+                Vector2 radial=new(Sin(angle),Cos(angle));
+                screen.Line(centre+radial*63,centre+radial*(i%6==0?69:66),1.3f,i<layers?accent:CabinLight.Rule);
+            }
+            if(now==null || layers==0) return;
+            var size=now.Mesh.bounds.size;
+            float scale=Min(91/Max(.001f,size.x),68/Max(.001f,now.High+size.z*.23f));
+            for(int k=0;k<layers;k++)
+            {
+                float y=8+scale*now.High*((k+.5f)/total-.5f);
+                Vector2 Project(Vector2 p) => new(centre.x-p.x*scale,y-p.y*.23f*scale);
+                int start=k*MakerThing.Stops;
+                var last=Project(now.Path[start]);
+                for(int j=2;j<=MakerThing.Stops;j+=2)
+                {
+                    var p=now.Path[start+j%MakerThing.Stops];
+                    var end=Project(p);
+                    screen.Line(last,end,k==layers-1?1.55f:.8f,k==layers-1?accent:p.y>=0?CabinLight.Rain:CabinLight.Rule);
+                    last=end;
+                }
+            }
+        }
+
+        void Readout(in MakerState state,bool close,float dt)
+        {
+            if(screen==null) return;
+            if(screen.Mount.gameObject.activeSelf!=live) screen.Mount.gameObject.SetActive(live);
+            if(!live || !close) { count=0; return; }
+
+            bool home=supply!=null;
+            int layers=FloorToInt(state.Done*MakerThing.Layers);
+            bool low=state.Running && (state.Starved || state.Heat<=0);
+            int watts=0;
+            float left=0;
+            if(state.Running)
+            {
+                ref readonly var row=ref Print.Table[state.Recipe-1];
+                watts=RoundToInt((float)row.KW*state.Heat*1000);
+                if(state.Heat>0) left=(1-state.Done)*row.Seconds/state.Heat;
+            }
+            Sample(watts,dt);
+            int seconds=left>0?Max(1,CeilToInt(left)):0;
+            // Swift's bus meter already includes the energy paid through Give.
+            int charge=home?(supply.Capacity>0?supply.Percent:-1):
+                Clamp(RoundToInt(game.Power.Percent-(float)(game.Power.NetKW*left/36d/PowerSupply.CapacityKWh)),0,100);
+            var next=(state.Recipe,layers,seconds,state.Waiting?tray.Revision:0,state.Running,low,watts,charge,now!=null);
+            if(!redraw && reading==next) return;
+            reading=next;
+
+            string status=state.Finished?"READY":state.Waiting?"ORDERED":low?"LOW POWER":state.Running?"PRINTING":"IDLE";
+            string title=home?"Large printer":"Printer";
+            if(state.Recipe!=0)
+            {
+                ref readonly var row=ref Print.Table[state.Recipe-1];
+                title=row.Makes==Inventory.Tool.Grip?"Multi-tool upgrade":row.Name;
+            }
+            string detail=state.Waiting?Benches.Missing(tray,state):state.Finished?"Ready in tray":
+                state.Running?seconds>0?$"{seconds} s":"Needs power":"Choose a print";
+            DrawScreen(status,title,detail,watts,layers,charge,home,state.Running || state.Finished,
+                seconds>0,low || state.Waiting);
+            redraw=false;
+        }
+
+        void DrawScreen(string status,string title,string detail,int watts,int layers,int charge,
+            bool home,bool job,bool countdown,bool warning)
+        {
+            string amount=$"{layers} / {MakerThing.Layers} layers";
+            string source=charge<0?"No battery":home?$"Home reserve   {charge}%":
+                countdown?$"Battery after print   ~{charge}%":$"Ship battery   {charge}%";
+            string battery=home?"HOME RESERVE":"SHIP BATTERY";
+            string reserve=charge<0?"No battery":$"{charge}%";
+            string draw=$"{watts:N0} W";
+            type.RequestCharactersInTexture(status+title+detail+amount+source+battery+reserve+draw+"PRINT POWERleft",64);
+            ink.mainTexture=type.material.mainTexture;
+            Instruments.KitPane(screen,new Rect(-247,-82,494,164));
+            var accent=warning?CabinLight.Cabin:CabinLight.Sounding;
+            if(job)
+            {
+                Preview(layers,accent);
+                screen.Text(-169,-43,amount,10,CabinLight.Rain,true,87);
+                screen.Text(-83,-60,source,11,CabinLight.Rain,false,163);
+            }
+            else
+            {
+                Vector2 centre=new(-169,0);
+                screen.Circle(centre,62,1.5f,CabinLight.Rule,300,-150);
+                if(charge>0) screen.Circle(centre,62,2,CabinLight.Sounding,3*charge,-150);
+                screen.Text(-169,9,battery,11,CabinLight.Rain,true,98);
+                screen.Text(-169,-21,reserve,24,CabinLight.Porcelain,true,96);
+            }
+            screen.Text(-83,51,status,13,accent);
+            screen.Text(-83,21,title,19,CabinLight.Porcelain,false,163);
+            if(countdown)
+            {
+                screen.Text(-83,-32,detail,34,CabinLight.Porcelain,false,118);
+                screen.Text(Min(42,-80+detail.Length*18),-32,"left",15,CabinLight.Rain);
+            }
+            else screen.Text(-83,-28,detail,17,accent,false,163);
+            screen.Bar(94,0,1,132,CabinLight.Rule);
+            screen.Text(112,44,"PRINT POWER",12,CabinLight.Rain,false,114);
+            screen.Text(112,13,draw,18,CabinLight.Sounding,false,114);
+            Trace(watts);
+            screen.Present();
         }
 
         static MakerCasting Case()
@@ -204,9 +385,10 @@ namespace Heliopause
             c.Slab(Steel,new(-262,662,190),new(118,10,190),16,3,.6f);
             for(int s=-1;s<=1;s+=2) for(int t=-1;t<=1;t+=2) c.Bolt(Steel,Pit,new(-262+s*46,667,190+t*80),11,Quaternion.Euler(-90,0,0));
             // The front of the top, where both panes go.
-            c.Slab(Shell,new(Cx,548,401),new(524,192,20),16,5,.8f);
+            c.Slab(Steel,new(Cx,548,398),new(524,192,16),16,4,.4f);
+            c.Slab(Pit,new(Cx,550,403),new(517,181,7),13,2,0);
+            c.Slab(Clear,new(Cx,550,409),new(514,179,4),12,1.6f,0);
             c.Slab(Dark,new(Cx,455,398),new(524,12,26),5,2,.9f);
-            for(int s=-1;s<=1;s+=2) for(int t=-1;t<=1;t+=2) c.Bolt(Steel,Pit,new(Cx+s*238,560+t*66,411),12,Quaternion.identity);
 
             // The foot, a sill that every finished thing slides over, and air slots.
             c.Slab(Shell,new(0,64,200),new(716,100,392),18,5,.7f);
@@ -443,6 +625,7 @@ namespace Heliopause
                     metal.SetFloat(High,now.High);
                 }
             }
+            Readout(state,close,dt);
             // News of the work comes in steps. The edge itself never jumps.
             made=state.Done<made-.02f || Abs(state.Done-made)>.2f ? state.Done : MoveTowards(made,state.Done,dt*Max(.004f,Abs(state.Done-made)*3));
             bool here=now!=null && any && made>0;

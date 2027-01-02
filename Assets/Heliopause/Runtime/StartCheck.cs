@@ -84,9 +84,83 @@ namespace Heliopause
                 checkStride=Vector3.zero;
                 while(!Feet.Grounded) yield return null;
                 if(Outside && Seat==Station.Walking && Poor && !AtTitle && !Boarding && !Lost)
+                {
                     Debug.Log("Swift journey outside");
+                    if(Application.platform==RuntimePlatform.OSXPlayer &&
+                        Environment.GetEnvironmentVariable("HELIOPAUSE_DAYLIGHT")=="1")
+                        yield return CheckDaylight(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT"));
+                }
             }
             finally { checkStride=null; }
+        }
+
+        IEnumerator CheckDaylight(string root)
+        {
+            double start=Time.realtimeSinceStartupAsDouble;
+            double epoch=BinarySystem.Time;
+            float air=weather.Airflow.Seconds;
+            var origin=OceanWorld.Point(Latitude,SurfaceAngle);
+            var camera=eyes.transform;
+            camera.GetPositionAndRotation(out var position,out var rotation);
+            float fov=eyes.fieldOfView;
+            var level=Quaternion.Inverse(Rotation);
+            try
+            {
+                // The first landing is sunlit at departure. Hold both clocks while
+                // the cloud maps refill and the renderer gathers each new view.
+                SetPaused(true);
+                BinarySystem.Reset();
+                weather.Airflow.Seek(40800,Altitude,origin);
+                eyes.fieldOfView=60;
+                foreach(int bearing in new[]{90,-90})
+                {
+                    camera.SetPositionAndRotation(position+level*Vector3.up*20,
+                        level*Quaternion.Euler(-25,bearing,0));
+                    int settle=bearing==90 ? CloudAtlas.Turnover+16 : 16;
+                    for(int i=0;i<settle;i++)
+                    {
+                        yield return null;
+                        weather.Simulate(this,1e-6f);
+                        Snapshots.HideText(true);
+                    }
+                    yield return new WaitForEndOfFrame();
+                    string name=bearing==90 ? "sky-east.png" : "sky-west.png";
+                    SaveDaylight(FilePath.Combine(root,name));
+                    Debug.Log($"Daylight {name} after {Time.realtimeSinceStartupAsDouble-start:F2}s, sun {SolarSystem.Observe(this).Direction.y:F3}, weather {weather.Airflow.Seconds:F3}");
+                }
+            }
+            finally
+            {
+                Snapshots.HideText(false);
+                camera.SetPositionAndRotation(position,rotation);
+                eyes.fieldOfView=fov;
+                BinarySystem.Reset(epoch);
+                weather.Airflow.Seek(air,Altitude,origin);
+                SetPaused(false);
+            }
+        }
+
+        static void SaveDaylight(string path)
+        {
+            const int width=480,height=270;
+            var previous=RenderTexture.active;
+            var frame=ScreenCapture.CaptureScreenshotAsTexture();
+            var small=RenderTexture.GetTemporary(width,height,0,RenderTextureFormat.ARGB32);
+            var image=new Texture2D(width,height,TextureFormat.RGB24,false);
+            try
+            {
+                Graphics.Blit(frame,small);
+                RenderTexture.active=small;
+                image.ReadPixels(new Rect(0,0,width,height),0,0,false);
+                File.WriteAllBytes(path,image.EncodeToPNG());
+            }
+            finally
+            {
+                RenderTexture.active=previous;
+                RenderTexture.ReleaseTemporary(small);
+                Destroy(image);
+                Destroy(frame);
+            }
         }
 
         IEnumerator WalkToPorch(Vector3 target)

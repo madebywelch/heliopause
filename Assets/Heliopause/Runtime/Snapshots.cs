@@ -330,7 +330,7 @@ namespace Heliopause
 
         // Names can appear in prompts and in cached cockpit meshes as well as chat.
         // Mask the rendered frame only, independent of how long PNG encoding takes.
-        static void HideText(bool hide)
+        internal static void HideText(bool hide)
         {
             if(HidingText==hide) return;
             HidingText=hide;

@@ -149,6 +149,9 @@ float3 WaterSky(SeaSkin skin, float3 reflected, float3 illumination, float near)
         sky = SAMPLE_TEXTURECUBE_LOD(_GlossyEnvironmentCubeMap,sampler_GlossyEnvironmentCubeMap,ray,skin.roughness*4.5).rgb;
     }
     else sky = MarineSky(reflected,skin.roughness);
+    // Cool the reflected band towards violet in both the live cube and the fallback.
+    float rose = RoseDusk(dot(PlanetVector(reflected),_SunObserver.xyz));
+    sky *= lerp(float3(1,1,1),float3(.68,.73,1),rose*(1-smoothstep(.08,.42,reflected.y)));
     return lerp(lerp(horizon,sky,.6*near),sky,smoothstep(-.18,.25,reflected.y));
 }
 

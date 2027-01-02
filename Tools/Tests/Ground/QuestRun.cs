@@ -8,6 +8,13 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
+    public sealed partial class Expedition
+    {
+        internal bool CanPourInto(in HomeFitting tank) => homeFitting==tank.Id && AtTank(homeView,tank) &&
+            Pack.Held==Inventory.Tool.Canister && Pack.CanisterSlot>=0 && Pack.Store.Slots[Pack.CanisterSlot].Charge>=1 &&
+            tank.OilGrams<HomeFitting.OilLimit && Tools.OilTime<=0;
+    }
+
     public static partial class HomeViews
     {
         static Vector2? motion;
@@ -107,7 +114,7 @@ namespace Heliopause
             flight.CatchBlock(iron);
             flight.CatchBlock(graphite);
             flight.Tick(.6f);
-            Require(game.Answer.Contains("Ore lost") && !game.QuestDone(Quest.Iron),"failed landing warns without credit");
+            Require(game.Answer==OreFlight.NoRoomWarning && !game.QuestDone(Quest.Iron),"failed landing warns without credit");
             flight.Tick(.5f);
             Require(flight.Busy && !game.QuestDone(Quest.Iron),"blocked iron leaves graphite waiting");
             flight.Tick(1);
@@ -503,7 +510,7 @@ namespace Heliopause
                 yield return PlayFor(4);
                 Note($"tank prompt {game.Prompt}");
                 Snap("inlet");
-                if(game.Prompt.Contains("Pour")) yield return Tap(Key.E);
+                if(game.PointingAtTank && game.CanPourInto(tank)) yield return Tap(Key.E);
                 yield return PlayFor(6);
                 break;
             }
@@ -949,7 +956,7 @@ namespace Heliopause
                 yield return PlayFor(1);
                 Note($"from ground {game.Prompt}");
                 Snap("stairs");
-                bool Climb()=>game.Prompt.Contains("Climb aboard") || !game.Outside;
+                bool Climb()=>game.ClimbOffered || !game.Outside;
                 if(!Climb()) yield return PlayFor(.65f,Climb,Key.W);
                 if(game.Outside && Climb()) yield return Tap(Key.E);
                 if(game.Outside)

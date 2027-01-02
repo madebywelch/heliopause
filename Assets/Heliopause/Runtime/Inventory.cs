@@ -1654,15 +1654,14 @@ namespace Heliopause
                 kit.ToggleItems(game);
             Fill(24,68,563,1,Lip);
             Text(24,79,"Pack",19,Ivory,90);
-            Text(92,82,kit.StoredCount,15,SteelText,100);
+            Text(92,82,kit.StoredCount,15,SteelText,72);
             var load=game.Load;
             float allowance=game.AttributeValue(PilotAttribute.Strength);
             float pace=load.PaceAt(allowance);
-            int percent=Mathf.RoundToInt(100*pace);
-            Text(202,80,$"Total load   {load.Kg:0.0} kg",17,Ivory,245,true);
-            Text(451,81,$"{percent}% pace",16,pace>.97f?SteelText:pace>.6f?Brass:CabinLight.Flare,136,true);
-            if(percent<100)
+            Text(164,80,$"Total load   {load.Kg:0.0} kg",17,Ivory,178,true);
+            if(pace<1)
             {
+                Text(342,81,Burden.Slowdown(pace),15,pace>.6f?Brass:CabinLight.Flare,245,true);
                 float excess=load.Kg-allowance;
                 bool furnace=excess<=HomeCost.Of(HomeKind.Furnace).Kg &&
                     Array.Exists(kit.Store.Slots,s=>!s.Empty && s.Fitting==HomeKind.Furnace);
@@ -1704,7 +1703,10 @@ namespace Heliopause
                 back=$"{Sign(Btn.Circle)} Cancel";
             }
             Fill(24,644,563,1,Lip);
-            Text(24,656,action,15,kit.Moving?Brass:Ivory,433);
+            // Long transfer previews can use the full row above the Close button.
+            face.fontSize=15;
+            bool wide=kit.Moving && !pad && two && PadSigns.Measure(action,game.Hands.Sony,face)>427;
+            Text(24,wide?646:656,action,wide?14:15,kit.Moving?Brass:Ivory,wide?563:433,height:wide?20:29);
             Text(24,688,back,14,SteelText,433);
             if(KitButton(new Rect(466,666,121,44),"Close")) kit.Close(game);
         }

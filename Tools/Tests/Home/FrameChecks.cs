@@ -194,8 +194,13 @@ namespace Heliopause
             Check(ledger.Commit(guest,hill,out _)==HomeRefusal.Stock && !ledger.Fetch(site,hill) && pack.Revision==untouched &&
                 site.Stock==0,"a guest request and an automatic plate pickup cannot spend the host's pack");
             var order=new HomeEdit { Action=HomeAction.Frame, Site=site.Id, Revision=site.Revision, Key=deck.Key, Found=deck.Kind, FoundState=Steel };
+            hill.Lane=false;
+            site.Crews[1]=new RobotCrew(1,true);
+            site.Crews[1].Units[0].Charge=1;
             Check(ledger.Commit(order,hill,out _,pack)==HomeRefusal.Lane && pack.Revision==untouched && site.Stock==0,
                 "a deliberate frame order sees the pack but leaves it alone if no robot can get there");
+            site.Crews.Remove(1);
+            hill.Lane=true;
             Check(ledger.Commit(close,hill,out _,pack)==HomeRefusal.None && site.StandingKg==60 && site.Stock==5 && pack.Empty &&
                 ledger.Commit(close,hill,out _,pack)==HomeRefusal.Changed,"two crates close the deck once and leave five blocks");
             hill.Near=true;

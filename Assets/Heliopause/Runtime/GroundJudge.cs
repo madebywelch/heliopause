@@ -18,6 +18,7 @@ namespace Heliopause
     static partial class GroundJudge
     {
         internal const string FloorRefusal="Something stands here. Dig farther away";
+        internal const string EarthRefusal="Not enough earth. Use a smaller brush";
 
         // What came out of one stroke or went into a heap, in cubic metres.
         internal struct Yield
@@ -418,7 +419,7 @@ namespace Heliopause
             {
                 c.count.Dispose();
                 Leave(node);
-                c.done(new Yield { refusal="Not enough earth. Use a smaller brush" });
+                c.done(new Yield { refusal=EarthRefusal });
                 return;
             }
             // A stroke through empty air is not worth a record for ever.

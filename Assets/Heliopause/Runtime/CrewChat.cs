@@ -5,6 +5,31 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    // Fixed Nearby phrases double as short-lived name tags. Never put
+    // arbitrary chat text over a pilot, or revive calls from chat history.
+    internal static class CrewHelp
+    {
+        const string Mining="Help with mining",Scanning="Help with scanning",Building="Help with building",
+            Sealing="Help with sealing leaks",Oil="Help with pumping oil";
+
+        internal static string Call(Inventory.Tool tool) => tool switch
+        {
+            Inventory.Tool.Mover => Mining,
+            Inventory.Tool.Detector => Scanning,
+            Inventory.Tool.Builder or Inventory.Tool.Kit or Inventory.Tool.Fitting => Building,
+            Inventory.Tool.Foam => Sealing,
+            Inventory.Tool.OilPump => Oil,
+            _ => null
+        };
+
+        internal static void Show(CrewPilot pilot,string text)
+        {
+            if(pilot==null || text is not (Mining or Scanning or Building or Sealing or Oil)) return;
+            pilot.Help=text;
+            pilot.HelpUntil=Time.unscaledTime+20;
+        }
+    }
+
     // One line as this player sees it.
     internal sealed class ChatLine
     {
@@ -207,6 +232,9 @@ namespace Heliopause
             shown.Where=line.Earlier?"before you came":Where(line.Channel,line.Speaker,line.Metres);
             // Letters only. The plate behind them stays, so it can still be read.
             if(line.Channel==ChatText.Nearby) shown.Bright=1-.4f*Mathf.InverseLerp(40,100,line.Metres);
+            if(line.Channel==ChatText.Nearby && !line.Earlier && !shown.Own &&
+                !Hidden(line.Channel) && !muted.Contains(line.Speaker) && !blocked.Contains(line.Speaker))
+                CrewHelp.Show(Pilot(line.Speaker),text);
             Add(shown);
             if(!shown.Own) composer?.Arrived(line.Channel);
         }
@@ -393,6 +421,7 @@ namespace Heliopause
         internal void Mute(int speaker,string name,bool block)
         {
             if(speaker==crew.LocalPeer) return;
+            if(Pilot(speaker) is CrewPilot pilot) pilot.Help=null;
             (block?blocked:muted).Add(speaker);
             var names=block?Settings.Blocked:Settings.Muted;
             if(!names.Contains(name)) names.Add(name);

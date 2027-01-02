@@ -657,7 +657,7 @@ namespace Heliopause
             var eye=game.eyes.transform.position;
             var plate=game.Model.Rig.Plan.Door("Door helm").panels.First(p=>Vector3.Dot(eye-p.position,p.normal)>0);
             yield return Aim(plate.position+plate.normal*.055f);
-            Require(game.Prompt.Contains("Open door to the helm"),"the helm door switch is in reach");
+            Require(game.AtClosedHelmDoor,"the helm door switch is in reach");
             yield return Tap(Btn.Square);
             yield return Until(()=>game.Bay.Door.Aperture==1,4,"Square opens the helm door");
         }
@@ -1164,7 +1164,7 @@ namespace Heliopause
             yield return Walk(0,landing.z);
             yield return Walk(landing.x,landing.z);
             yield return Aim(game.steps.HatchBounds.center);
-            Require(game.Prompt.Contains("Open side door"),"the hatch is in reach");
+            Require(game.OpenHatchOffered,"the hatch is in reach");
             yield return Tap(Btn.Square);
             yield return Until(() => game.HatchAperture==1,5,"Square opens the hatch");
             if(game.steps.Laddered)
@@ -1375,6 +1375,19 @@ namespace Heliopause
             yield return Hold(Inventory.Tool.None,Btn.R1);
             // Loose ends on foot that the walk did not need.
             yield return Tap(Btn.R2);
+
+            // Drop the foam gun on clear ground after trying it on the belt.
+            Stand(new Vector3(20,0,20));
+            yield return Until(()=>game.Outside && game.Feet.Grounded,5,"on open ground to drop the foam gun");
+            yield return Tap(Btn.Up);
+            yield return Frames(6);
+            yield return FindGrip();
+            yield return Tap(Btn.Left);
+            Require(game.Pack.Hover==to && game.Pack.At(to).Item==Inventory.Tool.Foam,"foam gun selected for drop");
+            yield return Tap(Btn.R3);
+            Require(game.Pack.At(to).Empty && game.SavePiles().Any(p=>p.First.Item==Inventory.Tool.Foam),
+                "R3 drops the foam gun on the ground");
+            yield return Tap(Btn.Circle);
         }
 
         IEnumerator FindGrip()
@@ -2092,6 +2105,10 @@ namespace Heliopause
                 "Square on the door and in First iron");
             yield return Tap(Btn.Square);
             yield return Until(()=>game.HatchAperture==1,4,"tap Square opens the door");
+            // The open doorway is empty. The inside switch stays in reach for both states.
+            var plate=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Hatch)).panels.First(p=>p.normal.x<0);
+            yield return Aim(plate.position+plate.normal*.055f);
+            Require(game.PointingAtDoor && game.DoorChoices,"inside switch offers the open door controls");
             yield return Tap(Btn.Square);
             yield return Until(()=>game.HatchAperture==0,4,"tap Square shuts it");
             yield return Frames(5);

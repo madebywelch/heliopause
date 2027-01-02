@@ -185,16 +185,16 @@ def growth(layout, crowds, rows, out):
     return words
 
 
-def count_all(path, measure):
+def count_all(path, measure, only=()):
     """Write one table per layout and crowd size, then the growth of each layout."""
     words = {}
     with path.open('w') as file:
         def out(line):
             print(line, flush=True)
             print(line, file=file, flush=True)
-        for layout in ['square','spread']:
+        for layout in LAYOUTS:
             crowds, rows = [], []
-            for count in COUNT_SIZES:
+            for count in [size for place, size in only if place == layout] if only else COUNT_SIZES:
                 try:
                     crowd = measure(layout, count)
                     row = table(crowd, out)
@@ -242,6 +242,7 @@ def offline():
 # to leave in its own fifteenth of a second.
 PER_PROCESS, ON_TIME = 100, .99
 COUNT_SIZES = [50, 100, 200, 300]
+LAYOUTS = ['square', 'spread']
 
 
 def free_port():
@@ -258,7 +259,13 @@ def main():
     mode.add_argument('--count', action='store_true',
                       help='count the work at 50, 100, 200 and 300 pilots per layout, also on a busy machine')
     parser.add_argument('--offline', action='store_true', help='with --count: check the tables on generated numbers, no Studio')
+    parser.add_argument('--only', default='', metavar='square:100,spread:300', help='with --count: these crowds and no others')
     args = parser.parse_args()
+    if args.only and not args.count:
+        parser.error('--only goes with --count')
+    only = [(layout, int(size)) for layout, size in (crowd.split(':') for crowd in args.only.split(',') if crowd)]
+    if any(layout not in LAYOUTS for layout, _ in only):
+        parser.error('a crowd is square:N or spread:N')
     if args.offline:
         if not args.count:
             parser.error('--offline goes with --count')
@@ -287,7 +294,7 @@ def main():
                     print(f'COUNT {layout} {count}: {100*crowd.on_time:.1f}% of poses on time, again with twice the processes', flush=True)
                     crowd = step(player, logs, free_port(), count, layout, seconds, processes=2*processes, counting=True)
                 return crowd
-            count_all(logs/'counts.txt', measure)
+            count_all(logs/'counts.txt', measure, only)
             return
         if not shares_only:
             print('RESULT layout players ticks/s mean_ms p99_ms max_ms peak_MiB down_KBps up_KBps near_s far_s '

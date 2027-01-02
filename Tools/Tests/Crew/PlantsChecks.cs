@@ -221,7 +221,7 @@ namespace Heliopause
                 Verify(flora.LogBeforeRootForCrewTest(out var late),"a log arrives for a root its grown patch left out");
                 yield return Wait("the patch grows again with that log",()=>flora.HasLogForCrewTest(late));
                 flora.Forget(late);
-                Verify(flora.CutTreeForCrewTest(),"guest fells a root in the streamed forest");
+                Verify(flora.CutTreeForCrewTest(late),"guest fells a root in the streamed forest");
             }
             yield return Wait("shared guest timber and cropped host forage",()=>
                 flora.Felled>0 && flora.HasClippedRootForCrewTest());
@@ -244,19 +244,12 @@ namespace Heliopause
 
         internal bool RejectDamageForTest(string data) => !LoadDamage(data) && Felled==0 && stripped.Count==0;
 
-        internal bool CutTreeForCrewTest()
+        internal bool CutTreeForCrewTest(in CrewPlants.Change cut)
         {
-            // Settled logs and stumps can also have enabled colliders.
-            foreach(var trunk in trunks)
-                if(trunk.gameObject.activeInHierarchy && trunk.shape.enabled &&
-                    !fallen.ContainsKey((world,seed,trunk.x,trunk.z)))
-                    return trunk.Strike(Vector3.back,20);
-
-            // A rocky dock may have no colliders in the 52 m physics ring.
-            var patch=StandingRootForCrewTest(out int index);
-            if(patch==null) return false;
-            var cut=TreeCutForCrewTest(patch,index);
-            game.Crew.Get<CrewPlants>().Fell(world,seed,cut.x,cut.z,cut.log);
+            // Send the same nearby root we just restored. A pooled collider
+            // need not belong to that patch or be ready on its first frame.
+            if(fallen.ContainsKey(cut.Key)) return false;
+            game.Crew.Get<CrewPlants>().Fell(cut.planet,cut.seed,cut.x,cut.z,cut.log);
             return fallen.ContainsKey(cut.Key);
         }
 
@@ -280,7 +273,7 @@ namespace Heliopause
                     int site=patch.plants[i].site;
                     if(Fallen(patch,layer,site)) continue;
                     var address=TreeAddressForCrewTest(patch,site);
-                    if(!address.Near(frame,frame)) continue;
+                    if(!address.Near(frame,frame) || !TreeCutForCrewTest(patch,i).Valid()) continue;
                     closest=x*x+z*z;
                     near=patch;
                     index=i;
@@ -309,10 +302,12 @@ namespace Heliopause
         internal bool LogBeforeRootForCrewTest(out CrewPlants.Change cut)
         {
             var near=StandingRootForCrewTest(out int index);
+            // The settled replay advances its own log's animation to the end.
+            var replay=TreeCutForCrewTest(near,index);
             cut=TreeCutForCrewTest(near,index);
             Retire(ref near.plants[index]);
             near.plants[index]=near.plants[--near.count];
-            ShowFall(cut,default,game.EcologyTime,settled:true);
+            ShowFall(replay,default,game.EcologyTime,settled:true);
             return !HasLogForCrewTest(cut);
         }
 

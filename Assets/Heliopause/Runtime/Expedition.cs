@@ -2258,7 +2258,7 @@ namespace Heliopause
             // Let Output finish its ramp before fixing the reference level.
             if(steadySeconds<1) steadyBurn=burn;
             surging=surge>0;
-            float tone;
+            float tone, pitchScale=1;
             if(Exterior || Outside) tone=transmission*(resting ? .18f*rest : .18f*air+.68f*Mathf.Sqrt(burn)+.12f*surge);
             else
             {
@@ -2267,6 +2267,17 @@ namespace Heliopause
                 tone=Mathf.Lerp(tone,EngineFeedback.Settle(ref engineHeard,tone,dt,Aboard),.5f)*(1+.58f*surge);
                 tone*=Mathf.Lerp(.35f,1,Mathf.Sqrt(Mathf.Clamp01(damage.Pressure/101.3f)))*(.85f+.4f*transmission);
                 cutoff=Mathf.Lerp(900,3200,Mathf.Max(.4f*air,burn));
+                if(Hearing.InsideSwift(this))
+                {
+                    // The mounts conduct even in vacuum. Only air through an
+                    // opening restores the brighter sound of the blades.
+                    float open=sounds.DriveOpening;
+                    float mounts=.52f;
+                    if(resting) mounts*=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,3,idled));
+                    tone*=Mathf.Lerp(mounts,1,open);
+                    cutoff=Mathf.Lerp(320+220*burn,cutoff,open);
+                    pitchScale=Mathf.Lerp(.8125f,1,open);
+                }
             }
             tone*=spool*Settings.engine*sounds.Tone*(Route.Active?0:1);
             // Lose another 12 dB by a minute. Never cross MusicDirector's still
@@ -2277,7 +2288,7 @@ namespace Heliopause
                 Mathf.Lerp(engineTone,tone,1-Mathf.Exp(-dt/(tone<engineTone ? .5f : .22f)));
             // After the easing, or a call would be over before the drive had stepped back.
             engines.volume=engineTone*sounds.Yield;
-            float voice=Fleet.Active.Tone*(1+.19f*surge);
+            float voice=pitchScale*Fleet.Active.Tone*(1+.19f*surge);
             engines.pitch=Mathf.Lerp(engines.pitch,voice*(.55f+.25f*spool+.35f*burn),1-Mathf.Exp(-dt/.75f));
             engineFilter.cutoffFrequency=Mathf.Lerp(engineFilter.cutoffFrequency,cutoff,1-Mathf.Exp(-12*dt));
             if(EngineSpool==0 && !EngineOn && engines.isPlaying) engines.Stop();
