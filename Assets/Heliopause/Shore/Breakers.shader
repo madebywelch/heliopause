@@ -364,6 +364,11 @@ Shader "Heliopause/Breakers"
                 // share of the depth. In the shallows that is next to nothing.
                 float lifted = clamp(.5*depth,.12,1);
                 float solid = ground && path<30 ? smoothstep(.05*lifted,.24*lifted,behind.y-_SurfDomain.x-SeaBed(behind.xz).x-.01*dist) : 0;
+                // At a river lip the straight ray can clear the bank and hit
+                // ground far below the refracted bed. Even a rock there must
+                // not show through the sand in front of it.
+                float hitDepth = path*saturate(v.y);
+                if (river) solid *= 1-smoothstep(.05,.25,hitDepth-sunk);
                 float footprint = dist*1.25/max(1,_ScreenParams.y);
                 float2 place = i.seaUV+_WaveOffset.zw;
                 Suds suds = SurfFoam(surge,i.seaUV,depth,-column);
@@ -386,7 +391,7 @@ Shader "Heliopause/Breakers"
                     foam = Over(air,foam);
                 }
                 float3 loss = SeaExtinction(max(froth.cover,.4*churn));
-                float3 clear = exp(-loss*max(0,lerp(sunk/-below.y,path*saturate(v.y)*BentPath(v.y),solid)));
+                float3 clear = exp(-loss*max(0,lerp(sunk/-below.y,hitDepth*BentPath(v.y),solid)));
                 Lamplight lamps = (Lamplight)0;
                 [branch] if (dist<110)
                     lamps = FindLamps(i.pos,screen,TransformObjectToWorldDir(skin.n),GetWorldSpaceNormalizeViewDir(i.pos),lerp(420,60,skin.roughness));
@@ -394,7 +399,8 @@ Shader "Heliopause/Breakers"
                 look.light += lamps.glint*(1-foam.cover);
                 float3 water = look.light;
                 // In a hand's depth the ground's own picture has hardly moved.
-                float bare = ground ? lerp(1-smoothstep(.05,.26,depth),1,solid) : 0;
+                float bedDepth = river && ground ? max(depth,hitDepth) : depth;
+                float bare = ground ? lerp(1-smoothstep(.05,.26,bedDepth),1,solid) : 0;
                 float best = max(look.through.r,max(look.through.g,look.through.b));
                 [branch] if (bare<1 && best>.012)
                 {

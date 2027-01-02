@@ -792,10 +792,40 @@ namespace Heliopause
             return ($"{Air()}   SUN +{light.elevation:0}°",Cyan);
         }
 
+        // Swift's glass is 490 x 316 panel units. Leave the cabin reflection
+        // visible through the backing and keep the rim outside the touch areas.
+        static void SwiftGlass(Panel p)
+        {
+            p.Bar(-242,0,484,304,CabinLight.Alpha(CabinLight.Hull,.58f));
+            // The bezel shades the upper edge. Fade inward behind the page.
+            for(int i=0;i<4;i++)
+                p.Bar(-238,148-4*i,476,4,CabinLight.Alpha(Color.black,.48f-.12f*i));
+
+            var edge=CabinLight.Alpha(Cyan,.46f);
+            p.Bar(-230,151,460,3,edge);
+            p.Bar(-230,-151,460,3,CabinLight.Alpha(Muted,.25f));
+            Side(-1);
+            Side(1);
+
+            void Side(int side)
+            {
+                float x=242*side;
+                p.Line(new(x,139),new(x,-139),3,edge);
+                p.Line(new(x,139),new(230*side,151),3,edge);
+                p.Line(new(x,-139),new(230*side,-151),3,edge);
+            }
+            p.Bar(-230,151,110,3,Cyan);
+        }
+
         void Tab(Panel p,Rect area,int index,string label,bool lit=true,float inset=0)
         {
             var tint=focus==index?Gold:lit?Cyan:White;
-            p.Bar(area.x,area.center.y,area.width,area.height-4,Grid);
+            if(Swift)
+            {
+                p.Bar(area.x,area.center.y,area.width,area.height-4,CabinLight.Alpha(Grid,.68f));
+                p.Bar(area.x,area.yMax-3,area.width,2,CabinLight.Alpha(Muted,.28f));
+            }
+            else p.Bar(area.x,area.center.y,area.width,area.height-4,Grid);
             p.Text(area.center.x+inset*.5f,area.center.y-7,label,20,tint,true,area.width-8-inset);
             p.Bar(area.x,area.y,area.width,2.5f,lit || focus==index?tint:Muted);
         }
@@ -1034,6 +1064,7 @@ namespace Heliopause
 
         void Navigation(Panel p)
         {
+            if(Swift) SwiftGlass(p);
             chartHeading=TerrainChart.Heading(game);
             if(!CanSurvey)
             {
@@ -1104,56 +1135,70 @@ namespace Heliopause
 
             var air=game.weather.Airflow;
             var wind=air.SurfaceWind;
+            void SurfaceReading(float y,string key,string value,Color tint)
+            {
+                if(!Swift) { Readout(p,y,key,value,tint); return; }
+                p.Text(8,y+14,key,23,Muted,false,226,keepHeight:true);
+                p.Text(8,y-16,value,30,tint,false,226,keepHeight:true);
+            }
+
             if(!low && (pinned || site.Valid))
             {
                 string bearing=flat.magnitude<.1f?"HERE":$"{Bearing(flat):000}°";
-                Readout(p,55,(pinned?StarMap.ShortName(guide.Value.Name,14):"SITE")+"   /   "+bearing,Distance(flat.magnitude),pinned?Cyan:Gold);
+                SurfaceReading(55,(pinned?StarMap.ShortName(guide.Value.Name,14):"SITE")+"   /   "+bearing,Distance(flat.magnitude),pinned?Cyan:Gold);
             }
             else if(low)
             {
                 if(game.WaterSite)
-                    Readout(p,55,"WIND OVER WATER",$"{wind.magnitude:0.0} M/S   {Bearing(-wind.x,-wind.z):000}°",White);
+                    SurfaceReading(55,"WIND OVER WATER",$"{wind.magnitude:0.0} M/S   {Bearing(-wind.x,-wind.z):000}°",White);
                 else
                 {
                     float slope=Vector3.Angle(game.Local.GroundNormal,Vector3.up);
                     int dry=chart.DryPads(game);
-                    Readout(p,55,"SLOPE   /   DRY PADS",$"{slope:0.0}°   /   {dry} OF 4",TerrainChart.LandingTint(slope,dry));
+                    SurfaceReading(55,"SLOPE   /   DRY PADS",$"{slope:0.0}°   /   {dry} OF 4",TerrainChart.LandingTint(slope,dry));
                 }
             }
             else
             {
                 string label=moving?$"TRACK   /   {Bearing(track):000}°":"GROUND SPEED";
-                Readout(p,55,label,$"{track.magnitude/lookAhead:0.0} M/S",Cyan);
+                SurfaceReading(55,label,$"{track.magnitude/lookAhead:0.0} M/S",Cyan);
             }
             if(FindsLine(p,-8)) {}
             else if(low || game.Afloat && game.EngineOn)
             {
                 var drift=Drift(v,nose);
-                Readout(p,-8,low?"DRIFT   /   M/S":"WAY   /   M/S",$"{drift.x:R 0.0;L 0.0;0}   {drift.y:FWD 0.0;AFT 0.0;0}",
+                SurfaceReading(-8,low?"DRIFT   /   M/S":"WAY   /   M/S",$"{drift.x:R 0.0;L 0.0;0}   {drift.y:FWD 0.0;AFT 0.0;0}",
                     drift.magnitude>5?Gold:White);
             }
-            else Readout(p,-8,"SURFACE WIND",$"{wind.magnitude:0} M/S   {Bearing(-wind.x,-wind.z):000}°",White);
+            else SurfaceReading(-8,"SURFACE WIND",$"{wind.magnitude:0} M/S   {Bearing(-wind.x,-wind.z):000}°",White);
             if(game.Afloat)
             {
                 float heave=game.Local.Position.y-OceanWorld.Waterline(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
-                Readout(p,-71,"HEAVE",$"{heave:+0.00;-0.00;0.00} M",Cyan);
+                SurfaceReading(-71,"HEAVE",$"{heave:+0.00;-0.00;0.00} M",Cyan);
             }
-            else if(conflict>0) Readout(p,-71,water?"WATER IMPACT":"TERRAIN AHEAD",$"{conflict:0.0} S",
+            else if(conflict>0) SurfaceReading(-71,water?"WATER IMPACT":"TERRAIN AHEAD",$"{conflict:0.0} S",
                 active && risk.Urgent?Red:Gold);
             else if(low)
-                Readout(p,-71,"CLEARANCE",$"{game.Local.Clearance:0.0} M",Cyan);
+                SurfaceReading(-71,"CLEARANCE",$"{game.Local.Clearance:0.0} M",Cyan);
             else
             {
                 // The cyan ground-track dot marks the sampled weather at
                 // constant horizontal velocity, independent of nose direction.
                 var wx=air.Forecast(game.Latitude+(moving?track.x/OceanWorld.Radius:0),
                     game.SurfaceAngle+(moving?track.y/OceanWorld.Radius:0),moving?lookAhead:0);
-                Readout(p,-71,moving?$"STORM   /   TRACK +{lookAhead} S":"STORM   /   LOCAL",
+                SurfaceReading(-71,moving?$"STORM   /   TRACK +{lookAhead} S":"STORM   /   LOCAL",
                     $"{wx.Storm*100:0}%",wx.Storm>.7f?Gold:Cyan);
             }
             var light=SurfaceLight();
             p.Bar(-235,-111,470,1.5f,Grid);
             if(leaving) { DestinationLine(p,Gold); return; }
+            // Leave more of the row for the night bearing and distance.
+            if(Swift && !ShowTerrainSwitch)
+            {
+                p.Text(-232,-138,$"{course}  RANGE {Distance(chart.Range)}",26,White,false,207,keepHeight:true);
+                p.Text(-14,-138,light.label,26,light.tint,false,247,keepHeight:true);
+                return;
+            }
             if(!ShowTerrainSwitch || !ShowFlightTabs) p.Text(-232,-135,$"{course}    RANGE {Distance(chart.Range)}",17,White,false,229);
             if(ShowTerrainSwitch) TerrainSwitch(p);
             else p.Text(12,-135,light.label,17,light.tint,false,221);
@@ -1287,6 +1332,7 @@ namespace Heliopause
 
         void Flight(Panel p)
         {
+            if(Swift) SwiftGlass(p);
             bool takeover=game.SafeBraking && game.Crew?.Visiting!=true;
             if(Driller && wellPage && !takeover) { ShowWell(p); return; }
             var mass=game.Mass;

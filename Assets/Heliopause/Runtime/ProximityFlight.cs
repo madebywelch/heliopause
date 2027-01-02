@@ -44,7 +44,23 @@ namespace Heliopause
         float minimumDepth,waterOffset,heronDraft;
         float FloatLevel => WaveHeight-waterOffset;
         float elevation;
-        int dugSeen, floorRevision;
+        int dugSeen, floorRevision, savedDigs;
+
+        // The wreck already settled on these cuts. Their colliders can arrive
+        // after the first flight tick, even in several batches.
+        internal void ResumeGround() => (dugSeen,savedDigs)=(0,GroundLedger.Count);
+
+        bool DugNearby()
+        {
+            if(savedDigs>0)
+            {
+                if((GroundLedger.Current?.shown??0)<savedDigs) return false;
+                dugSeen=savedDigs;
+                savedDigs=0;
+            }
+            return GroundLedger.Stirred(ref dugSeen,east,north,20);
+        }
+
         public Vector3 GroundNormal => Offshore?Vector3.up:groundNormal;
         public Vector3 HoldJets { get; private set; }
         bool lifting,liftToHold,settling;
@@ -153,6 +169,7 @@ namespace Heliopause
             WaterImpact=Impact=ContactSpeed=0;
             HoldJets=Vector3.zero;
             awaitingDeck=false;
+            savedDigs=0;
             altitudeMetres=altitude;
             east=latitude*OceanWorld.Radius;
             north=longitude*OceanWorld.Radius;
@@ -1110,7 +1127,7 @@ namespace Heliopause
                     // it disturbs a ship that has already come to rest.
                     bool plates=Sprung && floorRevision!=RobotYard.FloorRevision;
                     floorRevision=RobotYard.FloorRevision;
-                    bool dug=GroundLedger.Stirred(ref dugSeen,east,north,20), shifted=plates || hull.SupportChanged(game) || dug || game.Jacking;
+                    bool dug=DugNearby(), shifted=plates || hull.SupportChanged(game) || dug || game.Jacking;
                     if(woke) (dug,bedFirm)=(false,true);
                     if(shifted || Reloaded(mass)) Seated=false;
                     if(shifted || Sprung && !Seated)

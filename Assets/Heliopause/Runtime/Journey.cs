@@ -427,7 +427,7 @@ namespace Heliopause
         void ResumeFloor(in FlightRecord flight)
         {
             var pilot=flight.Pilot;
-            if(flight.Lies!=FlightRecord.Rest.Landed || !pilot.Present || (Station)pilot.Seat!=Station.Walking ||
+            if(flight.Lies is not (FlightRecord.Rest.Landed or FlightRecord.Rest.Wreck) || !pilot.Present || (Station)pilot.Seat!=Station.Walking ||
                 pilot.Tether.Present || pilot.Overboard.Present || Feet.OnRungs || !Outside || Home.Ledger.Sites.Count==0) return;
             var port=flight.Mark;
             if(port.World!=OceanWorld.World) return;
@@ -470,6 +470,7 @@ namespace Heliopause
             if(here)
             {
                 Stand(flight);
+                if(flight.Lies==FlightRecord.Rest.Wreck) Local.ResumeGround();
                 if(flight.Lies==FlightRecord.Rest.Buried) Local.Restore(flight.Course.Pose);
             }
             else

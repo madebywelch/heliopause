@@ -646,8 +646,7 @@ namespace Heliopause
             readonly ShoreBuilder.Geometry display = new(streamed: true);
             CopperFaces copper, skinCopper;
 
-            // Older flights have no extra cuts on copper. Keep it in the static mesh.
-            bool Chipped(OreBlock block) => !block.rooted && Reefs.Chips(block.ore, Planet);
+            static bool Chipped(OreBlock block) => !block.rooted && Reefs.Chips(block.ore);
 
             // Copy the static part first. Leave chipped stones for the variable
             // index range at the end, including on tiles with recessed iron.

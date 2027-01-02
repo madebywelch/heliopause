@@ -11,6 +11,33 @@ namespace Heliopause
     // lined up, in warp and just arrived. HELIOPAUSE_LOOK_VIEWS=nav runs it.
     public static partial class LookViews
     {
+        // HELIOPAUSE_SHIP=Swift. Look down enough to include both lower rows.
+        [LookView("helm-glass")]
+        static IEnumerator HelmGlass(Vector3 spot,Vector3 light)
+        {
+            Resize(1280,720);
+            game.enabled=true;
+            yield return Home();
+            SitMinute(Expedition.Station.Helm);
+            Set("Exterior",false);
+            Set(game.GetComponent<Instruments>(),"ShowFps",false);
+            yield return Frames(90);
+            for(int i=0;i<12;i++) { Rub(new Vector2(0,-5),true); yield return Frames(1); }
+            Rub(Vector2.zero,true);
+            yield return Frames(30);
+            double noon=BinarySystem.Time;
+            yield return Helm("glass-day");
+            BinarySystem.Reset(noon+SolarSystem.Period*.5);
+            yield return Frames(90);
+            yield return Helm("glass-night");
+            BinarySystem.Reset(noon);
+            Fly(new Orbit(game.SurfaceAngle-.04,game.Latitude-.02,0));
+            game.StopTurn(Quaternion.Euler(8,20,0));
+            yield return Frames(60);
+            yield return Helm("glass-orbit");
+            Rub(Vector2.zero,false);
+        }
+
         [LookView("chosen-spot")]
         static IEnumerator ChosenSpot(Vector3 spot,Vector3 light)
         {

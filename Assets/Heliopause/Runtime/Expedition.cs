@@ -737,7 +737,20 @@ namespace Heliopause
             if (k == null)
             {
                 if(chatting) StandStill();
-                if((chatting || Crew.Active) && !Lost) Simulate(null,Time.deltaTime);
+                if((chatting || Crew.Active || Bunk.Waking && !Paused) && !Lost) Simulate(null,Time.deltaTime);
+                return;
+            }
+            if(Bunk.Waking && !Paused && !Lost && !Writing && !k.Down(Act.Menu))
+            {
+                bool stride=k.MoveKeys!=0 || k.Walk.sqrMagnitude>.25f;
+                if(stride || k.Down(Act.Stir) || k.Down(Act.Use) || k.Down(Act.Mount) || k.Down(Act.Jump) || k.Down(Act.Crouch))
+                {
+                    Bunk.FinishWake(ref yaw,ref pitch);
+                    Seat=Station.Walking;
+                    if(stride) Feet.Walk(k,Time.deltaTime,true);
+                }
+                // Consume Use here so it cannot also work the thing in front of us.
+                Simulate(null,Time.deltaTime);
                 return;
             }
             if(Board.Handle(k))
@@ -1212,6 +1225,11 @@ namespace Heliopause
 
         void Aim()
         {
+            // Keep a step past the slings or the boarding prompt from turning
+            // the light off. Never board from a stale position.
+            if(focus==Use.ClimbIn || focus==Use.Return && !CallingShip ||
+                focus==Use.Freight && slinging==Slinging.Drop)
+                lampReadyAt=Time.time+.6f;
             previousAim=CallingShip ? Use.None : focus;
             CallingShip=false;
             focus = Use.None;
@@ -1390,7 +1408,8 @@ namespace Heliopause
         }
 
         // A door or control under the aim gets first use of the button.
-        internal bool CanSwitchLamp => focus==Use.None && Target==null && !ActionChoices &&
+        float lampReadyAt;
+        internal bool CanSwitchLamp => Time.time>=lampReadyAt && focus==Use.None && Target==null && !ActionChoices &&
             Tools?.Current==Inventory.Tool.Lamp && Pack.Held==Inventory.Tool.Lamp && Pack.CanDraw(this);
 
         void Interact()

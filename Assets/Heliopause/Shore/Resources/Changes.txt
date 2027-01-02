@@ -1,3 +1,16 @@
+0544
+- Continue keeps you at the furnace and Swift parked beside Home
+- Pressing E just past the box or steps keeps your lamp on
+- Wake in Swift's bunk on Vesper. Move or press E to get up
+- Swift's helm screens have fine lit edges and less glare
+- Picture reports on Linux now show Linux instead of Mac
+- Turquoise stripes no longer cut across shallow riverbanks
+- Loose copper now has chipped corners and uneven faces up close
+- The furnace now confirms when a batch is loaded
+- Swift's line eases you along even on a steep cruise climb
+- Swift's navigation labels are easier to read from the pilot's seat
+- Cave rims blend into Vesper's hills when seen from the air
+
 0543
 - Quest hints match your controls and show where to take the cable
 - Dropped items stay where you leave them. Press E to pick them up

@@ -710,6 +710,8 @@ namespace Heliopause
             appeared=Time.time;
             if(done.Flight==Departure.Resume) Journey.FinishResume(this);
             else if(done.Flight is Departure.Solo or Departure.Settle or Departure.Test) Journey.Start(this,siteSeed,done.Flight==Departure.Settle);
+            if(done.Flight==Departure.Settle || done.Flight==Departure.Crew && firstCrewMorning) WakeInSwift();
+            firstCrewMorning=false;
             if(iris) iris.Release();
             Latecomers.Clear();
             ClosePicture();

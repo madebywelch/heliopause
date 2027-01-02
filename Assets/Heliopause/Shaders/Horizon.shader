@@ -8,6 +8,9 @@ Shader "Heliopause/Horizon"
         {
             HLSLPROGRAM
             #pragma target 4.5
+            // FXC takes minutes for each variant, its time grows with the square
+            // of the size. DXC takes three seconds.
+            #pragma use_dxc
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_fragment _ _CLOUD_MARCH

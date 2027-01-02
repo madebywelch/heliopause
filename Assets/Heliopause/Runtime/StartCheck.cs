@@ -61,6 +61,12 @@ namespace Heliopause
                     while(Bay.Door.Progress<1) yield return null;
                     yield return WalkToPorch(Vector3.zero);
                 }
+                if(transform.position.z < -1.13f)
+                {
+                    if(!Bay.CargoDoor.Open) Bay.CargoDoor.Toggle();
+                    while(Bay.CargoDoor.Progress<1) yield return null;
+                    yield return WalkToPorch(Vector3.zero);
+                }
                 yield return WalkToPorch(Hull.Side.Landing);
                 checkStride=Vector3.zero;
                 yaw=90;

@@ -373,6 +373,9 @@ namespace Heliopause
             if (suit) rig.Pose(phase,direction,stride,0,0,stance,airborne,Grounded,0);
         }
 
+        internal void Wake(Quaternion trunk,float turn,float drop,float rise) =>
+            rig?.Wake(trunk,turn,drop,rise);
+
         public void Recline()
         {
             Reset();
@@ -1211,6 +1214,14 @@ namespace Heliopause
             Right=new Limb(suit,torso,1);
         }
 
+        internal void Wake(Quaternion trunk,float turn,float drop,float rise)
+        {
+            suit.localPosition=rest;
+            torso.rotation=trunk;
+            Left.Wake(body,trunk,turn,drop,rise);
+            Right.Wake(body,trunk,turn,drop,rise);
+        }
+
         public void ShowHelmet(bool exterior) => SetHelmetView(shell,exterior);
 
         // Keep the fitted helmet on its animated neck in both views. Only the
@@ -1398,6 +1409,29 @@ namespace Heliopause
             {
                 arm.rotation = body.rotation * Quaternion.Euler(22, 0, 0);
                 elbow.localRotation = Quaternion.Euler(23 + side, 0, 0);
+            }
+
+            internal void Wake(Transform body,Quaternion trunk,float turn,float drop,float rise)
+            {
+                // The aisle leg goes first. Clear the wooden rim before
+                // lowering the shins, then keep the soles still as we rise.
+                float swing=Mathf.SmoothStep(0,1,Mathf.InverseLerp(side<0?.28f:.58f,1,turn));
+                var facing=body.rotation;
+                float fold=1-drop;
+                thigh.rotation=facing*Quaternion.Euler(-90*fold-9*Mathf.Sin(swing*Mathf.PI),0,0);
+                knee.rotation=facing*Quaternion.Euler(-90*(1-swing),0,0);
+                ankle.rotation=knee.rotation;
+                if(drop>0)
+                {
+                    var floor=body.position+facing*new Vector3(side*.156f,-.14f*(1-rise),.07f*(1-rise));
+                    var target=Vector3.Lerp(Sole,floor,Mathf.SmoothStep(0,1,drop));
+                    Tread(body,target,facing);
+                    Kneel(body,.04f);
+                }
+                float reach=turn*(1-rise);
+                arm.rotation=trunk*Quaternion.Euler(12-15*reach,0,side*(4+5*reach));
+                elbow.localRotation=Quaternion.Euler(17-18*reach,0,0);
+                Wrist.localRotation=Quaternion.identity;
             }
 
             // The highest thing a boot is set on rather than against.

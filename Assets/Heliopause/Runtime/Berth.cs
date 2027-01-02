@@ -106,6 +106,74 @@ namespace Heliopause
             if (game.suit) game.suit.gameObject.SetActive(true);
         }
 
+        // From Swift's aisle to the centre of the closed cabin door.
+        const float DoorYaw=6;
+        float duration;
+        internal bool Waking => duration>0;
+        internal float Shade => Mathf.SmoothStep(1,0,elapsed/.32f);
+
+        internal bool Wake(float seconds)
+        {
+            // Test the aisle from the pillow, not through the closed cabin door.
+            var previous=eye.position;
+            eye.position=pillow;
+            bool clear=game.Feet.TryStand(game.Hull.Deck.BerthApproach,out exit);
+            eye.position=previous;
+            if(!clear) return false;
+            motor.enabled=false;
+            game.Feet.Recline();
+            elapsed=0;
+            duration=seconds;
+            Moving=rising=true;
+            return true;
+        }
+
+        // The camera follows the arc of the shoulders but keeps its own level
+        // horizon. Look at the feet on the way down, then up towards the door.
+        bool Morning(float dt,ref float yaw,ref float pitch)
+        {
+            float t=elapsed/duration;
+            if(!TitleView.Covers) elapsed+=dt;
+            if(t<.16f && elapsed>=duration*.16f && game.sounds) game.sounds.Bunk(false);
+            t=elapsed/duration;
+            if(t>=1)
+            {
+                FinishWake(ref yaw,ref pitch);
+                return true;
+            }
+            float Ease(float from,float to) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(from,to,t));
+            float sit=Ease(.15f,.52f), turn=Ease(.32f,.68f), drop=Ease(.64f,.88f), rise=Ease(.84f,1);
+            float lean=14*Ease(.52f,.78f)*(1-rise);
+            var hips=new Vector3(pillow.x,1.045f,-2.80f);
+            hips=Vector3.Lerp(hips,new Vector3(-.81f,1.025f,exit.z),turn);
+            var standing=exit+game.Feet.SuitRest+Vector3.up*.875f;
+            hips=Vector3.Lerp(hips,standing-new Vector3(.07f,.14f,0),drop);
+            hips=Vector3.Lerp(hips,standing,rise);
+            var facing=Quaternion.Euler(0,180-90*turn-(90-DoorYaw)*rise,0);
+            var trunk=facing*Quaternion.Euler(-85*(1-sit)+lean,0,0);
+            game.transform.SetPositionAndRotation(hips-facing*(game.Feet.SuitRest+Vector3.up*.875f),facing);
+            game.Feet.Wake(trunk,turn,drop,rise);
+            var head=hips+trunk*new Vector3(0,.745f,.11f);
+            head=Vector3.Lerp(pillow,head,Ease(.15f,.32f));
+            yaw=180-90*Ease(.29f,.69f)-(90-DoorYaw)*Ease(.65f,1);
+            pitch=-72+121*Ease(.11f,.56f)+6*Ease(.56f,.72f)-48*Ease(.74f,1);
+            head=Vector3.Lerp(head,exit+game.Feet.Facing(DoorYaw)*new Vector3(0,1.62f,.11f),rise);
+            eye.SetPositionAndRotation(head,Quaternion.Euler(pitch,yaw,0));
+            return false;
+        }
+
+        internal void FinishWake(ref float yaw,ref float pitch)
+        {
+            duration=0;
+            Moving=false;
+            yaw=DoorYaw;
+            pitch=7;
+            game.transform.SetPositionAndRotation(exit,game.Feet.Facing(yaw));
+            eye.SetLocalPositionAndRotation(new Vector3(0,1.62f,.11f),Quaternion.Euler(pitch,0,0));
+            motor.enabled=!game.Feet.GravityWalk;
+            game.Feet.Reset();
+        }
+
         public bool WantsUp(Hands k) => !Moving && (k.Down(Act.Use) || k.Down(Act.Mount) || k.Down(Act.Stir) || k.Down(Act.Jump));
 
         public void Stand()
@@ -133,6 +201,7 @@ namespace Heliopause
         // Return true once the controller is safely back on the deck.
         public bool Tick(float dt, ref float yaw, ref float pitch)
         {
+            if(Waking) return Morning(dt,ref yaw,ref pitch);
             if (!Moving)
             {
                 float centre = Kestrel.Active ? 180 : viewYaw;

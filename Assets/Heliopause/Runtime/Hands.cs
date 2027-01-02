@@ -364,9 +364,11 @@ namespace Heliopause
                 (k.sKey.isPressed?4:0)|(k.dKey.isPressed?8:0) : 0;
             MoveKeys=awake && (Context & Ctx.World)!=0 && !game.Writing ? keys : 0;
             // A held flight or menu key must come up before it can start a stride.
-            bool ready=awake && (Context & Ctx.Feet)!=0 && !game.ChangingSeat && !game.Exterior &&
+            // A stride ends the first wake. Keep that very key down into the walk.
+            bool waking=Context==Ctx.Seat && game.Bunk?.Waking==true;
+            bool ready=awake && (waking || (Context & Ctx.Feet)!=0 && !game.ChangingSeat) && !game.Exterior &&
                 !game.weather.DebugPanel.Open && !Down(Act.Weather);
-            waitingForRelease=ready && !blurred ? waitingForRelease & keys : keys;
+            waitingForRelease=waking && ready ? 0 : ready && !blurred ? waitingForRelease & keys : keys;
             Walk=Vector3.zero;
             if(!ready) return;
             int fresh=keys & ~waitingForRelease;

@@ -74,7 +74,7 @@ namespace Heliopause
         // The ship as it was a frame ago, for whoever hangs beside it in the air.
         Vector3 pace, left, lag;
         Quaternion was;
-        bool moored;
+        bool moored, stepped;
         float strain, aboard;
         BrokenLine stub;
         // Pull on the line in newtons.
@@ -276,6 +276,7 @@ namespace Heliopause
             // checking for another tread. Neither that fall nor the walking
             // stride is a push. A jump or a blowout takes its own path above.
             Begin(game.InOrbit ? Vector3.zero : feet.Momentum);
+            stepped=game.InOrbit;
         }
 
         void Launch(Vector3 way,float strength)
@@ -292,6 +293,7 @@ namespace Heliopause
                 Attach(body.position.z<Sill+5.6f && game.ObservedRamp!=null ? Rail.Stern : Rail.Hatch,body.position+Vector3.up*Waist);
             at=body.position+Vector3.up*Waist;
             speed=velocity;
+            stepped=false;
             drift=Vector3.zero;
             frame=Quaternion.identity;
             wear=body.rotation;
@@ -332,7 +334,7 @@ namespace Heliopause
             haul=brake=hold=levelling=false;
         }
 
-        internal void Shove(Vector3 velocity) => speed=velocity;
+        internal void Shove(Vector3 velocity) => (speed,stepped)=(velocity,false);
 
         // Somebody on the way in through the door counts as still outside it.
         internal PilotRecord.Line Capture() => !Floating ? default :
@@ -411,6 +413,7 @@ namespace Heliopause
             float lift=Vector3.Dot(way,normal);
             if(lift<.35f) way=(way+normal*(.35f-lift)*1.5f).normalized;
             speed=speed*.3f+way*Push;
+            stepped=false;
             Gripping=hold=false;
             voices.Touch(1);
             return true;
@@ -430,6 +433,7 @@ namespace Heliopause
                 foreach(var rail in new[]{Rail.Hatch,Rail.Stern})
                     if(Open(rail) && (Line.Hook(rail)-at).sqrMagnitude<1.3f*1.3f) Attach(rail,at);
             Hauling=(haul || Returning) && Line.On!=Rail.None;
+            if(wish!=Vector3.zero || Hauling || hold || brake) stepped=false;
             int steps=Clamp(CeilToInt(dt*60),1,6);
             float h=dt/steps;
             var before=speed;
@@ -556,13 +560,34 @@ namespace Heliopause
                     Haul(h);
                     held=Lift(ref pull);
                 }
-                held+=Catch(h);
+                if(stepped && game.InOrbit && game.Cruising && lag.sqrMagnitude>1e-6f)
+                {
+                    var before=speed;
+                    PayOut(h);
+                    Catch(h);
+                    held=(speed-before).magnitude/h;
+                }
+                else held+=Catch(h);
             }
             strain=Lerp(strain,held,1-Exp(-h/.12f));
             speed+=pull*h;
             Cushion(h);
             at+=speed*h;
             Touch(h);
+        }
+
+        // The short line resists turning at the fairlead as well as paying
+        // out. A viscous torque gives less transverse force twice over as
+        // the arm grows (slower turn and less leverage). Never resist slack
+        // coming back in. A push releases this brake for the rest of the EVA.
+        void PayOut(float h)
+        {
+            var arm=at-Line.Last;
+            var axis=arm.normalized;
+            float radial=Vector3.Dot(speed,axis);
+            var swing=speed-axis*radial;
+            speed-=swing*(1-Exp(-16*h/Max(1,arm.sqrMagnitude/4)));
+            speed-=axis*(Max(0,radial)*(1-Exp(-12*h)));
         }
 
         // The motor carries the weight on the line and the hands steer against the rest, so

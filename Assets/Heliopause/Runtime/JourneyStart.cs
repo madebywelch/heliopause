@@ -51,6 +51,22 @@ namespace Heliopause
         {
             Poor=!Creative;
             if(Poor && fresh) PackLight();
+            firstCrewMorning=Boarding && Poor && fresh;
+        }
+
+        bool firstCrewMorning;
+
+        internal void WakeInSwift(float seconds=3.45f)
+        {
+            if(Hull!=ShipType.Swift || Outside || Seat!=Station.Walking || Crew.Visiting || steps.Overturned) return;
+            // Each newcomer has a ship. A returning visitor may already be in it.
+            if(Crew.Me!=null)
+                foreach(var other in Crew.Pilots)
+                    if(other!=Crew.Me && other.Aboard==Crew.Me.Aboard && !other.Frame.Outside &&
+                        (other.Frame.Feet-Hull.Deck.BerthApproach).sqrMagnitude<1.7f) return;
+            if(!Bunk.Wake(seconds)) return;
+            Seat=Station.Berth;
+            Bunk.Tick(0,ref yaw,ref pitch);
         }
 
         internal Matter PinnedOre()

@@ -23,7 +23,13 @@ namespace Heliopause
             var s=shot.Settings;
             return new JObject
             {
-                ["Build"]=shot.Build, ["Platform"]=FlightSettings.Windows?"Windows":"Mac",
+                ["Build"]=shot.Build,
+                ["Platform"]=Application.platform switch
+                {
+                    RuntimePlatform.WindowsPlayer or RuntimePlatform.WindowsEditor => "Windows",
+                    RuntimePlatform.LinuxPlayer or RuntimePlatform.LinuxEditor => "Linux",
+                    _ => "Mac"
+                },
                 ["System"]=Clean(shot.System), ["MemoryMb"]=shot.MemoryMb, ["Graphics"]=Clean(shot.Graphics), ["GraphicsMemoryMb"]=shot.GraphicsMemoryMb,
                 ["Width"]=shot.Width, ["Height"]=shot.Height, ["RefreshHz"]=Num(shot.RefreshHz), ["VSyncCount"]=shot.VSyncCount,
                 ["TargetFrameRate"]=shot.TargetFrameRate, ["RenderScale"]=Num(shot.RenderScale), ["FramesPerSecond"]=Num(shot.FramesPerSecond,1),

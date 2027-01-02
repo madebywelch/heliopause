@@ -282,7 +282,7 @@ namespace Heliopause
         {
             if(stopCount==0)
             {
-                p.Text(-235,-60,"NO PLACES ON THIS WORLD",17,Muted,false,224);
+                p.Text(-235,-60,"NO PLACES ON THIS WORLD",Swift?24:17,Muted,false,224,keepHeight:Swift);
                 return;
             }
             for(int i=0;i<stopCount;i++)
@@ -300,9 +300,9 @@ namespace Heliopause
                     p.Line(at+d+side,at+d*7,2.5f,stop.tint);
                     p.Line(at+d-side,at+d*7,2.5f,stop.tint);
                 }
-                p.Text(-213,y,stop.name,17,stop.tint,false,92);
-                p.Text(-114,y,range<1?"HERE":$"{Bearing(stop.offset):000}°",17,White,false,38);
-                p.Text(-71,y,range>=100000?$"{range*.001f:N0} KM":Distance(range),17,White,false,61);
+                p.Text(-213,y,stop.name,Swift?24:17,stop.tint,false,92,keepHeight:Swift);
+                p.Text(-114,y,range<1?"HERE":$"{Bearing(stop.offset):000}°",Swift?24:17,White,false,38,keepHeight:Swift);
+                p.Text(-71,y,range>=100000?$"{range*.001f:N0} KM":Distance(range),Swift?24:17,White,false,61,keepHeight:Swift);
             }
         }
 
@@ -350,8 +350,8 @@ namespace Heliopause
             void Metric(int column,int row,string key,string value,Color tint)
             {
                 float x=column==0?-106:8, y=81-row*42;
-                p.Text(x,y,key,15,Muted,false,98);
-                p.Text(x,y-23,value,23,tint,false,98);
+                p.Text(x,y,key,Swift?21:15,Muted,false,98,keepHeight:Swift);
+                p.Text(x,y-23,value,Swift?25:23,tint,false,98,keepHeight:Swift);
             }
             string Height(double metres) => metres>=1e8?SpaceRange(metres*.001):$"{metres*.001:N0} KM";
             Metric(0,0,"HEIGHT",Height(path.Altitude),White);
@@ -388,13 +388,13 @@ namespace Heliopause
                     game.PilotSpeed*game.Warp*Refresh);
                 string below=$"HDG {Bearing(Direction(heading)):000}°   OVER {(ground<0 && OceanWorld.HasSea(OceanWorld.World)?"OCEAN":"LAND")}";
                 {
-                    p.Text(8,-60,below,17,White,false,226);
+                    p.Text(8,-60,below,Swift?24:17,White,false,226,keepHeight:Swift);
                     var light=SurfaceLight();
                     double edge=orbit.UntilTerminator;
                     if(light.label!="ECLIPSE" && !grazing && double.IsFinite(edge))
                         light.label=orbit.Daylight?$"DAY BELOW   DARK IN {TimeLeft((float)edge)}":$"NIGHT BELOW   LIGHT IN {TimeLeft((float)edge)}";
-                    p.Text(8,-83,light.label,17,light.tint,false,226);
-                    p.Text(8,-106,OceanWorld.HasAir(OceanWorld.World)?$"AIR STARTS AT {Squall.AtmosphereTop*.001f:0} KM":"NO AIR TO SLOW DOWN IN",17,White,false,226);
+                    p.Text(8,-83,light.label,Swift?24:17,light.tint,false,226,keepHeight:Swift);
+                    p.Text(8,-106,OceanWorld.HasAir(OceanWorld.World)?$"AIR STARTS AT {Squall.AtmosphereTop*.001f:0} KM":"NO AIR TO SLOW DOWN IN",Swift?24:17,White,false,226,keepHeight:Swift);
                 }
             }
             p.Bar(-235,-114,470,1.5f,Grid);

@@ -1175,7 +1175,7 @@ namespace Heliopause
                     {
                         if(!Outside) return LeaveShip();
                         return box.Leaving?"Wait for the box to come down.":
-                            new QuestStep($"{use}   Let down the ore box.",stage:QuestStage.LowerBox,slot:box.Slot);
+                            new QuestStep("Let down the ore box.",stage:QuestStage.LowerBox,slot:box.Slot);
                     }
                     QuestStep Load()
                     {

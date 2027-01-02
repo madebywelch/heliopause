@@ -100,7 +100,7 @@ namespace Heliopause
             string detailLine;
             if(full) detailLine="Make room in Bars out";
             else if(shortfall) detailLine=HomeField.PowerTip(kit.LockerSite,game.Creative);
-            else if(!state.Running || kw<=0) detailLine="Starts when loaded";
+            else if(!state.Running || kw<=0) detailLine=active?"Batch loaded":"Loaded. Starts automatically.";
             else
             {
                 if(ovenInput.recipe!=recipe)

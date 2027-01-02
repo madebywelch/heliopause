@@ -1275,6 +1275,7 @@
                     // Divide out that weight so the two sand layers crossfade once.
                     float mark = .85*vein.marked;
                     float3 regional;
+                    float3 cutRock = albedo;
                     float regionalFog = 1-exp(-min(36,seaFog*seaFog));
                     slope = ground>.5 ? slope : float3(1,0,0);
                     [branch] if (Highland(_WorldVariant))
@@ -1282,15 +1283,27 @@
                         float dry;
                         float eye = max(.03,_SeaDistance+AirTangent(_WorldSpaceCameraPos).y);
                         regionalFog = HighlandFog(eye,local.y,seaFog,dry);
-                        fog = lerp(1-exp(-min(36,seaFog*seaFog*.5041)),regionalFog,blend);
                         upland.height = local.y;
+                        // A distant cut exposes the same hillside under the lip.
+                        // Sample its colour with the original slope, keeping the
+                        // broken face for light and the cut grain for loose stones.
+                        // The close pass still dominates at flight height. Fade
+                        // its pale stone and sky reflection together at the lip.
+                        // A mineral stain can cover a hillside without exposing ore.
+                        float rim = (1-smoothstep(1,4,abs(i.ground.x)))
+                            *(1-i.ground.w)*(1-vein.bare)*step(0,i.ground.y);
+                        blend = max(blend,rim*cutShare*smoothstep(24,85,dist));
+                        fog = lerp(1-exp(-min(36,seaFog*seaFog*.5041)),regionalFog,blend);
+                        slope = lerp(slope,normalize(float3(-upland.slope.x,1,-upland.slope.y)),rim*cutShare);
                         regional = UplandRock(ArcPoint(seaUV),footprint,seaUV,slope,upland,false,distantSand,float4(fern,fernCover));
+                        float grain = .65+.55*saturate(dot(albedo,float3(2,3,1)));
+                        cutRock = lerp(albedo,regional*grain,rim);
                     }
                     else regional = RegionalRock(local.y,footprint,seaUV,slope,false,regionalSand/max(.15,1-mark));
                     if (island<.5 && ground<.5) regional*=.54;
                     regional = lerp(regional,albedo,mark);
                     float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);
-                    regional = lerp(lerp(regional,lerp(scar.rgb,albedo,vein.bare),scar.a),albedo,cutShare);
+                    regional = lerp(lerp(regional,lerp(scar.rgb,albedo,vein.bare),scar.a),cutRock,cutShare);
                     if (!Highland(_WorldVariant)) regional = lerp(regional,fern,fernCover);
                     // The last contact triangles share the light from the
                     // hill map with the range mesh that continues them.
