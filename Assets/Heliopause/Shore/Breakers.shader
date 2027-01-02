@@ -61,6 +61,7 @@ Shader "Heliopause/Breakers"
             #include "DeckSheet.hlsl"
             TEXTURE2D(_MarineLayer); SAMPLER(sampler_MarineLayer);
             float4 _FlightPosition, _SeaMinerals, _GroundObserver;
+            float4 _PlungeFrame; // local origin, upstream direction divided by falls scale
 
             #include "GroundRings.hlsl"
 
@@ -274,6 +275,27 @@ Shader "Heliopause/Breakers"
                 #endif
                 float jets = saturate(-wake.w*2.3);
                 float churn = saturate(.24*abs(wake.y)+wake.z);
+                float3 v = TransformWorldToObjectDir(GetWorldSpaceNormalizeViewDir(i.pos));
+                // WaterSlope spans two four-metre cells. A sample above the
+                // sill can tilt the reflection several triangles into the
+                // level pool. Use Relief's flat stage below z = -3, fading
+                // back to the river before the carved reach ends at 18 by 20.
+                if (river && any(_PlungeFrame.zw != 0))
+                {
+                    float2 delta = i.seaUV-_PlungeFrame.xy;
+                    float x = dot(delta,float2(_PlungeFrame.w,-_PlungeFrame.z));
+                    float z = dot(delta,_PlungeFrame.zw);
+                    float pool = (1-smoothstep(12,18,abs(x)))*smoothstep(-20,-14,z)
+                               * (1-smoothstep(-5,-3,z));
+                    i.gradient *= 1-pool;
+                    // A tilted bank triangle also changes ddx/ddy of seaUV
+                    // abruptly. Project the neighbouring view rays onto a
+                    // horizontal plane at this hit for the ripple filter.
+                    float3 dx = ddx(v), dy = ddy(v);
+                    float2 raySlope = v.xz * (v.y < 0 ? -1 : 1) / max(.001,abs(v.y));
+                    float flatPixel = dist*max(length(dx.xz-raySlope*dx.y),length(dy.xz-raySlope*dy.y));
+                    pixel = lerp(pixel,flatPixel,pool);
+                }
                 float3 wave = float3(elevation,i.gradient+lift);
                 // Close to the hull preserve the simulation, including its wake.
                 // Farther out replace the coarse grid's interpolated slopes.
@@ -316,7 +338,6 @@ Shader "Heliopause/Breakers"
                     float2 splash = (Rings(q*4,_SeaWind.xz)+Rings(q.yx*5+12.3,_SeaWind.xz))*_RainAmount*(1-smoothstep(4,16,dist));
                     skin.n = normalize(skin.n+float3(splash.x,0,splash.y)*1.1);
                 }
-                float3 v = TransformWorldToObjectDir(GetWorldSpaceNormalizeViewDir(i.pos));
                 // A facet that faces away is hidden by its own crest.
                 skin.n = normalize(skin.n+v*max(0,.08-dot(skin.n,v)));
                 float3 r = reflect(-v,skin.n);

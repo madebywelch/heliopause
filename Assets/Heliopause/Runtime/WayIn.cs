@@ -28,29 +28,39 @@ namespace Heliopause
         {
             const BindingFlags flags=BindingFlags.DeclaredOnly|BindingFlags.Instance|BindingFlags.Static|
                 BindingFlags.Public|BindingFlags.NonPublic;
+            bool windows=Application.platform==RuntimePlatform.WindowsPlayer;
             compiled=0;
             code=Task.Run(()=>
             {
-                var found=new System.Collections.Generic.List<RuntimeMethodHandle>(20000);
+                var first=new System.Collections.Generic.List<RuntimeMethodHandle>();
+                var rest=new System.Collections.Generic.List<RuntimeMethodHandle>(20000);
                 foreach(var type in typeof(WayIn).Assembly.GetTypes())
                 {
                     if(type.ContainsGenericParameters) continue;
+                    // A quick Windows start may only reach part of the list.
+                    // Keep walk, dig and placement together ahead of the rest.
+                    var found=windows && (type==typeof(Footing) || type==typeof(Footfalls) ||
+                        type==typeof(GravityMotor) || type==typeof(SoilMotor) ||
+                        type==typeof(GroundTool) || type==typeof(GroundJudge) || type==typeof(GroundStream) ||
+                        type==typeof(MoverRig) || type==typeof(HeldTools) ||
+                        type==typeof(HomeBuild) || type==typeof(HomeAim)) ? first : rest;
                     foreach(var method in type.GetMethods(flags))
                         if(!method.ContainsGenericParameters && !method.IsAbstract) found.Add(method.MethodHandle);
                     foreach(var maker in type.GetConstructors(flags))
                         if(!maker.IsStatic) found.Add(maker.MethodHandle);
                 }
-                return found.ToArray();
+                if(first.Count==0) return rest.ToArray();
+                first.AddRange(rest);
+                return first.ToArray();
             });
         }
 
-        internal static void Compile(double seconds)
+        internal static void CompileUntil(double end)
         {
-            if(code==null || !code.IsCompleted) return;
+            if(code==null || !code.IsCompleted || Time.realtimeSinceStartupAsDouble>=end) return;
             try
             {
                 var methods=code.Result;
-                double end=Time.realtimeSinceStartupAsDouble+seconds;
                 while(compiled<methods.Length && Time.realtimeSinceStartupAsDouble<end) methods[compiled++].GetFunctionPointer();
                 if(compiled<methods.Length) return;
                 Debug.Log(FormattableString.Invariant($"Compiled {compiled} methods by {Time.realtimeSinceStartup:F1} s"));
@@ -59,7 +69,7 @@ namespace Heliopause
             code=null;
         }
 #else
-        internal static void Compile(double seconds) { }
+        internal static void CompileUntil(double end) { }
 #endif
 
         internal enum Step { Flight, Ship, Ground, Plants, Animals, Shaders, Sounds, Sky, Cabin }
@@ -587,7 +597,7 @@ namespace Heliopause
             if(Lost) throw new InvalidOperationException("The ship was lost before the pilot arrived.");
             way.Settling+=dt;
             way.Frames++;
-            WayIn.Compile(.012);
+            WayIn.CompileUntil(Time.realtimeSinceStartupAsDouble+.012);
             // Unpack the tracks and synthesize the four loops on separate
             // covered frames. Neither belongs on the first robot placement.
             if(way.Frames==1) RobotKit.Load();

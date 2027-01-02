@@ -93,6 +93,10 @@ name = "hosts"
 required-features = ["sample"]
 
 [[test]]
+name = "whole_pack"
+required-features = ["sample"]
+
+[[test]]
 name = "storm"
 required-features = ["sample"]
 

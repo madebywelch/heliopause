@@ -34,6 +34,8 @@ namespace Heliopause
         int world=-1;
 
         internal float Hopper => hopper;
+        internal void PackSoil(Inventory pack,float dt) =>
+            pack.PackSoil(ref hopper,dt,GroundLog.Guest?GroundLog.Network:null);
         // The canister, as it looks right now.
         internal float Level => Mathf.Clamp01(seen/Full);
         internal double2 Place => new(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
@@ -182,6 +184,8 @@ namespace Heliopause
             Answer(got,kind,request);
         }
 
+        // Fallen crumbs follow their parent judgment before the next stroke.
+        double3? receiptContact;
         void Answer(in GroundJudge.Yield got,GroundKind kind,uint request=0)
         {
             bool block=false;
@@ -189,11 +193,13 @@ namespace Heliopause
             {
                 // Answers come in the order of the questions. When nothing came of
                 // one, nobody else will ever hear of it.
+                receiptContact=null;
                 int index=owed.FindIndex(stroke=>stroke.request==request);
                 if(index>=0)
                 {
                     var one=owed[index];
                     owed.RemoveAt(index);
+                    receiptContact=one.contact;
                     block=one.change.Block;
                     // A guest may hear about a new floor before seeing it.
                     if(got.refusal==GroundJudge.FloorRefusal && one.change.Filter==Matter.Soil)
@@ -225,10 +231,10 @@ namespace Heliopause
                 // A whole stone never goes into the fractional seam tally,
                 // even for poor gold that would count as dust in a soil cut.
                 var lump=Heliopause.Stuff.Lump(got.best,got.grade);
-                game.Goods.Flight.CatchBlock(lump);
-                if(got.ore>1.5f*IslandStream.OreBlock.Lump) game.Goods.Flight.CatchBlock(lump);
+                game.Goods.Flight.CatchBlock(lump,receiptContact.Value);
+                if(got.ore>1.5f*IslandStream.OreBlock.Lump) game.Goods.Flight.CatchBlock(lump,receiptContact.Value);
             }
-            else if(got.ore>.01f && !game.Goods.Found(got) && !GroundJudge.Dusty(got)) Said?.Invoke(FormattableString.Invariant($"{Crafting.Plain(got.best)} {got.ore:0.00} m³ · {100*got.grade:0}%"));
+            else if(got.ore>.01f && !game.Goods.Found(got,receiptContact) && !GroundJudge.Dusty(got)) Said?.Invoke(FormattableString.Invariant($"{Crafting.Plain(got.best)} {got.ore:0.00} m³ · {100*got.grade:0}%"));
             if(kind==GroundKind.Dig && got.soil+got.rock+got.spoil>0 && hopper>=Full) Hint("Canister full. Extra earth is lost");
         }
 

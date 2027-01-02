@@ -96,7 +96,7 @@ namespace Heliopause
             // HELIOPAUSE_SAVE_ROOT to continue the quest in the next run.
             if(Only=="restart" || Only=="home-quest" && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")))
                 Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",Path.Combine(Folder,"profile"));
-            if(Only is "quest-first-iron" or "quest-fifty" or "claw-progress" or "claw-screens" or "claw-upgrade" or "home-first-iron" or "home-level" or "home-iron-tick" or "home-crate-opening" or "power-shelter-cable" or "power-shelter-stow" or "home-graphite-helm" or "home-swift-boarding" or "vesper-bay" or "vesper-water" or "vesper-water-cost") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
+            if(Only is "quest-first-iron" or "quest-fifty" or "claw-progress" or "claw-screens" or "claw-upgrade" or "home-first-iron" or "home-level" or "home-iron-tick" or "home-crate-opening" or "power-shelter-cable" or "power-shelter-clips" or "power-shelter-stow" or "home-graphite-helm" or "home-swift-boarding" or "vesper-bay" or "vesper-water" or "vesper-water-cost") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
             if(Only=="river-mountains")
             {
                 ReliefMap.NewFlight=2;
@@ -3558,6 +3558,20 @@ namespace Heliopause
             var light=-RenderSettings.sun.transform.forward;
             float sunward=Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg;
             if(Wished!=Only) { Strip(game.suit,Outfit.None); Strip(game.pilot,Outfit.None); }
+
+            if(Only is "power-shelter-clips" or "printer-tip")
+            {
+                var low=FlightSettings.Parse(game.Settings.Write());
+                low.Choose("Low");
+                low.size=1;
+                low.music=0;
+                low.Revision++;
+                game.Settings=low;
+                PictureOptions.Forced=true;
+                yield return Frames(3);
+                PictureOptions.Forced=false;
+                Debug.Log($"LOOK {Only} {low.preset} on {SystemInfo.graphicsDeviceName} {game.eyes.pixelWidth}x{game.eyes.pixelHeight}");
+            }
 
             // Registered names take precedence over legacy families such as "swift".
             if(HasRegisteredView(Only))

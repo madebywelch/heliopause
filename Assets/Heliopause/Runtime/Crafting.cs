@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
+using Unity.Mathematics;
 using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
@@ -33,12 +34,12 @@ namespace Heliopause
         internal OreFlight Flight => flight??=new OreFlight(game) { Landed=item => { if(!held.Contains(item)) Tell(item); } };
         // Before taking a snapshot of the flight.
         internal void Settle() => flight?.Settle();
-        internal bool Found(in GroundJudge.Yield got)
+        internal bool Found(in GroundJudge.Yield got,double3? contact=null)
         {
             if(!Useful(got)) return false;
             // GroundTool records a claw catch before it credits this bite.
             var receipt=game.Cutter.ClawContact;
-            Break(got.best,got.grade,got.ore,receipt.Serial!=lastReceipt && receipt.PieceOre==got.best);
+            Break(got.best,got.grade,got.ore,contact,receipt.Serial!=lastReceipt && receipt.PieceOre==got.best);
             lastReceipt=receipt.Serial;
             return true;
         }
@@ -72,10 +73,10 @@ namespace Heliopause
                 return;
             }
             if(got.ore<=.01f || !Useful(got)) return;
-            Break(got.best,got.grade,got.ore,recovered:into);
+            Break(got.best,got.grade,got.ore,null,recovered:into);
         }
 
-        void Break(Matter ore,float grade,float volume,bool caught=false,List<ItemStack> recovered=null)
+        void Break(Matter ore,float grade,float volume,double3? contact,bool caught=false,List<ItemStack> recovered=null)
         {
             int n=0;
             ref var cut=ref cuts[(int)ore];
@@ -85,7 +86,7 @@ namespace Heliopause
             {
                 double mean=cut.assay/cut.volume;
                 var lump=Stuff.Lump(ore,(float)mean);
-                if(recovered==null) Flight.Offer(lump,caught);
+                if(recovered==null) Flight.Offer(lump,caught,contact);
                 else if(n++<OreFlight.Waiting) recovered.Add(lump);
                 cut.volume-=Face;
                 cut.assay=cut.volume*mean;
@@ -98,7 +99,7 @@ namespace Heliopause
         const float Chips=.8f; // A second
         internal void Chip(Matter ore,float grade,float dt)
         {
-            if(ore!=Matter.Air && Smelt.Uses(ore) && (ore!=Matter.Gold || grade>=2*GroundJudge.Dust)) Break(ore,grade,Chips*dt*Face);
+            if(ore!=Matter.Air && Smelt.Uses(ore) && (ore!=Matter.Gold || grade>=2*GroundJudge.Dust)) Break(ore,grade,Chips*dt*Face,game.Cutter.CutPoint);
         }
 
         // -------------------------------------------------------- learning
@@ -280,16 +281,15 @@ namespace Heliopause
             return source;
         }
 
-        void SpendBlocks(int count)
+        internal static void SpendBlocks(HomeLedger ledger,int peer,ItemStore pack,int count)
         {
-            var ledger=game.Home.Ledger;
-            int left=ledger.Stock(game.FreightPeer)-count;
+            int left=ledger.Stock(peer)-count;
             while(left<0)
             {
-                game.Pack.Store.Take(Tool.Kit);
+                pack.Take(Tool.Kit);
                 left+=Items.KitKg;
             }
-            ledger.Provision(game.FreightPeer,left);
+            ledger.Provision(peer,left);
         }
 
         internal bool Affords(in Print row)
@@ -312,7 +312,7 @@ namespace Heliopause
             {
                 if(game.Crew is { Active:true, IsHost:false } crew)
                     return crew.Get<CrewHomes>().BuyPrint(index+1);
-                SpendBlocks(row.Blocks);
+                SpendBlocks(game.Home.Ledger,game.FreightPeer,game.Pack.Store,row.Blocks);
             }
             drained=0;
             if(!game.Creative && row.OilGrams>0)
@@ -557,6 +557,7 @@ namespace Heliopause
         // The machine stands in whichever ship this pilot is in or beside.
         Transform root;
         internal Transform Machine => root;
+        internal Transform SwiftScreen => fitted==ShipType.Swift ? model?.LitScreen : null;
         MakerPrinter model;
         ShipType fitted;
         void Present(float dt)
@@ -571,7 +572,7 @@ namespace Heliopause
                 if(!MakerPlaces.Of(fitted,out var pose)) return;
                 root=new GameObject("Ship printer").transform;
                 root.SetPositionAndRotation(pose.position,pose.rotation);
-                var printer=new MakerPrinter(root,MakerPlaces.Canister(fitted));
+                var printer=new MakerPrinter(root,MakerPlaces.Canister(fitted),focused:fitted==ShipType.Swift);
                 if(fitted.PrinterSocket) printer.IntoWall();
                 model=printer;
             }

@@ -11,7 +11,7 @@ export default {
   keywords: ["worlds", "planets", "sand planet", "hottest planet", "Panewort", "Cellarer chimney"],
   order: 1,
   since: "0008",
-  changed: "0313",
+  changed: "0549",
   related: ["home", "cellarer", "soil-hose", "ores", "system", "vesper", "lumen", "rime"],
   summary: "Ochre is the hot desert planet closest to the star.",
   action: "Land after sunset, when a suit can take the heat, and drill for lithium brine.",
@@ -24,16 +24,16 @@ export default {
     {
       // Runtime/FloraPaneShaft.cs (PaneShaft, Bored).
       heading: "Under a Panewort disc",
-      body: "Aim the soil hose beside the disc. Let the sand fall away to expose a silver shaft 45 to 60 cm long with a green cup at its foot. Dig beneath the bed and roots help hold up the roof. Cut the cup to let more green daylight down the shaft.",
+      body: "Choose Dig on the multi-tool and aim beside the disc. Let the sand fall away to expose a silver shaft 45 to 60 cm long with a green cup at its foot. Dig beneath the bed and roots help hold up the roof. Cut the cup to let more green daylight down the shaft.",
       picture: {
         src: "/panewort-shaft.webp",
         alt: "A cut in the sand reveals slender silver shafts with dark green cups at the bottom.",
       },
     },
-    // Runtime/ColonyCellarer.cs (Crumbs, Chimney), HandheldScanner.cs, CellarerCrowd.cs.
+    // Runtime/ColonyCellarer.cs (Crumbs, Chimney), HandheldScanner.cs, CellarerCrowd.cs, HandsTools.cs, ClawRig.cs (ScanGlass).
     {
       heading: "Cellarer towns",
-      body: "Look for pale Cellarers crossing the sand between low, dark rings. The towns stay in place as the weather changes. At dusk, watch for silver Duskflakes rising from the central chimney. Even when the animals hide, their chimneys give away what lies underground. Aim the handheld scanner at the crumbs on a chimney to read the ore and its grade.",
+      body: "Look for pale Cellarers crossing the sand between low, dark rings. The towns stay in place as the weather changes. At dusk, watch for silver Duskflakes rising from the central chimney. Even when the animals hide, their chimneys give away what lies underground. Use Scan on the multi-tool and hold the right mouse button over the crumbs on a chimney to read the ore name and grade.",
       picture: {
         src: "/cellarer-shut.webp",
         alt: "A closed Cellarer entrance with a dark rim on the golden sand.",
@@ -51,15 +51,16 @@ export default {
     {
       // Runtime/Groundwork.cs (GeneratedOverlap), DuneRocks.cs and HomeField.cs.
       heading: "Noon is deadly",
-      body: "Before landing, point at a spot on the star map. “Deadly outside” tells you how soon the air will reach 75 °C or how long the heat will last. In the open at noon you pass out after about two minutes and wake up aboard. Get into shade, water or a powered home. If a dune rock blocks your home, dig it out and place the deck again. For a tunnel, dig into rock. Deep dry sand collapses into an open trench. By sunset the equator is down to 64 °C, which a field suit can bear at the cost of extra air.",
+      body: "Before landing, point at a spot on the star map. “Deadly outside” tells you how soon the air will reach 75 °C or how long the heat will last. At 143 °C in the open, you pass out in a field suit after about two minutes and wake up aboard. Get into shade, water or a powered home. If a dune rock blocks your home, dig it out and place the deck again. For a tunnel, dig into rock. Deep dry sand collapses into an open trench. Wait for the air to cool below the field suit’s upper limit of 50 °C to save suit air.",
       picture: {
         src: "/ochre-day.webp",
         alt: "Yellow gravel and a red mesa on Ochre by day, with Vesper and Cinder in the sky.",
       },
     },
     {
+      // Runtime/Avionics.cs (WX), OchreStorms.cs (Satellite).
       heading: "Six storms, always",
-      body: "Six hurricanes circle the planet, each over 300 km wide with a calm eye. Up to three tornadoes turn around each eye, with winds of up to 108 m/s that can tip a ship over. Check home and shelter walls after a tornado. A hiss means a panel needs sealing foam. The rain is acid and eats hull and suit. Open WX at the helm before you land.",
+      body: "Six hurricanes circle the planet, each over 300 km wide with a calm eye. Up to three tornadoes turn around each eye, with winds of up to 108 m/s that can tip a ship over. Check home and shelter walls after a tornado. A hiss means a panel needs sealing foam. The rain is acid and eats hull and suit. Check WX at the helm before you land.",
       picture: {
         src: "/ochre-dusk.webp",
         alt: "Dusk on Ochre in fair weather, with a red mesa under a brown sky.",

@@ -540,6 +540,56 @@ namespace Heliopause
             finally { Clean(); }
         }
 
+        static void JumpPush(Vector3 start)
+        {
+            Put(start,0);
+            float ease=game.Load.Pace;
+            var thrust=typeof(Footing).GetField("thrust",Hidden);
+            var push=typeof(Footing).GetMethod("PushOn",Hidden);
+            // Exact last tick, short remainder, release and the speed after a roof hit.
+            foreach(var (remaining,held,speed) in new[]{(Tick,true,1f),(Tick/2,true,1f),(Tick/2,false,1f),(Tick/2,true,0f),(Tick/2,true,-1f)})
+            {
+                feet.Plunge(Vector3.zero,speed);
+                thrust.SetValue(feet,remaining);
+                push.Invoke(feet,new object[]{held,true,Tick,1f});
+                float expected=held && speed>0 ? .38f*ease*remaining/.2f : 0;
+                Check((float)thrust.GetValue(feet)==0 && Mathf.Abs(feet.VerticalSpeed-speed-expected)<.00001f,
+                    $"last {remaining:F5} s held {held} rising at {speed} adds {feet.VerticalSpeed-speed:F5} m/s");
+            }
+
+            float gravity=Orbit.GravityAt(game.Altitude), scale=Mathf.Sqrt(gravity/1.8f);
+            Check(OceanWorld.World==0 && game.Outside && !game.InOrbit,$"level Vesper at {gravity:F3} m/s²");
+            foreach(string mode in new[]{"tap","midway","hold"})
+            {
+                float low=float.MaxValue,high=0;
+                foreach(int hz in new[]{30,60,120})
+                {
+                    Put(start,0);
+                    float dt=1f/hz, ground=body.position.y, apex=0, extra=0;
+                    // Release on the nearest input frame to halfway through the push.
+                    int ticks=mode=="tap" ? 0 : mode=="midway" ? Mathf.RoundToInt(.1f*hz/scale) : hz;
+                    int jumps=feet.Jumps, air=0;
+                    float previous=(ticks==0 ? 1.28f : 1.42f)*scale*Mathf.Sqrt(ease);
+                    for(int i=0;i<3*hz;i++)
+                    {
+                        feet.Walk(Vector3.zero,false,i==0 || air==2,false,dt,true,air<ticks);
+                        if(feet.Jumps==jumps) continue;
+                        if(feet.Grounded) break;
+                        extra+=feet.VerticalSpeed-previous+gravity*dt;
+                        previous=feet.VerticalSpeed;
+                        apex=Mathf.Max(apex,body.position.y-ground);
+                        air++;
+                    }
+                    float expected=.38f*scale*ease*Mathf.Min(1,ticks*dt*scale/.2f);
+                    Check(air>2 && feet.Grounded && feet.Jumps==jumps+1 && Mathf.Abs(extra-expected)<.001f,
+                        $"{mode} {hz} Hz extra {extra:F5} of {expected:F5} m/s, apex {apex:F4} m, jumps {feet.Jumps-jumps}");
+                    low=Mathf.Min(low,apex);
+                    high=Mathf.Max(high,apex);
+                }
+                Say($"{mode} apex spread {(high-low)*1000:F1} mm");
+            }
+        }
+
         // Runs one way and presses jump again and again before every landing. Each
         // flight goes where he runs, and no farther aside than after a single press.
         static void Hops()
@@ -571,6 +621,7 @@ namespace Heliopause
                     }
                     Physics.SyncTransforms();
                     var up=frame*Vector3.up;
+                    if(grade==0 && tilt==0 && !dug) JumpPush(o+up*.08f);
                     foreach(int rate in new[]{30,60,120})
                     {
                         float worst=0, first=0, kept=1;

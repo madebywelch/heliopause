@@ -22,6 +22,7 @@ namespace Heliopause
             Absence();
             ServerHour();
             WaitingOrders();
+            FurnacePower();
             FurnaceDay();
             Nights();
             StoredMelt();
@@ -351,6 +352,66 @@ namespace Heliopause
             var there=new HomeSky(spot,500,7000);
             OceanWorld.World=was;
             Check(here.Wind==there.Wind && here.Cover==there.Cover && here.Density==there.Density,"a home on another world has its own weather");
+        }
+
+        static void FurnacePower()
+        {
+            var hill=new Hill();
+            var ledger=Built(hill,out var site);
+            Check(Fit(ledger,hill,site,HomeKind.Furnace,Vector3.zero)==HomeRefusal.None,"an empty furnace for the power quest");
+            var grid=site.Power;
+            const int power=1<<(int)Quest.Power;
+            bool Earned() => (ledger.Workshop&power)!=0;
+            void Step(double sun)
+            {
+                grid.Step(1,sun,0,Quietly,site.Cable.Lever);
+                Furnaces.Run(site,true,1);
+            }
+            site.Cable.Ship=0;
+            site.Cable.Lever=HomeLever.FromShip;
+            ledger.CheckPower(site);
+            Check(!Earned(),"the plug alone earns nothing");
+            Step(0);
+            var flat=new PowerSupply();
+            flat.Tick(3600*10,2000,false,0,0);
+            grid.Book(flat.Give(grid.Want(1,.1)));
+            Step(Quietly.Air);
+            Check(!Earned() && HomeField.Cold(site),"a flat Swift and sunlight spent on air leave the coil cold");
+            Step(0);
+            grid.Book(new PowerSupply().Give(grid.Want(1,.1)));
+            Step(0);
+            Check(Earned() && !HomeField.Cold(site) && grid.Now.Heat==0,"Swift feeds an empty furnace before the first ore");
+            site.Cable=HomeCable.Reeled;
+            grid.Unplug();
+            Step(Quietly.Air+Quietly.Lights);
+            ledger.CheckWorkshop(site,restoring:true);
+            Check(Earned() && HomeField.Cold(site),"a returning pilot keeps Power when only room loads are covered");
+
+            var reading=new CrewHomes.PowerReading();
+            reading.Read(site,0,0);
+            var before=reading.Packet(grid);
+            Step(Quietly.Air+Quietly.Lights+.0001);
+            reading.Read(site,0,0);
+            Check(!reading.Same(before,grid),"guests hear when even a small surplus reaches the coil");
+
+            ledger.Workshop&=~power;
+            grid.Batteries.Add(new HomePower.Store { Id=2, Charge=HomePower.Battery*HomePower.Keep });
+            Step(Quietly.Air+Quietly.Lights);
+            Check(!Earned() && HomeField.Cold(site),"the protected quarter cannot start a melt");
+            grid.Set(2,true,4);
+            Step(0);
+            Check(Earned() && !HomeField.Cold(site) && grid.Now.Heat==0,"the bank above reserve powers an empty furnace");
+
+            grid.Batteries.Clear();
+            var tray=site.Lockers[1];
+            tray.Add(Stuff.Lump(Matter.Graphite,.6f));
+            tray.Add(Stuff.Lump(Matter.Iron,.9f));
+            var load=Quietly;
+            load.Heat=Furnaces.Load(site,1);
+            grid.Step(1,load.Air+load.Lights+.5,0,load);
+            Furnaces.Run(site,false,1);
+            var state=Furnaces.Of(site,1).State;
+            Check(!HomeField.Cold(site) && state.Done>0 && !state.Starved,"half a kilowatt really melts steel");
         }
 
         static void FurnaceDay()

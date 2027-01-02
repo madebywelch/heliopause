@@ -33,8 +33,10 @@ namespace Heliopause
         readonly string[] drafts={"","","",""};
         readonly List<string> own=new();
         ChatPace near,wide;
-        string lastWide;
-        double lastWideAt=double.NegativeInfinity;
+        // Keep the previous line until the host accepts its successor. Silence
+        // leaves a send uncertain. Pacing bounds this list to a minute of sends.
+        const double RepeatFor=60;
+        readonly List<(string text,double at,int number)> recentWide=new();
         // Text taken along by Tab. Held: it is the text on screen.
         string carried;
         int home;
@@ -210,20 +212,42 @@ namespace Heliopause
             if(text.Length==0) { empty=true; return null; }
             string name=ChatText.Names[Channel];
             bool global=Channel==ChatText.Global;
+            while(recentWide.Count>0 && now-recentWide[0].at>=RepeatFor) recentWide.RemoveAt(0);
             double wait=global?wide.Wait(now,ChatPace.Wide,every):near.Wait(now,ChatPace.Close,ChatPace.CloseEvery);
             Note=hidden ? $"You have hidden {name}. Show it again before you write there." :
                 global && off ? "The host has switched Global off." :
                 listeners==0 ? "Nobody would hear this. Your text stays here." :
                 wait>0 ? Slow(Channel,(int)Math.Ceiling(wait),every) :
-                global && text==lastWide && now-lastWideAt<60 ? "You just said that." : "";
+                global && recentWide.Count>0 && text==recentWide[^1].text ? "You just said that." : "";
             if(Note.Length!=0) return null;
-            if(global) { wide.Take(now,every); lastWide=text; lastWideAt=now; }
+            if(global) { wide.Take(now,every); recentWide.Add((text,now,-1)); }
             else near.Take(now,ChatPace.CloseEvery);
             Leave();
             Remember(text);
             Put("");
             late="";
             return text;
+        }
+
+        // CrewChat assigns the wire number immediately after Send.
+        internal void NumberGlobal(string text,int number)
+        {
+            if(recentWide.Count==0) return;
+            var last=recentWide[^1];
+            if(last.number<0 && last.text==text) recentWide[^1]=(text,last.at,number);
+        }
+
+        internal void Answer(in ChatWire.Receipt receipt,int channel,string text,double every)
+        {
+            if(channel==ChatText.Global)
+                for(int i=recentWide.Count-1;i>=0;i--)
+                {
+                    if(recentWide[i].number!=receipt.Number) continue;
+                    if(receipt.Result==ChatResult.Said) recentWide.RemoveRange(0,i);
+                    else recentWide.RemoveAt(i);
+                    break;
+                }
+            if(receipt.Result!=ChatResult.Said) Return(channel,text,Reason(receipt,channel,every));
         }
 
         static string Slow(int channel,int wait,double every) => channel==ChatText.Global ?

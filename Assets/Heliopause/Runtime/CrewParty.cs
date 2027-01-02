@@ -57,6 +57,9 @@ namespace Heliopause
 
             var target = Find(pilots, peer);
             if (target == null) return CrewAnswer.Gone;
+            // A held seat preserves existing commitments, but its last frame cannot start a new one.
+            if ((actor.Away || target.Away) && action is CrewAction.Invite or CrewAction.Accept or CrewAction.Board)
+                return CrewAnswer.Gone;
             switch (action)
             {
                 case CrewAction.Invite:

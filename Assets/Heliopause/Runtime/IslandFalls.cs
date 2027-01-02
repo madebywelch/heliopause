@@ -8,6 +8,7 @@ namespace Heliopause
 {
     sealed partial class IslandStream
     {
+        static readonly int PlungeFrame = Shader.PropertyToID("_PlungeFrame");
         CragShapes riverStone;
         Material wetStone, whiteWater;
         Transform staircase;
@@ -21,6 +22,7 @@ namespace Heliopause
         {
             if(!OceanWorld.RiverTree(OceanWorld.World))
             {
+                Shader.SetGlobalVector(PlungeFrame,Vector4.zero);
                 if(staircase) ClearFalls();
                 return;
             }
@@ -44,9 +46,16 @@ namespace Heliopause
             }
             var next=nearbyFalls;
             if(staircase && !currentFalls.centre.Equals(next.centre)) ClearFalls();
-            if(next.centre.w==0) return;
+            if(next.centre.w==0)
+            {
+                Shader.SetGlobalVector(PlungeFrame,Vector4.zero);
+                return;
+            }
             var origin=next.Origin;
             var offset=new Vector2((float)(origin.x-east),(float)RiverFalls.Wrap(origin.y-north,OceanWorld.Radius));
+            // Same local metres as the river after it subtracts _FloorOrigin.
+            var axis=next.Heading/next.centre.w;
+            Shader.SetGlobalVector(PlungeFrame,new Vector4(offset.x,offset.y,axis.x,axis.y));
             float nearest=(offset-observerOffset).sqrMagnitude;
             if(!staircase)
             {
@@ -84,6 +93,7 @@ namespace Heliopause
 
         void DisposeFalls()
         {
+            Shader.SetGlobalVector(PlungeFrame,Vector4.zero);
             ClearFalls();
             riverStone?.Dispose();
             Object.Destroy(wetStone);

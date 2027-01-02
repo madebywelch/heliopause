@@ -25,6 +25,7 @@ namespace Heliopause
             Limits();
             Loss();
             Drafts();
+            GlobalRetry();
             Keys();
         }
 
@@ -469,6 +470,69 @@ namespace Heliopause
             c.Typed("one",3); Send(c,1); c.Typed("two",3); Send(c,1); c.Typed("three",5); Send(c,1); c.Typed("four",4);
             verify(Send(c,1)==null || c.Text=="" ,"limits are counted while writing");
             verify(c.Note.Contains("Too fast. Ready in") && c.Text=="four","too fast keeps the text and says how long");
+        }
+
+        static void GlobalRetry()
+        {
+            var room=new Room("Pilot A","Pilot B") { Now=1000 };
+            var c=new ChatComposer();
+            const double every=ChatPace.WideEvery;
+            string SendGlobal(int number)
+            {
+                string text=c.Send(1,false,!room.Hall.GlobalOn,every,room.Now,out _);
+                if(text!=null) c.NumberGlobal(text,number);
+                return text;
+            }
+
+            c.Begin(G);
+            c.Typed("ready",5);
+            string first=SendGlobal(1);
+            c.Close();
+            room.Hall.GlobalOn=false;
+            var off=room.Say(0,G,first,1);
+            c.Answer(off,G,first,every);
+            c.Begin(G);
+            verify(off.Result==ChatResult.Off && room.Given.Count==0 && c.Text=="ready" &&
+                c.Note=="The host has switched Global off.","Global switched off in flight returns the line and reason");
+            room.Hall.GlobalOn=true;
+            room.Now+=every;
+            room.Tick();
+            verify(room.Given.Count==0 && c.Text=="ready","switching Global on leaves sending to the pilot");
+            string retry=SendGlobal(2);
+            verify(retry=="ready","the refused line can be sent again before a minute passes");
+            if(retry==null) return;
+            var sent=room.Say(0,G,retry,2);
+            c.Answer(sent,G,retry,every);
+            verify(sent.Result==ChatResult.Said && room.Given.Count==1 && room.Given[0].reader==1 &&
+                room.Given[0].line.Text==retry,"the manual retry reaches the other pilot once");
+
+            // Refusing a different line must expose the last confirmed one again.
+            c.Typed("later",5);
+            string later=SendGlobal(3);
+            room.Hall.GlobalOn=false;
+            off=room.Say(0,G,later,3);
+            c.Answer(off,G,later,every);
+            room.Hall.GlobalOn=true;
+            verify(SendGlobal(4)==null && c.Note.Contains("Ready in"),"a refusal does not refund pacing");
+            room.Now+=every;
+            c.Typed("ready",5);
+            verify(SendGlobal(4)==null && c.Note=="You just said that.","the confirmed line is still a repeat");
+
+            room.Now+=every;
+            c.Typed("first",5);
+            string older=SendGlobal(4);
+            room.Hall.GlobalOn=false;
+            off=room.Say(0,G,older,4);
+            room.Hall.GlobalOn=true;
+            c.Typed("second",6);
+            string newer=SendGlobal(5);
+            c.Typed("draft",5);
+            c.Answer(off,G,older,every);
+            verify(c.Text=="draft" && c.Note.Contains("under Up"),"a late refusal leaves the active draft alone");
+            room.Now+=every;
+            c.Typed("second",6);
+            verify(newer=="second" && SendGlobal(6)==null && c.Note=="You just said that.",
+                "an older refusal cannot clear a newer send whose receipt is missing");
         }
 
         static void Keys()

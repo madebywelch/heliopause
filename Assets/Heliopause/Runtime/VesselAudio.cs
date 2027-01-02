@@ -380,7 +380,7 @@ namespace Heliopause
         {
             if(!Listening || !packHit) return;
             packContact=Time.unscaledTime;
-            pack.Strike(packHit,.43f*game.Settings.cues*Others);
+            pack.Strike(packHit,.43f*game.Settings.steps*Others);
         }
         // Suppressed receipts still belong to the run. Only a break in earning
         // brings back the first tick's full level.

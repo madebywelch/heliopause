@@ -8,9 +8,10 @@ export default {
   name: "Builder robot",
   keywords: ["construction bot", "builder drone", "red light"],
   since: "0111",
-  changed: "0477",
+  changed: "0549",
   hero: photos.builder,
-  summary: "A builder robot hauls steel, closes frames and lays landing pads.",
+  summary:
+    "The builder robot with the cream arm and blade hauls steel, closes frames and lays landing pads.",
   action:
     "Draw the room. With the Builder, hold Q and choose Robot on the Yard page. Place it near an outside wall.",
   facts: [

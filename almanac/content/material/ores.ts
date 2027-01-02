@@ -22,7 +22,7 @@ export default {
   name: "Ores",
   since: "0070",
   // Runtime/Items.cs (Field monocular), Substance.cs (Print.Name).
-  changed: "0544",
+  changed: "0550",
   related: [
     "cellarer",
     "soil-hose",
@@ -137,7 +137,7 @@ export default {
     {
       // Shore/Outcrop.hlsl, Shards.cs, Strata.hlsl.
       heading: "Iron or copper?",
-      body: "Follow rust uphill to Banded iron. Its red and grey layers wrap around chipped edges. Copper ore has a bright green and blue crust that stands out from a distance.",
+      body: "Follow rust uphill to Banded iron. Its red and grey layers wrap around chipped edges. Freshly cut Graphite has broad silver folds. Copper ore has a bright green and blue crust that stands out from a distance.",
       picture: {
         src: "/0522-iron.webp",
         alt: "Red and grey bands wrap around the chipped edges of an iron outcrop above the sea.",
@@ -146,7 +146,7 @@ export default {
     {
       // Shore/Shards.cs and Outcrop.hlsl.
       heading: "Loose copper",
-      body: "Look for green crust and flecks of blue on the chipped faces of loose Copper. Follow the pieces uphill to the outcrop.",
+      body: "Look for crossing green and blue seams on loose Copper. Follow the pieces uphill to the outcrop.",
       picture: {
         src: "/0544-copper.webp",
         alt: "A loose copper stone with bright green and blue patches on its broken faces.",
@@ -193,9 +193,9 @@ export default {
     },
     // Runtime/GroundStream.cs (Iron, Jasper, Hematite), FreightBoard.cs (IronOrder).
     {
-      // GroundOre.cs (TargetEdge, FollowOre), GroundHand.cs (heldDig), Groundwork.cs (LooseOre).
+      // GroundOre.cs (TargetEdge, FollowOre), GroundHand.cs (heldDig, Heat, CoolTime), Groundwork.cs (LooseOre).
       heading: "Out of the rock",
-      body: "In Dig, hold the left mouse button or R2 on exposed ore. If the scanner reads “Copper” through soil, keep digging at the same spot. Keep holding as the hole opens. The beam tries the rock you aim at first. At Swift’s quest marks it can then catch exposed ore along the rim. If you dig under a loose stone, it falls to the floor of the pit. Aim at the stone to collect it. At the edge of a scanned graphite deposit, aim at the exposed dark rock. If the tool says “Too close”, step back. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge towards your multi-tool. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
+      body: "In Dig, hold the left mouse button or R2 on exposed ore. If the scanner reads “Copper” through soil, keep digging at the same spot. Keep holding if the tool glows and pauses. It resumes after two seconds. The beam tries the rock you aim at first. At Swift’s quest marks it can then catch exposed ore along the rim. If you dig under a loose stone, it falls to the floor of the pit. Aim at the stone to collect it. At the edge of a scanned graphite deposit, aim at the exposed dark rock. If the tool says “Too close”, step back. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge towards your multi-tool. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
       picture: {
         src: "/hose-iron.webp",
         alt: "Red and grey chips fly from the bands of an iron deposit into the soil hose.",

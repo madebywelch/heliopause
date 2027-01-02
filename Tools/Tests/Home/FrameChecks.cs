@@ -10,7 +10,7 @@ namespace Heliopause
     // on one house, and what a look means. Failures come first.
     public static partial class HomeChecks
     {
-        static void Frames() => All(PaidPad,RunsOut,PackBuilding,Bars,Fittings,Halfway,Meanwhile,BuiltOn,OpenSteel,RoomRuns,RoomRetry,Redrawn,Openings,Asks,Looks,Meant,Mixed,Large,Before0060);
+        static void Frames() => All(PaidPad,RunsOut,PackBuilding,Bars,Fittings,FurnacePlacement,Halfway,Meanwhile,BuiltOn,OpenSteel,RoomRuns,RoomRetry,Redrawn,Openings,Asks,Looks,Meant,Mixed,Large,Before0060);
 
         const byte Steel=HomePart.Frame;
         static HomeRefusal Lay(HomeLedger ledger,IHomeWorld world,HomeSite site,IEnumerable<HomeWish> run,int peer=0) =>
@@ -307,6 +307,31 @@ namespace Heliopause
             Check(Send(second)==HomeRefusal.None && !site.Fittings[bay].Solo && Blocks()==stock-200 && ship.Empty && Kg()==all,"with steel it costs the same again");
             Check(Send(new HomeEdit { Action=HomeAction.Remove, Fitting=bay, Found=HomeKind.Charger })==HomeRefusal.None && Blocks()==stock &&
                 pack.Holds(Inventory.Tool.Steel)==30 && pack.Holds(Inventory.Tool.Wire)==10 && Kg()==all,"a pair gives back 200 blocks, 30 steel and 10 wire");
+        }
+
+        static void FurnacePlacement()
+        {
+            var hill=new Hill();
+            var ledger=Built(hill,out var site,2,1);
+            Quiet(Do(ledger,hill,site,HomeKind.Door,K(0,0,2,HomeShape.West))==HomeRefusal.None &&
+                Fit(ledger,hill,site,HomeKind.Locker,new Vector3(3,0,0))==HomeRefusal.None,"a locker across the room from the door");
+            var pack=new ItemStore(ItemStore.Pack);
+            pack.Slots[0]=ItemStack.Case(HomeKind.Furnace);
+            var spot=new HomeFitting { Kind=HomeKind.Furnace, Mount=HomeMount.Floor };
+            HomeRefusal Place() => ledger.Commit(new HomeEdit { Action=HomeAction.Unpack, Kind=spot.Kind, Spot=spot,
+                Site=site.Id, Revision=site.Revision },hill,out _,pack);
+            spot.Set(new Vector3(3,0,0),0);
+            Check(Place()==HomeRefusal.Room && HomeBuild.FurnaceObstacle(site,spot)=="Locker in the way","name the locker at the furnace preview");
+            spot.Set(Vector3.zero,0);
+            Check(ledger.TestFit(site,spot,0,hill)==HomeRefusal.None && HomeBuild.FurnaceObstacle(site,spot)==null,"clear the name on open floor");
+            spot.Set(new Vector3(-.75f,0,0),0);
+            Check(Place()==HomeRefusal.Doorway && HomeBuild.FurnaceObstacle(site,spot)==null &&
+                pack.Slots[0].Fitting==HomeKind.Furnace,"keep the door warning and the packed furnace");
+            spot.Set(Vector3.zero,0);
+            Check(Place()==HomeRefusal.None && pack.Empty && site.Fittings.Values.Count(f=>f.Kind==HomeKind.Furnace)==1,
+                "one valid placement spends one furnace");
+            var moved=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Furnace);
+            Check(HomeBuild.FurnaceObstacle(site,moved)==null,"a moving furnace ignores itself");
         }
 
         static string Text(HomeSite site) => string.Join(" ",site.Parts.Values.OrderBy(p=>p.Key).Select(p=>$"{p.Key}:{p.Kind}:{p.State}"));

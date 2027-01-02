@@ -168,6 +168,7 @@ namespace Heliopause
 
         internal void LoadBelt(bool poor=false)
         {
+            Packing=default;
             builderDue=false;
             Store.Clear();
             Store.Open=Outfits.Pockets(outfit,0);
@@ -260,6 +261,7 @@ namespace Heliopause
 
         internal void Tick(Expedition game,float dt)
         {
+            if(!game.AtTitle && !game.Lost && dt>0) game.Cutter.PackSoil(this,dt);
             if(counted!=Store.Revision)
             {
                 CountStored();
@@ -1573,12 +1575,40 @@ namespace Heliopause
                 kit.ReturnToStock(game);
         }
 
+        void DrawSoilPacking(Inventory kit)
+        {
+            ref var job=ref kit.Packing;
+            float soil=game.Cutter.Hopper;
+            bool room=kit.Store.Room(Inventory.Tool.Kit,Inventory.BeltSize)>=0;
+            Fill(648,350,492,1,Lip);
+            Text(648,370,"Building crate",22,Brass,310);
+            Text(958,373,$"{Items.KitKg} blocks",17,Ivory,182,true);
+            Text(648,408,"Pack soil by hand. A powered soil press is 10 times faster.",16,SteelText,492);
+            KitImage(ItemStack.Of(Inventory.Tool.Kit),new Rect(648,457,80,80));
+            Text(744,464,$"{SoilPacking.Soil*1000:0} L of soil per crate",18,Ivory,390);
+            Text(744,496,$"{Mathf.FloorToInt(soil*1000):N0} L in the multi-tool",16,water,390);
+            int left=Mathf.CeilToInt(SoilPacking.Duration-job.Seconds);
+            Text(648,548,job.Waiting?"Finishing crate":job.Running?
+                $"Next crate in {left/60}:{left%60:00}":$"{left/60} min {left%60} s per crate",17,Ivory,492);
+            Fill(648,582,492,6,Lip);
+            if(job.Seconds>0) Fill(648,582,492*job.Seconds/SoilPacking.Duration,6,Brass);
+            string why=job.Ready?"Free a slot for the finished crate":!room?"Free a pack slot":
+                soil<SoilPacking.Soil?"Dig soil with the multi-tool":null;
+            Text(648,605,why??$"{HomeLedger.Carried(kit.Store)} blocks in your pack",17,why==null?water:CabinLight.Flare,492);
+            if(kit.Dragging>=0 || job.Waiting || !job.Running && why!=null) return;
+            if(KitButton(new Rect(856,666,284,44),job.Running?"Stop packing":"Start packing",true,first:false))
+            {
+                if(job.Running) job.Stop();
+                else job.Running=true;
+            }
+        }
+
         void DrawPackCraft(Inventory kit)
         {
             var choices=HomeRecipe.Choices;
             int columns=choices.Length<=5?choices.Length:(choices.Length+1)/2;
             float pitch=500f/columns;
-            float height=choices.Length<=5?238:115;
+            float height=choices.Length<=5?192:92;
             void Choice(HomeKind kind,int index)
             {
                 float x=648+index%columns*pitch, y=86+index/columns*(height+8);
@@ -1600,6 +1630,17 @@ namespace Heliopause
                 }
             }
             for(int i=0;i<choices.Length;i++) Choice(choices[i],i);
+            var soil=new Rect(648,286,492,48);
+            bool overSoil=kit.Dragging<0 && game.Hands.On(soil);
+            game.Hands.Offer(soil,false);
+            KitRow(soil,kit.RecipeKind==HomeKind.None,overSoil);
+            if(overSoil && game.Hands.OnPad) KitFocus(soil);
+            BlockSign(new Rect(656,290,40,40));
+            Text(708,297,"Building blocks",17,Ivory,230);
+            Text(927,297,kit.Packing.Ready?"Crate ready":kit.Packing.Running?
+                $"Packing   {kit.Packing.Seconds/SoilPacking.Duration:P0}":"By hand",17,Brass,195,true);
+            if(kit.Dragging<0 && game.Hands.Push(soil)) kit.RecipeKind=HomeKind.None;
+            if(kit.RecipeKind==HomeKind.None) { DrawSoilPacking(kit); return; }
             var kind=kit.RecipeKind;
             var quote=game.Build.Recipe(kind,out var sourceHome);
             bool furnace=kind==HomeKind.Furnace;

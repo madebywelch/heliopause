@@ -148,7 +148,8 @@ namespace Heliopause
         internal sealed class Doorway : DoorMotion
         {
             internal ushort Key, Fitting, Inner, Outer; // Rooms, or HomeAir.Outdoors.
-            internal bool Open;
+            internal AudioSource Sound;
+            internal bool Opening;
             internal readonly BoxCollider[] Leaves=new BoxCollider[2];
             internal readonly int[] Pieces={-1,-1,-1,-1};
             internal Matrix4x4 Pose;
@@ -273,7 +274,8 @@ namespace Heliopause
         readonly Plane[] frustum=new Plane[6];
         readonly AudioSource[] voices=new AudioSource[4];
         readonly AudioSource swish;
-        readonly Takes opening, closing, setting, latching, lockers, unlockers, switching;
+        readonly AudioClip rail, drive, catchSound;
+        readonly Takes setting, latching, lockers, unlockers, switching;
         readonly AudioClip sheet;
         AudioClip stroke;
         int voice;
@@ -293,6 +295,18 @@ namespace Heliopause
         internal bool Unsaved { get; private set; }
         float saveAt;
 
+        AudioSource Voice(string name)
+        {
+            var source=new GameObject(name).AddComponent<AudioSource>();
+            source.transform.SetParent(Root,false);
+            source.playOnAwake=false;
+            source.spatialBlend=1;
+            source.minDistance=1.2f;
+            source.maxDistance=40;
+            source.dopplerLevel=0;
+            return source;
+        }
+
         internal HomeField(Expedition game)
         {
             this.game=game;
@@ -300,20 +314,10 @@ namespace Heliopause
             Ledger.Changed+=Edited;
             ImpactField.Changed+=Excavated;
             GroundLedger.Published+=Excavated;
-            AudioSource Voice(string name)
-            {
-                var source=new GameObject(name).AddComponent<AudioSource>();
-                source.transform.SetParent(Root,false);
-                source.playOnAwake=false;
-                source.spatialBlend=1;
-                source.minDistance=1.2f;
-                source.maxDistance=40;
-                source.dopplerLevel=0;
-                return source;
-            }
             for(int i=0;i<voices.Length;i++) voices[i]=Voice("Home cue");
-            opening=new Takes("Ship/LeafOpen",3);
-            closing=new Takes("Ship/LeafClose",3);
+            rail=Resources.Load<AudioClip>("Ship/ShelterRail");
+            drive=Resources.Load<AudioClip>("Ship/ShelterDrive");
+            catchSound=Resources.Load<AudioClip>("Ship/ShelterCatch");
             setting=new Takes("Ship/CargoSet",3);
             latching=new Takes("Ship/CargoLatch",3);
             unlockers=new Takes("Ship/LockerOpen",3);
@@ -897,6 +901,7 @@ namespace Heliopause
                 {
                     if(!wake)
                     {
+                        foreach(var door in v.Doors) if(door.Sound) { door.Sound.Stop(); door.Sound.clip=null; }
                         ClearHunger(v);
                         // A jump can skip every distance check in Turn.
                         foreach(var (_,mount,_) in v.Sockets) mount.gameObject.SetActive(false);
@@ -1102,15 +1107,10 @@ namespace Heliopause
             {
                 bool open=v.Site.Parts.TryGetValue(d.Key,out var part) && part.Is(HomePart.Open);
                 if(d.Fitting!=0) open=v.Site.Fittings.TryGetValue(d.Fitting,out var house) && house.State==Greenhouse.Open;
-                if(open!=d.Open)
-                {
-                    d.Open=open;
-                    // Keep the sliding leaves beside the shelter latch at arm’s length.
-                    if(v.Site.Power.Live) Cue((open?opening:closing).Next(),v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.up)),open?.46f:.41f);
-                }
                 bool automatic=d.Fitting==0 && Host && v.Site.Power.Closes(part);
                 float radius=d.Radius(open,automatic), before=d.Aperture;
                 bool close=d.Step(open,automatic,radius>0 && Standing(v,d,radius),v.Site.Power.Live,dt);
+                DoorSound(d,before,v.Site.Power.Live);
                 if(d.Aperture!=before)
                 {
                     if(d.Fitting==0) v.Hearing.Swing(d.Key,d.Aperture);
@@ -1119,6 +1119,45 @@ namespace Heliopause
                     edition++;
                 }
                 if(close) Ledger.CloseBehind(v.Site,d.Key);
+            }
+        }
+
+        // The leaf transform stays at the jamb. Only its collider centre slides.
+        // A single finite voice follows travel, then gives way to the seated catch.
+        void DoorSound(Doorway d,float before,bool powered)
+        {
+            bool moved=d.Aperture!=before;
+            float gain=game.Settings.cabin*.55f;
+            if(!moved || gain<=0)
+            {
+                if(!d.Sound || !d.Sound.clip) return;
+                if(gain>0 && d.Sound.clip==catchSound && d.Sound.isPlaying)
+                {
+                    d.Sound.volume=gain;
+                    return;
+                }
+                d.Sound.Stop();
+                d.Sound.clip=null;
+                return;
+            }
+            if(!d.Sound)
+            {
+                d.Sound=Voice("Home door travel");
+                d.Sound.transform.SetParent(d.Leaves[0].transform,false);
+                d.Sound.transform.localPosition=Vector3.up;
+            }
+            var sound=d.Sound;
+            sound.volume=gain;
+            bool opening=d.Aperture>before;
+            var clip=d.Aperture==0?catchSound:powered?drive:rail;
+            if(sound.clip==clip && d.Opening==opening) return;
+            d.Opening=opening;
+            sound.Stop();
+            sound.clip=clip;
+            if(clip)
+            {
+                sound.pitch=clip==catchSound?1:clip.length/(powered?Slide:2*Slide);
+                sound.Play();
             }
         }
 
@@ -1372,7 +1411,7 @@ namespace Heliopause
                     jamb.Half=new Vector3(w,h,full.Half.z);
                     v.Blocks.Add(jamb);
                 }
-                if(!before.TryGetValue((part.Key,id),out var door)) door=new Doorway { Key=part.Key, Fitting=id, Open=part.Is(HomePart.Open), Aperture=part.Is(HomePart.Open) ? 1 : 0 };
+                if(!before.TryGetValue((part.Key,id),out var door)) door=new Doorway { Key=part.Key, Fitting=id, Aperture=part.Is(HomePart.Open) ? 1 : 0 };
                 door.Pose=Matrix4x4.TRS(at,turn,Vector3.one);
                 door.Inner=HomeShape.Beside(part.Key,flipped?1:0,out var a) && site.Cells.TryGetValue(a,out var ra)?ra.Id:HomeAir.Outdoors;
                 door.Outer=HomeShape.Beside(part.Key,flipped?0:1,out var b) && site.Cells.TryGetValue(b,out var rb)?rb.Id:HomeAir.Outdoors;

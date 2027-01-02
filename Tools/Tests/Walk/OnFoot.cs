@@ -297,6 +297,54 @@ namespace Heliopause
                 $"the print is cut {-1000*low:F0} mm into the ground with a {1000*high:F0} mm rim");
         }
 
+        static IEnumerator LandingKnock(Keyboard keyboard,Vector3 ground,Vector3 up)
+        {
+            var pad=InputSystem.AddDevice<Gamepad>();
+            var hands=game.Hands;
+            bool saved=game.Settings.rumble;
+            InputSystem.QueueStateEvent(pad,new GamepadState { rightStick=Vector2.right });
+            yield return null;
+            InputSystem.QueueStateEvent(pad,new GamepadState());
+            yield return null;
+            Check(hands.OnPad && game.Outside,"virtual controller active in the valley");
+
+            // Advance the feet and the motors together, independent of editor frame time.
+            foreach(var (height,enabled) in new[]{(.3f,true),(.9f,true),(4f,false),(4f,true)})
+            {
+                game.Settings.rumble=enabled;
+                game.Alight(ground+up*height,0,0);
+                Physics.SyncTransforms();
+                int pulses=0,frames=0,jumps=feet.Jumps;
+                bool aligned=true;
+                float peak=0;
+                for(int i=0;i<240;i++)
+                {
+                    int contacts=feet.Contacts;
+                    bool quiet=hands.Motors==Vector2.zero;
+                    // Follow the small step with an ordinary hop and a blow to the parked ship.
+                    Step(Vector3.zero,jump:height==.3f && i==60);
+                    if(height==.3f && i==180) hands.Bump(9);
+                    hands.Feel(game,Tick);
+                    if(hands.Motors==Vector2.zero) continue;
+                    frames++;
+                    peak=Mathf.Max(peak,hands.Motors.x);
+                    if(!quiet) continue;
+                    pulses++;
+                    aligned &= feet.Grounded && feet.Contacts>contacts && feet.LastFootfall;
+                }
+                bool hard=height==4 && enabled;
+                Check(feet.Grounded && aligned && hands.Motors==Vector2.zero && (height!=.3f || feet.Jumps>jumps) &&
+                    (hard ? pulses==1 && frames<=10 && peak is >0 and <=.25f : frames==0),
+                    $"drop {height} m, vibration {enabled}, {pulses} knocks over {frames} ticks, peak {peak:F2}");
+            }
+            game.Settings.rumble=saved;
+            // Switch back before unplugging so the game does not pause.
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.A));
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+            InputSystem.RemoveDevice(pad);
+        }
+
         static IEnumerator Valley(Keyboard keyboard)
         {
             var home=LandingSite.Current;
@@ -339,6 +387,7 @@ namespace Heliopause
                 }
                 Check(safe && game.Outside && feet.Grounded && feet.Jumps==jumps+1 && top>.4f && game.Recovery==0 &&
                     Vector3.Distance(body.position,ground.point)<.15f,$"jump rises {top:F2} m and returns to {body.position} without recall");
+                yield return LandingKnock(keyboard,ground.point,up);
             }
             game.Local.Park(home);
             game.StopTurn(home.Pose);

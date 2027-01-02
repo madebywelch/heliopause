@@ -1761,6 +1761,11 @@ namespace Heliopause
         }
 
         const int Head=4+8, Flows=14;
+        // At most 1024 fittings. Send the host's verdict alongside the count,
+        // since rounded flows cannot distinguish an exact balance from a slow melt.
+        const int MeltFlag=1<<15;
+        static ushort BankHeader(HomePower power) =>
+            (ushort)(power.Batteries.Count|(power.Now.CanMelt?MeltFlag:0));
 
         // Compare against each guest's last delivery. Small changes accumulate until
         // they matter, and a change after a quiet spell goes out on the next publish.
@@ -1796,14 +1801,14 @@ namespace Heliopause
                 w.Write((float)f.Air); w.Write((float)f.Lights); w.Write((float)f.Charging);
                 w.Write((float)f.Draining); w.Write((float)f.Heat); w.Write((float)f.Press);
                 w.Write((float)(p.Demand??-1));
-                w.Write((ushort)p.Batteries.Count);
+                w.Write(BankHeader(p));
             }
 
             internal bool Same(byte[] last,HomePower power)
             {
                 int count=power.Batteries.Count;
                 if(last.Length!=header.Length+count*HomePower.ChargeBytes+temperatureBytes ||
-                    BitConverter.ToUInt16(last,header.Length-2)!=count) return false;
+                    BitConverter.ToUInt16(last,header.Length-2)!=BankHeader(power)) return false;
                 if(!last.AsSpan(0,Head).SequenceEqual(header.AsSpan(0,Head))) return false;
                 for(int i=Head;i<Head+Flows*4;i+=4)
                 {
@@ -1847,7 +1852,7 @@ namespace Heliopause
             if(!double.IsFinite(sent) || v[1] is <0 or >1 || v[2] is <0 or >1) return false;
             // Demand is unknown until the host first steps the grid. Zero is a real reading.
             if(v[12]<0 || (v[13]<0 && v[13]!=-1)) return false;
-            int batteries=r.ReadUInt16();
+            int bank=r.ReadUInt16(), batteries=bank & ~MeltFlag;
             if(batteries>HomeShape.Fittings) return false;
             var charges=r.ReadBytes(batteries*HomePower.ChargeBytes);
             if(charges.Length!=batteries*HomePower.ChargeBytes) return false;
@@ -1856,7 +1861,7 @@ namespace Heliopause
             if(site==null) return true;
             HomeCode.Temperatures(site,r.ReadBytes(size));
             var p=site.Power;
-            p.Hear(new HomePower.Flow { Sun=v[4], Wind=v[5], Ship=v[6], Air=v[7], Lights=v[8], Charging=v[9], Draining=v[10], Heat=v[11], Press=v[12] },
+            p.Hear(new HomePower.Flow { CanMelt=(bank&MeltFlag)!=0, Sun=v[4], Wind=v[5], Ship=v[6], Air=v[7], Lights=v[8], Charging=v[9], Draining=v[10], Heat=v[11], Press=v[12] },
                 v[2],(flags&1)!=0,(flags&2)!=0,v[3],v[13]==-1?null:v[13]);
             p.HeaterShare=(flags>>2)/63f;
             p.Level(site,charges,v[1]);

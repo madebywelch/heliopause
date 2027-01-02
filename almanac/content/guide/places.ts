@@ -3,7 +3,7 @@
 export default {
   name: "Places",
   since: "0032",
-  changed: "0536",
+  changed: "0549",
   keywords: [
     "waypoint",
     "map marker",
@@ -31,7 +31,7 @@ export default {
       // StarMap.cs (Back, HerePixel), StarPlot.cs, SpotMap.cs (ChooseSpot, DrawSpot).
       heading: "Follow a spot on foot",
       keywords: ["ground map", "pointer", "close map", "sunrise", "sunset"],
-      body: "Press M on the ground. The map opens around you. The pointer stays on your position until you move it. Pick a saved place and choose Follow, or click bare ground for a temporary marker. Look for the line from your position. Press Escape or Circle once to close the ground map and follow the marker. To keep the spot, choose Name place before closing.",
+      body: "Press M on the ground. The map opens around you. The pointer stays on your position until you move it. Pick a saved place and choose Follow, or click bare ground for a temporary marker. Look for the line from your position. Press Escape or Circle once to close the ground map and follow the marker. As you turn the globe, the card follows the spot. Choose Name place on the card to keep it.",
       picture: {
         src: "/0394-ground.webp",
         alt: "Iron lies 90 m from You. The selected place has a Follow button.",

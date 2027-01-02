@@ -1237,6 +1237,13 @@ namespace Heliopause
                 for(int n=1;n<stroke.Length;n++) p.Line(marker+stroke[n-1]*8,marker+stroke[n]*8,2,Landmark.Tint(PlaceKind.Home));
         }
 
+        void SurfaceReading(Panel p,float y,string key,string value,Color tint)
+        {
+            if(!Swift) { Readout(p,y,key,value,tint); return; }
+            p.Text(8,y+14,key,21,Muted,false,226,keepHeight:true);
+            p.Text(8,y-22,value,38,tint,false,226,keepHeight:true);
+        }
+
         void Navigation(Panel p)
         {
             if(Swift)
@@ -1316,58 +1323,52 @@ namespace Heliopause
 
             var air=game.weather.Airflow;
             var wind=air.SurfaceWind;
-            void SurfaceReading(float y,string key,string value,Color tint)
-            {
-                if(!Swift) { Readout(p,y,key,value,tint); return; }
-                p.Text(8,y+14,key,21,Muted,false,226,keepHeight:true);
-                p.Text(8,y-22,value,38,tint,false,226,keepHeight:true);
-            }
 
             if(!low && (pinned || site.Valid))
             {
                 string bearing=flat.magnitude<.1f?"HERE":$"{Bearing(flat):000}°";
-                SurfaceReading(55,(pinned?StarMap.ShortName(guide.Value.Name,14):"SITE")+"   /   "+bearing,Distance(flat.magnitude),pinned?Cyan:Gold);
+                SurfaceReading(p,55,(pinned?StarMap.ShortName(guide.Value.Name,14):"SITE")+"   /   "+bearing,Distance(flat.magnitude),pinned?Cyan:Gold);
             }
             else if(low)
             {
                 if(game.WaterSite)
-                    SurfaceReading(55,"WIND OVER WATER",$"{wind.magnitude:0.0} M/S   {Bearing(-wind.x,-wind.z):000}°",White);
+                    SurfaceReading(p,55,"WIND OVER WATER",$"{wind.magnitude:0.0} M/S   {Bearing(-wind.x,-wind.z):000}°",White);
                 else
                 {
                     float slope=Vector3.Angle(game.Local.GroundNormal,Vector3.up);
                     int dry=chart.DryPads(game);
-                    SurfaceReading(55,"SLOPE   /   DRY PADS",$"{slope:0.0}°   /   {dry} OF 4",TerrainChart.LandingTint(slope,dry));
+                    SurfaceReading(p,55,"SLOPE   /   DRY PADS",$"{slope:0.0}°   /   {dry} OF 4",TerrainChart.LandingTint(slope,dry));
                 }
             }
             else
             {
                 string label=moving?$"TRACK   /   {Bearing(track):000}°":"GROUND SPEED";
-                SurfaceReading(55,label,$"{track.magnitude/lookAhead:0.0} M/S",Cyan);
+                SurfaceReading(p,55,label,$"{track.magnitude/lookAhead:0.0} M/S",Cyan);
             }
             if(FindsLine(p,-8)) {}
             else if(low || game.Afloat && game.EngineOn)
             {
                 var drift=Drift(v,nose);
-                SurfaceReading(-8,low?"DRIFT   /   M/S":"WAY   /   M/S",$"{drift.x:R 0.0;L 0.0;0}   {drift.y:FWD 0.0;AFT 0.0;0}",
+                SurfaceReading(p,-8,low?"DRIFT   /   M/S":"WAY   /   M/S",$"{drift.x:R 0.0;L 0.0;0}   {drift.y:FWD 0.0;AFT 0.0;0}",
                     drift.magnitude>5?Gold:White);
             }
-            else SurfaceReading(-8,"SURFACE WIND",$"{wind.magnitude:0} M/S   {Bearing(-wind.x,-wind.z):000}°",White);
+            else SurfaceReading(p,-8,"SURFACE WIND",$"{wind.magnitude:0} M/S   {Bearing(-wind.x,-wind.z):000}°",White);
             if(game.Afloat)
             {
                 float heave=game.Local.Position.y-OceanWorld.Waterline(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
-                SurfaceReading(-71,"HEAVE",$"{heave:+0.00;-0.00;0.00} M",Cyan);
+                SurfaceReading(p,-71,"HEAVE",$"{heave:+0.00;-0.00;0.00} M",Cyan);
             }
-            else if(conflict>0) SurfaceReading(-71,water?"WATER IMPACT":"TERRAIN AHEAD",$"{conflict:0.0} S",
+            else if(conflict>0) SurfaceReading(p,-71,water?"WATER IMPACT":"TERRAIN AHEAD",$"{conflict:0.0} S",
                 active && risk.Urgent?Red:Gold);
             else if(low)
-                SurfaceReading(-71,"CLEARANCE",$"{game.Local.Clearance:0.0} M",Cyan);
+                SurfaceReading(p,-71,"CLEARANCE",$"{game.Local.Clearance:0.0} M",Cyan);
             else
             {
                 // The cyan ground-track dot marks the sampled weather at
                 // constant horizontal velocity, independent of nose direction.
                 var wx=air.Forecast(game.Latitude+(moving?track.x/OceanWorld.Radius:0),
                     game.SurfaceAngle+(moving?track.y/OceanWorld.Radius:0),moving?lookAhead:0);
-                SurfaceReading(-71,moving?$"STORM   /   TRACK +{lookAhead} S":"STORM   /   LOCAL",
+                SurfaceReading(p,-71,moving?$"STORM   /   TRACK +{lookAhead} S":"STORM   /   LOCAL",
                     $"{wx.Storm*100:0}%",wx.Storm>.7f?Gold:Cyan);
             }
             var light=SurfaceLight();

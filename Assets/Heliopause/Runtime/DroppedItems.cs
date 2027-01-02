@@ -133,6 +133,8 @@ namespace Heliopause
             internal Transform Model;
             internal bool Distant;
             internal int Pieces => Math.Min(3,Data.Count);
+            internal float Lift;
+            internal Vector3 Bottom => Data.Local+Vector3.up*Lift;
             internal void Hide()
             {
                 if(Model) UnityEngine.Object.Destroy(Model.gameObject);
@@ -146,7 +148,7 @@ namespace Heliopause
         internal void ShowPile(PileBook.Entry e)
         {
             if(sharedPiles.ContainsKey(e.Id)) return;
-            var view=new LoosePile { Id=e.Id,Deck=e.Deck,Data=e.Data };
+            var view=new LoosePile { Id=e.Id,Deck=e.Deck,Data=e.Data,Lift=e.Lift };
             sharedPiles.Add(e.Id,view);
             piles.Add(view);
         }
@@ -345,10 +347,64 @@ namespace Heliopause
         readonly Vector4[] pileFeet=new Vector4[DroppedPile.Nearby];
         bool pressedGrass;
 
+        internal void ShiftPile(int id,Vector3 deck,float lift)
+        {
+            if(!sharedPiles.TryGetValue(id,out var p)) return;
+            p.Data.Local=deck;
+            p.Lift=lift;
+        }
+
+        // Local stays on solid deck, even during a save in mid-flight. Keep the
+        // whole column clear so a dying leak always leaves a path back down.
+        void DriftPiles(float dt)
+        {
+            if(dt<=0 || !CanUsePiles || ObservedHull!=ShipType.Swift || Crew.Active && !Crew.IsHost) return;
+            foreach(var p in piles)
+            {
+                if(p.Data.Ship!=ShipType.Swift.Id || !Here(p)) continue;
+                var flow=LeakPull(p.Bottom+Vector3.up*.14f);
+                if(flow.sqrMagnitude<.0004f && p.Lift==0) continue;
+                var before=p.Bottom;
+                float step=Mathf.Min(dt,.05f);
+                var travel=flow*(step*6);
+                // Split the sweep so an item can slide along the side of a seat.
+                SlidePile(p,Vector3.right*travel.x);
+                SlidePile(p,Vector3.forward*travel.z);
+                float lift=Mathf.Clamp(p.Lift+travel.y-step*.55f,0,1.8f);
+                if(lift<=p.Lift || ClearPile(p,p.Data.Local,lift)) p.Lift=lift;
+                if(p.Id!=0 && !before.Equals(p.Bottom))
+                    Crew.Get<CrewPiles>().Shift(p.Id,p.Data.Local,p.Lift);
+            }
+        }
+
+        void SlidePile(LoosePile p,Vector3 delta)
+        {
+            if(delta.sqrMagnitude<1e-10f) return;
+            var next=p.Data.Local+delta;
+            if(!Physics.Raycast(next+Vector3.up*.06f,Vector3.down,out var floor,.12f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || floor.normal.y<.95f ||
+                floor.collider is CharacterController) return;
+            if(ClearPile(p,floor.point,p.Lift)) p.Data.Local=floor.point;
+        }
+
+        bool ClearPile(LoosePile p,Vector3 deck,float lift)
+        {
+            foreach(var other in piles)
+                if(other!=p && other.Data.Ship==p.Data.Ship && other.Deck==p.Deck &&
+                    (other.Data.Local-deck).sqrMagnitude<.16f) return false;
+            var half=new Vector3(.19f,.14f+lift*.5f,.19f);
+            var centre=Vector3.up*(half.y+.02f);
+            var delta=deck-p.Data.Local;
+            if(delta.sqrMagnitude>1e-10f && Physics.BoxCast(p.Data.Local+centre,half,delta.normalized,
+                p.Data.Facing,delta.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
+            return !Physics.CheckBox(deck+centre,half,p.Data.Facing,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        }
+
         void DrawPiles()
         {
             int feet=0;
             var patch=new Bounds();
+            if(piles.Count>0) DriftPiles(Time.deltaTime);
             foreach(var p in piles)
             {
                 if(!CanUsePiles || !Here(p) || !LocatePile(p.Data,out var at) || (at.position-transform.position).sqrMagnitude>60*60)
@@ -366,7 +422,7 @@ namespace Heliopause
                 }
                 if(p.Model && p.Distant!=distant) p.Hide();
                 if(!p.Model) ShowPile(p,distant);
-                p.Model.SetPositionAndRotation(at.position,at.rotation);
+                p.Model.SetPositionAndRotation(at.position+Vector3.up*p.Lift,at.rotation);
             }
             if(feet>0)
             {
@@ -395,7 +451,7 @@ namespace Heliopause
                 if(!Here(p) || !LocatePile(p.Data,out var at)) continue;
                 var back=Quaternion.Inverse(at.rotation);
                 var box=new Bounds(Vector3.up*.14f,new Vector3(.4f,.28f,.4f));
-                if(!box.IntersectRay(new Ray(back*(ray.origin-at.position),back*ray.direction),out float d) || d>=far) continue;
+                if(!box.IntersectRay(new Ray(back*(ray.origin-at.position-Vector3.up*p.Lift),back*ray.direction),out float d) || d>=far) continue;
                 far=d;
                 aimedPile=p;
             }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.DualShock;
@@ -128,6 +129,37 @@ namespace Heliopause
             InputSystem.RemoveDevice(pad);
         }
 
+        [LookView("printer-tip")]
+        static IEnumerator PrinterTip(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Helmet(false);
+            var pose=game.Hull.Printer.Value;
+            Board(new Vector3(-.68f,.05f,.63f),270,30);
+            var target=pose.position+pose.rotation*new Vector3(.09f,.26f,.26f);
+            Look(target);
+            yield return Frames(60);
+            game.Pack.Reset();
+            foreach(var part in new[]{Tool.Steel,Tool.Glass,Tool.Wire})
+                game.Pack.Store.Add(ItemStack.Of(part,1),Inventory.BeltSize);
+            float step=Time.captureDeltaTime;
+            Time.captureDeltaTime=1f/30;
+            Expect(game.Goods.Begin(Print.Row(Tool.Lamp)-1),"start the hand lamp");
+            yield return Frames(60);
+            var tip=game.Goods.Machine.GetComponentsInChildren<Light>();
+            void Lamps()
+            {
+                foreach(var lamp in tip)
+                    Debug.Log($"LOOK {lamp.name} enabled={lamp.enabled} range={lamp.range} shadows={lamp.shadows} done={game.Goods.State.Done}");
+            }
+            Lamps();
+            using(var film=File.Create(Path.Combine(Folder,"tip.mjpeg")))
+                yield return Minute("tip",6,t=>film.Write(Jpeg()));
+            yield return Frames(60);
+            Lamps();
+            Time.captureDeltaTime=step;
+        }
+
         // The ship's printer as a player uses it: E opens it, the screen counts down, Square takes the lamp.
         [LookView("printer-door")]
         static IEnumerator PrinterDoor(Vector3 spot,Vector3 light)
@@ -148,8 +180,8 @@ namespace Heliopause
             pack.Reset();
             foreach(var part in new[]{Tool.Steel,Tool.Glass,Tool.Wire}) pack.Store.Add(ItemStack.Of(part,1),Inventory.BeltSize);
             var glass=game.Hull.Printer.Value;
-            var middle=glass.position+glass.rotation*new Vector3(.09f,.46f,.41f);
-            Look(glass.position+glass.rotation*new Vector3(.09f,.55f,.412f));
+            var middle=glass.position+glass.rotation*new Vector3(.09f,.55f,.407f);
+            Look(middle);
             yield return Frames(15);
             Require(game.AtPrinter() && game.Prompt.Contains("E   Open the printer"),"the prompt offers Open");
             yield return Tap(Key.E);

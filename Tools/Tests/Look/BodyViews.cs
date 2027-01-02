@@ -598,30 +598,75 @@ namespace Heliopause
             }
             if(Only=="body-uphill")
             {
-                // Pick a continuous stretch of hillside with room alongside for a friend.
-                float best=float.NegativeInfinity;
-                Vector3 foot=start, way=Vector3.forward;
+                // The landing clearing can be flat for the whole loaded area. Scout
+                // nearby slopes by height, then judge only their streamed colliders.
+                double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
+                float Height(int x,int z) => OceanWorld.IntactHeight(east+x,north+z);
                 bool Land(Vector3 at,out RaycastHit hit) =>
                     Physics.Raycast(at+Vector3.up*35,Vector3.down,out hit,80,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                    && GroundBed.Terrain(hit.collider);
-                for(int x=-60;x<=60;x+=2)
-                for(int z=-60;z<=60;z+=2)
+                    && GroundBed.Terrain(hit.collider) && !GroundBed.Stone(hit.collider) && hit.normal.y>=.78f;
+                Vector3 Offset(Vector3 forward) =>
+                    Vector3.Cross(Vector3.up,forward)*3.35f+forward*.4f+Vector3.up*.65f;
+                float Grade(Vector3 at,Vector3 along)
                 {
-                    var at=new Vector3(x,0,z);
-                    if(at.sqrMagnitude<225 || !Land(at,out var floor) || floor.normal.y is <.78f or >.96f) continue;
-                    var along=Vector3.ProjectOnPlane(-floor.normal,Vector3.up).normalized;
-                    var right=Vector3.Cross(Vector3.up,along);
-                    float score=0;
-                    for(int j=0;j<10;j++)
+                    var across=Vector3.Cross(Vector3.up,along);
+                    float low=1,previous=0;
+                    // Three seconds at 2.65 m/s, plus room for the leading boot.
+                    for(int j=0;j<=18;j++)
                     {
-                        if(!Land(at+along*j,out var next) || next.normal.y<.74f ||
-                            Physics.Linecast(next.point+Vector3.up,next.point+Vector3.up*1.5f+right*3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) break;
-                        float grade=-Vector3.Dot(next.normal,along)/next.normal.y;
-                        if(grade<.18f) break;
-                        score+=Mathf.Min(.56f,grade);
+                        var p=at+along*(j*.5f);
+                        if(!Land(p,out var floor)) return 0;
+                        float grade=-Vector3.Dot(floor.normal,along)/floor.normal.y;
+                        if(grade<.30f || j>0 && (floor.point.y-previous is <.13f or >.39f)) return 0;
+                        previous=floor.point.y;
+                        low=Mathf.Min(low,grade);
+                        var eye=floor.point+Vector3.up*.94f+Offset(along);
+                        for(int side=-1;side<=1;side+=2)
+                        {
+                            if(!Land(p+across*(side*.23f),out var boot) || Mathf.Abs(boot.point.y-previous)>.09f ||
+                                -Vector3.Dot(boot.normal,along)<.24f*boot.normal.y ||
+                                Physics.Linecast(boot.point+Vector3.up*.06f,eye,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                                return 0;
+                        }
+                        if(Physics.Linecast(floor.point+Vector3.up*1.8f,eye,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                            return 0;
                     }
-                    if(score>best) (best,foot,way)=(score,at,along);
+                    return low;
                 }
+                float best=0;
+                Vector3 foot=default,way=default;
+                for(int radius=32;radius<=1536 && best==0;radius+=32)
+                for(int k=0;k<16 && best==0;k++)
+                {
+                    float angle=k*Mathf.PI/8;
+                    int x=Mathf.RoundToInt(radius*Mathf.Cos(angle)),z=Mathf.RoundToInt(radius*Mathf.Sin(angle));
+                    float y=Height(x,z);
+                    if(y<2) continue;
+                    float slope=new Vector2(Height(x+6,z)-Height(x-6,z),Height(x,z+6)-Height(x,z-6)).magnitude/12;
+                    if(slope is <.42f or >.68f) continue;
+                    var centre=Place(east+x,north+z,y);
+                    game.enabled=false;
+                    body.position=centre+Vector3.up;
+                    game.eyes.transform.position=centre+Vector3.up*2.6f;
+                    // With walking paused the weather still has to stream the islands around the eye.
+                    for(int frame=0;frame<90;frame++)
+                    {
+                        game.weather.Simulate(game,1f/30);
+                        yield return Frames(1);
+                    }
+                    Physics.SyncTransforms();
+                    for(int i=-18;i<=18;i++)
+                    for(int j=-18;j<=18;j++)
+                    {
+                        if(!Land(centre+new Vector3(i,0,j),out var floor) || floor.normal.y>.96f) continue;
+                        var along=Vector3.ProjectOnPlane(-floor.normal,Vector3.up).normalized;
+                        float grade=Grade(floor.point,along);
+                        if(grade>best) (best,foot,way)=(grade,floor.point,along);
+                    }
+                    game.enabled=true;
+                }
+                if(best==0) throw new InvalidOperationException("No clear nine metre uphill walk");
+                game.Feet.Reset();
                 game.Pack.Reset();
                 game.Wear(Outfit.Field);
                 Place(foot,Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg);
@@ -632,21 +677,42 @@ namespace Heliopause
                 Time.captureDeltaTime=1f/30;
                 bool recording=AudioRenderer.Start();
                 AudioListener.volume=game.Settings.volume;
-                Debug.Log($"LOOK uphill audio {AudioSettings.outputSampleRate} score {best} start {foot} way {way}");
+                Debug.Log($"LOOK uphill audio {AudioSettings.outputSampleRate} minimum grade {best} start {foot} way {way}");
                 Press(Key.W);
                 try
                 {
+                    var from=body.position;
+                    int steps=0,last=(int)game.Feet.StridePhase;
                     bool saved=false;
                     for(int i=0;i<90;i++)
                     {
                         yield return null;
-                        Helmet(true);
                         var middle=body.position+Vector3.up*.94f;
-                        var offset=body.right*3.1f+body.forward*.72f+Vector3.up*.55f;
+                        var offset=Offset(way);
+                        int stance=(int)game.Feet.StridePhase;
+                        if(game.Feet.Grounded && stance!=last)
+                        {
+                            steps++;
+                            last=stance;
+                        }
                         game.eyes.transform.SetPositionAndRotation(middle+offset,Quaternion.LookRotation(-offset));
                         game.eyes.fieldOfView=39;
-                        view.Repaint();
-                        yield return new WaitForEndOfFrame();
+                        // FitCollar runs in LateUpdate. A sideline camera treated as
+                        // the wearer's eye pulls the chest down past the boots.
+                        // Restore the walking view before the next input update.
+                        bool exterior=game.Exterior;
+                        Set(game,"Exterior",true);
+                        Helmet(true);
+                        try
+                        {
+                            view.Repaint();
+                            yield return new WaitForEndOfFrame();
+                        }
+                        finally
+                        {
+                            Set(game,"Exterior",exterior);
+                            Helmet(exterior);
+                        }
                         if(recording)
                         {
                             int n=AudioRenderer.GetSampleCountForCaptureFrame();
@@ -655,12 +721,18 @@ namespace Heliopause
                                 foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
                         }
                         film.Write(Jpeg());
-                        if(!saved && i>12 && (Mathf.Cos(game.Feet.StridePhase*Mathf.PI)>.94f || i==65))
+                        // The fifth step clears the foreground fern on the Vesper slope.
+                        if(!saved && steps>=5 && game.Feet.Grounded && Mathf.Abs(Mathf.Cos(game.Feet.StridePhase*Mathf.PI))>.94f)
                         {
                             Save("body-uphill");
                             saved=true;
                         }
                     }
+                    var travel=body.position-from;
+                    float run=Vector3.Dot(travel,way);
+                    Debug.Log($"LOOK uphill {steps} steps over {run:F2} m, rise {travel.y:F2} m");
+                    if(!saved || steps<5 || run<3 || travel.y<run*.22f)
+                        throw new InvalidOperationException("Uphill walk too short or flat");
                 }
                 finally
                 {

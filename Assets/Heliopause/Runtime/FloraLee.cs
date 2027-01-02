@@ -77,6 +77,16 @@ namespace Heliopause
             }
         }
 
+        // Spread times foliage opacity estimates how much of the wind the
+        // crown catches. Limit the range because each site has just one byte
+        // and even the widest crown casts its wake from a single cell.
+        static byte CrownBulk(FloraGeometry.TreeKind kind,float scale)
+        {
+            var willow=FloraGeometry.Trees[0];
+            float sail=Mathf.Clamp(kind.Crown*kind.Shade/(willow.Crown*willow.Shade),.35f,2f);
+            return (byte)(255*Mathf.Clamp01(scale*scale*sail));
+        }
+
         // Growth changes the sail of a crown without changing the site map.
         void Sail(Patch patch,bool loaded)
         {
@@ -88,7 +98,7 @@ namespace Heliopause
                 {
                     ref readonly var tree=ref patch.plants[i];
                     if(!Fallen(patch,layers[0],tree.site))
-                        bulk[origin+tree.site%n+tree.site/n*span]=(byte)(255*Mathf.Clamp01(tree.CrownScale*tree.CrownScale));
+                        bulk[origin+tree.site%n+tree.site/n*span]=CrownBulk(lines[tree.line].Tree,tree.CrownScale);
                 }
             bulkChanged=true;
         }

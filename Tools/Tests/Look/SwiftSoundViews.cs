@@ -41,6 +41,34 @@ namespace Heliopause
             if(!OneShots.Recent.Any(shot=>shot.clip && shot.clip.name=="QuestDone")) { Debug.Log("LOOK no quest clip played"); failed=true; }
         }
 
+        [LookView("door-behind")]
+        static IEnumerator DoorBehind(Vector3 spot,Vector3 light)
+        {
+            deadline+=600;
+            if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Swift required");
+            game.enabled=true;
+            Helmet(true);
+            Stand(new Vector3(.75f,.05f,0),90,9);
+            game.Feet.Reset();
+            game.SetHabit(ShipAir.Control.Hatch,true);
+            yield return Frames(90);
+            int turn=-1;
+            yield return SoundFilm("door-behind",195,frame=>
+            {
+                if(frame==6) Call(game,"RequestHatch",true);
+                if(turn<0 && game.transform.position.x>5) { turn=frame; Press(); }
+                if(turn<0)
+                {
+                    if(frame>=36) Press(Key.W);
+                    return;
+                }
+                Face(90+180*Mathf.SmoothStep(0,1,(frame-turn)/28f),4);
+            });
+            Press();
+            Expect(turn>=0 && !game.HatchRequested && game.HatchAperture==0,
+                $"Swift shuts behind the player, turned at frame {turn}, feet {game.transform.position:F2}");
+        }
+
         static IEnumerator SoundFilm(string label,int frames,Action<int> act)
         {
             float step=Time.captureDeltaTime,volume=AudioListener.volume;

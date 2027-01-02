@@ -12,12 +12,14 @@ namespace Heliopause
         readonly Expedition game;
         readonly AudioSource work, note;
         readonly bool hot;
-        readonly AudioSource pot;
-        readonly AudioClip melt, stream, bar, relay;
+        readonly AudioSource pot, drive;
+        readonly AudioClip melt, stream, bar, relay, stop;
         readonly Takes ticks;
         readonly System.Random variation;
-        readonly AudioLowPassFilter coilWall, potWall, drawerWall;
+        readonly AudioLowPassFilter coilWall, potWall, drawerWall, driveWall;
         bool pouring, startPour, landed, poured, rang;
+        bool moving, settled;
+        float travel=-1, speed;
         float load, heating, simmer, cooling, heat;
         AudioSource feet, oil;
         Takes setDown;
@@ -33,7 +35,12 @@ namespace Heliopause
             note=Voice(root,hot?"Furnace drawer":"Printer done",1.5f,hot?10:16);
             if(!hot) return;
             pot=Voice(root,"Furnace melt",1,6);
-            work.outputAudioMixerGroup=pot.outputAudioMixerGroup=note.outputAudioMixerGroup=VesselAudio.Workshop;
+            drive=Voice(root,"Furnace runners",1,6);
+            drive.clip=Resources.Load<AudioClip>("Outdoors/DrillMotor");
+            drive.pitch=.87f;
+            stop=Resources.Load<AudioClip>("Ship/CargoSet1");
+            driveWall=drive.gameObject.AddComponent<AudioLowPassFilter>();
+            drive.outputAudioMixerGroup=work.outputAudioMixerGroup=pot.outputAudioMixerGroup=note.outputAudioMixerGroup=VesselAudio.Workshop;
             work.transform.localPosition=new(.15f,.62f,.02f);
             pot.transform.localPosition=new(.15f,.78f,.02f);
             coilWall=work.gameObject.AddComponent<AudioLowPassFilter>();
@@ -112,7 +119,13 @@ namespace Heliopause
         internal void Stream(bool open,float dt,float fire,float slide)
         {
             heat=fire;
-            note.transform.localPosition=open ? new(.15f,.33f,.15f) : new(0,.22f,.16f+.20f*SmoothStep(0,1,slide));
+            drive.transform.localPosition=new(0,.22f,.16f+.20f*SmoothStep(0,1,slide));
+            note.transform.localPosition=open ? new(.15f,.33f,.15f) : drive.transform.localPosition;
+
+            // A restored view only establishes position. Power can freeze either stroke.
+            moving=travel>=0 && dt<10 && slide!=travel;
+            settled=moving && slide==1;
+            travel=slide;
             startPour=open && !pouring && dt<10;
             pouring=open;
         }
@@ -148,7 +161,7 @@ namespace Heliopause
             bool ring=landed && dt<10;
             landed=false;
             float power=state.Running && !state.Starved ? state.Heat : 0;
-            if(power==0 && load==0 && !ring && !startPour && cooling<=0 && !note.isPlaying && !pot.isPlaying) return;
+            if(!moving && speed==0 && power==0 && load==0 && !ring && !startPour && cooling<=0 && !note.isPlaying && !pot.isPlaying) return;
 
             var home=game ? game.Home : null;
             var path=Hearing.Passage.Open;
@@ -159,12 +172,24 @@ namespace Heliopause
                 else if(room!=home.Gas.Room) path=new Hearing.Passage(true,21,0);
             }
             float gain=Cabin*path.Gain;
-            coilWall.cutoffFrequency=potWall.cutoffFrequency=drawerWall.cutoffFrequency=path.Cutoff;
+            coilWall.cutoffFrequency=potWall.cutoffFrequency=drawerWall.cutoffFrequency=driveWall.cutoffFrequency=path.Cutoff;
             note.volume=gain;
+
+            // Follow the eased stroke in both directions. A short release also
+            // covers loss of power. Only the outer stop takes the weight of bars.
+            float target=moving ? 4*travel*(1-travel) : 0;
+            speed=MoveTowards(speed,target,dt*16);
+            drive.volume=gain*.16f*speed;
+            if(speed>0 && drive.clip)
+            {
+                if(!drive.isPlaying) drive.Play();
+            }
+            else if(drive.isPlaying) drive.Stop();
+            if(settled && stop) note.Strike(stop,.28f);
 
             // The coil ramps up under the weather. Let the contactor mark
             // the first powered frame, never a loaded view or a bar strike.
-            if(power>0 && load==0 && dt<10 && !ring && !startPour && relay)
+            if(power>0 && load==0 && dt<10 && !moving && !ring && !startPour && relay)
                 note.Strike(relay,VesselAudio.Answer);
 
             // Heat is delivered kW / 20. Spin down in a third of a second.
@@ -179,7 +204,7 @@ namespace Heliopause
             if(power==0 || heat<.35f) simmer=0;
             else if((simmer-=dt)<=0)
             {
-                if(!pouring && !ring && melt)
+                if(!moving && !pouring && !ring && melt)
                 {
                     pot.pitch=.85f+.23f*(float)variation.NextDouble();
                     pot.Strike(melt,heating<5?.48f:.24f);
@@ -188,17 +213,18 @@ namespace Heliopause
             }
             if(startPour && stream)
             {
-                note.Strike(stream,ring?.16f:poured?.24f:.36f);
+                note.Strike(stream,poured?.24f:.36f);
                 poured=true;
             }
             if(ring && bar)
             {
                 // First bar leads the later ones, no louder than the mining beam.
-                note.Strike(bar,rang?.24f:.30f);
+                float receipt=rang?.24f:.30f;
+                note.Strike(bar,startPour || settled ? receipt*.5f : receipt);
                 rang=true;
                 cooling=.8f+.55f*(float)variation.NextDouble();
             }
-            else if(cooling>0 && (cooling-=dt)<=0 && ticks.Next() is {} tick)
+            else if(cooling>0 && (cooling-=dt)<=0 && !moving && !pouring && ticks.Next() is {} tick)
                 note.Strike(tick,.23f);
         }
 
@@ -213,6 +239,7 @@ namespace Heliopause
         {
             if(work) work.Stop();
             if(pot) pot.Stop();
+            if(drive) drive.Stop();
             if(note) note.Stop();
         }
 

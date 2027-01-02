@@ -65,6 +65,89 @@ namespace Heliopause
             }
         }
 
+        static void SwiftPassage(Expedition game,Vector3 aisle)
+        {
+            const Control door=Control.Hatch;
+            var sill=Doorstep(game,door);
+            void Sample(float slide,Vector3 feet)
+            {
+                Field(game,"open",true);
+                Field(game,"slide",slide);
+                Call(game,"MoveHatch");
+                Put(game,feet);
+                Call(game,"CloseBehind",Tick);
+            }
+            void Cross()
+            {
+                Sample(.99f,sill);
+                Sample(.995f,aisle);
+            }
+            void WaitOpen(string reason)
+            {
+                Swing(game,door,true);
+                Idle(game,2);
+                Expect(game.HatchRequested,"Swift stays open "+reason);
+            }
+            void CheckDelay(string who)
+            {
+                Idle(game,1.5f);
+                Expect(game.HatchRequested,"Swift waits for a full clear interval after "+who);
+                Idle(game,.2f);
+                Expect(!game.HatchRequested,"Swift closes behind "+who);
+            }
+
+            Cross();
+            WaitOpen("by default");
+            game.SetHabit(door,true);
+            Sample(.95f,sill);
+            Sample(.99f,aisle);
+            WaitOpen("when nobody passed the seal");
+            Cross();
+            Idle(game,2);
+            Expect(game.HatchRequested,"Swift never closes during opening travel");
+            Swing(game,door,true);
+            CheckDelay("a quick crossing");
+
+            Cross();
+            Call(game,"RequestHatch",false);
+            Call(game,"CloseBehind",Tick);
+            WaitOpen("after reversing");
+            Cross();
+            var energy=typeof(PowerSupply).GetField("energy",Hidden);
+            var stored=energy.GetValue(game.Power);
+            energy.SetValue(game.Power,0d);
+            Call(game,"CloseBehind",Tick);
+            energy.SetValue(game.Power,stored);
+            WaitOpen("after power returns");
+
+            Cross();
+            Swing(game,door,true);
+            Idle(game,1);
+            var crew=game.Crew;
+            var pilots=crew.Pilots;
+            var captain=new CrewPilot { Peer=0,Aboard=0 };
+            var guest=new CrewPilot { Peer=1,Aboard=0 };
+            guest.Frame.Deck=0;
+            guest.Frame.Feet=new Vector3(2.55f,-.2f,game.Hull.Entry.Z);
+            Require(!game.InHatch(guest.Frame.Feet) && game.steps.OnOuterStair(guest.Frame.Feet),
+                "Swift guest stands on the steps beyond the seal");
+            typeof(CrewSession).GetProperty("Pilots").SetValue(crew,new[]{captain,guest});
+            typeof(CrewSession).GetProperty("Me").SetValue(crew,captain);
+            try
+            {
+                Idle(game,3);
+                Expect(game.HatchRequested,"Swift waits for the second person on the steps");
+                guest.Frame.Feet=aisle;
+                CheckDelay("the last person");
+            }
+            finally
+            {
+                typeof(CrewSession).GetProperty("Me").SetValue(crew,null);
+                typeof(CrewSession).GetProperty("Pilots").SetValue(crew,pilots);
+                game.SetHabit(door,false);
+            }
+        }
+
         static void CheckDoorHabits(Expedition game)
         {
             string ship=game.Hull.Name;
@@ -75,6 +158,7 @@ namespace Heliopause
             Require(game.Closers==0,$"{ship}: no door closes by itself from the start");
 
             game.Walk.Release();
+            if(game.Hull==ShipType.Swift) SwiftPassage(game,aisle);
             if(game.Hull==ShipType.Heron)
             {
                 All(false);

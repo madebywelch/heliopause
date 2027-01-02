@@ -129,17 +129,15 @@ impl View {
             if matches!(trouble.kind, crate::trouble::Kind::Graphics(_)) {
                 view.heading = "The game closed three times".into();
                 report_label = label;
-                if view.small.is_none() {
-                    view.second = Some(report(label));
-                    return view;
-                }
+                if view.small.is_none() { view.second = Some(report(label)); }
+            } else {
+                if help == Help::Repair { view.heading = "Repair needed".into(); }
+                let text = if help == Help::Report { report(label).0 } else { label.into() };
+                let button = Some((text, Action::Help(help)));
+                // A damaged or blocked game cannot be played, so there the help is the large button.
+                if view.main.is_none() && view.large.is_none() || matches!(help, Help::Repair) && view.small.is_none() { view.main = button; }
+                else if view.large.is_none() && view.small.is_none() { view.second = button; }
             }
-            if help == Help::Repair { view.heading = "Repair needed".into(); }
-            let text = if help == Help::Report { report(label).0 } else { label.into() };
-            let button = Some((text, Action::Help(help)));
-            // A damaged or blocked game cannot be played, so there the help is the large button.
-            if view.main.is_none() && view.large.is_none() || matches!(help, Help::Repair) && view.small.is_none() { view.main = button; }
-            else if view.large.is_none() && view.small.is_none() { view.second = button; }
         } else if let Some(said) = &deck.said { view.line = said.clone(); }
         if let (Some(now), Some(old), false, Phase::Idle) = (deck.installed, deck.previous, deck.running, deck.phase) {
             if old < now && wrong.is_some_and(|t| t.kind == crate::trouble::Kind::TrialClosed(now)) {
@@ -156,7 +154,7 @@ impl View {
             Phase::Loading { .. } => view.links.push(("Pause".into(), Action::Pause)),
             _ => {}
         }
-        if !view.main.iter().chain(&view.second).any(|(_, action)| *action == Action::Help(Help::Report)) {
+        if !view.main.iter().chain(&view.second).any(|(_, action)| matches!(action, Action::Report | Action::Help(Help::Report))) {
             view.links.push(report(report_label));
         }
         view

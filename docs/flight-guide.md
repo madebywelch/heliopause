@@ -742,20 +742,22 @@ Rejoin a running session from the same installation and host address to get your
 
 [Download for Windows](https://dl.playheliopause.com/HeliopauseSetup.exe)
 
-[Source on GitHub](https://github.com/madebywelch/heliopause) · [Discord](https://discord.gg/VMpyR253W8)
-
 You need 64-bit Windows 10 or 11, a graphics card that supports Direct3D 12 feature level 12.1 or Vulkan with an up-to-date driver, and internet access for the first download.
 
-1. **Open the file**. In Downloads, double-click **HeliopauseSetup.exe**.
-2. **Install and play**. Choose **Install**. When the game finishes downloading, choose **Play**.
+1. Check your browser’s downloads for **HeliopauseSetup.exe** from **dl.playheliopause.com**. If both match, double-click the file in Downloads.
+2. If “Windows protected your PC” says the app is unrecognized, choose **More info**. The launcher is unsigned. Choose **Run anyway** only if you trust the download. If Windows reports a threat or blocks the app, stop and leave protection on.
+3. Check the download size and choose **Install**. During the download, choose **Pause** to stop and **Resume** to continue.
+4. At “Ready to play”, choose **Play** to fly as a guest.
 
-The launcher installs for your account and adds Heliopause to the Start menu and desktop. Include the four-digit build number in feedback so we can reproduce it on the same version.
+Next time, open **Heliopause** from the Start menu or desktop. The launcher checks for updates and downloads only what changed. **What's new** lists changes for the displayed build. You can play an installed build offline.
 
-Reopen Heliopause to check for updates. **What is new** lists changes for the displayed build. The launcher downloads changed pieces and waits for you to close the game before finishing an update. **Pause** suspends the transfer and **Go on** resumes it. You can play an installed build offline.
+If you choose **Play** during an update, the download pauses while you play. Leave the launcher open and it resumes when you quit the game. If you chose **Pause** yourself, choose **Resume** after you quit.
 
 If your launcher shows **Sign in**, you can choose it to open your browser and create an account or sign in. When your pilot name appears, **Play** signs you into the game too. You can skip this for solo play or flights with friends. **Sign out** in the launcher leaves the game signed in. To switch pilots, sign out in both places before signing in again.
 
-If an update causes trouble, **Back to build** restores the previous game when one is available. **Something is wrong** saves a diagnostic ZIP on your desktop. Review it before sharing. The launcher does not send it automatically.
+If an update causes trouble, **Back to build** restores the previous game when one is available. **Make a report** saves a ZIP on your desktop. Review it before sharing and include the four-digit build number in your feedback. The launcher does not send it automatically.
+
+[Source on GitHub](https://github.com/madebywelch/heliopause) · [Discord](https://discord.gg/VMpyR253W8)
 
 Uninstall Heliopause through Windows Settings under Apps. Saved games stay on the computer. See the [updater source](../Tools/Updater/README.md) for implementation and build details.
 

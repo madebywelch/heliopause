@@ -197,7 +197,7 @@ namespace Heliopause
 
         static byte[] Pack(JourneyRecord record)
         {
-            if(record.Version is JourneyRecord.Schema or JourneyRecord.CrewShares or JourneyRecord.ParkedShips or JourneyRecord.CrewCharge or JourneyRecord.GuestCharge or JourneyRecord.Grips or JourneyRecord.RoofFreight or JourneyRecord.Relays or JourneyRecord.StoredDrills or JourneyRecord.Cases or JourneyRecord.PostCases or JourneyRecord.PrintedCases or JourneyRecord.PackCases or JourneyRecord.YardCases or JourneyRecord.GuestOre or JourneyRecord.LockerOrders or JourneyRecord.WideHomes or JourneyRecord.MinedOre or JourneyRecord.GroundAwards or JourneyRecord.GroundTrail or JourneyRecord.PrinterOrders or JourneyRecord.DroppedItems or JourneyRecord.HoldOrders or JourneyRecord.SharedDrops ||
+            if(record.Version is JourneyRecord.Schema or JourneyRecord.CrewShares or JourneyRecord.ParkedShips or JourneyRecord.CrewCharge or JourneyRecord.GuestCharge or JourneyRecord.Grips or JourneyRecord.RoofFreight or JourneyRecord.Relays or JourneyRecord.StoredDrills or JourneyRecord.Cases or JourneyRecord.PostCases or JourneyRecord.PrintedCases or JourneyRecord.PackCases or JourneyRecord.YardCases or JourneyRecord.GuestOre or JourneyRecord.LockerOrders or JourneyRecord.WideHomes or JourneyRecord.MinedOre or JourneyRecord.GroundAwards or JourneyRecord.GroundTrail or JourneyRecord.PrinterOrders or JourneyRecord.DroppedItems or JourneyRecord.HoldOrders or JourneyRecord.SharedDrops or JourneyRecord.PackedSoil ||
                 record.Version is >JourneyRecord.Schema and <JourneyRecord.ParkedShips && record.Parked?.Length>0)
                 record.Version=record.SchemaForOrders();
             else if(record.Version is >JourneyRecord.Schema and <JourneyRecord.ParkedShips &&

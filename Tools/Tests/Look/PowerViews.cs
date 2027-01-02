@@ -312,6 +312,12 @@ namespace Heliopause
             if(only is "power-look-down" or "power-socket-aim") { yield return PlugIn(); yield break; }
             if(only=="power-pump") { yield return PumpCable(); yield break; }
             if(only!="power" && (Wanted("power-shelter-dusk") || only=="power-shelter-lamp" || only.StartsWith("power-floor-"))) { yield return ShelterCell(); yield break; }
+            if(only=="power-shelter-clips")
+            {
+                yield return ShelterCable(-1);
+                yield return ShelterCable(1);
+                yield break;
+            }
             if(only is "power-shelter-cable" or "power-shelter-stow") { yield return ShelterCable(); yield break; }
             // It ends in the air, so it runs alone.
             if(only=="power-furnace-cable") { yield return FurnaceCable(); yield break; }
@@ -474,7 +480,7 @@ namespace Heliopause
 
         // The ship cable from the shelter's socket past its door, where the first
         // journey of hp-59ae2 has it: the door looks to Swift's right, so the line crosses the steps.
-        static IEnumerator ShelterCable()
+        static IEnumerator ShelterCable(int shipSide=0)
         {
             Clear();
             HomeAnchor anchor=default;
@@ -485,7 +491,8 @@ namespace Heliopause
             for(int h=0;h<360;h+=5)
             {
                 game.Home.Locate(new HomeSite { Anchor=new HomeAnchor { World=OceanWorld.World, Heading=h } },out _,out var turn);
-                float face=Vector3.Dot(turn*Vector3.back,Vector3.right);
+                var facing=shipSide==0 ? Vector3.right : Quaternion.Euler(0,shipSide*55,0)*(Port.Contact-wish).normalized;
+                float face=Vector3.Dot(turn*Vector3.back,facing);
                 if(face>best || best==float.PositiveInfinity) (best,heading)=(face,h);
             }
             best=float.PositiveInfinity;
@@ -504,6 +511,12 @@ namespace Heliopause
             }
             Require(anchor.Level!=0,"ground for a shelter beside Swift");
             Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out var tent)==HomeRefusal.None,"a shelter beside Swift");
+            if(shipSide!=0)
+            {
+                var door=tent.Parts.Values.First(p=>p.Kind==HomeKind.FieldDoor);
+                Require(Ledger.Commit(new HomeEdit { Action=HomeAction.SetState, Site=tent.Id, Revision=tent.Revision,
+                    Key=door.Key, State=HomePart.Open },Free,out _)==HomeRefusal.None,"open shelter door");
+            }
             if(stow)
             {
                 StartQuestViews();
@@ -523,6 +536,14 @@ namespace Heliopause
             place(World(tent,new Vector3(-1.5f,0,-5)),0);
             yield return Settle(120);
             Require(tent.Cable.Plugged,"Swift feeds the shelter");
+            if(shipSide!=0)
+            {
+                var end=game.Home.Into(tent,Port.CableEnd);
+                var label=end.x<0?"swift-left":"swift-right";
+                Debug.Log($"LOOK {label} local ship socket {end}, cable {game.Home.Of(tent).Cord?.Bounds}");
+                yield return shot(label,World(tent,new Vector3(1.32f,1.46f,-4.1f)),World(tent,new Vector3(.16f,.84f,-1.52f)),49);
+                yield break;
+            }
             yield return shot("power-shelter-cable",World(tent,new Vector3(-1.46f,1.67f,-4.7f)),World(tent,new Vector3(.35f,.55f,-1.5f)),60);
             yield return shot("power-shelter-cable-plug",World(tent,new Vector3(2.2f,1.5f,-3.1f)),World(tent,new Vector3(.3f,.35f,-1.7f)),55);
             yield return shot("power-shelter-cable-ship",World(tent,new Vector3(1.5f,1.9f,-6.5f)),Vector3.Lerp(World(tent,new Vector3(0,.4f,-1.5f)),Port.Seat,.45f),66);

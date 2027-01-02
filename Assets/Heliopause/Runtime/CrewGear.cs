@@ -21,6 +21,7 @@ namespace Heliopause
             internal long LastHold;
             internal uint Mined;
             internal int PileSerial;
+            internal bool CrateReady;
             internal float Seam;
             internal GroundJudge.Sample[] Cuts;
             internal ItemStack[] Pending;
@@ -138,7 +139,7 @@ namespace Heliopause
 
             public readonly bool News(in State told,double since,int breathing=0)
             {
-                if(LastHold!=told.LastHold || PileSerial!=told.PileSerial || Mined!=told.Mined || Seam!=told.Seam || !SameBoxes(told) || !Same(told,false) || LowAir(breathing)!=told.LowAir(breathing)) return true;
+                if(CrateReady!=told.CrateReady || LastHold!=told.LastHold || PileSerial!=told.PileSerial || Mined!=told.Mined || Seam!=told.Seam || !SameBoxes(told) || !Same(told,false) || LowAir(breathing)!=told.LowAir(breathing)) return true;
                 bool turned=Suit>told.Suit!=told.Filling && Suit!=told.Suit;
                 return (Suit!=told.Suit || Reserve!=told.Reserve) && (turned || since>=AirEvery);
             }
@@ -172,7 +173,8 @@ namespace Heliopause
                 }
                 int filled=0;
                 foreach(var s in Pack) if(!s.Empty) filled++;
-                writer.Write((byte)filled);
+                // At most 32 occupied slots. The high bit carries a crate awaiting space.
+                writer.Write((byte)(filled|(CrateReady?128:0)));
                 for(int i=0;i<Pack.Length;i++)
                 {
                     if(Pack[i].Empty) continue;
@@ -283,7 +285,9 @@ namespace Heliopause
                 }
                 state.Pack=new ItemStack[ItemStore.Pack];
                 int last=-1;
-                for(int n=reader.ReadByte();n>0;n--)
+                byte slots=reader.ReadByte();
+                state.CrateReady=(slots&128)!=0;
+                for(int n=slots&127;n>0;n--)
                 {
                     int slot=reader.ReadByte();
                     // In order and once each, so no slot is written twice.
@@ -475,6 +479,11 @@ namespace Heliopause
                 data.Cuts=Kept.Cuts;
                 return;
             }
+            // A newer crate may already have been spent or moved. Keep the
+            // checkpoint as a whole, including any change on the ship.
+            if(data.LastCrateAward>Kept.Mined || data.LastCrateAward!=0 &&
+                (data.Stay.Guest==GuestSave.Final || data.CrateReady!=Kept.CrateReady))
+                Kept=default;
             if(!pocket) RestoreOre(Kept,data,mined);
             waiting=data.Stay.WaitingOre;
             crew.Get<CrewTerrain>().Mined=mined;
@@ -656,6 +665,7 @@ namespace Heliopause
             Tool hand=!back && Handy(game) && !Open && !Carrying(game)?Held:Tool.None;
             return new CrewGear.State
             {
+                CrateReady=Packing.Ready,
                 Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)(equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:equipped==Tool.Lamp?LampSlot:Math.Min(Selected,SlotCount-1)), Equipped=equipped, Held=hand,
                 FirstIron=game.QuestDone(Quest.Iron), FirstGraphite=game.QuestDone(Quest.Graphite),
                 Scoped=Scoped && hand is Tool.Monocular or Tool.Grip, OnBack=back, VisorNeeded=game.Visor.Needed,
@@ -665,7 +675,10 @@ namespace Heliopause
 
         internal void RestoreGear(in CrewGear.State state)
         {
+            var job=Packing;
             Reset();
+            Packing=job;
+            Packing.Ready=state.CrateReady;
             Store.Load(state.Pack);
             Selected=state.Selected;
             equipped=state.Equipped;

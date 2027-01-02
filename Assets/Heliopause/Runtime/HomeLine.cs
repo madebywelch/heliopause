@@ -335,7 +335,21 @@ namespace Heliopause
         {
             // The plug in a shelter stands level, the boot of a post points down.
             var leave=post.Rotation*new Vector3(0,post.Kind==HomeKind.FieldDoor?0:-.35f,1).normalized;
+            // Only a run passing the near jamb needs guiding. Test the first leg
+            // so a cable going round the back follows the correct side of the wall.
+            var socket=v.Line[0];
+            var right=post.Rotation*Vector3.right;
+            bool clipped=post.Kind==HomeKind.FieldDoor && Vector3.Dot(v.Line[1]-socket,right)>.4f &&
+                Flat(v.Line[^1]-socket)>1.2f;
+            if(clipped)
+            {
+                // The jamb centre is 544 mm from the door centre. Start the free
+                // span below the lower clip, with room for the bend onto the ground.
+                v.Line[0]=socket+post.Rotation*new Vector3(.356f,-.77f,-.14f);
+                leave=Vector3.down;
+            }
             HomeCord.Haul(path,v.Line,leave,arrive,Boot,slack,tight,shiver,v.Way.CableFloor??=FloorFor(v),v.Way);
+            v.Line[0]=socket;
             level.Clear();
             foreach(var p in path) level.Add(p.y);
             // A shelter uses the same haul as a post. Keep the relaxed
@@ -349,7 +363,40 @@ namespace Heliopause
             else HomeCord.RoundBends(path,leave,arrive);
             v.Cord.Clear();
             v.Cord.Add(path,Boot);
+            if(clipped) DoorLead(v.Cord,socket,path[0],right,post.Rotation*Vector3.forward);
             v.Cord.Present();
+        }
+
+        // Two rubber saddles and the short fixed lead share the cable mesh.
+        void DoorLead(HomeCord cord,Vector3 socket,Vector3 foot,Vector3 right,Vector3 outwards)
+        {
+            var top=foot+Vector3.up*.52f;
+            var a=socket+outwards*.22f;
+            var b=top+Vector3.up*.22f;
+            path.Clear();
+            path.Add(socket);
+            for(int i=1;i<=12;i++)
+            {
+                float t=i/12f, u=1-t;
+                path.Add(u*u*u*socket+3*u*u*t*a+3*u*t*t*b+t*t*t*top);
+            }
+            path.Add(foot);
+            cord.Add(path,Boot);
+            void Clip(Vector3 at)
+            {
+                path.Clear();
+                const float radius=.033f;
+                path.Add(at-right*radius-outwards*.055f);
+                for(int i=0;i<=6;i++)
+                {
+                    float angle=i*PI/6;
+                    path.Add(at+radius*(Sin(angle)*outwards-Cos(angle)*right));
+                }
+                path.Add(at+right*radius-outwards*.055f);
+                cord.Add(path,.013f);
+            }
+            Clip(top-Vector3.up*.065f);
+            Clip(foot+Vector3.up*.065f);
         }
 
         // The lead can cross another home's pad. Test whole spans, not just the

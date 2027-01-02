@@ -14,14 +14,14 @@ namespace Heliopause
         // A soil press lives on what sun and wind have to spare. It never runs
         // on a battery or on a ship, so it leaves nobody in the dark, and a
         // home that has it is worth its panels.
-        internal const double PressKW=1.5, Pressing=200; // kg of stock for each kWh.
+        internal const double PressKW=1.5, Pressing=3600/(PressKW*SoilPacking.PowerSeconds); // kg of stock for each kWh.
         internal const double UnitKW=.10, CellKW=.03, FillKW=.80, BreathKW=.36, SuitKW=3.6, LampKW=.015, PanelKW=.02, DoorKW=.005;
         const double Rest=10, Wake=.05; // Seconds of a thin surplus, or kWh in store, before the lamps come back.
 
         internal struct Store { internal ushort Id; internal double Charge; }
         internal struct Load { internal double Air, Heating, Lights, Press, Heat, Cases; internal float Outside; }
         // What the last step did, for the panel and the crew.
-        internal struct Flow { internal double Sun, Wind, Ship, Air, Lights, Charging, Draining, Press, Heat; }
+        internal struct Flow { internal bool CanMelt; internal double Sun, Wind, Ship, Air, Lights, Charging, Draining, Press, Heat; }
 
         internal readonly List<Store> Batteries=new(), Reserves=new();
         // Fuel cells in the docks of this home. The cell ledger owns them.
@@ -347,7 +347,13 @@ namespace Heliopause
 
             // Furnaces take what the lamps leave and the bank down to a quarter, so
             // a melt never costs anybody the light or the air.
-            double melt=load.Heat>0 && !Dark?load.Heat*h:0, heat=Math.Min(supply,melt);
+            // Sample before an idle coil passes its share to presses or storage.
+            // Ignore rounding dust when generation exactly covers room loads.
+            bool canMelt=!Dark && supply>1e-12*h;
+            if(!Dark && !canMelt && bank>1e-12*h)
+                foreach(var battery in Batteries)
+                    if(battery.Charge>Battery*Keep) { canMelt=true; break; }
+            double melt=load.Heat>0 && canMelt?load.Heat*h:0, heat=Math.Min(supply,melt);
             supply-=heat;
             double lent=Drain(Batteries,Math.Min(melt-heat,bank),Battery*Keep);
             bank-=lent;
@@ -385,7 +391,7 @@ namespace Heliopause
             // The line keeps what no store had room for. The panels just idle.
             Line=Math.Min(supply,line);
             Produced+=made*h-(supply-Line);
-            Now=new Flow { Sun=sun, Wind=wind, Ship=(line-Line-sent)/h, Air=(air-left)/h, Lights=(need-air)/h, Charging=charged/h, Draining=(drawn+cells+small)/h, Press=work/h, Heat=heat/h };
+            Now=new Flow { CanMelt=canMelt, Sun=sun, Wind=wind, Ship=(line-Line-sent)/h, Air=(air-left)/h, Lights=(need-air)/h, Charging=charged/h, Draining=(drawn+cells+small)/h, Press=work/h, Heat=heat/h };
             double slope=(Stored-before)/h;
             trend=dt>=60?slope:trend+(slope-trend)*(1-Math.Exp(-dt/3));
         }

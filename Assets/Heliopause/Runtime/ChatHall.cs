@@ -43,7 +43,7 @@ namespace Heliopause
         }
 
         readonly Func<int,int,double> apart;
-        readonly Func<int,bool> stuck;
+        readonly Func<int,bool> stuck,absent;
         readonly Action<int,ChatWire.Line> give;
         readonly Action<int,int> missed;
         readonly Dictionary<int,Seat> seats=new();
@@ -53,8 +53,12 @@ namespace Heliopause
 
         // Metres between two people, whether a link is stuck, a line for one
         // reader, and how many lines a reader did not get.
-        internal ChatHall(Func<int,int,double> apart,Func<int,bool> stuck,Action<int,ChatWire.Line> give,Action<int,int> missed) =>
-            (this.apart,this.stuck,this.give,this.missed)=(apart,stuck,give,missed);
+        internal ChatHall(Func<int,int,double> apart,Func<int,bool> stuck,Action<int,ChatWire.Line> give,Action<int,int> missed,Func<int,bool> absent=null) =>
+            (this.apart,this.stuck,this.give,this.missed,this.absent)=(apart,stuck,give,missed,absent);
+
+        // The host knows the link broke before Away reaches the roster.
+        internal static bool Live(CrewPilot reader,Func<int,bool> absent) =>
+            !reader.Away && absent?.Invoke(reader.Peer)!=true;
 
         // The one rule. The writer's screen counts with it, too.
         internal static bool Hears(int channel,CrewPilot speaker,CrewPilot reader,double metres) => channel switch
@@ -125,7 +129,7 @@ namespace Heliopause
             foreach(var entry in seats)
             {
                 var seat=entry.Value;
-                if(seat.Missed==0 && seat.Waiting==0 || stuck(entry.Key)) continue;
+                if(seat.Missed==0 && seat.Waiting==0 || stuck(entry.Key) || absent?.Invoke(entry.Key)==true) continue;
                 seat.Waiting=0;
                 if(seat.Missed==0 || now-seat.ToldAt<TellEvery) continue;
                 missed(entry.Key,seat.Missed);
@@ -145,7 +149,8 @@ namespace Heliopause
                 var old=kept[i];
                 foreach(var p in people)
                 {
-                    if(Group(old.Line.Channel,p)!=old.Group || !old.Done.Add(p.Peer)) continue;
+                    if(Group(old.Line.Channel,p)!=old.Group || old.Done.Contains(p.Peer) || !Live(p,absent)) continue;
+                    old.Done.Add(p.Peer);
                     var seat=At(p.Peer);
                     if((seat.Hidden>>old.Line.Channel&1)!=0 || !seat.Reads(old.Line.Speaker)) continue;
                     var line=old.Line;
@@ -192,7 +197,7 @@ namespace Heliopause
             }
             foreach(var p in people)
             {
-                if(p.Peer==speaker) continue;
+                if(p.Peer==speaker || !Live(p,absent)) continue;
                 double metres=say.Channel==ChatText.Nearby?apart(speaker,p.Peer):0;
                 if(!Hears(say.Channel,from,p,metres) || seat.Blocked.Contains(p.Peer)) continue;
                 keep?.Done.Add(p.Peer);

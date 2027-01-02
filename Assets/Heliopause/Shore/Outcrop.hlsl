@@ -468,7 +468,10 @@ Vein Prospect(inout float3 albedo, inout float gloss, inout float3 n, float3 lan
         Litter litter = (Litter)0;
         litter.tone = litter.shade = 1;
         Stones(litter,local.xz+9.3,.115,.55*chips,sun,footprint);
-        Stones(litter,local.zx-5.1,.043,.48*chips,sun,footprint);
+        // Stones blends into the existing slope, so carry it into ZX and back.
+        litter.slope = litter.slope.yx;
+        Stones(litter,local.zx-5.1,.043,.48*chips,sun.yx,footprint);
+        litter.slope = litter.slope.yx;
         albedo = lerp(albedo*litter.shade,stone*litter.tone*.95,litter.stone);
         gloss = lerp(gloss,.42,litter.stone);
         n = normalize(n-float3(litter.slope.x,0,litter.slope.y)*n.y*.8);

@@ -7,9 +7,9 @@ export default {
   keywords: ["solar power", "sunlight", "photovoltaic", "folding solar array"],
   since: "0047",
   // Runtime/HomeBuild.cs (Forecast), HomeSources.cs (DayOf).
-  changed: "0536",
+  changed: "0549",
   hero: photos.solar,
-  summary: "A solar panel tracks the sun and turns daylight into power.",
+  summary: "A solar panel turns daylight into power. Its deep blue cells track the sun.",
   action:
     "Print a Solar panel aboard Swift. Choose Take and equip it from your belt. Move the preview between sunny spots. Compare the kW average over one local day before placing it.",
   facts: [

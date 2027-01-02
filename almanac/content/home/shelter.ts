@@ -5,7 +5,7 @@ export default {
   name: "Folding shelter",
   keywords: ["tent", "portable base", "camping"],
   since: "0047",
-  changed: "0543",
+  changed: "0553",
   hero: photos.shelter,
   summary: "A folding shelter is a portable room with a lamp and an air unit. Both need power.",
   action: "Outside, select the Building crate with 3 in a new journey or 5 in Creative.",
@@ -17,7 +17,7 @@ export default {
   sections: [
     {
       heading: "Face the entrance",
-      body: "Stand on the side where you want the door. Aim at open ground. “Click unfold” appears only where the shelter fits. If the ship is too close, aim farther away. Click once to place the whole shelter. Tap or hold E or Square to open the door. Step inside and close the door. Daylight still comes through its two windows. Rain taps on the roof, but the room stays dry. A crashing ship can tear a wall. If you hear a hiss, spray sealing foam at the centre of the panel from either side.",
+      body: "Stand on the side where you want the door. Aim at open ground. “Click unfold” appears only where the shelter fits. If the ship is too close, aim farther away. Click once to place the whole shelter. Follow the two dark floor panels to the sand-coloured door with orange trim. Tap E or Square to open it. Step inside and close the door. The white light stays soft as the thermometer dims. Daylight still comes through its two windows. Rain taps on the roof, but the room stays dry. A crashing ship can tear a wall. If you hear a hiss, spray sealing foam at the centre of the panel from either side.",
       picture: {
         src: "/0416-door.webp",
         alt: "A pipe runs from the air unit into the wall to the left of the shelter’s double doors.",

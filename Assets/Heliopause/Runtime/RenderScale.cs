@@ -20,15 +20,41 @@ namespace Heliopause
             int level, frames, late;
             float held, steady, patience;
             bool climbed;
+            ulong lastStamp;
             // The smallest size the player allows.
             public float Floor;
 
             public readonly float Scale => Steps[level];
 
+            static bool Hitch(float dt,float budget) => dt>.1f && dt*1000>4*budget;
+
+            internal bool Poll(float dt,float budget,bool active,FrameTiming[] batch,int count,
+                Snapshots.Costs costs,double now)
+            {
+                // U keeps the entire batch even when Automatic is idle. Consume
+                // the newest stamp then too, so focus cannot revive an old vote.
+                int newest=count>0 ? costs.Add(batch,count,now) : 0;
+                ulong stamp=count>0 ? batch[newest].frameStartTimestamp : 0;
+                bool fresh=stamp==0 || stamp>lastStamp;
+                if(stamp>lastStamp) lastStamp=stamp;
+                if(!active || Hitch(dt,budget)) { Forget(); return false; }
+                if(count==0 || !fresh) return false;
+
+                // Unity reports pressure several frames late. Use the interval
+                // from that result when present, even on an unstamped platform.
+                var timing=batch[newest];
+                if(timing.cpuFrameTime>0) dt=(float)(timing.cpuFrameTime*.001);
+                return Tick(dt,budget,timing);
+            }
+
+            internal void Reset(float floor)
+            {
+                this=new Governor { Floor=floor, lastStamp=lastStamp };
+            }
+
             public bool Tick(float dt,float budget,FrameTiming timing)
             {
-                // Discard the partial window across a loading hitch.
-                if(dt>.1f && dt*1000>4*budget) { Forget(); return false; }
+                if(Hitch(dt,budget)) { Forget(); return false; }
                 double gpu=timing.gpuFrameTime, main=timing.cpuMainThreadFrameTime;
                 // Metal can report zero while waiting for the display. Only
                 // infer GPU pressure if both CPU threads had room to spare.
@@ -112,12 +138,11 @@ namespace Heliopause
         {
             FrameTimingManager.CaptureFrameTimings();
             int available=(int)FrameTimingManager.GetLatestTimings((uint)latest.Length,latest);
-            int newest=available>0 ? costs.Add(latest,available,Time.realtimeSinceStartupAsDouble) : 0;
             // The title and the cabin behind it are drawn together for a while. A
             // smaller image chosen then would sharpen in front of the player.
-            if(chosen>0 || !Application.isFocused || TitleView.Current) { governor.Forget(); return; }
-            if(available==0) return;
-            if(!governor.Tick(Time.unscaledDeltaTime,1000f/rate,latest[newest])) return;
+            bool active=chosen<=0 && Application.isFocused && !TitleView.Current;
+            if(!governor.Poll(Time.unscaledDeltaTime,1000f/rate,active,latest,available,
+                costs,Time.realtimeSinceStartupAsDouble)) return;
             Apply(asset,governor.Scale);
         }
 
@@ -130,7 +155,7 @@ namespace Heliopause
             asset.fsrOverrideSharpness=true;
             asset.fsrSharpness=s.sharpness/100;
             // Start again from the full picture. The load has just changed.
-            if(keeper) keeper.governor=new Governor { Floor=s.floor };
+            if(keeper) keeper.governor.Reset(s.floor);
             Apply(asset,chosen>0?chosen:1);
         }
 

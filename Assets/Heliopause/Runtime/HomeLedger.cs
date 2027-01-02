@@ -346,13 +346,18 @@ namespace Heliopause
             foreach(var part in Parts.Values)
             {
                 if(part.Kind!=HomeKind.FieldDoor || part.Framed) continue;
-                float yaw=HomeShape.Yaw(part)+180;
-                outlet.Kind=HomeKind.FieldDoor;
-                outlet.Id=part.Key;
-                outlet.Set(HomeShape.Centre(part.Key)+Quaternion.Euler(0,yaw,0)*new Vector3(-.9f,.65f,.05f),yaw);
+                outlet=DoorOutlet(part);
                 return true;
             }
             return false;
+        }
+
+        internal static HomeFitting DoorOutlet(in HomePart part)
+        {
+            float yaw=HomeShape.Yaw(part)+180;
+            var outlet=new HomeFitting { Kind=HomeKind.FieldDoor, Id=part.Key };
+            outlet.Set(HomeShape.Centre(part.Key)+Quaternion.Euler(0,yaw,0)*new Vector3(-.9f,.65f,.05f),yaw);
+            return outlet;
         }
 
         internal bool WiredDoor(ushort key) => !Cable.Free && CableOutlet(out var outlet) &&
@@ -1310,19 +1315,22 @@ namespace Heliopause
             return HomeRefusal.None;
         }
 
+        static HomePart KitSide(ushort cell,int side,HomeKind kind) =>
+            new(HomeShape.Edge(cell,side,HomeShape.Storey(cell)),kind,(byte)(side is 0 or 1?HomePart.Flipped:0));
+
+        internal static HomePart KitDoor(ushort cell,int door) => KitSide(cell,door,HomeKind.FieldDoor);
+
         // The six faces of a folded shelter, in the order they open: floor,
         // the wall that takes the wind, the others, the door and the roof.
         internal static HomePart[] Kit(ushort cell,int door,int windward)
         {
             var parts=new HomePart[6];
-            int s=HomeShape.Storey(cell), n=0;
+            int n=0;
             parts[n++]=new HomePart(cell,HomeKind.FieldFloor);
-            HomePart Side(int side) => new(HomeShape.Edge(cell,side,s),side==door?HomeKind.FieldDoor:HomeKind.FieldWall,
-                (byte)(side is 0 or 1?HomePart.Flipped:0));
             if(windward==door) windward=(door+2)%4;
-            parts[n++]=Side(windward);
-            for(int side=0;side<4;side++) if(side!=windward && side!=door) parts[n++]=Side(side);
-            parts[n++]=Side(door);
+            parts[n++]=KitSide(cell,windward,HomeKind.FieldWall);
+            for(int side=0;side<4;side++) if(side!=windward && side!=door) parts[n++]=KitSide(cell,side,HomeKind.FieldWall);
+            parts[n++]=KitDoor(cell,door);
             parts[n]=new HomePart((ushort)(cell+(1<<10)),HomeKind.FieldRoof);
             return parts;
         }

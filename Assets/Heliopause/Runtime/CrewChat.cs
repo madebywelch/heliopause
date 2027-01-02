@@ -116,6 +116,7 @@ namespace Heliopause
         internal double Every { get; private set; }=ChatPace.WideEvery;
         internal readonly ChatSettings Settings;
         readonly ChatHall hall;
+        readonly Func<int,bool> absent;
         readonly Queue<(int peer,ChatWire.Say say)> said=new();
         readonly Dictionary<int,int> queued=new();
         readonly Dictionary<int,Known> known=new();
@@ -138,11 +139,12 @@ namespace Heliopause
             Settings=crew.Me==null ? new ChatSettings() : ChatSettings.Read(crew.Shelf);
             composer=game?.Chat?.Composer;
             if(!crew.IsHost) return;
+            absent=crew.Absent;
             hall=new(Apart,crew.Stuck,Give,(peer,lines)=>
             {
                 if(peer==crew.LocalPeer) Skipped(lines);
                 else Send(ChatWire.Encode(new ChatWire.Missed { Lines=Math.Min(lines,65535) }),peer);
-            });
+            },absent);
             hall.GlobalOn=GlobalOn=!Settings.GlobalOff;
         }
 
@@ -187,7 +189,7 @@ namespace Heliopause
             int count=0;
             foreach(var p in crew.Pilots)
             {
-                if(p==crew.Me || blocked.Contains(p.Peer)) continue;
+                if(p==crew.Me || blocked.Contains(p.Peer) || !ChatHall.Live(p,absent)) continue;
                 double metres=channel!=ChatText.Global?Apart(crew.LocalPeer,p.Peer):0;
                 if(!ChatHall.Hears(channel,crew.Me,p,metres)) continue;
                 count++;
@@ -215,6 +217,7 @@ namespace Heliopause
         {
             if(crew.Me==null) return;
             number=(number+1)&65535;
+            if(channel==ChatText.Global) composer?.NumberGlobal(text,number);
             var say=new ChatWire.Say { Number=number,Channel=channel,Text=text };
             Add(new ChatLine { Channel=channel,Speaker=crew.LocalPeer,Name=crew.Me.Name,Text=text,Own=true,Waiting=true,Seen=true,Number=number });
             if(crew.IsHost) said.Enqueue((crew.LocalPeer,say));
@@ -254,10 +257,10 @@ namespace Heliopause
                 var line=Lines[i];
                 if(!line.Waiting || line.Number!=receipt.Number) continue;
                 line.Waiting=false;
+                composer?.Answer(receipt,line.Channel,line.Text,Every);
                 if(receipt.Result==ChatResult.Said) { line.Unheard=receipt.Heard==0; return; }
                 Lines.RemoveAt(i);
                 string why=ChatComposer.Reason(receipt,line.Channel,Every);
-                composer?.Return(line.Channel,line.Text,why);
                 // Sending closed the composer, so its note would wait unread.
                 if(composer?.Open!=true) Tell($"Your line to {ChatText.Names[line.Channel]} was not sent. {why} Press Enter to get it back.");
                 return;
@@ -356,7 +359,7 @@ namespace Heliopause
             Every=Math.Ceiling(hall.WideEvery(now));
             if(told.Global==hall.GlobalOn && told.Every==(int)Every) return;
             told=new() { Global=hall.GlobalOn,Every=(int)Every };
-            foreach(var p in crew.Pilots) if(p!=crew.Me) Send(ChatWire.Encode(told),p.Peer);
+            foreach(var p in crew.Pilots) if(p!=crew.Me && ChatHall.Live(p,absent)) Send(ChatWire.Encode(told),p.Peer);
         }
 
         internal override void Joined(int peer) => Send(ChatWire.Encode(new ChatWire.State { Global=hall.GlobalOn,Every=(int)Every }),peer);

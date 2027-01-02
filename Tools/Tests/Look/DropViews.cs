@@ -129,6 +129,65 @@ namespace Heliopause
             }
         }
 
+        [LookView("loose-window")]
+        static IEnumerator LooseWindow(Vector3 spot,Vector3 light)
+        {
+            float prior=Time.captureDeltaTime;
+            Time.captureDeltaTime=1f/30;
+            game.Settings.music=0;
+            Ajar(false,false);
+            Aloft(300000,Vector3.zero,Quaternion.identity);
+            Press();
+            var damage=game.damage;
+            damage.Service();
+            game.Atmosphere.Reset(101.3f,100);
+            Call(game,"SetStation",Expedition.Station.Helm);
+            yield return Frames(30);
+            Call(game,"SetStation",Expedition.Station.Walking);
+            yield return Frames(18);
+            // Start clear of the closed cabin door at z 1.13, between the seats.
+            Board(new Vector3(0,.04f,1.65f),0,29);
+            yield return Frames(15);
+            var inward=new Vector3(0,-.9f,-.6f).normalized;
+            if(!damage.skin.Plating.Glazed(new Vector3(.12f,1.8f,3.8f),inward,out var at))
+                throw new InvalidOperationException("No windscreen to pierce");
+            if(!Physics.Raycast(new Vector3(0,.45f,2.62f),Vector3.down,out var floor,.6f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                throw new InvalidOperationException("No deck between the seats");
+            game.LoadPiles(new[]{new DroppedPile { Ship=ShipType.Swift.Id,Local=floor.point,
+                Facing=Quaternion.identity,Stacks=new[]{ItemStack.Of(Tool.Kit,3)} }});
+            yield return Frames(10);
+            var item=GameObject.Find("Dropped "+Tool.Kit).GetComponentInChildren<MeshRenderer>();
+            var start=item.bounds.center;
+            float peak=start.y;
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            using var film=File.Create(Path.Combine(Folder,"loose-window.txt"));
+            yield return Minute("loose-window",9,t=>
+            {
+                if(t==1)
+                {
+                    var hit=new HullDamage.StrikeRecord { Point=at,Normal=inward,Speed=45,
+                        Slide=Vector3.right*140,Direct=true,Torn=true };
+                    typeof(HullDamage).GetMethod("Strike",Instance).Invoke(damage,new object[]{hit,true,false});
+                    Expect(damage.LeakCount==1,"one opening over the aisle");
+                    Debug.Log($"LOOK loose window at {damage.StrongestLeak.Point:F2}");
+                }
+                var pos=item.bounds.center;
+                peak=Mathf.Max(peak,pos.y);
+                if(t%1==0) Debug.Log($"LOOK loose {t:F0}s item {pos:F2} deck {game.SavePiles()[0].Local:F2}");
+                Grab(image);
+                var frame=image.EncodeToJPG(88);
+                film.Write(frame,0,frame.Length);
+            });
+            Time.captureDeltaTime=prior;
+            UnityEngine.Object.Destroy(image);
+            var saved=game.SavePiles();
+            Debug.Log($"LOOK loose peak {peak:F2} final {item.bounds.center:F2}");
+            Expect(saved.Length==1 && saved[0].Count==3 && saved[0].First.Item==Tool.Kit &&
+                saved[0].Local.z>floor.point.z+.05f && peak>start.y+.1f &&
+                Mathf.Abs(item.bounds.min.y-saved[0].Local.y)<.02f,"three crates rise and land closer to the window");
+        }
+
         [LookView("dropped-items")]
         static IEnumerator DroppedItems(Vector3 spot,Vector3 light)
         {

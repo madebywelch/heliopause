@@ -138,10 +138,14 @@ namespace Heliopause
         void PushOn(bool holding,bool outside,float dt,float scale)
         {
             if(thrust<=0) return;
-            dt*=scale;
-            float t=Mathf.Min(dt,thrust);
-            thrust=holding && VerticalSpeed>0 ? thrust-t : 0;
-            if(thrust>0 || t<dt) VerticalSpeed+=(outside ? More*scale : .3f)*ease*t/Rising;
+            if(!holding || VerticalSpeed<=0)
+            {
+                thrust=0;
+                return;
+            }
+            float t=Mathf.Min(dt*scale,thrust);
+            thrust-=t;
+            VerticalSpeed+=(outside ? More*scale : .3f)*ease*t/Rising;
         }
 
         // Under a low roof he stoops as far as it takes and no farther. He looks for it

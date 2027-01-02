@@ -11,7 +11,8 @@ export default {
   related: ["lumen", "lowmane", "vesper-plants"],
   summary:
     "Lumen’s plants live with frost and long nights, and you can read the weather from them.",
-  action: "Find the red moss first. Follow meltwater channels to find its silver fans.",
+  action:
+    "Follow the red moss along a meltwater channel. Look between the banks for green Thawfold fans that fold shut to show silver backs.",
   facts: [
     ["Wickwood, height", "about 3", "m"],
     ["Stovecushion, height", "about 0.6", "m"],
@@ -40,8 +41,9 @@ export default {
       },
     },
     {
+      // Runtime/WickwoodStem.cs (WickCount), WickwoodContact.cs (OnlyHullFellsTrees).
       heading: "Wickwood",
-      body: "Four to eight stems on one root, in damp hollows out of the wind. At a dry noon the plumes fold up against the stems. Frozen plumes snap off. The soil hose can’t fell it, only a ship knocks it down.",
+      body: "Four to eight stems on one root, in damp hollows out of the wind. At a dry noon the plumes fold up against the stems. Frozen plumes snap off. Only a ship can knock it down.",
       picture: {
         src: "/plants-wickwood.webp",
         alt: "A Wickwood with several felted stems and green plumes stands on red moss.",

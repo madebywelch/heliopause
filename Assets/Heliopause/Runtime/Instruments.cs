@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0554";
+        public const string BuildNumber="0555";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -495,17 +495,53 @@ namespace Heliopause
             return Rect.MinMaxRect(min.x,min.y,max.x,max.y+6);
         }
 
+        (string prompt,string verb,bool vacuum,bool teach) lastWalkingInputs;
+        string walkingLabel;
+        bool walkingDoorHint;
+
         void WalkingAction(string prompt,float w,float h)
         {
             bool choices=game.ActionChoices;
             bool door=game.DoorChoices;
-            string label=AimText(prompt,door?game.DoorVerb:null,
-                game.AmbientPressure<Expedition.Vacuum,choices && (door?game.Settings.hints:game.Hands.TeachWheel));
-            // Split only after AimText has given warnings and the length limit priority.
-            bool doorHint=door && label.EndsWith(Options,System.StringComparison.Ordinal);
-            if(doorHint) label=label[..^Options.Length];
-            bool wheel=choices && !door && label.StartsWith("E   ");
-            AimLine(game.Hands.Prompt(label),w,h*.5f+14,17,Ivory,wheel,doorHint,h);
+            string verb=door?game.DoorVerb:null;
+            bool vacuum=game.AmbientPressure<Expedition.Vacuum;
+            bool teach=choices && (door?game.Settings.hints:game.Hands.TeachWheel);
+            var inputs=(prompt,verb,vacuum,teach);
+            if(inputs!=lastWalkingInputs)
+            {
+                string label=AimText(prompt,verb,vacuum,teach);
+                // Split only after AimText has given warnings and the length limit priority.
+                walkingDoorHint=door && label.EndsWith(Options,System.StringComparison.Ordinal);
+                walkingLabel=walkingDoorHint?label[..^Options.Length]:label;
+                lastWalkingInputs=inputs;
+            }
+            bool wheel=choices && !door && walkingLabel.StartsWith("E   ");
+            AimLine(game.Hands.Prompt(walkingLabel),w,WalkingActionTop(h),17,Ivory,wheel,walkingDoorHint,h);
+        }
+
+        float WalkingActionTop(float h)
+        {
+            float centre=h*.5f, top=centre+14;
+            if(!game.AtPrinter() || game.Goods.SwiftScreen is not Transform glass) return top;
+
+            // Project the lit pane in HUD units so zoom and text size can change independently.
+            float upper=h, lower=0;
+            for(int x=-1;x<=1;x+=2)
+            for(int y=-1;y<=1;y+=2)
+            {
+                var corner=glass.TransformPoint(x*.247f,y*.082f,0);
+                var point=game.eyes.WorldToViewportPoint(corner);
+                if(point.z<=0) return top;
+                float edge=(1-point.y)*h;
+                upper=Mathf.Min(upper,edge);
+                lower=Mathf.Max(lower,edge);
+            }
+            const float gap=8, line=30;
+            if(top>=lower+gap || top+line<=upper-gap) return top;
+            // Prefer the usual side at centre. Near the top rim, stay close to the aim.
+            if(upper>line+gap && (lower+gap+line>h || centre-upper+14<lower-centre))
+                return Mathf.Min(centre-14,upper-gap)-line;
+            return Mathf.Min(h-line,lower+gap);
         }
 
         void WalkingAim(float w,float h)

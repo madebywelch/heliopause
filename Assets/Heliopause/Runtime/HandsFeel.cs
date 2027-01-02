@@ -20,7 +20,7 @@ namespace Heliopause
         // What the controller was last told, heavy motor and light motor.
         internal Vector2 Motors { get; private set; }
 
-        internal void Bump(float speed,bool scrape=false) => rumble.Blow(speed,scrape);
+        internal void Bump(float speed,bool scrape=false,bool landing=false) => rumble.Blow(speed,scrape,landing);
 
         // A single light motor tap per receipt. Even a burst of delayed
         // receipts cannot keep the motor running.
@@ -48,14 +48,16 @@ namespace Heliopause
             if(shaken is DualSenseGamepadHID && (focused || bar==PadLight.Red))
                 Light(playing && !game.AtTitle && game.AirWarning ? PadLight.Red : PadLight.Blue);
 
+            bool bootsOnly=game.Outside && game.Seat!=Expedition.Station.Riding;
             bool live=playing && OnPad && game.Settings.rumble && !game.Reading &&
-                !Covering && (Context & Ctx.World)!=0 && (!game.Outside || game.Seat==Expedition.Station.Riding);
+                !Covering && (Context & Ctx.World)!=0 && (!bootsOnly || game.Seat==Expedition.Station.Walking);
             chipWait=Mathf.Max(0,chipWait-dt);
             bool tap=chip && chipWait==0;
             chip=false;
             if(!live) { rumble.Clear(dt); Stop(); return; }
-            var want=rumble.Tick(dt);
-            if(tap) chipWait=.4f;
+            var want=rumble.Tick(dt,bootsOnly);
+            if(bootsOnly) chipWait=0;
+            else if(tap) chipWait=.4f;
             if(chipWait>.365f) want.y=Mathf.Max(want.y,.094f);
             want=new(Mathf.Round(want.x*64)/64,Mathf.Round(want.y*64)/64);
             if(want!=Motors) Drive(want);

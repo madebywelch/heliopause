@@ -100,8 +100,8 @@ class FirstHour(unittest.TestCase):
 
         neighbours("Swift hatch", takes("HatchOpen", answer, first=True),
                    takes("HatchClose", gain(vessel, r"door.clip==hatchClose\?([.\d]+)f"), first=True))
-        neighbours("shelter door", takes("LeafOpen", gain(home, r"open\?([.\d]+)f:.*f\);")),
-                   takes("LeafClose", gain(home, r"open\?[.\d]+f:([.\d]+)f\);")))
+        door = gain(home, r"gain=game.Settings.cabin\*([.\d]+)f")
+        neighbours("shelter door", *(takes("Shelter"+name, door, 1) for name in ("Rail", "Drive", "Catch")))
         neighbours("cable and switches",
                    takes("TripodRelease", gain(cable, r"CableAsk.Take=>([.\d]+)f"), 1, "Outdoors"),
                    takes("TripodPlug", gain(cable, r"CableAsk.Connect=>([.\d]+)f"), 1, "Outdoors"),
@@ -141,12 +141,19 @@ class FirstHour(unittest.TestCase):
         # A full-strength single lump should sit beside the box, as should the chime.
         for file, pattern, rms in [
             ("MakerSound", r"note.volume=([.\d]+)f", -10.7),
-            ("OreBox", r"voice.Strike\(knocks.*?,([.\d]+)f\*game.Settings.cues", -18.3),
+            ("OreBox", r"voice.Strike\(knocks.*?,([.\d]+)f\*game.Settings.steps", -18.3),
         ]:
             match = re.search(pattern, source(file))
             self.assertIsNotNone(match, file)
             level = rms + 20*log10(.85*float(match[1]))
             self.assertLessEqual(abs(level + 28.3), 6, file)
+
+    def test_ore_sliders(self):
+        # Warnings must never bring a muted cut or landing back through legacy cues.
+        self.assertIn("float gain=game.Settings.steps*(game.sounds?game.sounds.Others:1)", source("OreAudio"))
+        vessel = source("VesselAudio")
+        self.assertIn("pack.Strike(packHit,.43f*game.Settings.steps*Others)", vessel)
+        self.assertIn("voice.volume=game.Settings.warnings", vessel)
 
     def test_routes(self):
         # A bare PlayOneShot is invisible to the minutes trace.

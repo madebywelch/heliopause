@@ -296,6 +296,31 @@ namespace Heliopause
                 yield return Pair("crate-opening-wide");
                 yield break;
             }
+            if(only=="home-soil-pack")
+            {
+                var kit=game.Pack;
+                while(kit.Store.Take(Tool.Kit)) { }
+                Ledger.Provision(0,0);
+                float held=0;
+                GroundTool.Bank(ref held,new GroundJudge.Yield { soil=.1f });
+                game.Cutter.RestoreHopper(held);
+                yield return Tap(Key.Tab);
+                Require(kit.Open,"open backpack beside Swift");
+                kit.SelectPackPage(true);
+                kit.RecipeKind=HomeKind.None;
+                kit.Packing.Running=true;
+                game.Cutter.PackSoil(kit,75);
+                yield return frames(20);
+                Require(kit.Packing.Seconds>75 && kit.Store.Holds(Tool.Kit)==0 && game.Cutter.Hopper==held,
+                    "packing advances with the backpack open without spending early");
+                keepsake("home-soil-pack");
+                yield return frames(3);
+                yield return Tap(Key.Tab);
+                game.Cutter.PackSoil(kit,75);
+                Require(!kit.Open && kit.Store.Holds(Tool.Kit)==1 &&
+                    Mathf.Approximately(game.Cutter.Hopper,held-SoilPacking.Soil),"one crate after closing the backpack");
+                yield break;
+            }
             Require(hud.CrateGround(out var ground,out var anchor),"clear ground beside Swift");
             yield return Aim(ground+Vector3.up*.75f);
             if(only=="home-placement") yield return Pair("crate");
@@ -604,11 +629,12 @@ namespace Heliopause
             }
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,Detached,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
-            if(only is "home-placement" or "home-crafting" or "home-crate-opening") { yield return PlacementViews(); yield break; }
+            if(only is "home-placement" or "home-crafting" or "home-crate-opening" or "home-soil-pack") { yield return PlacementViews(); yield break; }
             if(only=="home-short") { yield return ShortBlocks(); yield break; }
             game.gameObject.AddComponent<Painter>();
             if(only is "home-quest" or "home-minute-15" or "home-helm-proof" || only is "home-hour-robert" or "home-hour-oil") { yield return QuarterHour(); yield break; }
             if(only is "home-graphite-helm" or "home-swift-boarding") { yield return GraphiteHelm(); yield break; }
+            if(only=="home-quest-scroll") { yield return QuestScroll(); yield break; }
             if(only=="home-quest-keys") { yield return QuestKeys(); yield break; }
             if(only=="home-attributes") { yield return PackAttributes(); yield break; }
             if(only=="home-iron-tick") { yield return IronTick(); yield break; }
@@ -1282,6 +1308,83 @@ namespace Heliopause
             CheckFinish(Quest.SuitWorkshop);
             Require(game.QuestText((int)Quest.Linger,site).Gather!=Matter.Air,"placed printer leaves only suit supplies");
             Clear();
+        }
+
+        static IEnumerator QuestScroll()
+        {
+            StartQuestViews();
+            resizeBoard(1920,1080);
+            place(Yard1,135);
+            yield return Settle(30);
+            var hud=game.GetComponent<Instruments>();
+            T Read<T>(string name) => (T)typeof(Instruments).GetField(name,
+                System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(hud);
+            int First() => Read<int>("firstStep");
+            game.QuestPin=Quest.Iron;
+            game.OpenQuests();
+            yield return frames(12);
+            Require(First()==0 && !game.QuestDone(Quest.Iron),"First iron starts at the top");
+            keepsake("plan-iron");
+            game.CloseQuests();
+
+            var record=new JourneyRecord { SawSwift=true, PinnedQuest=(int)Quest.Orbit,
+                PersonalQuests=1<<(int)Quest.Lamp };
+            game.BeginQuests(record);
+            Gamepad pad=null;
+            IEnumerator Move(Key key,GamepadButton direction)
+            {
+                if(pad==null) { yield return Tap(key); yield break; }
+                InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(direction));
+                InputSystem.Update();
+                yield return frames(1);
+                InputSystem.QueueStateEvent(pad,new GamepadState());
+                InputSystem.Update();
+                yield return frames(3);
+            }
+            foreach(bool wide in new[]{false,true})
+            {
+                if(wide)
+                {
+                    resizeBoard(2560,1080);
+                    pad=InputSystem.AddDevice<Gamepad>();
+                }
+                game.OpenQuests();
+                yield return frames(12);
+                yield return Move(Key.DownArrow,GamepadButton.DpadDown);
+                int last=Read<int>("lastStep");
+                Require(Read<Quest>("preview")==Quest.Nose && last>0 && First()==last &&
+                    !game.QuestDone(Quest.Nose) && game.Hands.OnPad==wide,"late step visible on entry");
+                Require(!hud.QuestWheel(new Vector2(300,300),-1) && First()==last,"wheel over titles stays put");
+                Require(hud.QuestWheel(new Vector2(900,300),-1) && First()==last-1,"wheel over details");
+                yield return Move(Key.RightArrow,GamepadButton.DpadRight);
+                Require(Read<bool>("questAction") && game.QuestPin==Quest.Orbit,"details without pinning");
+                for(int i=0;i<=last;i++) yield return Move(Key.UpArrow,GamepadButton.DpadUp);
+                yield return frames(16);
+                Require(First()==0,"browse back and stay there");
+                for(int i=0;i<=last;i++) yield return Move(Key.DownArrow,GamepadButton.DpadDown);
+                Require(First()==last && game.QuestPin==Quest.Orbit,"reach the final row without pinning");
+                keepsake(wide?"plan-late-pad":"plan-late");
+                game.CloseQuests();
+            }
+            record.PersonalQuests|=1<<(int)Quest.Nose;
+            record.PinnedQuest=(int)Quest.Nose;
+            game.BeginQuests(record);
+            game.OpenQuests();
+            yield return frames(12);
+            Require(game.QuestDone(Quest.Nose) && First()==0,"completed plan starts at the top");
+            keepsake("plan-complete");
+            game.CloseQuests();
+            game.QuestPin=Quest.Lamp;
+            game.OpenQuests();
+            yield return frames(4);
+            hud.QuestInput(Instruments.MenuStep.NextPage);
+            yield return frames(4);
+            Require(Read<Quest>("preview")==Quest.Steel,"ingredient plan");
+            hud.QuestInput(Instruments.MenuStep.Back);
+            yield return frames(4);
+            Require(Read<Quest>("preview")==Quest.Lamp && game.QuestPin==Quest.Lamp && First()==0,"return from ingredient");
+            game.CloseQuests();
+            InputSystem.RemoveDevice(pad);
         }
 
         static IEnumerator QuestKeys()

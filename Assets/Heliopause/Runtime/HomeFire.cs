@@ -115,17 +115,7 @@ namespace Heliopause
                 "Set the power post to charge your home":"Check your ship's power";
         }
 
-        // The panel can run on the lighting circuit. Only the main bank
-        // above its reserve can feed a melt without generation or the ship.
-        internal static bool Cold(HomeSite site)
-        {
-            var power=site.Power;
-            if(site.Cable.Plugged && site.Cable.Lever==HomeLever.FromShip ||
-                power.Now.Heat>0 || power.Now.Sun+power.Now.Wind>0) return false;
-            foreach(var bank in power.Batteries)
-                if(bank.Charge>HomePower.Battery*HomePower.Keep) return false;
-            return true;
-        }
+        internal static bool Cold(HomeSite site) => !site.Power.Now.CanMelt;
 
         internal static (string,string) Waits(HomeSite site,Furnace oven,ItemStore store,bool glass=false,bool creative=false)
         {

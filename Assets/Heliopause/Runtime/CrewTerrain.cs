@@ -128,7 +128,8 @@ namespace Heliopause
     internal sealed class CrewTerrain : CrewReplica
     {
         const int Batch=96, Head=6, Receipt=24, Words=80, StrikeBytes=54, WishBytes=GroundStroke.Bytes+6;
-        const int BalanceBytes=9, SavedBytes=5;
+        const int BalanceBytes=9, SavedBytes=5, PackingBytes=6;
+        const byte Crate=64; // Receipt head, distinct from a dig, crumb or block.
         // Two cuts per frame cover normal traffic at 60 Hz. Allow a full
         // packet when behind, leaving 0.2 ms of the 2 ms for finishing up.
         const int ReplayLimit=96, ReplayFloor=2;
@@ -165,7 +166,7 @@ namespace Heliopause
         internal const int LongestSlip=Receipt+Words;
         internal static bool Numbered(byte[] slip,uint decision) => slip.Length>=Receipt &&
             slip[0]==(GroundChange.Version|Slip) && BitConverter.ToUInt32(slip,AtDecision)==decision;
-        internal static bool Pays(byte[] slip) => BitConverter.ToUInt16(slip,AtOre)!=0;
+        internal static bool Pays(byte[] slip) => slip[AtHead]==Crate || BitConverter.ToUInt16(slip,AtOre)!=0;
 
         internal static bool ReadAward(BinaryReader reader,out byte[] slip,out uint id)
         {
@@ -227,7 +228,7 @@ namespace Heliopause
         uint reported;
         // The last award the server knows of, until the saved inventory is here.
         uint? issued;
-        readonly Queue<(uint decision,GroundJudge.Yield got,bool block)> offers=new();
+        readonly Queue<(uint decision,GroundJudge.Yield got,bool block,bool crate)> offers=new();
         internal uint Submitted { get; private set; }
         // Guest. The host's count of refused pours, as last heard and as it was
         // when he last let go of the hose. A pour that does not know of the last
@@ -277,6 +278,18 @@ namespace Heliopause
             w.Write(++Submitted);
             body(w);
             pending.Enqueue(bytes.ToArray());
+            return true;
+        }
+
+        uint packingRequest;
+        internal bool PackSoil()
+        {
+            if(interrupted!=0 || crew.RestoringFlight || offers.Count!=0 || !Submit(PackingBytes,w=>
+            {
+                w.Write((byte)GroundChange.Version);
+                w.Write(Crate);
+            })) return false;
+            packingRequest=Submitted;
             return true;
         }
 
@@ -398,7 +411,12 @@ namespace Heliopause
                     continue;
                 }
                 if(offer.decision<=Mined) continue;
-                game.Goods.Recover(offer.got,offer.block,lumps);
+                if(offer.crate)
+                {
+                    game.Pack.Packing.LastAward=offer.decision;
+                    game.Pack.Packing.Finish(game.Pack.Store);
+                }
+                else game.Goods.Recover(offer.got,offer.block,lumps);
                 Mined=offer.decision;
             }
             if(lumps.Count==0) return;
@@ -743,6 +761,7 @@ namespace Heliopause
                 Reconcile();
                 return Verdict.Applied;
             }
+            if(Host && length==PackingBytes) return PackRequest(source,reader);
             if(Host && length==SavedBytes)
                 return reader.ReadByte()==GroundChange.Version && crew.GroundAccounts is { } book && cursors.ContainsKey(source) &&
                     book.Save(source,reader.ReadUInt32()) ? Verdict.Applied : Verdict.Malformed;
@@ -759,7 +778,13 @@ namespace Heliopause
                 else
                 {
                     if(source!=0 || number>interrupted) return Verdict.Malformed;
-                    if(interrupted!=0) game.Cutter.ResumeStrokes(number,interrupted);
+                    if(interrupted!=0)
+                    {
+                        game.Cutter.ResumeStrokes(number,interrupted);
+                        // A request already received still has a receipt on
+                        // its way. Only retry one lost before it got there.
+                        if(packingRequest>number) game.Pack.Packing.Waiting=false;
+                    }
                     interrupted=0;
                 }
                 return Verdict.Applied;
@@ -830,6 +855,46 @@ namespace Heliopause
                     if(start+i>=localEnd && record.World==landing) GroundLog.Apply(record,true);
                 }
             }
+            return Verdict.Applied;
+        }
+
+        // Reuse the durable terrain award sequence. The debit and the claim on
+        // a crate travel in one journal entry, including after a lost reply.
+        internal static byte[] PackAward(CrewGroundBook book,int source,uint request,uint number)
+        {
+            var balance=book.For(source);
+            if(!book.Room || balance.Available<SoilPacking.Soil) return null;
+            balance.Hopper-=SoilPacking.Soil;
+            var bytes=Write(default,balance.Available,GroundKind.Dig,false,0,request,number,book.Next(source));
+            bytes[AtHead]=Crate;
+            // A regular receipt rounds the hopper to 10 L. Crates use the
+            // unused movement field too, so 25 L can be spent exactly.
+            BitConverter.TryWriteBytes(bytes.AsSpan(AtHead+3),balance.Available);
+            book.Decide(source,bytes);
+            return bytes;
+        }
+
+        Verdict PackRequest(int source,BinaryReader reader)
+        {
+            uint sequence=reader.ReadUInt32();
+            if(sequence==0 || reader.ReadByte()!=GroundChange.Version || reader.ReadByte()!=Crate ||
+                !cursors.TryGetValue(source,out var cursor) || cursor.balance==null) return Verdict.Malformed;
+            if(sequence<=cursor.request) return Verdict.Ignored;
+            if(sequence!=cursor.request+1 && !cursor.gap || cursor.receipts.Count>=128) return Verdict.Malformed;
+            cursor.gap=false;
+            cursor.request=sequence;
+            uint number=++cursor.issued;
+            var book=crew.GroundAccounts;
+            var bytes=PackAward(book,source,sequence,number);
+            if(book.Trail?.Broken==true) return Verdict.Ignored;
+            cursor.hopper=cursor.balance.Available;
+            if(bytes==null)
+            {
+                bytes=Write(default,cursor.hopper,GroundKind.Dig,false,0,sequence,number,0);
+                bytes[AtHead]=Crate;
+            }
+            cursor.receipts.Enqueue((number,bytes));
+            Send(bytes,source);
             return Verdict.Applied;
         }
 
@@ -1008,7 +1073,17 @@ namespace Heliopause
             byte head=r.ReadByte();
             var kind=(GroundKind)(head&15);
             var got=new GroundJudge.Yield { crumb=(head&16)!=0, best=(Matter)r.ReadByte(), grade=r.ReadByte()/255f };
-            float held=r.ReadUInt16()*.01f, moved=r.ReadUInt16()*.01f;
+            float held,moved=0;
+            if(head==Crate && decision!=0)
+            {
+                held=r.ReadSingle();
+                if(!(held>=0 && held<=GroundTool.Full)) return false;
+            }
+            else
+            {
+                held=r.ReadUInt16()*.01f;
+                moved=r.ReadUInt16()*.01f;
+            }
             got.ore=r.ReadUInt16()*.001f;
             byte count=r.ReadByte(), refused=r.ReadByte();
             if(kind>GroundKind.Fill || got.best>Matter.Diamond || refused>1 || refused==0 && words>0) return false;
@@ -1022,9 +1097,19 @@ namespace Heliopause
             }
             if(kind==GroundKind.Fill) got.poured=moved;
             else got.rock=Mathf.Max(0,moved-got.ore);
-            if(request==0) offers.Enqueue((decision,got,(head&32)!=0));
+            if(head==Crate)
+            {
+                if(request!=0)
+                {
+                    game.Cutter.RestoreHopper(held);
+                    game.Pack.Packing.Waiting=false;
+                    if(decision==0) game.Pack.Packing.Stop();
+                }
+                if(decision!=0) offers.Enqueue((decision,default,false,true));
+            }
+            else if(request==0) offers.Enqueue((decision,got,(head&32)!=0,false));
             Reconcile();
-            if(request!=0)
+            if(request!=0 && head!=Crate)
             {
                 refusals=count;
                 game.Cutter.Receipt(got,held,kind,request);

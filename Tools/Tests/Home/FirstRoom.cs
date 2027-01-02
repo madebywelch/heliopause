@@ -336,12 +336,32 @@ namespace Heliopause
             return false;
         }
 
+        static void CheckDoorReach()
+        {
+            var draft=new HomeSite();
+            foreach(float gap in new[]{HomeCable.Length-.25f,HomeCable.Length+.25f})
+            foreach(int side in new[]{0,2})
+            {
+                var local=draft.Local(0,gap);
+                var contact=new Vector3(local.x,1,local.y);
+                var pending=HomeSite.DoorOutlet(HomeLedger.KitDoor(HomeShape.Origin,side));
+                var preview=HomeField.CableReach(contact,pending);
+                var placed=new HomeSite { Anchor=draft.Anchor };
+                foreach(var part in HomeLedger.Kit(HomeShape.Origin,side,2)) placed.Parts.Add(part.Key,part);
+                if(!placed.CableOutlet(out var actual) || HomeField.Outlet(actual)!=HomeField.Outlet(pending) ||
+                    preview!=HomeField.CableReach(contact,actual) ||
+                    preview!=(side==0?HomeRefusal.None:HomeRefusal.ShortCable) || draft.Parts.Count!=0)
+                    throw new InvalidOperationException($"Shelter cable preview disagrees at {gap} m, door side {side}");
+            }
+        }
+
         public static void Run()
         {
             try
             {
                 OceanWorld.World=0;
                 Fleet.Select(ShipType.Swift);
+                CheckDoorReach();
                 ReliefMap.Use(LandingSite.PreviewTerrain);
                 CragRule.Trial=(0,0,200000);
                 var test=new FirstRoom();

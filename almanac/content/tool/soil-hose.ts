@@ -11,7 +11,7 @@ export default {
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
   // Runtime/Footing.cs calls SoilMotor.ClearView after crouch and sway.
-  changed: "0547",
+  changed: "0553",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of each planet and moon.",
   action:
@@ -24,8 +24,10 @@ export default {
         ["Level passage", `${hose.passageWidth} wide × ${hose.passageHeight} high`, "m"],
         ["Canister", String(hose.holds), "m³"],
         ["Deepest cut", String(hose.deepest), "m"],
-        ["Dig in soil", String(hose.digging[0]), "m/s"],
-        ["Dig in rock", String(hose.digging[1]), "m/s"],
+        ["Dig in soft soil", String(hose.digging[0]), "m/s"],
+        ["Dig in broken rock", String(hose.digging[1]), "m/s"],
+        ["Dig in firm basalt", String(hose.firm), "m/s"],
+        ["Dig in dense rock", String(hose.dense), "m/s"],
         ["Level a patch of rock", `about ${round(hose.rockSlower)}`, "times as long as soil"],
       ]
     : [omitted],
@@ -46,7 +48,7 @@ export default {
       // Runtime/GroundJudge.cs, HomeLedger.cs (Undercuts), GroundTool.cs (Hint).
       heading: "Aim the cut",
       keywords: ["Something stands here", "Dig farther away"],
-      body: `The side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. “Something stands here. Dig farther away” means the hose stopped before it could pull soil from under a floor, a power post or another machine in the yard. Aim farther from it and try again.\nTo climb out of a pit up to 2 m deep, walk into the wall and tap Space or Cross. On a high ledge, both hands catch the rim. Wait until you’re up to use the tool again. If you can’t reach the rim, step back and dig a ramp. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}When the multi-tool reads SOIL, the ring around the volume in m³ shows how full the canister is. On a separate hose, watch the lamps at the nozzle. When the canister fills, hold the right mouse button to pour. Digging with a full canister wastes the extra soil. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
+      body: `Loose clumps tumble into the hose and collect around the rim. Below the soil, broken rock gives way to firm basalt and then dense rock. These digging speeds are for the basic tool. An upgrade cuts 25% faster.\nKeep holding Dig if the tool glows and stops. It cools for two seconds and starts again. Mining exposed ore, cutting trees and using Level don’t heat the tool.\nThe side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. “Something stands here. Dig farther away” means the hose stopped before it could pull soil from under a floor, a power post or another machine in the yard. Aim farther from it and try again.\nTo climb out of a pit up to 2 m deep, walk into the wall and tap Space or Cross. On a high ledge, both hands catch the rim. Wait until you’re up to use the tool again. If you can’t reach the rim, step back and dig a ramp. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}When the multi-tool reads SOIL, the ring around the volume in m³ shows how full the canister is. At FULL the ring turns amber. On a separate hose, watch the lamps at the nozzle. When the canister fills, hold the right mouse button to pour. Digging with a full canister wastes the extra soil. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
       picture: {
         src: "/pit-aim.webp",
         alt: "Rock chips fly from the aiming circle at the bottom of a steep pit.",

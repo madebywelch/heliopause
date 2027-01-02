@@ -73,9 +73,11 @@ Shader "Heliopause/Pressure glass"
             {
                 float u=_KestrelWeather>.5 ? 16+sign(world.x)*(abs(world.x)+.82*(13.5-world.z))
                     : world.z<2 ? world.z+11 : 4+world.x*(1+.3*abs(world.x));
-                float2 p=10*float2(u,world.y);
+                bool swift=_PaneRadius>.04;
+                if(swift) u=10+sign(world.x)*(abs(world.x)+.82*(4.5-world.z));
+                float2 p=(swift ? 16 : 10)*float2(u,world.y);
                 float aa=max(.001,.46*length(fwidth(p)));
-                float2 uv=(floor(p)+.5)/float2(320,32);
+                float2 uv=(floor(p)+.5)/float2(320,swift ? 64 : 32);
                 float4 bead=SAMPLE_TEXTURE2D_LOD(_PaneRain,sampler_PaneRain,uv,0);
                 if(bead.z<.002 || _PaneRadius<=0) return 0;
                 float2 d=frac(p)-.5-(bead.xy-.5)*2;

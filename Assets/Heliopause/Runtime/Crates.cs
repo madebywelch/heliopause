@@ -4,6 +4,41 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    // One kg of ground per block. The press draws directly under its feet.
+    // The hose holds cubic metres of loosened soil.
+    internal struct SoilPacking
+    {
+        internal const float HandSeconds=5, PowerSeconds=.5f, Duration=Items.KitKg*HandSeconds;
+        internal static float Soil => Items.KitKg*GroundJudge.Bulk/GroundMatter.Soil.bulk;
+        internal bool Running, Waiting, Ready;
+        internal uint LastAward;
+        internal float Seconds;
+
+        internal void Stop() { Running=false; Seconds=0; }
+
+        internal bool Advance(float dt,float held,ItemStore pack)
+        {
+            if(Ready && pack.Add(Inventory.Tool.Kit,Inventory.BeltSize)) Ready=false;
+            if(!Running || Waiting || Ready) return false;
+            if(held<Soil || pack.Room(Inventory.Tool.Kit,Inventory.BeltSize)<0)
+            {
+                Stop();
+                return false;
+            }
+            Seconds=Math.Min(Duration,Seconds+dt);
+            return Seconds>=Duration;
+        }
+
+        // A guest can fill the last slot while the host is answering.
+        internal void Finish(ItemStore pack)
+        {
+            Waiting=false;
+            Seconds=0;
+            Ready=!pack.Add(Inventory.Tool.Kit,Inventory.BeltSize);
+            if(Ready) Stop();
+        }
+    }
+
     // The building stock as crates in slots. The ledger alone knows how much there
     // is, in kilograms. This only keeps where the player sees it, so a crate is
     // never counted twice, whatever lies in the slots around it.
@@ -83,6 +118,20 @@ namespace Heliopause
 
     public sealed partial class Inventory
     {
+        internal SoilPacking Packing;
+
+        internal void PackSoil(ref float soil,float dt,CrewTerrain host=null)
+        {
+            if(!Packing.Advance(dt,soil,Store)) return;
+            if(host!=null)
+            {
+                Packing.Waiting=host.PackSoil();
+                return;
+            }
+            soil-=SoilPacking.Soil;
+            Packing.Finish(Store);
+        }
+
         // One row more under the grid beside the pack: what is near and can be reached
         // from here, the stock of the home while aboard and of the ship while at home.
         internal const int Strip=3, StripStart=SlotCount+ItemStore.Ship+1;

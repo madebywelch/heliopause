@@ -4,6 +4,7 @@ import { facts } from "../../lib/source";
 // Glades: Habitat.cs (glade, youth). Cloud banks near the first landing: Synoptic.cs, some 45 km wide.
 // Visor: OutsideAir.cs, Squall.cs and WorldAtmosphere.cs. Cold: WorldClimate.cs.
 // Vesper predates numbered releases. 0008 is the first numbered Standalone build in git.
+// Runtime/RiverFalls.cs (steps), WeatherFog.cs (Valley), BinarySystem.cs (GravityAt, ExtraGravity), Ore.cs.
 // Storm sound on foot: StormAudio.cs (Walk).
 // Shore/Regional.hlsl (WindCrust), Runtime/SnowField.cs, FloraBacksilver.cs, Backsilver.cs.
 export default {
@@ -22,11 +23,12 @@ export default {
   ],
   order: 2,
   since: "0008",
-  changed: "0547",
-  related: ["liquids", "system", "ochre", "lumen", "rime"],
+  changed: "0553",
+  related: ["vesper-plants", "liquids", "system", "ochre", "lumen", "rime"],
   summary:
     "Vesper is a green planet with four continents. You first land on Orra. The other three are Selai, Numa and Ivalo.",
-  action: "Follow the red stones across the valley to find iron for your first steel.",
+  action:
+    "Follow the red stones across the valley to find iron for your first steel. On a new journey, Vesper’s gravity is close to Earth’s. If a jump falls short, cut a ramp with Dig.",
   // Runtime/OceanWorld.cs (CINDER) and WorldShape.cs (Parent 0). 5.60e10 / 400,000².
   facts: [...facts("vesper"), ["Surface gravity on Vesper’s moon Cinder", "0.35", "m/s²"]],
   hero: {
@@ -35,10 +37,19 @@ export default {
   },
   sections: [
     {
+      // Runtime/WeatherFog.cs (Valley).
+      heading: "Morning fog",
+      body: "At dawn, fog can fill a valley while the ridges above it stay clear. Watch from higher ground as the fog lifts.",
+      picture: {
+        src: "/0552-fog.webp",
+        alt: "Sunlight breaks through dark clouds above a bank of fog on Vesper’s valley floor.",
+      },
+    },
+    {
       // Runtime/RiverAudio.cs (ListenRiver, Screen), Soundscape.cs.
       heading: "Listen from the bank",
       keywords: ["river", "waterfall"],
-      body: "On Vesper, listen for running water up to 68 m away and waterfalls up to 120 m away. A ridge between you and the water muffles the sound. Step onto the bank and turn to locate the drop.",
+      body: "On steep stretches, some rivers fall over three basalt ledges. Listen for running water up to 68 m away and waterfalls up to 120 m away. A ridge between you and the water muffles the sound. Step onto the bank and turn to locate the drop.",
       picture: {
         src: "/0499-bank.webp",
         alt: "Sunlight catches ripples beside a grassy riverbank on Vesper.",
@@ -58,7 +69,7 @@ export default {
       // Runtime/JourneyStart.cs (spurs), ReliefMap.cs (DefaultTerrain), Relief.cs (Tributary, Bay).
       heading: "The inlet in journeys started in 0460 to 0462",
       keywords: ["western bay", "stepped banks", "starting site"],
-      body: "New journeys from build 0463 start on the earlier shore again. Choose Continue to keep the inlet in a journey started in builds 0460 to 0462.\nIn those saves, look northeast of Swift’s landing site for a waterfall. Look for a white sheet of water and spray where it hits the pool. From the pool, follow the stepped banks downstream to the tidal inlet. The beach is about 400 m from the ship.",
+      body: "New journeys from build 0463 start on the earlier shore again. Choose Continue to keep the inlet in a journey started in builds 0460 to 0462.\nIn those saves, look northeast of Swift’s landing site for a waterfall. Look for a white sheet of water and spray where it hits the pool. From the pool, follow the stepped banks downstream to the beach at the tidal inlet.",
       picture: {
         src: "/drawing-0460-inlet.webp",
         alt: "Map of the western bay. The waterfall lies northeast of Swift. The stream winds southeast to the beach.",
@@ -67,7 +78,7 @@ export default {
     {
       // Runtime/DampAir.cs (Survey), LightShafts.cs, Shore/Resources/LightShafts.shader.
       heading: "Morning mist",
-      body: "At sunrise, look across shallow water and marshes for low mist. On frozen marshes the mist thins close to you, revealing the banks ahead. As the day warms up, the mist lifts off the water. Under thick tree cover, sunbeams still show through the damp air. The woodland haze fades where it’s too cold for trees.",
+      body: "At sunrise, look for fog below the ridges and low mist over shallow water and marshes. On frozen marshes the mist thins close to you, revealing the banks ahead. As the day warms up, the mist lifts off the water. Under thick tree cover, sunbeams still show through the damp air. The woodland haze fades where it’s too cold for trees.",
       picture: {
         src: "/0462-mist.webp",
         alt: "Low sunlight catches a strip of mist between dark rocks in the shallows on Vesper.",
@@ -86,8 +97,9 @@ export default {
     {
       // LandingSite.cs (SurveyHome), ReliefMap.cs (DefaultTerrain), LandingBake.cs (FitsCrew).
       // Runtime/FloraField.cs, FloraPasture.cs, Strata.cs (Outcrop).
+      // Runtime/JourneyStart.cs (PackLight, PoorStock), HomeCraft.cs, HomeShape.cs (Kg), HomeBoard.cs.
       heading: "The iron trail",
-      body: "In the western bay, look across the landing clearing for a herd within walking distance. Animals steer around Swift, shelters, furnaces and open pits. Look ahead of Swift for gaps in the ferns and tall grass. They thin out around exposed ore. Follow rust stains uphill to the red stripes of Banded iron in grey rock. Swift’s map already names the graphite, quartz and copper deposits. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
+      body: "Look ahead of Swift in the western bay. Follow gaps in the ferns and grass uphill to Banded iron, grey rock striped with rust-red bands. Swift’s map already marks Copper, Quartz and Graphite. Craft a Furnace in your pack for 110 of Swift’s 180 blocks. Place it inside the shelter and connect the cable beside the door to Swift. A separate Power post costs 60 blocks.",
       picture: {
         src: "/0499-iron.webp",
         alt: "Rust-red bands cross grey rocks on a patch of bare soil at the edge of the woods.",
@@ -97,7 +109,7 @@ export default {
       // LandingSite.cs (SurveyHome), LandingPlaces.cs, LandingBake.cs (Rate, FitsCrew).
       // LifeSurvey.cs (Glades, Hollows), LandingSite.cs (Clearings).
       heading: "The terrain preview",
-      body: "Look for the nearest trees within 32 m of Swift’s ramp. Look past the edge of the clearing for grazing herds. Reedharts favour damp, open ground. Gaps between the ferns and bushes form paths into the woods. A crew host and a solo pilot with the same starting seed land in the same clearing.",
+      body: "In the terrain preview, look beyond the clearing for grazing herds. Reedharts favour damp, open ground. Follow the gaps between ferns and bushes into the woods.",
       picture: {
         src: "/0494-grove.webp",
         alt: "Sunlight reaches a clearing between two stands of trees with long, drooping branches.",
@@ -107,7 +119,7 @@ export default {
       // Runtime/ReliefMap.cs (DefaultTerrain), LandingSite.cs (PreviewTerrain), IslandStream.cs (DrawStones, ScatterStones).
       // Runtime/StoneLanding.cs (Land).
       heading: "Loose basalt in the terrain preview",
-      body: "Beyond the landing clearing, look for loose basalt on gentle slopes. Hollowheath and Ribbon Sedge grow around the stones. Animals step around them and rest on clear ground. Dig away the soil underneath and the stones fall. The bigger the stone, the heavier the thud when it lands. Rust-red bands across grey rock mark iron.",
+      body: "On the mountains, scree collects below basalt ledges and in shaded gullies. On the coast, look for steep cracks in the boulders above pale gold sand. Hollowheath and Ribbon Sedge grow around the stones. Animals step around them and rest on clear ground. Dig away the soil underneath and the stones fall. The bigger the stone, the heavier the thud when it lands. Rust-red bands across grey rock mark iron.",
       picture: {
         src: "/0518-basalt.webp",
         alt: "Small dark stones lie in loose groups on open ground below larger mossy boulders.",
@@ -124,8 +136,9 @@ export default {
     },
     {
       // Runtime/FaunaDung.cs (Digest, Capacity, Eaten, AimDung, Weather), Wares.cs (GrazerDung), DungForm.cs, Shore/Resources/Dung.shader.
+      // Runtime/CrewMortality.cs (FaunaHistory.Capacity, Replace), Hands.cs (Use).
       heading: "Collect dung before it rains",
-      body: "Where Reedharts, Frostbacks, Ledgehorns or Ferndivers rest after feeding, look for a heap of chewed sedge. Fresh dung is dark brown. Dry dung is pale. Aim at it with empty hands. The prompt shows its weight and whether it’s fresh or dry. Press E to pick it up. Vesper can hold 256 heaps. At that limit, collect one to make room. A fed grazer lying still on dry ground tries again every 5 seconds. Sunshine dries it and rain washes it away. Mix it with dry Ribbon Sedge in a compost bin.",
+      body: "Where Reedharts, Frostbacks, Ledgehorns or Ferndivers rest after feeding, look for a heap of chewed sedge. Fresh dung is dark brown. Dry dung is pale. Aim at it with empty hands. The prompt shows its weight and whether it’s fresh or dry. Press E to pick it up. Dung and pellets share a limit of 512 heaps. At the limit, a new heap in a quieter area can replace the oldest in the busiest one. Collect heaps to make room where the herd rests. A fed grazer lying still on dry ground tries again every 5 seconds. Sunshine dries it and rain washes it away. Mix it with dry Ribbon Sedge in a compost bin.",
       picture: {
         src: "/pasture-rest-2.webp",
         alt: "Pale fibres stick out of a dark heap of dung beside the grass.",
@@ -141,8 +154,9 @@ export default {
       },
     },
     {
+      // Runtime/FloraTrees.cs (Trees), FloraBacksilver.cs (BacksilverSite).
       heading: "Woodland and marshes",
-      body: "The woods are broken by sunny openings, more of them on slopes. Young Tidewillows stand just outside the tree line. Look for tufts of sedge between the fern beds. Between gusts, listen for sedge and willow fronds rustling nearby. In marsh water 15 to 50 cm deep, look behind rocks for crescents of Backsilver. Waves turn the green ribbons over in a flash of silver.",
+      body: "On open plains, look for the wide, flat crowns of Sunroofs. Follow damp, sheltered banks uphill to find Tidewillows. Young Tidewillows stand just outside the tree line. Look for tufts of sedge between the fern beds. Between gusts, listen for sedge and willow fronds rustling nearby. In marsh water 15 to 50 cm deep, look behind rocks for crescents of Backsilver. Waves turn the green ribbons over in a flash of silver.",
       picture: {
         src: "/vesper-glade.webp",
         alt: "Ferns, grass and orange-budded plants cover an open glade ringed by drooping Tidewillows below a bare ridge.",
@@ -178,7 +192,7 @@ export default {
       // Shaders/CloudHeaps.hlsl, CloudRay.hlsl, Tools/Tests/Look/HeapViews.cs (approach), Runtime/ShipAcoustics.cs.
       // Shaders/CloudField.hlsl.
       heading: "Above the ridges",
-      body: "Vesper has no rings. Small clouds gather in loose groups. Wind pulls their thin edges into wisps. Near the first landing, cloud banks stretch about 45 km across. From 10 km away, look for pale curtains of rain hanging below the clouds. Above each shower the cloud leans to one side and spreads into uneven peaks. Fly into a shower and listen for rain tapping on the glass. Steer between the sunlit towers to keep the ridges in sight.",
+      body: "Vesper has no rings. Small clouds gather in loose groups. Wind pulls their thin edges into wisps. Near the first landing, cloud banks stretch about 45 km across. From a distance, look for pale curtains of rain hanging below the clouds. Above each shower the cloud leans to one side and spreads into uneven peaks. Fly into a shower and listen for rain tapping on the glass. Steer between the sunlit towers to keep the ridges in sight.",
       picture: {
         src: "/rain-below.webp",
         alt: "Pale shafts of rain reach down from the cloud bank over the sea.",
@@ -213,7 +227,7 @@ export default {
     {
       // Runtime/LavaTube.cs (LavaDetail.Form), DugGround.cs and Shore/BasaltFrag.hlsl.
       heading: "Inside a lava tube",
-      body: "Just inside the tunnel, turn back toward the entrance. Frozen lava drips stand out against the sky. Glossy ridges along the walls mark the levels the lava once reached. Farther in, aim your work light across the wet floor. Look down into a pool to trace the outline of the roof opening in the reflection.",
+      body: "Just inside the tunnel, turn back toward the entrance. Frozen lava drips stand out against the sky. Glossy ridges along the walls mark the levels the lava once reached. Farther in, aim your work light across the wet floor. In the terrain preview, look for the reflection of the roof opening in a pool.",
       picture: {
         src: "/lava-drips.webp",
         alt: "Pointed drips hang above the tunnel mouth. Daylight catches the ridges on the right wall.",
@@ -238,7 +252,7 @@ export default {
       },
     },
   ],
-  // Depths: Runtime/MarineField.cs, Room plus Draft. How many: Fed.
+  // Depths: Runtime/MarineField.cs, Room plus Shore/OpenOcean.cs Draft. How many: Fed.
   drawing: {
     src: "/vesper-sea.svg",
     alt: "The sea floor falls away from the beach. Glassfins live in water from 1.8 m deep, Veilrays from 4.1 m, Ridgewhales from 8.9 m.",

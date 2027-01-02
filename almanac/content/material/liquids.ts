@@ -21,7 +21,7 @@ export default {
     "pump not working",
   ],
   since: "0119",
-  changed: "0529",
+  changed: "0549",
   related: [
     "swift",
     "turnstone",
@@ -74,7 +74,7 @@ export default {
       // Runtime/Drilling.cs (Starter, Seep), Shore/Lodes.hlsl (SeepFilm).
       // Runtime/Footfalls.cs (Release).
       heading: "The first oil seep",
-      body: "On Vesper, look beside your first landing spot for black oil bubbling between the stones. On foot, listen for pops within 6 m of the vent. They stop while Turnstone pumps this bed. Step in it and your boots squelch. The sticky sound fades over three more steps. Shallow water or a ladder cuts it short. The bed lies under the landing spot itself. As Turnstone pumps oil out of the bed, the wet patch shrinks.",
+      body: "On Vesper, look beside your first landing spot for black oil bubbling between the stones. Dry grass marks the edge of the seep. On foot, listen for pops within 6 m of the vent. They stop while Turnstone pumps this bed. Step in it and your boots squelch. The sticky sound fades over three more steps. Shallow water or a ladder cuts it short. The bed lies under the landing spot itself. As Turnstone pumps oil out of the bed, the wet patch shrinks.",
       picture: {
         src: "/oil-seep.webp",
         alt: "Black oil pools between Swift’s landing foot and the grass on Vesper.",

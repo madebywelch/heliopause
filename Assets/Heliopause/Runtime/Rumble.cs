@@ -10,22 +10,28 @@ namespace Heliopause
         readonly double[] available=new double[4];
         int slot;
         double clock,started,restUntil,knockUntil;
-        float pending,peak;
+        float pending,landingPeak,peak;
+        bool fromBoots;
 
         internal void Ignite() => pending=Mathf.Max(pending,.08f);
         internal void Crash() => pending=.55f;
 
-        internal void Blow(float speed,bool scrape=false)
+        internal void Blow(float speed,bool scrape=false,bool landing=false)
         {
             if(scrape || !float.IsFinite(speed) || speed<=2) return;
-            pending=Mathf.Max(pending,Mathf.Lerp(.10f,.25f,Mathf.InverseLerp(2,12,speed)));
+            float strength=Mathf.Lerp(.10f,.25f,Mathf.InverseLerp(2,12,speed));
+            if(landing) landingPeak=Mathf.Max(landingPeak,strength);
+            else pending=Mathf.Max(pending,strength);
         }
 
-        internal Vector2 Tick(float dt)
+        internal Vector2 Tick(float dt,bool bootsOnly=false)
         {
             clock+=dt;
-            float next=pending;
-            pending=0;
+            // Outside on foot, keep the landing tail but ignore the parked ship.
+            if(bootsOnly && peak>0 && !fromBoots) Clear();
+            float next=bootsOnly ? landingPeak : Mathf.Max(pending,landingPeak);
+            bool boots=next>0 && next==landingPeak;
+            pending=landingPeak=0;
             // Repeated contacts keep the same knock alive in the filter only.
             if(next>=.10f && next<=.25f)
             {
@@ -35,6 +41,7 @@ namespace Heliopause
             if(peak==0 && next>0 && clock>=restUntil && clock>=available[slot])
             {
                 peak=next;
+                fromBoots=boots;
                 started=clock;
             }
             if(peak==0) return Vector2.zero;
@@ -53,7 +60,7 @@ namespace Heliopause
         internal void Clear(float dt=0)
         {
             clock+=dt;
-            pending=0;
+            pending=landingPeak=0;
             if(peak==0) return;
             peak=0;
             restUntil=clock+1;

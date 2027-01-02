@@ -41,8 +41,11 @@ namespace Heliopause
                 float away=Mathf.Max(0,OreEye.From(find,east,north).magnitude-find.Wide);
                 if(away<best && away<=reach) (nearest,best)=(find,away);
             }
-            if(nearest is not OreEye.Find it) Readout(p,y,reach<=0 ? "ORE EYE   /   TOO HIGH" : "ORE EYE   /   NOTHING WITHIN",reach<=0 ? "0 M" : Distance(reach),White);
-            else Readout(p,y,$"{Crafting.Plain(it.Ore).ToUpperInvariant()}   /   {Bearing(OreEye.From(it,east,north)):000}°",best<1 ? "HERE" : Distance(best),OreEye.Tint(it.Ore));
+            if(nearest is OreEye.Find it)
+                SurfaceReading(p,y,$"{Crafting.Plain(it.Ore).ToUpperInvariant()}   /   {Bearing(OreEye.From(it,east,north)):000}°",best<1 ? "HERE" : Distance(best),OreEye.Tint(it.Ore));
+            else if(Swift)
+                SurfaceReading(p,y,"ORE EYE",reach<=0 ? "TOO HIGH" : $"NONE IN {Distance(reach)}",White);
+            else Readout(p,y,reach<=0 ? "ORE EYE   /   TOO HIGH" : "ORE EYE   /   NOTHING WITHIN",reach<=0 ? "0 M" : Distance(reach),White);
             return true;
         }
     }

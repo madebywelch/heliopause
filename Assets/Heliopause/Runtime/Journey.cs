@@ -172,6 +172,7 @@ namespace Heliopause
             game.FounderCases.Clear();
             game.weather.GetComponent<FloraField>()?.RestoreDamage(null);
             game.Drill.Open(LandingSite.Current);
+            game.Cutter.RestoreHopper(0);
             game.Cutter.RestoreTripod(default);
             if(game.TestFlight || (store??=Open())==null) { game.Equip(poor); game.BeginQuests(null); return; }
             owner=game;
@@ -391,6 +392,7 @@ namespace Heliopause
             };
             if(game.Crew?.Active!=true || game.Crew.IsHost) state.Wells=game.Drill.Capture();
             game.Map.CapturePins(state);
+            state.LooseSoil=GroundLog.Guest?0:game.Cutter.Hopper;
             game.Pack.Capture(state);
             state.Stores=(ItemStack[])game.Stores.Slots.Clone();
             game.Goods.Capture(state);
@@ -505,6 +507,7 @@ namespace Heliopause
             Home.Ledger.Creative=state.Creative;
             clues=state.Clues;
             Pack.Restore(state);
+            Cutter.RestoreHopper(state.LooseSoil);
             Cutter.RestoreTripod(state.Tripod);
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);

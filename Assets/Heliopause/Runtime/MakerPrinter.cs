@@ -22,6 +22,7 @@ namespace Heliopause
         readonly MeshRenderer growing;
         readonly Material metal, hose, strip;
         readonly Light room, spark;
+        readonly bool focused;
         // A canister that pays for a refill stands here, and a line leads from it into the printer.
         readonly Pose stand;
         // The bar of the canister over its feet. Its litres face the pilot, its pump the wall.
@@ -36,6 +37,7 @@ namespace Heliopause
         // Power for its lamps and small drives. A print can wait for more while this is there.
         bool live;
         readonly Panel screen;
+        internal Transform LitScreen => live ? screen?.Mount : null;
         readonly Font type;
         readonly Material ink;
         ItemStore tray;
@@ -45,8 +47,9 @@ namespace Heliopause
         Vector3 tip;
         protected override float Voice => .92f+.16f*Sin(share*2*PI)*Sin(share*2*PI);
 
-        internal MakerPrinter(Transform root,Pose? stand=null,bool home=false) : base(root,new(new(0,.335f,.205f),new(.82f,.67f,.41f)),false)
+        internal MakerPrinter(Transform root,Pose? stand=null,bool home=false,bool focused=false) : base(root,new(new(0,.335f,.205f),new(.82f,.67f,.41f)),false)
         {
+            this.focused=focused;
             this.stand=stand.GetValueOrDefault();
             if(stand is {} place) sound.FitCanister(place.position,Way[^1]*.001f);
             finishes=new Material[10];
@@ -91,7 +94,7 @@ namespace Heliopause
             Draw(Node(root,"Hose"),tube,false,hose).localBounds=new(new Vector3(Cx,310,Mid)*.001f,new Vector3(520,420,380)*.001f);
 
             room=Shine(root,"Printer light",new Vector3(Cx,455,250)*.001f,1.7f);
-            spark=Shine(head,"Molten light",new Vector3(0,.035f,.085f),.8f);
+            spark=Shine(head,"Molten light",focused?new Vector3(0,.042f,.014f):new Vector3(0,.035f,.085f),focused?.125f:.8f);
 
             if(game && game.avionics)
             {
@@ -651,12 +654,17 @@ namespace Heliopause
             lower.localPosition=Vector3.up*(.322f*up);
             bed.localPosition=Vector3.forward*(Out*.001f*SmoothStep(0,1,slide));
 
-            float lamps=lit*Max(work,Max(white,amber));
+            // On Swift the strip only signals a pause or a finished part.
+            float lamps=lit*Max(focused?0:work,Max(white,amber));
             var tone=Color.Lerp(Color.Lerp(Work,Amber,amber),White,white);
             Burn(room,lamps*Lerp(.24f,.5f,white),tone);
             strip.SetColor(Emission,tone.linear*(lamps*Lerp(1.5f,2.8f,Max(made,white))));
             sound.Pour(state,busy,dt);
-            if(!close) return;
+            if(!close)
+            {
+                if(focused && spark.enabled) spark.enabled=false;
+                return;
+            }
 
             // The head goes round the layer it lays, on the outline of the thing itself.
             float edge=now==null ? 0 : made*now.High;
@@ -691,7 +699,9 @@ namespace Heliopause
                 var p=tip-new Vector3(Cx,Bed,Mid)*.001f;
                 metal.SetVector(Nozzle,new Vector4(p.x,p.y,p.z,touch));
             }
-            Burn(spark,touch*(.16f+.04f*PerlinNoise(Time.time*9,3)),Molten);
+            // Keep the light with the moving head even when it crosses a gap in the layer.
+            if(focused) Burn(spark,busy && live && now!=null ? .045f*work : 0,Work);
+            else Burn(spark,touch*(.16f+.04f*PerlinNoise(Time.time*9,3)),Molten);
             var port=new Vector3(Cx+176,474,46)*.001f;
             var inlet=tip+new Vector3(0,.109f,-.024f);
             // The slack hangs behind the bridge, or it would lie across the work.

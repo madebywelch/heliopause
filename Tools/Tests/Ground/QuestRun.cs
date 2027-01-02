@@ -15,6 +15,19 @@ namespace Heliopause
             tank.OilGrams<HomeFitting.OilLimit && Tools.OilTime<=0;
     }
 
+    sealed partial class GroundTool
+    {
+        internal void QueueTestCut(Vector3 at,Matter ore,bool block,uint request)
+        {
+            aim=at;
+            var change=new GroundChange(GroundKind.Dig,GroundForm.Round,CutPoint,default,
+                ChipRadius,block?GroundChange.BlockMark:0,0,only:ore);
+            owed.Add((0,change,CutPoint,request));
+        }
+
+        internal void TurnFromCut(Vector3 at) => aim=at;
+    }
+
     public static partial class HomeViews
     {
         static Vector2? motion;
@@ -90,6 +103,7 @@ namespace Heliopause
             }
             Require(game.QuestPin==Quest.Lamp && !game.QuestDone(Quest.Oil),"stop at lamp");
             CheckFullPack();
+            CheckOreSource();
         }
 
         static void CheckFullPack()
@@ -108,11 +122,11 @@ namespace Heliopause
             game.BeginQuests(null);
             pack.Open=1;
             using var flight=new OreFlight(game);
-            flight.CatchBlock(iron);
+            flight.CatchBlock(iron,game.Cutter.CutPoint);
             flight.Tick(.1f);
             Require(pack.Put(graphite.Item,Stuff.Lumps-1,0)==Stuff.Lumps-1,"last slot taken during flight");
-            flight.CatchBlock(iron);
-            flight.CatchBlock(graphite);
+            flight.CatchBlock(iron,game.Cutter.CutPoint);
+            flight.CatchBlock(graphite,game.Cutter.CutPoint);
             flight.Tick(.6f);
             Require(game.Answer==OreFlight.NoRoomWarning && !game.QuestDone(Quest.Iron),"failed landing warns without credit");
             flight.Tick(.5f);
@@ -121,16 +135,65 @@ namespace Heliopause
             Require(!flight.Busy && pack.Holds(graphite.Item)==Stuff.Lumps && game.QuestDone(Quest.Graphite),"last graphite fits");
             pack.Clear();
             Require(pack.Put(graphite.Item,Stuff.Lumps-1,0)==Stuff.Lumps-1,"one graphite space at autosave");
-            flight.CatchBlock(iron);
-            flight.CatchBlock(graphite);
+            flight.CatchBlock(iron,game.Cutter.CutPoint);
+            flight.CatchBlock(graphite,game.Cutter.CutPoint);
             flight.Settle();
             Require(game.Answer.Contains("Ore lost") && pack.Holds(graphite.Item)==Stuff.Lumps &&
                 !game.QuestDone(Quest.Iron),"autosave reports loss after the last successful pickup");
             pack.Clear();
-            flight.CatchBlock(iron);
+            flight.CatchBlock(iron,game.Cutter.CutPoint);
             flight.Settle();
             flight.Settle();
             Require(pack.Holds(iron.Item)==1 && game.QuestDone(Quest.Iron),"free slot restores collection once");
+        }
+
+        static void CheckOreSource()
+        {
+            var manifest=game.Manifest;
+            var original=manifest.Snapshot();
+            var cutter=game.Cutter;
+            var oldAim=cutter.Contact;
+            var flight=game.Goods.Flight;
+            var pack=game.Pack.Store;
+            var a=Vector3.left*6;
+            var b=Vector3.right*6;
+            Shipment BoxAt(int slot,Vector3 point)
+            {
+                var box=Shipment.EmptyBox();
+                box.Stage=FreightStage.Ground;
+                box.Slot=slot;
+                box.Spot=Perch.Capture(game,point,Quaternion.identity);
+                return box;
+            }
+
+            void Pair(bool settle,bool near,bool late)
+            {
+                flight.Forget();
+                pack.Clear();
+                Require(manifest.Restore(new[] { near?BoxAt(0,a):null,BoxAt(1,b) },manifest.Credits),"two box sites");
+                var ore=late?Matter.Copper:Matter.Iron;
+                cutter.QueueTestCut(a,ore,late,47);
+                if(late) cutter.TurnFromCut(b);
+                cutter.Receipt(new GroundJudge.Yield { best=ore, grade=.5f,
+                    ore=late?2*IslandStream.OreBlock.Lump:2*game.Goods.Face },cutter.Hopper,GroundKind.Dig,47);
+                Require(flight.Queued==2,"two lumps from one cut");
+                flight.Tick(.1f);
+                cutter.TurnFromCut(b);
+                if(settle) flight.Settle();
+                else { flight.Tick(.6f); flight.Tick(1); }
+                Require(!flight.Busy,"both lumps landed");
+                flight.Settle();
+                Require(manifest[1].Filled==0 && (!near || manifest[0].Filled==2) &&
+                    pack.Holds(Stuff.Item(ore))==(near?0:2),$"cut at A, aim at B, settle={settle}, near={near}, late={late}");
+            }
+
+            Pair(false,true,false);
+            Pair(true,true,false);
+            Pair(false,false,false);
+            Pair(true,false,false);
+            Pair(true,true,true);
+            cutter.TurnFromCut(oldAim);
+            Require(manifest.Restore(original,manifest.Credits),"restore cargo after cuts");
         }
 
         // home-quest, Swift, 987735. Run once per checkpoint. Continue only from

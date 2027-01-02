@@ -280,7 +280,7 @@ namespace Heliopause
                 if(KitButton(button,"Cancel order")) goods.CancelOrder(state.Recipe);
                 return;
             }
-            string purpose=row.Makes==Tool.Grip?"Dig and mine faster":row.Fitting==HomeKind.Press?"Place on dry ground within cable reach of the deck. Uses spare solar or wind power to make blocks.":
+            string purpose=row.Makes==Tool.Grip?"Dig and mine faster":row.Fitting==HomeKind.Press?"Place on dry ground near the deck. Spare solar or wind power makes blocks 10 times faster than packing soil by hand in Craft.":
                 row.Fitting==HomeKind.Panel?"Mount on a finished wall to check air, power and the ship connection.":
                 row.Fitting==HomeKind.Thermometer?"Mount on a wall or window. On a window you can read either side.":
                 row.Fitting==HomeKind.Lamp?"Lights a room using home power. Select it on the belt to place it.":

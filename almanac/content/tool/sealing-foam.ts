@@ -18,11 +18,11 @@ export default {
     "repariere",
   ],
   since: "0080",
-  changed: "0526",
+  changed: "0553",
   related: ["swift", "kestrel", "dray", "heron", "turnstone", "soil-hose", "ores", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
-    "Take the foam gun from its holder in your ship. Hold O to find the leak, then aim at the hole and hold the left button to spray.",
+    "Take the foam gun from its holder in your ship. Hold O to find the leak, then point the orange nozzle at the hole and hold the left button to spray.",
   facts: sealing
     ? [
         ["One can", String(sealing.spray), "seconds of spray"],

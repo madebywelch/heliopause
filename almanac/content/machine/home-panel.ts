@@ -6,8 +6,8 @@ export default {
   name: "Home panel",
   keywords: ["status display", "power meter", "last the night without ship"],
   since: "0047",
-  changed: "0515",
-  hero: { ...photos.panel, src: "/home-panel-tabs.webp" },
+  changed: "0550",
+  hero: photos.panel,
   summary: "The home panel shows air, power and the ship connection.",
   action:
     "Print a Home panel aboard Swift. Choose Take, equip it from your belt and fit it to a finished wall. Aim at a tab or Next. When it lights up, press E or Square.",
@@ -15,7 +15,7 @@ export default {
   sections: [
     {
       heading: "Power and Furnace",
-      body: "On Power, compare “Total demand” for the whole home with “Furnace supplied” and “Other loads supplied”. Guests see these readings too. If a batch is slow, open Furnace. Check the batch, its share of full power and how much goes to other machines, air, heat and lights.",
+      body: "Look for the lit tab and watch the power bars change as machines start. Every tab shows the charge percentage with a battery or cell connected. With only a shelter reserve, read the energy left in kWh. On Power, compare “Total demand” for the whole home with “Furnace supplied” and “Other loads supplied”. Guests see these readings too. If a batch is slow, open Furnace. Check the batch, its share of full power and how much goes to other machines, air, heat and lights.",
       picture: photos.furnace,
     },
     {

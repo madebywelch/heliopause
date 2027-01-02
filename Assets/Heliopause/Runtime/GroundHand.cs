@@ -167,6 +167,7 @@ namespace Heliopause
         }
 
         internal Vector3 Contact => aim;
+        internal double3 CutPoint => Planet(aim);
         internal Vector3 Outward => Quaternion.Inverse(game.Rotation)*(Vector3)up;
         internal float Hard => hard;
         internal float4 Stuff => stuff;
@@ -419,7 +420,7 @@ namespace Heliopause
             bite=0;
             tail=double.MaxValue;
             asked.Clear();
-            if(!keepStrokes) owed.Clear();
+            if(!keepStrokes) { owed.Clear(); receiptContact=null; }
             shown.Clear();
             moved=0;
         }
@@ -1179,7 +1180,7 @@ namespace Heliopause
                 asked.Add((change,Time.time));
                 stream.Moved(t.Previous,t.now,change);
             }
-            owed.Add((moved,change,anchor,guest?GroundLog.Network.Submitted:0));
+            owed.Add((moved,change,change.Filter>=Matter.Quartz?anchor:t.now,guest?GroundLog.Network.Submitted:0));
             moved=0;
             Send();
             if(guest) return true;
@@ -1361,16 +1362,25 @@ namespace Heliopause
             if(spot.enabled!=rest>0) spot.enabled=bounce.enabled=rest>0;
             if(!spot.enabled) return;
             var eye=game.eyes.transform;
-            var nozzle=free || game.Tools?.Current==Inventory.Tool.Grip?game.Tools.Nozzle:null;
+            var nozzle=free || inTube || game.Tools?.Current==Inventory.Tool.Grip?game.Tools?.Nozzle:null;
             // Keep the walking beam behind the near face even when pressed against it.
             const float setback=.35f;
             var walking=eye.TransformPoint(0,.08f,-setback);
             var source=nozzle?nozzle.position+eye.forward*.05f+eye.up*.05f:walking;
             // Scan and Look have no digging target. Measure the wall just for
             // the lamp so changing modes keeps the same falloff on a close face.
-            float wall=free && aimed?distance:float.PositiveInfinity;
-            if(!free && nozzle && ToolRay(eye.position,eye.forward,3.3f,out var hit))
+            float wall=float.PositiveInfinity;
+            if(free && aimed) wall=distance;
+            else if((inTube || !free && nozzle) && ToolRay(eye.position,eye.forward,3.3f,out var hit))
                 wall=hit.distance;
+            // The wide cave beam must start beyond the hands even when no
+            // nozzle is active. Stop short of the rock at arm's length.
+            if(inTube)
+            {
+                float depth=Vector3.Dot(source-eye.position,eye.forward);
+                float ahead=Mathf.Min(Mathf.Max(depth,.75f),wall-.1f);
+                source+=eye.forward*(ahead-depth);
+            }
             float near=Mathf.InverseLerp(.7f,3.3f,wall);
             // In daylight the beam can graze the lip at almost zero range.
             // Keep a low fill until the eyes drop past the sunlit surface.
@@ -1419,7 +1429,9 @@ namespace Heliopause
             }
             spot.transform.SetPositionAndRotation(source,eye.rotation);
             spot.intensity=intensity;
-            bounce.transform.localPosition=bounceOffset;
+            // Keep the reflected light behind the hands as the cave beam moves forward.
+            if(inTube) bounce.transform.position=walking+eye.TransformVector(bounceOffset);
+            else bounce.transform.localPosition=bounceOffset;
             bounce.intensity=(.9f+2*adapted)*rest;
         }
     }

@@ -213,6 +213,7 @@ namespace Heliopause
         // After the host's world is there and before anybody hears of it.
         void Reclaim()
         {
+            game.Cutter.RestoreHopper(0);
             game.Cutter.RestoreTripod(default);
             if(IsHost && coming==null) game.Drill.Open(LandingSite.Host);
             else game.Drill.Open(LandingSite.Host,IsHost ? coming.Wells : default);
@@ -312,6 +313,7 @@ namespace Heliopause
             {
                 // The ship is parked. Its pilot still owns the live world.
                 own.Ground=GroundLog.Capture();
+                own.LooseSoil=game.Cutter.Hopper;
                 own.Tripod=game.Cutter.SaveTripod();
                 own.Life=LifeLedger.Save();
                 own.Satellites=game.Satellites.ConvertAll(s=>s.Capture()).ToArray();
@@ -342,6 +344,7 @@ namespace Heliopause
                 own.Stay.PendingReport=gear.PendingReport;
                 if(Get<CrewTerrain>().Mined is >0 and var mined)
                     (own.Stay.Mined,own.Stay.Miner)=(mined,LocalPeer);
+                own.LastCrateAward=Math.Min(game.Pack.Packing.LastAward,own.Stay.Mined);
                 if(own.Stay.Mined!=0 || gear.PendingReport!=0) own.Stay.Seam=game.Goods.Seam;
             }
             own.Stay.Unpaid=unpaid.ToArray();
@@ -597,7 +600,7 @@ namespace Heliopause
             Power.Restore(state);
             RestoreClothing(state);
             Pack.Restore(state);
-            if(Crew.IsHost) Cutter.RestoreTripod(state.Tripod);
+            if(Crew.IsHost) { Cutter.RestoreHopper(state.LooseSoil); Cutter.RestoreTripod(state.Tripod); }
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
             if(!Crew.Get<CrewPiles>().Restore(state.Stay) && !Crew.Get<CrewHomes>().RestoreLocker(state) && state.Stay.PrinterOrder.Number==0 &&

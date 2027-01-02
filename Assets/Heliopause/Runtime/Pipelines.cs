@@ -21,7 +21,8 @@ namespace Heliopause
         const int Overlap=6, Rush=64;
         static GraphicsStateCollection states;
         static readonly Queue<JobHandle> work=new();
-        static bool first, arrived, quitting;
+        static bool arrived, quitting;
+        static Lists lists;
         static int total;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -46,7 +47,39 @@ namespace Heliopause
         // Only the first list holds up the cabin. The full list can include
         // states already cached by Metal, so count entries still to visit.
         static int Remaining => states ? total-states.completedWarmupCount : 0;
-        public static bool Ready {get;private set;}
+        public static bool Ready => lists.Ready;
+
+        internal struct Lists
+        {
+            internal bool Ready {get;private set;}
+            internal bool Done => Ready && !surveyPending;
+            bool surveyPending;
+            int readyFrame;
+
+            // Called only with no collection in hand. A full-only recording
+            // still gates the cabin. A missing survey is tried just once.
+            internal void LoadNext(int frame,System.Func<string,bool> load)
+            {
+                if(!Ready)
+                {
+                    surveyPending=load("PipelinesFirst");
+                    if(!surveyPending) Ready=!load("Pipelines");
+                }
+                else if(surveyPending && frame!=readyFrame)
+                {
+                    surveyPending=false;
+                    load("Pipelines");
+                }
+            }
+
+            internal void Finish(int frame)
+            {
+                // The idle title can call Build twice in one frame.
+                readyFrame=frame;
+                Ready=true;
+            }
+        }
+
         // This machine meets these shaders for the first time, so that a step can hold
         // the picture for a second.
         public static bool Cold {get;private set;}
@@ -100,12 +133,11 @@ namespace Heliopause
         {
             if(!states)
             {
-                if(Ready) return true;
-                // The editor compiles its own variants on demand. Platforms with
-                // only a full recording keep their original loading behaviour.
-                if(Application.isEditor || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return Ready=true;
-                first=Load("PipelinesFirst");
-                if(!first) Ready=!Load("Pipelines");
+                if(lists.Done) return true;
+                // The editor compiles its own variants on demand.
+                if(Application.isEditor || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)
+                    lists.Finish(Time.frameCount);
+                else lists.LoadNext(Time.frameCount,Load);
                 return Ready;
             }
             if(!states.isWarmedUp)
@@ -121,12 +153,7 @@ namespace Heliopause
             Debug.Log(System.FormattableString.Invariant($"Built {total} pipeline states by {Time.realtimeSinceStartup:F1} s"));
             Resources.UnloadAsset(states);
             states=null;
-            Ready=true;
-            if(first)
-            {
-                first=false;
-                Load("Pipelines");
-            }
+            lists.Finish(Time.frameCount);
             return true;
         }
     }

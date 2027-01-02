@@ -20,6 +20,14 @@ namespace Heliopause
         FlightSettings shown;
         int revision=-1;
         RefreshRate beat;
+        Vector2Int pixels;
+        // Settings are edited in place. Keep the values that affect the picture
+        // or its workload, including effects drawn outside Show.
+        ((int frames,bool vsync,bool fullscreen,bool racing) display,
+         (float size,float floor,int enlarge,float sharpness) scale,
+         (int shadows,int corners,int clouds,int plants,int edges,bool reflections,bool haze,bool keepGround) scene,
+         (float glow,float grain,float brightness,bool vignette,int sight,float blur) film,
+         (float foot,float seat) view) applied;
         Shade normal;
         float crisp, originalScale;
         ScriptableRendererFeature corners;
@@ -117,12 +125,24 @@ namespace Heliopause
             KeepWindow();
             Judge.Tick();
             // Another screen, or one that was unplugged, keeps another time.
-            var rate=Screen.currentResolution.refreshRateRatio;
-            if(shown==game.Settings && revision==shown.Revision && rate.Equals(beat)) return;
-            beat=rate;
-            shown=game.Settings;
-            revision=shown.Revision;
-            Show(shown);
+            Refresh(Screen.currentResolution.refreshRateRatio,new(Screen.width,Screen.height));
+        }
+
+        internal bool Refresh(RefreshRate rate,Vector2Int size)
+        {
+            var s=game.Settings;
+            bool restart=shown!=s || !rate.Equals(beat) || size!=pixels || Racing!=applied.display.racing;
+            if(!restart && revision==s.Revision) return false;
+            revision=s.Revision;
+            var next=((s.frames,s.vsync,s.fullscreen,Racing),
+                      (s.size,s.floor,s.enlarge,s.sharpness),
+                      (s.shadows,s.corners,s.clouds,s.plants,s.edges,s.reflections,s.haze,s.keepGround),
+                      (s.glow,s.grain,s.brightness,s.vignette,s.sight,s.blur),
+                      (s.viewFoot,s.viewSeat));
+            if(!restart && applied==next) return false;
+            (shown,beat,pixels,applied)=(s,rate,size,next);
+            Show(s);
+            return true;
         }
 
         // The temporal filter compares with the last picture. In flight the

@@ -2825,6 +2825,49 @@ namespace Heliopause
                 "shots keep 300 distinct completed frames newest first across overlap and wrap");
             Check(frames[0].MainMs==9 && frames[0].RenderMs==7 && frames[0].GpuMs==6 &&
                 frames[0].PresentWaitMs==3,"shots separate main, render, GPU and present wait");
+
+            var governor=new RenderScale.Governor { Floor=.88f };
+            costs=new Snapshots.Costs();
+            int polls=0, changes=0;
+            void Poll(ulong stamp,double ms=33,double gpu=24,float dt=1f/60,bool active=true,int count=2)
+            {
+                batch[0]=new FrameTiming { frameStartTimestamp=stamp, cpuFrameTime=ms, gpuFrameTime=gpu,
+                    cpuMainThreadFrameTime=5, cpuRenderThreadFrameTime=2 };
+                batch[1]=stamp==0 ? batch[0] : new FrameTiming { frameStartTimestamp=stamp-1, cpuFrameTime=16 };
+                polls++;
+                if(count==2 && polls%2==0) (batch[0],batch[1])=(batch[1],batch[0]);
+                if(governor.Poll(dt,1000f/60,active,batch,count,costs,polls)) changes++;
+            }
+
+            for(int i=0;i<48;i++) Poll(2,dt:1f/30);
+            Check(changes==0 && costs.Before(48).Length==2,"one late frame repeated 48 times votes once");
+            for(ulong i=3;i<=13;i++) { Poll(i); Poll(i-1); Poll(0,count:0); }
+            for(ulong i=14;i<=49;i++) Poll(i,16,dt:1f/30);
+            Check(changes==0 && costs.Before(polls).Length==49,
+                "12 late frames hold native across stale batches, reversed overlap and empty polls");
+            for(ulong i=50;i<=96;i++) Poll(i,i<63 ? 33 : 16);
+            Check(changes==0,"measured GPU misses wait for a complete window");
+            Poll(97,16);
+            Check(changes==1 && governor.Scale==.88f,"13 of 48 delayed misses use their own frame intervals");
+            for(ulong i=98;i<=145;i++) Poll(i);
+            Check(changes==1 && governor.Scale==.88f,"fresh pressure respects the chosen floor");
+            for(ulong i=146;i<530;i++) Poll(i,16,8);
+            Check(changes==2 && governor.Scale==1,"fresh quiet windows recover native size");
+
+            governor.Reset(.7f);
+            for(ulong i=530;i<542;i++) Poll(i,gpu:0);
+            Poll(542,gpu:23,active:false);
+            Poll(542,gpu:0);
+            for(ulong i=543;i<555;i++) Poll(i,gpu:0);
+            Check(governor.Scale==1 && costs.Before(polls)[12].GpuMs==23,
+                "focus loss clears votes and the inactive result stays in shot history only");
+            Poll(0,dt:.3f,count:0);
+            for(ulong i=555;i<567;i++) Poll(i,gpu:0);
+            Poll(567,300,0);
+            for(int i=0;i<12;i++) Poll(0,0,0,1f/30);
+            Check(governor.Scale==1,"both live and delayed hitches clear the partial window");
+            Poll(0,0,0,1f/30);
+            Check(governor.Scale==.88f,"unstamped polls without GPU or frame time still infer 13 misses");
         }
 
         static void CheckShotNumbers()

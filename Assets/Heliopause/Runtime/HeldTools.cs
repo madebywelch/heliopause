@@ -443,7 +443,8 @@ namespace Heliopause
             Tool.Builder=>Quaternion.Euler(-14,118,8),
             Tool.Foam=>Quaternion.Euler(-14,122,4),
             Tool.Kit or Tool.Fitting=>Quaternion.Euler(-14,32,-8),
-            Tool.Box or Tool.Satellite=>Quaternion.Euler(-30,32,0),
+            Tool.Box=>Quaternion.Euler(-30,32,0),
+            Tool.Satellite=>Quaternion.Euler(-16,18,-14),
             Tool.Mover=>Quaternion.Euler(-14,118,6),
             Tool.Lamp=>Quaternion.Euler(-14,150,6),
             Tool.Canister=>Quaternion.Euler(-16,-38,0),
@@ -453,7 +454,17 @@ namespace Heliopause
         // Each drawing takes a tenth of a second, which the first frame of the
         // belt used to pay for all three. Read the casting here and shade it on
         // another thread while the title is up.
-        Task<Color32[]> Draw(Tool tool) => Draw(meshes[(int)tool],items[(int)tool].GetComponent<MeshRenderer>().sharedMaterials,Pose(tool),PortraitWidth,PortraitHeight,tool==Tool.Monocular);
+        Task<Color32[]> Draw(Tool tool)
+        {
+            if(tool==Tool.Satellite)
+            {
+                var (whole,used)=SatelliteModel.Portrait();
+                var drawing=Draw(whole,used,Pose(tool),PortraitWidth,PortraitHeight,false);
+                Object.Destroy(whole);
+                return drawing;
+            }
+            return Draw(meshes[(int)tool],items[(int)tool].GetComponent<MeshRenderer>().sharedMaterials,Pose(tool),PortraitWidth,PortraitHeight,tool==Tool.Monocular);
+        }
 
         Task<Color32[]> Draw(Mesh mesh,Material[] materials,Quaternion rotation,int width,int height,bool optic)
         {

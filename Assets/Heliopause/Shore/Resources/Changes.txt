@@ -1,3 +1,40 @@
+0555
+- Pack dug soil into building blocks as you travel
+- Turning away no longer sends ore to the wrong box
+- The Windows guide explains warnings, guest play and updates
+- The next launcher loads less twice on connections without ranges
+- After three Windows crashes, you can still go back a build
+- You can retry a refused message when Global is back on
+- Inviting, accepting and boarding wait until both pilots are back
+- Chat keeps your draft when your only listener disconnects
+- Quiet mining and ore impacts without turning down warnings
+- Held jumps get the full push. Letting go stops it right away
+- Swift opens without waiting for the second shader list
+- Hear the shelter door slide and latch even without power
+- Swift's loading screen moves more smoothly on Windows
+- Hear the furnace drawer slide out and settle with your bars
+- Land hard on foot and your controller gives one short knock
+- Changing volume or controls keeps the picture size steady
+- Sedge sways more behind small shrubs than under broad crowns
+- One slow frame no longer blurs the view as you leave Swift
+- Automatic restarts its picture test when you resize the window
+- Page back in What is new and keep your place when resizing
+- Long quest plans open with the first unfinished step in view
+- Tiny iron chips now catch the sun on the same side as nearby rocks
+- Passing clouds now dim sunbeams between Vesper's trees
+- The shelter preview checks cable reach from the door to Swift
+- When you place a furnace, the preview names what's in the way
+- Power the furnace waits until the coil can draw power
+- Swift's Auto-close now works even when you slip through early
+- At Graphite, guests get exit directions even with the door locked
+- Swift's Ore Eye is easier to read from the pilot's seat
+- Loose items fly toward a leaking window on Swift, then settle
+- The cave light shines past your hands to cut multi-tool glare
+- More round raindrops catch the light on Swift's windscreen
+- Reflections look smoother along the banks below Vesper's waterfalls
+- Swift's Open prompt stays clear of the printer display
+- Swift's printer shows the satellite with its solar panels open
+
 0554
 - Vesper's hills are carved into the pale wall at Swift's bunk
 - Ivory spirals with amber nectar grow in Vesper's damp hollows

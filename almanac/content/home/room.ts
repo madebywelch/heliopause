@@ -8,7 +8,7 @@ export default {
   name: "Room",
   keywords: ["walls", "floor", "ceiling", "construction", "room cooling", "heater warning"],
   since: "0067",
-  changed: "0528",
+  changed: "0553",
   hero: photos.room,
   summary: "A room starts as a grid of steel frames up to four cells on a side.",
   action: "Hold Q with the Builder and choose Room on the Shell page to draw another room.",
@@ -32,8 +32,9 @@ export default {
   ],
   sections: [
     {
+      // HomeField.cs (WorkshopWindow), HomeFrames.cs, HomeBuild.cs (PathLamp).
       heading: "Finish the shell",
-      body: "Aim at open ground. At “Hold click to draw”, hold the left mouse button and drag. Check how many frames you can afford. If you’re short, bring Swift closer or make the extra steel shown on the card and draw again. At “Let go to set it”, release. Plants clear around the walls and doorstep.\nThe frame counts toward the finished price. Take it down with X held to get the steel back. Choose Door or Window on the Shell page. Daylight enters a steel room through windows and open doors. Aim at a wall frame and click at “Free now” to swap it. A finished wall costs only the difference to upgrade. Hold E to close frames before hanging anything on them.",
+      body: "Aim at open ground. At “Hold click to draw”, hold the left mouse button and drag. Check how many frames you can afford. If you’re short, bring Swift closer or make the extra steel shown on the card and draw again. At “Let go to set it”, release. Plants clear around the walls and doorstep.\nThe frame counts toward the finished price. Take it down with X held to get the steel back. Choose Door or Window on the Shell page. Daylight enters a steel room through windows and open doors. Aim at a wall frame and click at “Free now” to swap it. A finished wall costs only the difference to upgrade. Hold E to close frames before hanging anything on them.\nPlace a table under a window to hang four tools beside the pane. Aim at a locker to stack a second one on top. For a low light outside, aim a Lamp at an open deck edge. It snaps onto a short post.",
       picture: photos.builder,
     },
     {

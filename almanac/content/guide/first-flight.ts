@@ -26,7 +26,7 @@ export const startupHelp = [
   {
     // Tools/Updater/src/store.rs (windows_ended), platform/windows.rs (active_cards).
     heading: "The game closed three times",
-    body: "The Windows launcher shows this message after three crashes in a row on the same build, each less than two minutes after launch. It suggests a driver problem even on other brands of graphics card. Update the driver for the card it names, restart your PC and press Play. If the game still closes, choose Report a problem.",
+    body: "The Windows launcher shows this message after three crashes in a row on the same build, each less than two minutes after launch. It suggests a driver problem even on other brands of graphics card. Update the driver for the card it names, restart your PC and press Play. If the game still closes, choose Report a problem. If you have an earlier build, wait for any update to finish, choose Back to build and press Play.",
     picture: {
       src: "/0370-retry.webp",
       alt: "Three consecutive crashes before the two-minute mark lead to driver advice and Report a problem.",
@@ -53,7 +53,7 @@ export default {
   ],
   since: "0008",
   // Runtime/Expedition.cs (ReachFor, Use.Parked), CrewParked.cs (AtParkedDoor), OutsideAir.cs.
-  changed: "0547",
+  changed: "0553",
   related: [
     "swift",
     "soil-press",
@@ -132,7 +132,7 @@ export default {
       // Tools/Blender/swift/ship.py (engines, yoke), paints.py (yoke web), hullwork.py (pod_shell).
       heading: "Watch lift-off from outside",
       keywords: ["outside view", "third person", "camera"],
-      body: "At the helm, press V to see the ship from outside. Look for two green fan pods on each side of Swift. Up close, look for the plates screwed to the arms around each pod. Two silver rings clamp the pod above and below two small hinged doors. The ground moves more smoothly during lift-off and approach when you’re within 60 m of the ground and flying at 30 m/s or less. After a crash, the camera glides back to the ship. Press V again to return to the cockpit.",
+      body: "At the helm, press V to see the ship from outside. Look for two satin titanium pods on each side of Swift. Up close, look for the plates screwed to the arms around each pod. Two silver rings clamp the pod above and below two small hinged doors. The ground moves more smoothly during lift-off and approach when you’re within 60 m of the ground and flying at 30 m/s or less. After a crash, the camera glides back to the ship. Press V again to return to the cockpit.",
       picture: {
         src: "/swift-fans.webp",
         alt: "A hinged door sits between two silver clamp rings on Swift’s green fan pod.",
@@ -439,7 +439,7 @@ export default {
         "What is new",
         ...(windowsAndLinux ? [] : ["Mac loading light"]),
       ],
-      body: `Check the mode, ship and location beside Continue. If Swift tips onto her side in solo play, your flight still saves. Choose Continue and she’ll be lying where you left her. If you placed ships in Creative, “Placed ships” takes the place of your credit balance.\n${windowsAndLinux ? "" : "On an Apple silicon Mac, choose Continue and look for a light circling beside “Continuing your flight”. It keeps moving even if the loading bars pause. The same light appears beside “New journey” when you start a new flight.\n"}Choose What is new at the bottom of the menu to browse the last three builds. In flight, press Y to see the changes.`,
+      body: `Check the mode, ship and location beside Continue. If you see “Could not copy your saved flight” when starting a crew journey, check disk space and write permissions before trying again. If Swift tips onto her side in solo play, your flight still saves. Choose Continue and she’ll be lying where you left her. If you placed ships in Creative, “Placed ships” takes the place of your credit balance.\n${windowsAndLinux ? "" : "On an Apple silicon Mac, choose Continue and look for a light circling beside “Continuing your flight”. It keeps moving even if the loading bars pause. The same light appears beside “New journey” when you start a new flight.\n"}Choose What is new at the bottom of the menu to browse the last three builds. In flight, press Y to see the changes.`,
       picture: {
         src: "/0413-continue.webp",
         alt: "Continue shows a Creative flight in Swift on Vesper with 1,200 credits.",
@@ -459,8 +459,18 @@ export default {
     {
       // Inventory.cs (DrawPackTabs), AttributeWindow.cs (DrawAttributes), PilotAttributes.cs (Spend, Value).
       heading: "Spend a pilot point or keep it",
-      keywords: ["Attributes", "Strength", "Running", "Fortitude", "Breathing", "Reach"],
-      body: "Open your pack with Tab or D-pad up. If you see storage, choose Attributes. A plus on your belt means you have a point to spend. Each point in Strength lets you carry another 15 kg at full pace.\nRunning speeds up outdoor sprints. Fortitude delays slowing down in heat or cold. Breathing stretches your suit air. Reach lets you handle fuel cells from farther away.\nYou can spend up to four points on each attribute. Spending is permanent. Click +1 beside the attribute or select it with Cross. Close your pack to save the point for later.",
+      // PilotExperience.cs (Rewards, Earn, Award).
+      keywords: [
+        "XP",
+        "level up",
+        "Attributes",
+        "Strength",
+        "Running",
+        "Fortitude",
+        "Breathing",
+        "Reach",
+      ],
+      body: "Open your pack with Tab or D-pad up. Choose Attributes to see your level and XP towards the next one. A short click marks a new level. Each level earns one point. Quests pay once. Mining, smelting, building, crafting and landing somewhere new also earn XP. A plus on your belt means you have a point to spend. Each point in Strength lets you carry another 15 kg at full pace.\nRunning speeds up outdoor sprints. Fortitude delays slowing down in heat or cold. Breathing stretches your suit air. Reach lets you handle fuel cells from farther away.\nYou can spend up to four points on each attribute. Spending is permanent. Click +1 beside the attribute or select it with Cross. Close your pack to save the point for later.",
       picture: {
         src: "/pack-attributes.webp",
         alt: "One free point in the pack. The +1 beside Strength raises the full walking pace limit from 60 to 75 kg.",
@@ -471,7 +481,7 @@ export default {
       // CrewGear.cs (FirstIron, FirstGraphite), CrewSession.cs (JoiningQuest), CrewDoor.cs (StartingQuest).
       heading: "Which quests count for the crew?",
       keywords: ["quest progress", "shared workshop", "pilot points"],
-      body: "New to a friend’s Swift journey? If the host is following an unfinished quest from “Your first building” through “Oil at home”, you join that step. Returning pilots keep their own pin.\nIf you’re on “First iron” when another Swift pilot finds their first Iron, your visor moves to “Your first building”. On “Find graphite”, their first Graphite moves you to “Power the furnace”. To finish either quest yourself, select it in Quests and choose “Pin to visor”.\nQuests earn the most XP. Mining ore, smelting, building, making something new and landing somewhere new also earn XP. Repeats pay less, then stop. Each level gives you one point to spend in Attributes. Collect Iron, Graphite and the Hand lamp yourself. “Oil canister” counts when your own printer finishes or you get a canister in your pack.\nThe crew shares “Your first building”, “A furnace at home”, “Power the furnace” and “First steel”. Tip copper from an Ore box into the furnace to complete “Copper by air” for everyone. One pilot can also complete “Oil at home” for everyone by pouring oil into the tank. For “Table and chair”, place both in the same building.",
+      body: "New to a friend’s Swift journey? If the host is following an unfinished quest from “Your first building” through “Oil at home”, you join that step. Returning pilots keep their own pin.\nIf you’re on “First iron” when another Swift pilot finds their first Iron, your visor moves to “Your first building”. On “Find graphite”, their first Graphite moves you to “Power the furnace”. To finish either quest yourself, select it in Quests and choose “Pin to visor”.\nCollect Iron, Graphite and the Hand lamp yourself. “Oil canister” counts when your own printer finishes or you get a canister in your pack.\nThe crew shares “Your first building”, “A furnace at home”, “Power the furnace” and “First steel”. Tip copper from an Ore box into the furnace to complete “Copper by air” for everyone. One pilot can also complete “Oil at home” for everyone by pouring oil into the tank. For “Table and chair”, place both in the same building.",
       picture: photos.hearth,
     },
     {
@@ -503,6 +513,17 @@ export default {
       },
     },
     {
+      // Hands.cs (Chat), ChatPanel.cs, CrewChat.cs (CrewHelp).
+      // CrewDisplay.cs (NamesWithin, NamesLooked), CrewCabin.cs (WaveHello), ChatComposer.cs.
+      heading: "Wave or ask for help in Nearby chat",
+      keywords: ["Help with mining", "multiplayer", "/wave", "pilot names"],
+      body: "Look for your friends’ colours. Names appear within 10 m. Look directly at a pilot to see their name up to 60 m away. To wave, stand on solid ground or deck with empty hands. Press Enter, type /wave and press Enter again.\nFor mining help, select Dig, then press Enter and use Tab to switch to Nearby. Leave the message empty. With another pilot listening within 100 m, click “Help with mining”. The job appears beside your name for 20 seconds. Switch tools before opening chat to ask for help with scanning, building, sealing leaks or pumping oil.",
+      picture: {
+        src: "/0390-mining.webp",
+        alt: "A crewmate draws ore from a bright spot in the grass with a blue beam.",
+      },
+    },
+    {
       // Runtime/CrewAccount.cs (Resume, Restore, Exchange, SignOut), CrewSession.cs (Name), CrewMenu.cs (PilotField, MegaSetup),
       // SessionDisplay.cs (Multiplayer detail), CrewDisplay.cs (NearbyNames).
       // Tools/Updater/src/account/mod.rs and draw.rs.
@@ -519,7 +540,7 @@ export default {
       // CrewServer.cs (OpenServer, RunServer), GroundJournal.cs.
       heading: "Start a local crew server",
       keywords: ["Join a session"],
-      body: "Start the game with -batchmode -nographics -crew-server for a fresh session. To keep dug pits between restarts, add -crew-ground followed by a writable file path. Use the same path each time. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. Keep building outlines clear of tree trunks and nearby homes. At a finished home door, hold E and release over “Auto-close on”. On this server, builder robots can finish home frames. They cannot lay pads, build greenhouses or take ship orders.",
+      body: "Start the game with -batchmode -nographics -crew-server for a fresh session. To keep dug pits, homes and locker withdrawals between restarts, add -crew-ground followed by a writable file path. Use the same path each time. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. Keep building outlines clear of tree trunks and nearby homes. At a finished home door, hold E and release over “Auto-close on”. On this server, builder robots can finish home frames. They cannot lay pads, build greenhouses or take ship orders.",
       picture: photos.weld,
     },
     {

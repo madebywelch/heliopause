@@ -2,9 +2,15 @@
 
 A first-person space exploration and survival game built in Unity. **Work in progress.**
 
-**[Download for Windows x64](https://dl.playheliopause.com/HeliopauseSetup.exe)** · [Installation guide](docs/flight-guide.md#install-and-update) · [GitHub Releases](https://github.com/madebywelch/heliopause/releases)
+**[Download for Windows x64](https://dl.playheliopause.com/HeliopauseSetup.exe)** · [Installation guide](docs/flight-guide.md#install-and-update)
 
-Open **HeliopauseSetup.exe**, choose **Install**, then **Play**. The launcher downloads the game and checks for updates each time you open it. Updates reuse the parts of the game you already have.
+Check your browser’s downloads for **HeliopauseSetup.exe** from **dl.playheliopause.com**. If both match, double-click the file in Downloads.
+
+If “Windows protected your PC” says the app is unrecognized, choose **More info**. The launcher is unsigned. Choose **Run anyway** only if you trust the download. If Windows reports a threat or blocks the app, stop and leave protection on.
+
+Choose **Install**. At “Ready to play”, choose **Play** to fly as a guest.
+
+Next time, open **Heliopause** from the Start menu. Updates download only what changed. They pause while you play and resume when you quit. If you chose **Pause**, choose **Resume** in the launcher. Choose **Make a report** to save a ZIP on your desktop.
 
 ![Swift rests in tall grass on Vesper with its side hatch open and steps lowered](docs/images/swift.webp)
 

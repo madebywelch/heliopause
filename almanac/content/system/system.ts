@@ -2,7 +2,7 @@ import { omitted } from "../../lib/game";
 import { round, system } from "../../lib/source";
 
 // Everything is read or worked out in lib/source.ts from SolarSystem.cs, BinarySystem.cs and the table
-// of Ephemeris.cs. The eclipse over the first landing: docs/flight-guide.md.
+// of Ephemeris.cs. Eclipses: SolarSystem.cs (Uncovered). Lumen from Rime: BinarySystem.Mean, 16e6 m.
 // Frost: Runtime/HullFrost.cs, 0.007 a second in full sun at Vesper, so half is gone in 99 s.
 const frost =
   "In orbit near Vesper, sunlight takes half the frost off your hull in under two minutes. In shadow the frost stays.";
@@ -31,7 +31,9 @@ export default {
   related: ["ochre", "vesper", "lumen", "rime"],
   summary:
     "One star, three planets and two moons move by gravity alone, and each pulls on all the others.",
-  action: "Hold T on the map to run them ahead and see where a planet or moon will be.",
+  // Runtime/Hands.cs (Time), StarMap.cs (plot.Tick), StarPlot.cs (FocusedWorld, Ahead).
+  action:
+    "Zoom out from the globe on the star map. Hold T to preview the orbits. Release to return to the present.",
   facts: system
     ? [
         ["Width of the star", round(system.starRadius * 2), "km"],
@@ -68,7 +70,7 @@ export default {
     {
       heading: "Shadows are real",
       body: system
-        ? `When a planet or moon passes in front of the star, the ground below goes dark. On a new journey Cinder covers the star over your first valley after a little more than an hour, for ten minutes. Lumen fills nearly ${round((2 * Math.asin(system.world("lumen").diameter / 2 / 16000) * 180) / Math.PI)} degrees of the sky of Rime and can hide the star for an hour and a half. ${frost}`
+        ? `Watch the light fade on Vesper as Cinder passes in front of the star. Lumen fills nearly ${round((2 * Math.asin(system.world("lumen").diameter / 2 / 16000) * 180) / Math.PI)} degrees of Rime’s sky and can hide the star completely. ${frost}`
         : `When a planet or moon passes in front of the star, the ground below goes dark. ${frost}`,
       picture: { src: "/rime-dusk.webp", alt: "Lumen stands huge over the snow of Rime at dusk." },
     },

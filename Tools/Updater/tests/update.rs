@@ -412,7 +412,7 @@ fn first_run_failure_offers_the_previous_build() {
 
 #[test]
 fn three_short_errors_suggest_the_driver() {
-    use launcher::view::{Action, Deck, View};
+    use launcher::view::{Action, Deck, Phase, View};
     let b = Bench::new("driver");
     b.publish(72, &[("Game.exe", vec![72])]);
     b.go().unwrap();
@@ -426,11 +426,26 @@ fn three_short_errors_suggest_the_driver() {
     b.store.windows_ended(&old, Duration::from_secs(40), crash, || unreachable!());
     assert!(!warning(59, Some(1)));
     assert!(!warning(32, crash));
-    let view = View::of(&Deck { installed: Some(73), previous: Some(72), trouble: ended(44, crash), ..Deck::default() });
+    let deck = Deck { installed: Some(73), previous: Some(72), trouble: ended(44, crash), ..Deck::default() };
+    let report = ("Report a problem".into(), Action::Report);
+    let view = View::of(&deck);
+    assert_eq!(view.heading, "The game closed three times");
     assert!(view.line.contains("Intel Iris Xe") && view.line.contains("driver"));
+    assert_eq!(view.main, Some(("Play".into(), Action::Play)));
+    assert_eq!(view.second, Some(report.clone()));
+    assert_eq!(view.links, vec![("Back to build 0072".into(), Action::GoBack)]);
+    assert_eq!(b.store.current().unwrap().id, build.id);
+
+    for unavailable in [Deck { previous: None, ..deck.clone() }, Deck { running: true, ..deck.clone() }] {
+        let view = View::of(&unavailable);
+        assert_eq!(view.second, Some(report.clone()));
+        assert!(view.links.is_empty());
+    }
+    let loading = Phase::Loading { done: 1, total: 9, speed: 0, left: None };
+    let view = View::of(&Deck { phase: loading, ..deck });
     assert_eq!(view.main.unwrap().1, Action::Play);
-    assert_eq!(view.second, Some(("Report a problem".into(), Action::Report)));
-    assert!(view.links.is_empty());
+    assert!(view.small.is_some() && view.second.is_none());
+    assert_eq!(view.links, vec![("Pause".into(), Action::Pause), report]);
     assert!(warning(119, crash));
     for reset in [(120, crash), (40, Some(0)), (30, None)] {
         assert!(!warning(reset.0, reset.1));

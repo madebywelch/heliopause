@@ -3,9 +3,9 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { index } from "../lib/entries";
 import Ask from "./ask";
 import { invite, Mark } from "./discord";
-import Search from "./search";
+import Search, { type Destination } from "./search";
 
-type Guide = { index: typeof index };
+type Guide = { index: typeof index; destinations?: Destination[] };
 
 export default function Navigation({ children }: { children: ReactNode }) {
   const [guide, setGuide] = useState<Guide | null>();
@@ -26,7 +26,7 @@ export default function Navigation({ children }: { children: ReactNode }) {
   return (
     <>
       <div className="wrap guide-tools flex items-center justify-between gap-3 py-4">
-        <Search index={guide?.index} failed={guide === null} />
+        <Search destinations={guide?.destinations} index={guide?.index} failed={guide === null} />
         <a className="join" href={invite} aria-label="Join our Discord">
           <Mark size={20} />
           <span className="max-md:hidden">Join our Discord</span>

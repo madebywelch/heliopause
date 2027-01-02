@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0544",
+  changed: "0553",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -53,7 +53,7 @@ export default {
       // QuestText.cs (ReturnHome), HomeLedger.cs (HomeCable.Length).
       // Runtime/QuestWindow.cs (FurnaceEntrance), QuestText.cs (Charge), HomeBoard.cs.
       heading: "Power the furnace",
-      body: "Placing the furnace completes “A furnace at home”. If the shelter is plugged into Swift, “Power the furnace” completes even with the tray empty. After the graphite flight, park with Swift’s left socket within 30 m of the shelter socket or power post. If the visor says the cable can’t reach, lift off and park closer.\nFree your hands and aim at the loose end. Press E or Square at “Take the power cable”. Follow “Ship socket” and press again at “Connect the power cable”. If the quest marks “Power post lever”, press E or Square twice from off or once at “Let the ship charge your home”.",
+      body: "Placing the furnace completes “A furnace at home”. “Power the furnace” completes with the tray empty as soon as the home has power to spare for a melt. If Swift is plugged in and the quest still waits, check her battery. After the graphite flight, park with Swift’s left socket within 30 m of the shelter socket or power post. If the visor says the cable can’t reach, lift off and park closer.\nFree your hands and aim at the loose end. Press E or Square at “Take the power cable”. Follow “Ship socket” and press again at “Connect the power cable”. If the quest marks “Power post lever”, press E or Square twice from off or once at “Let the ship charge your home”.",
       picture: photos.port,
     },
     {
@@ -68,7 +68,7 @@ export default {
       // HomeBoard.cs (prompt), HomeFire.cs (FireReading), Crafting.cs (PrinterPrompt), HomeYard.cs (Supply), MakerSound.cs, MakerPrinter.cs.
       heading: "Check furnace and printer progress",
       keywords: ["hand prompt", "cable", "drawer", "missing ore"],
-      body: "With empty hands, aim at the furnace to see what it’s making or what it needs. If you placed a post, follow the floor cable to it when Swift feeds the furnace. On home power the cable runs into the floor. Listen for the hum and the pour. When you hear the ring, read “Ready” below the recipe. The furnace lists counts for up to two materials. At “+ more”, check the lower rows of “Bars out” for the rest.\nLook inside the printer. The print grows layer by layer and the work light gets brighter. When the light turns white, the bed slides out. At “Take”, press E or Square.",
+      body: "With empty hands, aim at the furnace to see what it’s making or what it needs. If you placed a post, follow the floor cable to it when Swift feeds the furnace. On home power the cable runs into the floor. Listen for the hum and the pour. Watch the batch progress and seconds left on the furnace glass. When you hear the ring, check the drawer contents above “Ready to take”. The furnace lists counts for up to two materials. At “+ more”, check the lower rows of “Bars out” for the rest.\nLook inside the printer. The print grows layer by layer and the work light gets brighter. When the light turns white, the bed slides out. At “Take”, press E or Square.",
       picture: photos.printer,
     },
     {
@@ -109,7 +109,7 @@ export default {
       // Runtime/MakerDisplay.cs (DrawPrinter, DrawPrint), JourneyNext.cs (DrawNeeds), HandsMenu.cs (On, Offer).
       heading: "From Print to Take",
       keywords: ["controller", "ship printer"],
-      body: "At Swift’s printer, the recipe for your pinned Hand lamp, Ore box or Oil canister quest comes first. Use Page Up and Page Down or L1 and R1 to turn pages. You can also scroll with the mouse wheel and choose with the up and down arrows.\n“Nothing to print yet”? Collect one of the materials in a recipe or the ore it comes from. At the ship printer or the large printer, choose a recipe and check “Have / need” for each material. For your next task, open Quests.\nOn a controller, select Print. Leave the selection on the progress bar. When “Printing” changes to “Take”, press again to collect the item. If you moved the selection elsewhere, return to Take first.",
+      body: "At Swift’s printer, the recipe for your pinned Hand lamp, Ore box or Oil canister quest comes first. Use Page Up and Page Down or L1 and R1 to turn pages. You can also scroll with the mouse wheel and choose with the up and down arrows.\n“Nothing to print yet”? Collect one of the materials in a recipe or the ore it comes from. At the ship printer or the large printer, choose a recipe and check “Have / need” for each material. For your next task, open Quests.\nOn a controller, select Print. Leave the selection on the progress bar. As the part grows, the screen shows the time left and power draw. When “Printing” changes to “Take”, press again to collect the item. If you moved the selection elsewhere, return to Take first.",
       picture: {
         src: "/0346-print.webp",
         alt: "Hand lamp is first in the list. Steel, glass and wire each show 1 / 1 in the pack.",

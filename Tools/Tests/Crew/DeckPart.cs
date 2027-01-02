@@ -16,8 +16,60 @@ namespace Heliopause
             yield return Sync("complete");
         }
 
+        void CheckAwayParty()
+        {
+            var captain=CrewHost.NewPilot(1,1,"Captain");
+            var visitor=CrewHost.NewPilot(2,2,"Visitor");
+            captain.Ship=visitor.Ship=ShipType.Swift.Id;
+            captain.Frame=NetChecks.Parked(1);
+            visitor.Frame=NetChecks.Parked(2,1250);
+            var core=new CrewHost(null) { Pilots=new[]{captain,visitor} };
+
+            void Request(CrewPilot from,CrewAction action,CrewPilot to,CrewAnswer expected=CrewAnswer.Done)
+            {
+                bool offered=CrewParty.Can(core.Pilots,from.Peer,action,to.Peer);
+                var result=core.Apply(from.Peer,action,to.Peer,false);
+                Verify(offered==(expected==CrewAnswer.Done) && result==expected,
+                    $"{action} offered={offered}, host={result}, expected {expected}");
+            }
+
+            void AcrossCut(CrewPilot from,CrewAction action,CrewPilot to)
+            {
+                Verify(CrewParty.Can(core.Pilots,from.Peer,action,to.Peer),$"{action} available before cut");
+                var before=(visitor.InvitedBy,visitor.Leader,visitor.Aboard,visitor.Frame.Deck);
+                foreach(var pilot in core.Pilots)
+                {
+                    pilot.Away=true;
+                    Request(from,action,to,CrewAnswer.Gone);
+                    Verify(before==(visitor.InvitedBy,visitor.Leader,visitor.Aboard,visitor.Frame.Deck),
+                        $"stale {action} leaves invitation, party and deck unchanged");
+                    pilot.Away=false;
+                }
+                Request(from,action,to);
+                Request(from,action,to,action==CrewAction.Invite ? CrewAnswer.Invited : CrewAnswer.Stale);
+            }
+
+            AcrossCut(captain,CrewAction.Invite,visitor);
+            AcrossCut(visitor,CrewAction.Accept,captain);
+            AcrossCut(visitor,CrewAction.Board,captain);
+            captain.Away=true;
+            Verify(visitor.Aboard==captain.Peer && visitor.Leader==captain.Peer,"passenger keeps the deck and party");
+            Request(visitor,CrewAction.Return,visitor);
+            Request(visitor,CrewAction.Leave,visitor);
+            captain.Away=false;
+            Request(captain,CrewAction.Invite,visitor);
+            captain.Away=true;
+            Request(visitor,CrewAction.Decline,captain);
+            captain.Away=false;
+            Request(captain,CrewAction.Invite,visitor);
+            visitor.Away=true;
+            Request(captain,CrewAction.Remove,visitor);
+            Verify(visitor.InvitedBy<0 && visitor.Aboard==visitor.Peer,"withdrawal leaves visitor on own Swift");
+        }
+
         IEnumerator Deck()
         {
+            if(IsHost && HostHull==ShipType.Swift) CheckAwayParty();
             yield return Wait("remote vessel materialized",()=>GameObject.Find(RemoteName));
             if(HostHull!=ShipType.Swift) CheckRemoteRig();
             Verify(!crew.Can(CrewAction.Board,Other) && !crew.Can(CrewAction.Invite,crew.LocalPeer),

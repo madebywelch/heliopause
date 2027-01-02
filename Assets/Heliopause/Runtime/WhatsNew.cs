@@ -15,23 +15,28 @@ namespace Heliopause
         GUIStyle text;
         List<(string build,List<string> lines)> builds;
         internal bool Open { get; private set; }
-        int page,startLine,nextLine;
         int Pages => Math.Min(Shown,builds?.Count??0);
-        internal bool Latest => page==0 && startLine==0;
-
-        internal string ActionLabel()
+        readonly List<(int build,int first,int end)> sheets=new();
+        int page;
+        (int build,int line) anchor;
+        float room=-1;
+        internal (int build,int first,int end) CurrentPage => sheets.Count==0?default:sheets[page];
+        internal bool Latest => page==0;
+        internal bool HasNext => page+1<sheets.Count;
+        internal void FirstPage()
         {
-            if(nextLine>0) return "More changes";
-            if(page+1<Pages) return "Older build";
-            return Pages>1 ? "Latest build" : "First page";
+            page=0;
+            anchor=default;
+            room=-1;
         }
 
-        internal void FirstPage() => page=startLine=nextLine=0;
-
-        internal void Next()
+        internal bool Turn(int direction)
         {
-            startLine=nextLine;
-            if(startLine==0) page=page+1<Pages?page+1:0;
+            int target=page+direction;
+            if(target<0 || target>=sheets.Count) return false;
+            page=target;
+            anchor=(CurrentPage.build,CurrentPage.first);
+            return true;
         }
 
         public static List<(string build,List<string> lines)> Read(string source)
@@ -70,25 +75,50 @@ namespace Heliopause
             text??=new GUIStyle(GUI.skin.label){ wordWrap=true, alignment=TextAnchor.UpperLeft };
         }
 
+        // Both directions use the same breaks. On resize, follow the first
+        // change on the old page into its new place in the list.
+        void Paginate(float available)
+        {
+            if(room==available) return;
+            sheets.Clear();
+            room=available;
+            page=0;
+            for(int i=0;i<Pages;i++)
+            {
+                var lines=builds[i].lines;
+                int first=0;
+                float y=0;
+                for(int j=0;j<lines.Count;j++)
+                {
+                    float height=Line(0,0,"·   "+lines[j],17,Frost,false,width:510);
+                    if(j>first && y+height>room)
+                    {
+                        sheets.Add((i,first,j));
+                        first=j;
+                        y=0;
+                    }
+                    if(i==anchor.build && j==anchor.line) page=sheets.Count;
+                    y+=height+10;
+                }
+                if(first<lines.Count) sheets.Add((i,first,lines.Count));
+            }
+        }
+
         internal void TitleChanges(float x,float y,float limit,float alpha)
         {
             if(Event.current.type!=EventType.Repaint) return;
             Prepare();
             GUI.color=new Color(1,1,1,alpha);
-            string build=Pages==0?Instruments.BuildNumber:builds[page].build;
-            y=Line(x,y,"What is new   ·   Build "+build,23,Water,true,width:510)+18;
-            nextLine=0;
-            if(Pages>0)
+            float top=Line(x,y,"What is new",23,Water,false,width:510)+18;
+            Paginate(limit-top);
+            string build=sheets.Count==0?Instruments.BuildNumber:builds[CurrentPage.build].build;
+            string position=sheets.Count>1?$"   ·   Page {page+1} of {sheets.Count}":"";
+            Line(x,y,"What is new   ·   Build "+build+position,23,Water,true,width:510);
+            if(sheets.Count>0)
             {
-                var lines=builds[page].lines;
-                for(int j=startLine;j<lines.Count;j++)
-                {
-                    // Keep each change on one page, even when it wraps.
-                    float bottom=Line(x,y,"·   "+lines[j],17,Frost,true,
-                        j==startLine?float.PositiveInfinity:limit,510);
-                    if(bottom>limit && j>startLine) { nextLine=j; break; }
-                    y=bottom+10;
-                }
+                var (index,first,end)=CurrentPage;
+                for(int j=first;j<end;j++)
+                    top=Line(x,top,"·   "+builds[index].lines[j],17,Frost,true,width:510)+10;
             }
             GUI.color=Color.white;
         }

@@ -285,8 +285,39 @@ namespace Heliopause
             Debug.Log("TITLE "+way.Report());
         }
 
+        static void CheckPipelineLists()
+        {
+            foreach(bool first in new[]{true,false})
+            foreach(bool full in new[]{true,false})
+            {
+                var lists=new Pipelines.Lists();
+                int shortLoads=0, surveys=0;
+                bool Load(string name)
+                {
+                    if(name=="PipelinesFirst") { shortLoads++; return first; }
+                    Require(name=="Pipelines","known survey name");
+                    surveys++;
+                    return full;
+                }
+
+                lists.LoadNext(1,Load);
+                Require(shortLoads==1 && surveys==(first ? 0 : 1) && lists.Ready==(!first && !full),
+                    "the first available list gates the cabin");
+                if(first || full) lists.Finish(2);
+                lists.LoadNext(2,Load);
+                Require(lists.Ready && lists.Done==!first && surveys==(first ? 0 : 1),"no survey request on the cabin ready frame");
+                // No calls during play. The next quiet pause can take the survey.
+                lists.LoadNext(100,Load);
+                Require(lists.Ready && surveys==1,"the survey never reopens the cabin gate");
+                if(first && full) lists.Finish(101);
+                lists.LoadNext(102,Load);
+                Require(shortLoads==1 && surveys==1 && lists.Done,"no retry after release or a missing survey");
+            }
+        }
+
         IEnumerator EnterWorld()
         {
+            CheckPipelineLists();
             var shader=Resources.Load<Shader>("Title");
             bool available=shader && shader.isSupported;
 #if UNITY_EDITOR

@@ -146,8 +146,9 @@ namespace Heliopause
         // 40: dropped stacks and their floor positions.
         // 41: outstanding hold transfers and their receipts.
         // 42: shared piles and pending guest moves.
+        // 43: soil in the hose, hand packing and undelivered crates.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LockerOrders=34, WideHomes=35, MinedOre=36, GroundAwards=37, GroundTrail=38, PrinterOrders=39, DroppedItems=40, HoldOrders=41, SharedDrops=42, LatestSchema=SharedDrops, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LockerOrders=34, WideHomes=35, MinedOre=36, GroundAwards=37, GroundTrail=38, PrinterOrders=39, DroppedItems=40, HoldOrders=41, SharedDrops=42, PackedSoil=43, LatestSchema=PackedSoil, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -164,6 +165,9 @@ namespace Heliopause
         public Inventory.Tool[] Slots;
         public double Reserve;
         public ItemStack[] Pack;
+        public float LooseSoil, PackingSeconds;
+        public bool PackingSoil, CrateReady;
+        public uint LastCrateAward;
         public DroppedPile[] Piles;
         // The last tool of the list that this pilot has been handed.
         public int Issued;
@@ -678,6 +682,9 @@ namespace Heliopause
                     PileBook.Restore(Stay.SharedPiles)==null) return -1;
                 schema=SharedDrops;
             }
+            if(!(LooseSoil>=0 && LooseSoil<=GroundTool.Full && PackingSeconds>=0 && PackingSeconds<=SoilPacking.Duration)) return -1;
+            if(LastCrateAward>Stay.Mined) return -1;
+            if(LooseSoil>0 || PackingSoil || CrateReady || LastCrateAward!=0) schema=PackedSoil;
             schema=Math.Max(schema,CaseSchema(Pack));
             schema=Math.Max(schema,ShipCases(this));
             if(Parked!=null) foreach(var ship in Parked) schema=Math.Max(schema,ShipCases(ship));
@@ -1118,6 +1125,11 @@ namespace Heliopause
 
         internal void Capture(JourneyRecord state)
         {
+            state.PackingSoil=Packing.Running;
+            // Once submitted, only the journal may deliver that crate.
+            state.PackingSeconds=Packing.Waiting?0:Packing.Seconds;
+            state.LastCrateAward=0; // Only a crew checkpoint has a matching guest account.
+            state.CrateReady=Packing.Ready;
             state.Issued=Items.Count-1;
             state.BuilderIssued=!builderDue;
             state.Pack=(ItemStack[])Store.Slots.Clone();
@@ -1127,6 +1139,7 @@ namespace Heliopause
         internal void Restore(JourneyRecord state)
         {
             Reset();
+            Packing=new SoilPacking { Running=state.PackingSoil, Seconds=state.PackingSeconds, Ready=state.CrateReady, LastAward=state.LastCrateAward };
             if(!Former(state)) Store.Load(state.Pack);
             else
             {

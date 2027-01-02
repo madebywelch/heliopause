@@ -71,6 +71,17 @@ namespace Heliopause
             }
         }
 
+        internal bool GuestOnSteps
+        {
+            get
+            {
+                if(!Active || Visiting) return false;
+                foreach(var p in Pilots)
+                    if(Guest(p,Me) && game.steps.OnOuterStair(p.Frame.Feet)) return true;
+                return false;
+            }
+        }
+
         internal bool EngineeringBlocked
         {
             get

@@ -1001,7 +1001,11 @@ namespace Heliopause
                     phase = phase < 1 ? 1 : 0;
                     impact = .43f + .17f * compression;
                     if (!old) knees.Land(leapt ? 2.2f*hit : hit);
-                    if (hit > 3) stagger = .35f;
+                    if (hit > 3)
+                    {
+                        stagger = .35f;
+                        if (!Swimming) game.Hands.Bump(hit,landing:true);
+                    }
                 }
                 else if (actual > .05f)
                 {

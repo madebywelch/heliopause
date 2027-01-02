@@ -12,7 +12,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0547",
+  changed: "0552",
   related: [
     "vesper",
     "ochre",
@@ -47,11 +47,20 @@ export default {
   },
   sections: [
     {
+      // Runtime/CabinSystems.cs (IsOn), SwiftPaint.jpg.
+      heading: "Find Swift from the ground",
+      body: "Look for a white hull with a rescue orange belly. The side door is between the two rotating titanium pods. On a new journey the cabin starts in night mode. Tap the room switch once for full light.",
+      picture: {
+        src: "/0552-door.webp",
+        alt: "Swift’s side door slides back above the steps. An orange stripe runs beneath the window.",
+      },
+    },
+    {
       // Runtime/Expedition.cs (HandReach, ReachFor, waitForRollRelease), Crafting.cs, Instruments.cs (HandLabel, WalkingAction, AimLine).
       // Runtime/SwiftModel.cs (AimChair), Expedition.cs, Items.cs, Substance.cs (Print.Table).
       heading: "Find the door controls",
       keywords: ["no prompt", "arm’s reach", "auto-close"],
-      body: "Look for the black rubber seal around the side door. Walk within 2 m of the door and aim at it. On the ground, tap or hold E or Square to open it. Tap again to close it. Guests can open a locked side door from inside once Swift has landed. Outside at “Locked at helm”, ask the pilot to unlock it. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. At the printer, look for “Handheld life detector” to scan on foot or “Oil pump” to collect oil at a seep. Aim at the cushion, the backrest or just beside either one. Tap E or Square to sit down. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
+      body: "Look for the black rubber seal around the side door. Walk within 2 m of the door and aim at it. On the ground, tap E or Square to open it. Tap again to close it. The cabin goes quieter and the idle hum fades. Guests can open a locked side door from inside once Swift has landed. Outside at “Locked at helm”, ask the pilot to unlock it. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. At the printer, look for “Handheld life detector” to scan on foot or “Oil pump” to collect oil at a seep. Aim at the cushion, the backrest or just beside either one. Tap E or Square to sit down. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
       picture: {
         src: "/0463-door.webp",
         alt: "Swift’s door wheel shows “Open” above “Release” and “Auto-close on” highlighted below.",
@@ -80,7 +89,7 @@ export default {
     },
     {
       heading: "Read the ground",
-      body: "The nose sensor spots exposed ore automatically. The ring on the right screen shows how far it can see, from 350 m when parked to 10 km as you climb. A new journey starts with Ore selected there. Choose PULSE to mark ore and liquids within 1.5 km. If you see DESCEND TO SCAN, fly lower and send another pulse. Look for SCANNING.",
+      body: "The nose sensor spots exposed ore automatically. The ring on the right screen shows how far it can see, from 350 m when parked to 10 km as you climb. A new journey starts with Ore selected there. Choose PULSE to mark ore and liquids within 1.5 km. If you see DESCEND TO SCAN, fly lower and send another pulse. Look for SCANNING. Broad lines sweep across your flight path. Follow the bright outline of a vein to see where the ore runs.",
       picture: {
         src: "/helm.webp",
         alt: "The pilot’s seat and instruments under Swift’s curved windscreen.",
@@ -106,7 +115,7 @@ export default {
       heading: "Land for loading",
       keywords: ["lower landing gear", "deploy legs"],
       // Runtime/Expedition.cs (LandingHoldAvailable, SoftSink), ProximityFlight.cs (Thrust).
-      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. On a slope, let Swift level out before you land.\nOver flat, dry ground, release thrust and tap X or Circle once unless Swift is already braking or holding position. Wait for Swift to stop low over the landing spot. Hold only C or L2. With the gear up, Swift slows above the ground. Lower the legs with L or D-pad up and keep holding descent. Even on broken legs, Swift descends at up to 12 m/s at full input and slows to about 1.8 m/s near the ground. Release before touchdown with the gear down to hover.\nIf you try to leave the helm within 10 seconds of descending to a hover 1 to 30 m above land, Swift shows your height. To stand in flight, press F again or hold Triangle again.\nA ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. If the winch stops at “Low ship power” or “No power”, restore ship power. The slings hold the load while you wait. Your pack, blocks and stores count towards the lower journey limit.",
+      body: "As you bank, the horizon tilts behind the speed and height readings. Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. On a slope, let Swift level out before you land.\nOver flat, dry ground, release thrust and tap X or Circle once unless Swift is already braking or holding position. Wait for Swift to stop low over the landing spot. Hold only C or L2. With the gear up, Swift slows above the ground. Lower the legs with L or D-pad up and keep holding descent. Even on broken legs, Swift descends at up to 12 m/s at full input and slows to about 1.8 m/s near the ground. Release before touchdown with the gear down to hover.\nIf you try to leave the helm within 10 seconds of descending to a hover 1 to 30 m above land, Swift shows your height. To stand in flight, press F again or hold Triangle again.\nA ridge between the legs can strike the keel before the feet touch down. Look for a low sheet of dust at touchdown. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. If the winch stops at “Low ship power” or “No power”, restore ship power. The slings hold the load while you wait. Your pack, blocks and stores count towards the lower journey limit.",
       picture: {
         src: "/start-door.webp",
         alt: "Two orange-edged steps lead up to Swift’s open side door. A lamp lights the sill.",

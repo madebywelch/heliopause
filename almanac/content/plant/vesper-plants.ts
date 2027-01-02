@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0547",
+  changed: "0553",
   related: [
     "vesper",
     "swift",
@@ -20,8 +20,9 @@ export default {
     "furnace",
   ],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
+  // Runtime/Hands.cs (Tools, Use, PlantCase), HandsTools.cs, ClawRig.cs, HeldTools.cs (Specimen).
   action:
-    "For the life detector, hold the backtick key (`) just left of 1 on a US keyboard, move right to Scan and release. Hold the right mouse button over a plant to read its name, age and needs.",
+    "Hold the backtick key (`) just left of 1 on a US keyboard, move right to Scan and release. Aim at a plant and hold the right mouse button. The multi-tool shows its name and distance. For its growth stage, aim the separate life detector and hold it steady.",
   facts: [
     ["Tidewillow, height", "about 9", "m"],
     ["Rainfern, height", "about 1 to 2", "m"],
@@ -56,6 +57,15 @@ export default {
       "A plant case clicks twice with 1 hour left. Three low knocks mean 15 minutes left. You can hear both warnings in vacuum.",
   },
   sections: [
+    {
+      // Runtime/FloraTrees.cs (Trees, TreeKindAt).
+      heading: "Trees and shrubs by habitat",
+      body: "On dry meadow edges, look under a Burrowbush. Its arching stems leave a hollow beneath a low dome of leaves.\nIn damp woodland gaps, Skirtleaf grows in overlapping tiers. On sunny edges, Bowfall hangs in long curtains. Look for a spire of Needlekeep on wet valley floors.\nOn wet banks, Rushbrush has upright tufts. Splitfin fans out from a low fork. In sheltered gullies by seeps, five crowns rise from one Organwood.\nOn lower slopes, daylight shows between the shelves of a Stairpine. Cairnwood carries separate clumps of leaves on dry, sheltered slopes. In ridge hollows, Knifefan has stiff folded blades. On exposed ridges, Windhook grows in two tiers swept downwind.",
+      picture: {
+        src: "/0553-burrowbush.webp",
+        alt: "A low dome of green leaves arches over the bare stems of a Burrowbush at the edge of a meadow.",
+      },
+    },
     // Runtime/FloraHollowheath.cs (HollowheathSite), Hollowheath.cs (Opening), FloraHeathTread.cs (damage and scanner).
     {
       heading: "Hollowheath",
@@ -66,9 +76,9 @@ export default {
       },
     },
     {
-      // Runtime/FloraPipereed.cs (SurveyReeds), FaunaStitchcase.cs (DrawEggs, DrawStitchcases), FloraRunners.cs (Ready, GatherReed).
+      // Runtime/FloraPipereed.cs (SurveyReeds, DrawMargins), FaunaStitchcase.cs (DrawEggs, DrawStitchcases), FloraRunners.cs (Ready, GatherReed).
       heading: "Pipereed",
-      body: "Look for olive stems with copper joints in the shallows where a stream meets Vesper’s sea. At night, check the upstream clump for Stitchcase eggs. Farther downstream, look low on the stems for the split cases left after sunset. In the Hard season, tap E at Cut dry stalks for compost. Each clump gives 5 g once a year.",
+      body: "Look for olive stems with copper joints in sheltered shallows where a stream meets the sea. In the terrain preview, check inland banks too. At night, check the upstream clump for Stitchcase eggs. Farther downstream, look low on the stems for the split cases left after sunset. In the Hard season, tap E at Cut dry stalks for compost. Each clump gives 5 g once a year.",
       picture: {
         src: "/pipereed.webp",
         alt: "Jointed green Pipereed stems rise from clear water, with tiny straw cases scattered around the roots.",
@@ -77,16 +87,25 @@ export default {
     {
       // Runtime/FloraRunners.cs (AimReed, Room, WetBed, Ready), FloraPasture.cs (AimSedge).
       heading: "Plant a Pipereed runner",
-      body: "With empty hands, aim at the base of a clump and hold E at Lift runner. If the clump also offers dry stalks, hold E and release over Lift runner. Find clear water up to 80 cm deep, less than 4 m from a wild clump. Leave at least 80 cm between plants. Press E at Plant Pipereed runner. Wait 30 seconds for “Pipereed rooting” to clear before cutting in the Hard season.",
+      body: "With empty hands, aim at the base of a clump and hold E at Lift runner. If the clump also offers dry stalks, hold E and release over Lift runner. Find water up to 80 cm deep, clear of rocks and oil. Stay less than 4 m from the clump you took it from. Leave at least 80 cm between plants. Press E at Plant Pipereed runner. Wait 30 seconds for “Pipereed rooting” to clear before cutting in the Hard season.",
       picture: {
         src: "/pipereed-water.webp",
         alt: "Open shallows beside the green stalks at the edge of a Pipereed bed.",
       },
     },
     {
+      // Runtime/FloraTrees.cs and FloraSunroof.cs.
+      heading: "Sunroof",
+      body: "On Vesper’s open plains, look for five arching limbs that spread into a broad, flat crown. A Tidewillow’s fronds hang down well below its branches.",
+      picture: {
+        src: "/0548-sunroof.webp",
+        alt: "A Sunroof spreads its leafy crown above the drooping fronds of nearby Tidewillows.",
+      },
+    },
+    {
       // Runtime/FloraGeometry.cs (WillowLimbs, Tidewillow), FloraWillowFoot.cs, FloraField.cs (RootedWillow).
       heading: "Tidewillow",
-      body: "The broad crown narrows at the top. Green, yellow and brown fronds hang from the tips of the boughs. Deep cracks run down the bark. Your boots rise as you step over the spreading roots. Low dead branches bend at sharp angles and end in splinters.",
+      body: "The broad crown narrows at the top. Green, yellow and brown fronds hang from the tips of the boughs. Older fronds have gold tips. Deep grooves run down the pale tan bark. Your boots rise as you step over the spreading roots. Low dead branches bend at sharp angles and end in splinters.",
       picture: {
         src: "/0516-fronds.webp",
         alt: "Long green fronds hang almost to the ground from the spreading boughs of a Tidewillow.",
@@ -94,7 +113,7 @@ export default {
     },
     {
       heading: "Where Tidewillows grow",
-      body: "Look for Tidewillows on warm, sheltered slopes and in damp hollows. Young trees line the edges of sunny clearings. On windy ridges they grow short fronds to one side. Old trees lose their fronds but stay standing.",
+      body: "Look for Tidewillows in damp hollows and high up sheltered stream banks. Young trees line the edges of sunny clearings. On windy ridges they grow short fronds to one side. Old trees lose their fronds but stay standing.",
       picture: {
         src: "/tidewillow-bare.webp",
         alt: "Tidewillows of different heights stand in a grassy clearing below a ridge.",
@@ -102,8 +121,9 @@ export default {
     },
     {
       // Runtime/FloraLitter.cs, FloraMats.cs (Matted).
-      heading: "Under the fronds",
-      body: "Look near the trunk for dry fronds, broken twigs and strips of bark. In Vesper’s terrain preview, low plants grow in mats with open ground between them.",
+      // Runtime/FloraLife.cs (CrownLight), FloraRedArch.cs, FloraTrees.cs.
+      heading: "Under the trees",
+      body: "Look near a Tidewillow’s trunk for dry fronds, broken twigs and strips of bark. At the edge of a Sunroof’s or Bowfall’s shade, look for Red Arch. Clusters of orange-red fruit hang from curved stems. In Vesper’s terrain preview, low plants grow in mats with open ground between them.",
       picture: {
         src: "/0520-litter.webp",
         alt: "Brown fronds lie among orange buds in the shade of a Tidewillow.",
@@ -145,20 +165,22 @@ export default {
     },
     {
       // Runtime/FloraShy.cs (Opening, InsideSwift, Startle), HandheldScanner.cs (flora.Opening).
+      // Runtime/HandheldScanner.cs (Mineral), ClawRig.cs (ScanGlass), HeldTools.cs (Specimen).
       heading: "Find a hidden Brook Lantern Mat",
       keywords: ["plant lid", "life detector", "drawn into the ground"],
-      body: "Look for the hinged lid in the shade where the stalk vanished. Aim the life detector at it. Look for “Drawn into the ground”. In daylight, stand still for about a minute after your last step and watch the lid open. At night the plant stays down. If Swift is half buried, look outside the hull. Lids inside the cabin are hidden from view and from the detector.",
+      body: "Aim at the lid from within 12 m. In Scan mode the multi-tool reads “Brook Lantern Mat”. The separate life detector shown here adds “Drawn into the ground”. In daylight, stand still. After a footstep the plant waits 22 to 67 seconds before it starts to rise. Digging keeps it down longer. At night it stays hidden.",
       picture: {
         src: "/0381-lid.webp",
-        alt: "The life detector reads “Brook Lantern Mat” and “Drawn into the ground” among blades of grass.",
+        alt: "The separate life detector reads “Brook Lantern Mat” and “Drawn into the ground” among blades of grass.",
       },
     },
     {
       // Runtime/FloraFlowers.cs (Spend), FaunaBuildFoldray.cs (SipsPerRoot).
       // Runtime/FloraField.cs (meadow spread), CrewPlants.cs.
+      // Runtime/KeeperPasture.cs (AtHart, HartWait), FloraFlowers.cs (TableSite), FloraKnotbloom.cs (WhiteTables).
       heading: "Ribbon Sedge",
       // Runtime/FloraFlowers.cs (Spend), FaunaWickFlight.cs (Trip).
-      body: "Look in wet, fertile meadows for taller Ribbon Sedge and thicker patches of Knotbloom. To claim a trusted Reedhart, plant a tuft nearby. Aim at its chest and wait for “Sedge taking root” to change to “Claim Reedhart here”. At dusk look between the tufts for Knotbloom. The lowest flowers open first. Look for Wickwings carrying pollen between flowers and Foldrays taking nectar back to a stone nest in the meadow. Each Knotbloom feeds one Wickwing or gives up to five Foldray sips before it refills at dawn. Without pollen from a neighbour, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
+      body: "Look for clumps of tall Ribbon Sedge separated by short grass and bare soil. Choose a trusted adult Reedhart without young. Plant a tuft at least half a metre away and less than 5 m from it. Leave a clear path. With empty hands, aim at its chest. When “Sedge taking root” changes to “Claim Reedhart here”, hold E.\nIn open meadow, look for flat clusters of white Knotbloom among the pink heads. The lowest flowers open first. Look for Wickwings carrying pollen between flowers and Foldrays taking nectar back to a stone nest in the meadow. Each Knotbloom feeds one Wickwing or gives up to five Foldray sips before it refills at dawn. Without pollen from a neighbour, Knotbloom won’t set seed. Watch for Thimblebacks carrying fallen blades to a nest near the ferns. Before the sand gets hot, the last one backs in and plugs the entrance with its rump.",
       picture: {
         src: "/0309-meadow.webp",
         alt: "Tall green blades and clusters of brown buds fill a meadow between ferns and drooping trees.",
@@ -215,7 +237,7 @@ export default {
       // Runtime/FloraPasture.cs (BedReading, RootSeconds), FloraSpade.cs, KeeperCase.cs (AimKeeperCase), CrewPlants.cs (Rooted), VesselAudio.cs (Sedge).
       // Runtime/FloraPasture.cs (CanCut, Bundle, Spread), Substance.cs (Cuttings).
       heading: "Replant Ribbon Sedge",
-      body: "With the plant loose or sealed, find damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. To remove the plant without setting it, hold E and choose Take out. To plant it, wait for a green ring and tap E. A charged case opens automatically. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds.",
+      body: "With the plant loose or sealed, find damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. To remove the plant without setting it, hold E and choose Take out. To plant it, wait for a green ring and tap E. A charged case opens automatically. At “Press soil around Ribbon Sedge”, tap E again. Check for Rooted after 30 seconds.",
       picture: {
         src: "/sedge-ring.webp",
         alt: "A green ring marks a spot where the tuft in your hand will take root.",

@@ -35,7 +35,7 @@ namespace Heliopause
             new("Field monocular","Hold right click to zoom in.","6×   /   Optical magnification",1,.9f),
             new("Handheld life detector","Hold right click to identify plants, animals or ore. Aim at bare rock within 64 m to read its grade.","64 m   /   Automatic sweep",1,1.4f),
             new("Builder","Hold Q to choose parts for rooms or landing pads.","Uses blocks within 60 m",1,2.6f),
-            new("Building crate","Place on clear ground for a shelter. Hold X to fold it. A full crate holds 30 building blocks.","30 kg   /   Opens into a shelter of 3 × 3 m",CrateShelf.Stack,KitKg),
+            new("Building crate","Place on clear ground for a shelter. Hold X to fold it. Pack soil by hand in Craft for 30 building blocks.","30 kg   /   Opens into a shelter of 3 × 3 m",CrateShelf.Stack,KitKg),
             new("Sealing foam","Hold left click until the hiss dies. T changes colour. Dries in ten minutes and leaves a weld.","About six holes   /   Fill it at the foam socket aboard or at home",1,2.1f),
             new("Soil hose","Left button takes, right button gives, R levels, the wheel sets the width.","0.4 to 3 m wide   /   Holds 40 m³",1,7.4f)
         };

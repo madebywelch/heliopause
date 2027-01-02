@@ -540,7 +540,9 @@ namespace Heliopause
             yield return Steady(-wind,340);
             var b=Map();
             int span=(int)Read("span"), best=-1;
-            const float cell=64/7f;
+            plants.CompareLee(east,north);
+            int rows=FloraField.RowsForTrees(0);
+            float cell=FloraField.TreeSide/(float)rows;
             int At(double x) => (int)(((long)Math.Floor(x/cell)%span+span)%span);
             int i0=At(east), j0=At(north), bestX=0, bestZ=0;
             float seam=0, inner=0;
@@ -549,7 +551,7 @@ namespace Heliopause
             {
                 int x=((i0+dx)%span+span)%span, z=((j0+dz)%span+span)%span, n=x+z*span;
                 float step=Mathf.Abs(a[(x+1)%span+z*span]-a[n]);
-                if((x+1)%7==0) { seam+=step; seams++; } else { inner+=step; inners++; }
+                if((x+1)%rows==0) { seam+=step; seams++; } else { inner+=step; inners++; }
                 float height=OceanWorld.Height(east+dx*cell,north+dz*cell);
                 if(height<3 || ((byte[])Read("bulk"))[n]>0 || best>=0 && a[n]-b[n]<=a[best]-b[best]) continue;
                 (best,bestX,bestZ)=(n,dx,dz);
@@ -593,6 +595,7 @@ namespace Heliopause
                         if(last!=null) for(int n=0;n<now.Length;n+=7) sum+=Math.Abs(now[n]-last[n]);
                         last=now;
                     }
+                    if(!bare && sign>0) Save("vesper-lee-sheltered");
                     Debug.Log(FormattableString.Invariant($"LOOK LEE {(bare?"without":"with")} shelter, tufts {(sign>0?"behind":"in front of")} the wood move {sum/(19*(last.Length/7)):F3} steps of 255 in a tenth of a second"));
                 }
             Save("vesper-lee-tufts");

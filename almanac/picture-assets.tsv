@@ -100,3 +100,5 @@ Monocular	-
 Orbit	Shore/Resources/Vesper*.bytes
 Window	Materials/HullGlass.mat
 Solar-array	Models/Resources/Home.bytes
+Sunroof	Materials/Flora.mat
+Burrowbush	Materials/Flora.mat

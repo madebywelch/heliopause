@@ -6,12 +6,12 @@ export default {
   name: "Riftstalker",
   keywords: ["predator", "red stripes", "hunts animals", "prey"],
   since: "0021",
-  changed: "0187",
+  changed: "0553",
   related: ["vesper", "reedhart", "frostback", "ledgehorn", "ferndiver", "thimbleback"],
   summary:
-    "The Riftstalker hunts animals on Vesper. Look for a long, low body with rust-red lines in the dark coat.",
+    "The Riftstalker hunts animals on Vesper. Look for a long, low body with a rust stripe running from shoulder to hip.",
   action:
-    "Search the rocks above a herd. She doesn’t hunt people, so watch from a distance and see where she lies down.",
+    "Search the rocks above a herd. She hunts animals. Stand still and she may watch you and back away.",
   facts: animalFacts("riftstalker", "1.2"),
   hero: {
     src: "/riftstalker.webp",

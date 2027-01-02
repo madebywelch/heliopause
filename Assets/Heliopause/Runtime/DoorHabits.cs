@@ -185,8 +185,14 @@ namespace Heliopause
             {
                 var door=(Control)i;
                 int bit=1<<i;
-                if(!ClosesBehind(door) || !Stands(door)) { used&=~bit; continue; }
-                if(Occupied(door)) { used|=bit; clear[i]=0; continue; }
+                if(!ClosesBehind(door)) { used&=~bit; continue; }
+                bool side=door==Control.Hatch && Hull==ShipType.Swift;
+                bool ready=side ? open && slide>=BoardingSteps.PlugClear : Stands(door);
+                if(!ready) { used&=~bit; continue; }
+                // The seal clears before the leaf stops. Only the doorway records a
+                // passage. The steps and anyone still outside can hold it open.
+                if(side ? HatchBlocked : Occupied(door)) { used|=bit; clear[i]=0; continue; }
+                if(side && (slide<1 || StepsOrOutside)) { clear[i]=0; continue; }
                 if((used&bit)==0 || (clear[i]+=dt)<Linger) continue;
                 used&=~bit;
                 Close(door);
@@ -206,12 +212,14 @@ namespace Heliopause
         // Whoever is outside in flight still has to come back in.
         bool Occupied(Control door) => door switch
         {
-            Control.Hatch=>HatchBlocked || steps.OnOuterStair(transform.position) || AwayAloft,
+            Control.Hatch=>HatchBlocked || StepsOrOutside,
             Control.Ramp=>CargoRamp!=null ? RampBlocked || AwayAloft : RoofBlocked,
             Control.Engineering=>Bay.Door.Occupied,
             Control.Cargo=>Bay.CargoDoor.Occupied,
             _=>Seat==Station.Walking && joinery.BlocksWet(transform.position,0) || Crew?.WetDoorBlocked(0)==true
         };
+        bool StepsOrOutside => steps.OnOuterStair(transform.position) || AwayAloft ||
+            Hull==ShipType.Swift && Crew?.GuestOnSteps==true;
         bool AwayAloft => Aloft && (Outside || Crew?.Overside==true);
 
         void Close(Control door)

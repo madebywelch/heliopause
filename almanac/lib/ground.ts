@@ -66,7 +66,10 @@ export const hose = readGame("hose", () => {
     wide: 2 * one(tool, /Most=([.\d]+)f/),
     swell: one(text("GroundJudge"), /Bulk=([.\d]+)f/),
     heap: (one(text("GroundField"), /Heap=([.\d]+)f/) * 180) / Math.PI,
-    digging: [open, slow],
+    // Round cuts use Rate. Level passages still use Opening and Pace.
+    digging: find(hand, /_=>Mathf\.Lerp\(([.\d]+)f,([.\d]+)f,hardness/).map(number),
+    firm: one(hand, /Layer\.Firm=>([.\d]+)f/),
+    dense: one(hand, /Layer\.Dense=>([.\d]+)f/),
     rockSlower: soil / rock,
     walk: [open * pace, slow * pace],
     fell: one(hand, /const float FellTime=([.\d]+)f/),

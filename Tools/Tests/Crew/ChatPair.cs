@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -7,6 +8,15 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace Heliopause
 {
+    public sealed partial class CrewSession
+    {
+        internal void ChatRoster(params CrewPilot[] pilots)
+        {
+            Pilots=pilots;
+            Me=pilots[0];
+        }
+    }
+
     // The chat between the two players, along the way they walk, board, land,
     // warp, leave and come back.
     public sealed partial class TwoPilots
@@ -35,6 +45,7 @@ namespace Heliopause
         IEnumerator ChatBefore()
         {
             ChatSilence();
+            if(IsHost) ChatCut();
             yield return Exchange("session",ChatText.Global,true);
             // The guest walks up to the host's ship, and then far away.
             Verify(CrewCoordinates.Relative(crew.Berth,Find(Other).Frame,out var there,out _),"the other ship has a place");
@@ -71,6 +82,73 @@ namespace Heliopause
                 yield return Wait("nobody aboard yet",()=>Line("the kettle is on") is { Waiting:false,Unheard:true });
             }
             yield return Sync("chat-before");
+        }
+
+        static void ChatCut()
+        {
+            using var session=new CrewSession(null);
+            using var preview=new CrewChat(session,null);
+            var writer=new CrewPilot { Peer=0,Name="Pilot A" };
+            var reader=new CrewPilot { Peer=1,Name="Pilot B" };
+            var other=new CrewPilot { Peer=2,Name="Pilot C" };
+            var packets=new List<(int peer,ChatWire.Line line)>();
+            for(int channel=0;channel<ChatText.Channels;channel++)
+            {
+                session.ChatRoster(writer,reader);
+                reader.Away=false;
+                bool cut=false;
+                var hall=new ChatHall((a,b)=>double.PositiveInfinity,p=>false,
+                    (p,line)=>packets.Add((p,line)),(p,n)=>throw new InvalidOperationException("unexpected missed lines"),
+                    p=>cut && p==reader.Peer);
+                packets.Clear();
+                int number=0;
+                ChatWire.Receipt Say(string text)
+                {
+                    number++;
+                    hall.Tick(session.Pilots,number*6);
+                    if(!hall.Say(writer.Peer,new() { Channel=channel,Text=text,Number=number },number*6,out var receipt)
+                        || receipt.Result!=ChatResult.Said) throw new InvalidOperationException("synthetic chat refused");
+                    return receipt;
+                }
+
+                var draft=new ChatComposer();
+                draft.Begin(channel);
+                draft.Typed("ready",5);
+                int listeners=preview.Listeners(channel);
+                string first=draft.Send(listeners,false,false,ChatPace.WideEvery,0,out _);
+                cut=true; // The host knows before the roster arrives.
+                string name=ChatText.Names[channel];
+                Verify(listeners==1 && first=="ready" && Say(first).Heard==0 && packets.Count==0,
+                    name+" cut after preview gives an unheard receipt");
+                reader.Away=true;
+                cut=false; // Exercise the roster flag on its own.
+                draft.Begin(channel);
+                draft.Typed("wait",4);
+                listeners=preview.Listeners(channel);
+                Verify(listeners==0 && draft.Send(listeners,false,false,ChatPace.WideEvery,6,out _)==null && draft.Text=="wait",
+                    name+" keeps the draft while the only reader is away");
+                for(int i=1;i<=5;i++)
+                    if(Say("line "+i).Heard!=0) throw new InvalidOperationException("away pilot counted");
+                hall.Tick(session.Pilots,37);
+                Verify(packets.Count==0,name+" sends nothing to a reserved seat");
+                reader.Away=false;
+                hall.Tick(session.Pilots,38);
+                hall.Tick(session.Pilots,39);
+                bool history=channel is ChatText.Ship or ChatText.Party;
+                Verify(preview.Listeners(channel)==1 && packets.Count==(history?5:0) &&
+                    packets.Select((p,i)=>p.peer==reader.Peer && p.line.Earlier && p.line.Text=="line "+(i+1)).All(ok=>ok),
+                    name+" returns only eligible history once");
+
+                reader.Away=true;
+                session.ChatRoster(writer,reader,other);
+                hall.Tick(session.Pilots,40); // The new reader gets their history first.
+                packets.Clear();
+                Verify(preview.Listeners(channel)==1 && Say("live").Heard==1 && packets.Count==1 &&
+                    packets[0].peer==other.Peer && !packets[0].line.Earlier,name+" reaches the one live reader");
+                packets.Clear();
+                hall.Listen(other.Peer,new ChatWire.Ears { Closed=new() { (writer.Peer,false) } });
+                Verify(Say("quiet").Heard==1 && packets.Count==0,name+" keeps the live reader's mute private");
+            }
         }
 
         // Nothing is said, so nothing is written, drawn or left for the collector.

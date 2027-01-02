@@ -13,8 +13,13 @@ namespace Heliopause
     // HELIOPAUSE_SITE_SEED=1 has both wood and shallow water nearby. Times count only with HELIOPAUSE_SHARED=0.
     public static partial class LookViews
     {
+        [LookView("wood-beams")]
+        static IEnumerator WoodBeams(Vector3 spot,Vector3 light) => DampViews(true);
+
         [LookView("damp-air")]
-        static IEnumerator DampAirViews(Vector3 spot,Vector3 light)
+        static IEnumerator DampAirViews(Vector3 spot,Vector3 light) => DampViews(false);
+
+        static IEnumerator DampViews(bool beams)
         {
             deadline+=900;
             Helmet(false);
@@ -48,9 +53,14 @@ namespace Heliopause
                 game.weather.DebugPanel.Set(game,WeatherPreset.Live);
                 if(!game.weather.DebugPanel.Set(game,WeatherPreset.Clear)) throw new InvalidOperationException("Clear weather unavailable");
             }
-            Turn(hours[0].Item2);
+            Turn(beams ? 0 : hours[0].Item2);
             var sun=game.Sun.Direction;
             var toward=new Vector2(sun.x,sun.z).normalized;
+            if(beams)
+            {
+                var look=Quaternion.Euler(0,24,0)*new Vector3(toward.x,0,toward.y);
+                toward=new Vector2(look.x,look.z);
+            }
             Habitat? Look(double e,double n)
             {
                 if(!OceanWorld.TryLand(e,n,out float deck,out var up)) return null;
@@ -67,7 +77,8 @@ namespace Heliopause
                 for(int k=1;k<=6;k++)
                 {
                     double x=e+toward.x*k*14,z=n+toward.y*k*14;
-                    if(Look(x,z) is {} there) wood+=there.Canopy/6;
+                    if(Look(x,z) is {} there)
+                        wood+=(beams ? there.StandingCanopy*Mathf.InverseLerp(.35f,.6f,there.Moisture) : there.Canopy)/6;
                     else if(OceanWorld.IntactHeight(x,z) is var bed && bed>-6-OpenOcean.Draft) water+=1/6f;
                 }
                 float far=.0001f*Mathf.Sqrt(i*i+j*j);
@@ -90,11 +101,12 @@ namespace Heliopause
                 var shipped=Vector2.zero;
                 foreach(var (hour,epoch) in hours)
                 {
+                    if(beams && hour!="start") continue;
                     Turn(epoch);
                     // Beside the sun, which would only burn the picture out. The ship waits behind.
                     var there=p==0 ? game.Sun.Direction : sun;
                     var ahead=Quaternion.Euler(0,24,0)*new Vector3(there.x,0,there.z).normalized;
-                    var stand=new Vector2(-ahead.x*70,-ahead.z*70);
+                    var stand=new Vector2(-ahead.x,-ahead.z)*(beams ? 220 : 70);
                     if(stand!=shipped)
                     {
                         shipped=stand;
@@ -113,6 +125,12 @@ namespace Heliopause
                     }
                     var air=game.weather.Damp;
                     Debug.Log($"LOOK damp {place} {hour} score {score:F2} at {east},{north} sun {game.Sun.Direction} light {game.weather.daylight.intensity:F2} wind {game.weather.LocalAir.SurfaceWind.magnitude:F1} wood {air.Wood:F5} mist {air.Mist:F5} willows {plants.Count(0)}");
+                    if(beams)
+                    {
+                        yield return WoodBeamPair(shafts,ahead);
+                        game.enabled=true;
+                        yield break;
+                    }
                     Save($"damp-{place}-{hour}");
                     if(hour!="noon")
                     {
@@ -141,6 +159,71 @@ namespace Heliopause
                 }
             }
             game.enabled=true;
+        }
+
+        // Hold one cloud edge fixed on the ground. For the first frame only,
+        // give the shafts uniform cover equal to Swift's (the old lighting).
+        static IEnumerator WoodBeamPair(LightShafts shafts,Vector3 ahead)
+        {
+            var shift=Shader.GetGlobalVector("_CloudShift");
+            var fade=Shader.GetGlobalVector("_CloudFade");
+            var sun=Shader.GetGlobalVector("_LocalSun");
+            var light=game.weather.daylight;
+            float intensity=light.intensity;
+            var now=Shader.GetGlobalTexture("_CloudSun");
+            var past=Shader.GetGlobalTexture("_CloudSunPast");
+            var direction=new Vector2(ahead.x*shift.z-ahead.z*shift.w,ahead.x*shift.w+ahead.z*shift.z);
+            const float depth=6;
+            Texture3D Page(bool edge)
+            {
+                var page=new Texture3D(128,128,1,TextureFormat.RGBAHalf,false);
+                var pixels=new Color[128*128];
+                for(int y=0;y<128;y++)
+                for(int x=0;x<128;x++)
+                {
+                    float along=Vector2.Dot(direction,new Vector2(x-64,y-64));
+                    pixels[y*128+x]=new Color(edge && along>.5f ? 0 : depth,0,0);
+                }
+                page.SetPixels(pixels);
+                page.Apply();
+                return page;
+            }
+            var uniform=Page(false);
+            var edge=Page(true);
+            var field=typeof(LightShafts).GetField("material",Instance);
+            var original=Part<Material>(shafts,"material");
+            var control=new Material(original);
+            control.SetTexture("_CloudSun",uniform);
+            control.SetTexture("_CloudSunPast",uniform);
+            try
+            {
+                var covered=sun;
+                covered.w=1-Mathf.Exp(-.30f*depth);
+                light.intensity*=(1-.68f*covered.w)/(1-.68f*sun.w);
+                Shader.SetGlobalVector("_LocalSun",covered);
+                // Put Swift at the centre texel of both pages.
+                Shader.SetGlobalVector("_CloudFade",new Vector4(-shift.x,-shift.y,-shift.x,-shift.y));
+                Shader.SetGlobalTexture("_CloudSun",edge);
+                Shader.SetGlobalTexture("_CloudSunPast",edge);
+                field.SetValue(shafts,control);
+                yield return Frames(30);
+                Save("wood-beams-1-uniform");
+                field.SetValue(shafts,original);
+                yield return Frames(6);
+                Save("wood-beams-2-edge");
+            }
+            finally
+            {
+                field.SetValue(shafts,original);
+                light.intensity=intensity;
+                Shader.SetGlobalVector("_LocalSun",sun);
+                Shader.SetGlobalVector("_CloudFade",fade);
+                Shader.SetGlobalTexture("_CloudSun",now);
+                Shader.SetGlobalTexture("_CloudSunPast",past);
+                UnityEngine.Object.Destroy(control);
+                UnityEngine.Object.Destroy(uniform);
+                UnityEngine.Object.Destroy(edge);
+            }
         }
     }
 }

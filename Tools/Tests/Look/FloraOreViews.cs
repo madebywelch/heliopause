@@ -10,6 +10,9 @@ namespace Heliopause
         [LookView("flora-ore")]
         static IEnumerator FloraOre(Vector3 spot,Vector3 light) => OreWalk(false);
 
+        [LookView("iron-chips")]
+        static IEnumerator IronChips(Vector3 spot,Vector3 light) => OreWalk(false,true);
+
         [LookView("vesper-light")]
         static IEnumerator VesperLight(Vector3 spot,Vector3 light)
         {
@@ -34,7 +37,7 @@ namespace Heliopause
             yield return Sky("vesper-light",sea,32,6,-4,52,0,WeatherPreset.Clear);
         }
 
-        static IEnumerator OreWalk(bool lighting)
+        static IEnumerator OreWalk(bool lighting,bool chips=false)
         {
             Helmet(false);
             game.enabled=false;
@@ -45,6 +48,7 @@ namespace Heliopause
             var blocks=new List<ShoreBuilder.Geometry.Block>();
             var wanted=new List<Matter>{Matter.Iron,Matter.Copper,Matter.Quartz,Matter.Graphite,Matter.Quartz,Matter.Iron};
             if(lighting) wanted=new List<Matter>{Matter.Quartz};
+            if(chips) wanted=new List<Matter>{Matter.Iron};
             var seen=new HashSet<double>();
             var random=new System.Random(193);
             double r=OceanWorld.Radius;
@@ -70,7 +74,7 @@ namespace Heliopause
                         if(d>=best) continue;
                         best=d; bx=e; bz=n;
                     }
-                    if(best==25 && body.rise>0) continue;
+                    if(best==25 && (chips || body.rise>0)) continue;
                     x=bx; z=bz;
                     var way=new Vector2(body.normal.x,body.normal.z).normalized;
                     if(way==Vector2.zero) way=Vector2.right;
@@ -96,6 +100,28 @@ namespace Heliopause
                     }
                     game.transform.position=Place(x,z,OceanWorld.Height(x,z)+1);
                     yield return Run(150);
+                    if(chips)
+                    {
+                        // Crouch facing the seam. Keep the block and the loose chips
+                        // in the same frame when the cut opens at its foot.
+                        double e=x+2.6*way.x,n=z+2.6*way.y;
+                        double cx=x+.85*way.x,cz=z+.85*way.y;
+                        float y=OceanWorld.Height(cx,cz);
+                        var eye=Place(e,n,Floor(e,n)+.85f);
+                        var target=Place(cx,cz,y+.08f);
+                        // Keep the standing suit behind the low camera.
+                        var forward=Vector3.ProjectOnPlane(target-eye,Plumb).normalized;
+                        game.transform.position=eye-Plumb*.85f-forward*3;
+                        game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,Plumb));
+                        game.eyes.fieldOfView=57;
+                        yield return Run(65);
+                        Save("iron-chips");
+                        var cut=GroundJudge.Now(0,new GroundChange(GroundKind.Dig,cx,y,cz,new(0,-.65f,0),.94f));
+                        Log($"iron chips cut {cut.ore:F2} m3 of {cut.best}");
+                        yield return Run(120);
+                        Save("iron-chips-cut");
+                        yield break;
+                    }
                     foreach(int range in new[]{5,15})
                     {
                         double e=x+range*way.x,n=z+range*way.y;

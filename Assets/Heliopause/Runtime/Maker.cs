@@ -56,8 +56,8 @@ namespace Heliopause
     // knows what it can make from what lies in it, whoever put it where.
     internal sealed class Furnace
     {
-        // The most it takes. With less it melts as much slower, and below Least hardly at all.
-        internal const float KW=20, Least=1;
+        // The most it takes. Any smaller positive share still advances the melt.
+        internal const float KW=20;
         internal const int Half=ItemStore.Locker/2;
         internal int Operator; // Last pilot to supply the input tray.
         internal MakerState State=new() { Kind=MakerState.Furnace };
@@ -500,7 +500,7 @@ namespace Heliopause
                 double want=works?(live?Furnace.KW:furnace.SleepingKW):0;
                 double part=demand>0?kWh*want/demand:0;
                 float each=(float)(share*want);
-                double rest=furnace.Run(store,part,each<Furnace.Least,live,site.QuestLedger);
+                double rest=furnace.Run(store,part,each<=0,live,site.QuestLedger);
                 furnace.State.Heat=works && furnace.State.Running?Math.Clamp(each/Furnace.KW,0,1):0;
                 kWh-=part-rest;
                 demand-=want;

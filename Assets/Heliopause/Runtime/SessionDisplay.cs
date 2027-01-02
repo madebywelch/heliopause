@@ -58,17 +58,32 @@ namespace Heliopause
             if(game.TitleSettings) return;
             if(!confirmNew && !game.Boarding && k.Down(Act.News))
             {
-                if(titleNews) news.Next();
+                if(titleNews) TurnNews(1);
                 else OpenNews();
                 return;
+            }
+            if(titleNews)
+            {
+                int step=k.OnPad ? (k.Down(Act.PrevPage)?-1:k.Down(Act.NextPage)?1:0) : -k.PageScroll;
+                if(step!=0) { TurnNews(step); return; }
             }
             k.TitleKeys();
         }
 
         void OpenNews()
         {
+            titleReturn=NewsTitle;
             titleNews=true;
             news.FirstPage();
+        }
+
+        void TurnNews(int direction,bool tapped=false)
+        {
+            if(!news.Turn(direction)) return;
+            if(!tapped && menuTap && menuTap.clip) menuTap.PlayOneShot(menuTap.clip);
+            // At either end the selected direction disappears. Let the first
+            // remaining action take focus on the next repaint.
+            if(news.Latest || !news.HasNext) game.Hands.Page(0);
         }
 
         void RequestNew(bool poor)
@@ -225,8 +240,10 @@ namespace Heliopause
             if(titleNews)
             {
                 news.TitleChanges(x,top-42,h-230,presence);
-                if(SessionItem(x,h-178,news.ActionLabel(),true)) news.Next();
-                if(SessionItem(x,h-125,BackKey+"   Back")) titleNews=false;
+                bool next=news.HasNext, previous=!news.Latest;
+                if(next && SessionItem(x,h-178,"Next",true)) TurnNews(1,true);
+                if(previous && SessionItem(x,h-125,"Previous",!next)) TurnNews(-1,true);
+                if(SessionItem(x,h-72,BackKey+"   Back",!next && !previous)) titleNews=false;
                 return;
             }
             if(Journey.SaveError!=null)

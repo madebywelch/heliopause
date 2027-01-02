@@ -178,27 +178,7 @@ namespace Heliopause
                 else if(part=="older")
                 {
                     hud.enabled=true;
-                    var news=game.GetComponent<WhatsNew>();
-                    Press(Key.Y);
-                    yield return Frames(1);
-                    Press();
-                    yield return Settle("title-latest");
-                    int step=0;
-                    do
-                    {
-                        Press(Key.Y);
-                        yield return Frames(1);
-                        Press();
-                        yield return Frames(2);
-                        // At most one page per change in three builds of up to eight.
-                        if(++step>3*8) throw new InvalidOperationException("The news did not return to the latest build.");
-                        if(!news.Latest) yield return Settle(step==1?"title-older":"title-older-"+step);
-                    } while(!news.Latest);
-                    if(step<2) throw new InvalidOperationException("No older builds appeared.");
-                    Press(Key.Escape);
-                    yield return Frames(1);
-                    Press();
-                    yield return Frames(2);
+                    yield return TitleNews(view,hud);
                 }
                 else if(part.StartsWith("clip"))
                 {
@@ -230,6 +210,123 @@ namespace Heliopause
                     Debug.Log($"LOOK start handed over after {clock.Elapsed.TotalSeconds:F2} s, title {game.AtTitle} eyes {game.eyes.enabled} ship {game.Hull}");
                     if(game.AtTitle || !game.eyes.enabled) throw new InvalidOperationException("The session did not start.");
                 }
+            }
+        }
+
+        static IEnumerator TitleNews(TitleView picture,Instruments hud)
+        {
+            var news=game.GetComponent<WhatsNew>();
+            var pad=InputSystem.AddDevice<Gamepad>();
+            var desk=ScriptableObject.CreateInstance<ReviewDesk>();
+            var menu=typeof(Instruments).GetMethod("Menu",Instance);
+            var source=typeof(WhatsNew).GetField("builds",Instance);
+            var original=source.GetValue(news);
+            var builds=WhatsNew.Read(WhatsNew.Source);
+            void CheckPage(bool ok,string message)
+            {
+                if(!ok) throw new InvalidOperationException("What is new: "+message);
+            }
+
+            IEnumerator Turn(string device,bool forward)
+            {
+                if(device=="keys") yield return Tap(forward?Key.PageDown:Key.PageUp);
+                else if(device=="pad")
+                {
+                    var button=forward?GamepadButton.RightShoulder:GamepadButton.LeftShoulder;
+                    InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(button));
+                    InputSystem.Update();
+                    yield return Frames(2);
+                    InputSystem.QueueStateEvent(pad,new GamepadState());
+                    InputSystem.Update();
+                }
+                else
+                {
+                    var target=game.Hands.TitleTarget(forward?"Next":"Previous");
+                    CheckPage(target.width>0,"missing mouse target");
+                    Vector2 at=target.center;
+                    at.y=Screen.height-at.y;
+                    at*=800f/Screen.height;
+                    foreach(var type in new[]{EventType.MouseDown,EventType.MouseUp})
+                        desk.SendEvent(new Event{type=type,button=0,clickCount=1,mousePosition=at});
+                }
+                yield return Frames(3);
+            }
+
+            try
+            {
+                // Use real release notes, with a long first build and two short ones.
+                CheckPage(builds.Count>=3,"need three builds");
+                for(int i=1;i<3;i++) builds[i].lines.RemoveRange(1,builds[i].lines.Count-1);
+                if(builds[0].lines.Count<15)
+                    foreach(var entry in WhatsNew.Read(WhatsNew.Source).GetRange(1,2)) builds[0].lines.AddRange(entry.lines);
+                source.SetValue(news,builds);
+                Resize(1920,1080);
+                yield return Frames(12);
+                yield return Tap(Key.Y);
+                yield return Frames(4);
+                CheckPage(news.Latest && news.HasNext && news.CurrentPage.end<builds[0].lines.Count,"first build did not wrap");
+                yield return Moment(picture,"title-latest",40);
+
+                // In batch mode the game view drops mouse events. Send the same
+                // clicks to the title menu in an editor window at its logical size.
+                desk.position=new Rect(0,0,640,800);
+                desk.Draw=()=>
+                {
+                    if(Event.current.type is EventType.MouseDown or EventType.MouseUp) menu.Invoke(hud,new object[]{91f,800f});
+                };
+                desk.ShowUtility();
+                yield return Frames(3);
+                foreach(string device in new[]{"mouse","keys","pad"})
+                {
+                    var history=new System.Collections.Generic.Stack<(int build,int first,int end)>();
+                    while(news.CurrentPage.build==0)
+                    {
+                        var before=news.CurrentPage;
+                        history.Push(before);
+                        yield return Turn(device,true);
+                        var after=news.CurrentPage;
+                        CheckPage(after.build==0 ? after.first==before.end && after.end>after.first :
+                            before.end==builds[0].lines.Count && after.build==1 && after.first==0,device+" skipped a change");
+                    }
+                    if(device!="keys") yield return Moment(picture,"title-older-"+device,40);
+                    while(history.Count>0)
+                    {
+                        yield return Turn(device,false);
+                        CheckPage(news.CurrentPage==history.Pop(),device+" did not restore the same changes");
+                        if(history.Count==1 && device!="keys")
+                        {
+                            Resize(2560,1080);
+                            yield return Moment(picture,"title-previous-wide-"+device,40);
+                        }
+                    }
+                    Resize(1920,1080);
+                    yield return Frames(12);
+                }
+                yield return Turn("keys",true);
+                var anchor=news.CurrentPage;
+                Resize(1280,1080);
+                yield return Frames(12);
+                var resized=news.CurrentPage;
+                CheckPage(resized.build==anchor.build && resized.first<=anchor.first && resized.end>anchor.first,"resize lost the current change");
+                Resize(1920,1080);
+                yield return Frames(12);
+                CheckPage(news.CurrentPage==anchor,"resizing back changed the page");
+                yield return Tap(Key.Escape);
+                yield return Frames(3);
+                CheckPage(!game.Hands.TitleAsks,"Back did not leave the reader");
+
+                source.SetValue(news,WhatsNew.Read(Instruments.BuildNumber+"\n- One change"));
+                yield return Tap(Key.Y);
+                yield return Frames(4);
+                CheckPage(news.Latest && !news.HasNext && game.Hands.TitleTarget("Next").width==0 &&
+                    game.Hands.TitleTarget("Previous").width==0,"a single page offered a page turn");
+                yield return Tap(Key.Escape);
+            }
+            finally
+            {
+                source.SetValue(news,original);
+                desk.Close();
+                InputSystem.RemoveDevice(pad);
             }
         }
 

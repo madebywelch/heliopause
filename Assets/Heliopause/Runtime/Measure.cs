@@ -20,6 +20,7 @@ namespace Heliopause
         int preset, frame;
         const float Rest=1.5f;
         float waited;
+        (int width,int height,RefreshRate rate) display;
         internal bool Running => trial!=null;
         internal float Progress => Running ? (cost.Length-1-preset+frame/(float)(Settle+Frames))/cost.Length : 1;
 
@@ -31,15 +32,22 @@ namespace Heliopause
         internal void Tick()
         {
             var settings=game.Settings;
-            if(Running)
+            if((Running ? settings!=trial : !settings.Unmeasured) || !Ready)
             {
-                // Closing the menu or another choice ends it. It runs again
-                // the next time, because nothing was written down.
-                if(!Ready || settings!=trial) { Cancel(); return; }
-                Step();
+                Cancel();
+                return;
             }
-            // Whoever steps on past Automatic did not ask for it.
-            else if(!settings.Unmeasured || !Ready) waited=0;
+
+            // Keep every preset on the same display settings. Restore normal
+            // pacing while dragging and wait a full rest after the last change.
+            var current=(Screen.width,Screen.height,Screen.currentResolution.refreshRateRatio);
+            if(!Running && waited==0) display=current;
+            if(!display.Equals(current))
+            {
+                Cancel();
+                return;
+            }
+            if(Running) Step();
             else if((waited+=Time.unscaledDeltaTime)>Rest) Start(settings);
         }
 
@@ -84,6 +92,7 @@ namespace Heliopause
 
         internal void Cancel()
         {
+            waited=0;
             if(Running) Stop(game.Settings==trial);
         }
 

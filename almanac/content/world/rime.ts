@@ -2,7 +2,7 @@ import { facts } from "../../lib/source";
 // Facts: lib/source.ts names the file of the game behind each. Cold: Elements.cs, 218 seconds from well
 // to fainting at -62 °C, and Outfit.cs, field suit to -10 and deep cold suit to -130 °C.
 // Lakes: LifeLake.cs, lid of 15 to 20 m, 300 to 1,000 m long, 8 to 10 openings at each end, a third to half
-// with a tower. Towers: LifeBreathstack.cs, 6 to 15.6 m, Horizon 7200 m. Scope: Changes.txt 0178. Sea ice: PackIce.cs. Sky: 2 asin(2,600/16,000).
+// with a tower. Towers: LifeBreathstack.cs, 6 to 15.6 m, Horizon 7200 m. Look: Runtime/Inventory.cs (Magnification), HandsTools.cs (GripMode.Look), ClawRig.cs. Sea ice: PackIce.cs. Sky: 2 asin(2,600/16,000).
 // Runtime/LifeFog.cs, LifeTide.cs, LifeFrost.cs (MouthFog, Wicks), LifeRedwick.cs (Tremor), LifeMender.cs (Watch).
 // Tidefelt: FloraTidefelt.cs (only mouths without a tower), Tidefelt.shader (colours by height), WorldRime.cs (RimePit, PoolLevel).
 export default {
@@ -10,7 +10,7 @@ export default {
   keywords: ["worlds", "moons", "ice moon", "frozen satellite"],
   order: 4,
   since: "0008",
-  changed: "0198",
+  changed: "0549",
   related: ["system", "lumen", "vesper", "ochre", "mender", "hemling"],
   summary: "Rime is Lumen’s frozen moon and has an atmosphere.",
   action: "Put on the deep cold suit, then look for hollow ice towers. They mark a buried lake.",
@@ -22,7 +22,7 @@ export default {
   sections: [
     {
       heading: "The cold wins slowly",
-      body: "At night a field suit lasts under four minutes at the equator before you pass out. The deep cold suit is made for −130 °C and holds everywhere on Rime. It is heavy, but gravity is so low that you still jump high.",
+      body: "At −62 °C on the equator, you pass out in a field suit in under four minutes. The deep cold suit is made for −130 °C and holds everywhere on Rime. It is heavy, but gravity is so low that you still jump high.",
       picture: {
         src: "/rime-day.webp",
         alt: "Smooth snowfields on Rime by day, with Lumen above the hills.",
@@ -38,7 +38,7 @@ export default {
     },
     {
       heading: "Breathstacks",
-      body: "Hollow towers of white and blue ice, 6 to 16 m tall, stand over a third to half of the openings. Use the 6× scope to spot one from 7 km away. Trace the crack at its foot to the others. Look for a low gap at the base. Follow the frosted openings down to dark tidal pools. When the tide turns, the plumes of fog switch to the opposite shore. At night the fog settles in the hollows on that side. By day, Menders scrape frost at the foot of a tower that breathes out.",
+      body: "Hollow towers of white and blue ice, 6 to 16 m tall, stand over a third to half of the openings. Choose Look on the multi-tool and hold the right mouse button for 6× magnification. You can spot a tower from about 7 km away. Trace the crack at its foot to the others. Look for a low gap at the base. Follow the frosted openings down to dark tidal pools. When the tide turns, the plumes of fog switch to the opposite shore. At night the fog settles in the hollows on that side. By day, Menders scrape frost at the foot of a tower that breathes out.",
       picture: {
         src: "/rime-towers.webp",
         alt: "Three towers of ice stand along a thin crack in the snow, with a dark opening between two of them.",

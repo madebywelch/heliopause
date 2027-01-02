@@ -119,6 +119,29 @@ namespace Heliopause
             Detail();
         }
 
+        // Only the middle level stays readable for the printer portrait.
+        internal static (Mesh,Material[]) Portrait()
+        {
+            var satellite=new SatelliteModel(null);
+            satellite.SetLeaves(1,1,0);
+            var root=satellite.Case;
+            root.gameObject.SetActive(false);
+            var parts=new System.Collections.Generic.List<CombineInstance>();
+            var surfaces=new System.Collections.Generic.List<Material>();
+            foreach(var renderer in root.GetComponent<LODGroup>().GetLODs()[1].renderers)
+            {
+                var mesh=renderer.GetComponent<MeshFilter>().sharedMesh;
+                var transform=renderer.transform.localToWorldMatrix;
+                for(int i=0;i<mesh.subMeshCount;i++)
+                    parts.Add(new CombineInstance { mesh=mesh,subMeshIndex=i,transform=transform });
+                surfaces.AddRange(renderer.sharedMaterials);
+            }
+            var whole=new Mesh { name="Satellite",indexFormat=UnityEngine.Rendering.IndexFormat.UInt32 };
+            whole.CombineMeshes(parts.ToArray(),false);
+            Object.Destroy(root.gameObject);
+            return (whole,surfaces.ToArray());
+        }
+
         void Detail()
         {
             // Share the actual pivots so folding and sun tracking agree at every level.
@@ -186,7 +209,7 @@ namespace Heliopause
             (fittings,carrier,cells,blade)=Parts(c);
             c.Coarse=true;
             FreightCase.CastBody(c);
-            midCase=new FreightCase.Stamp("Satellite case",c);
+            midCase=new FreightCase.Stamp("Satellite case",c,readable:true);
             (midFittings,midCarrier,midCells,midBlade)=Parts(c);
 
             // The dark shoes cover the ends of the bright shell. Keep the
@@ -206,7 +229,7 @@ namespace Heliopause
         static (FreightCase.Stamp,FreightCase.Stamp,FreightCase.Stamp,FreightCase.Stamp) Parts(FreightCasting c)
         {
             Fittings(c);
-            var fixedParts=new FreightCase.Stamp("Satellite fittings",c,paints);
+            var fixedParts=new FreightCase.Stamp("Satellite fittings",c,paints,readable:c.Coarse);
 
             // Two knuckles and a wound spring on the pin, and the bearing the leaf swivels in.
             for(int s=-1;s<=1;s+=2) c.Body(Frame,new(0,50*s,0),15,15,36,7.5f,1.5f,Up);
@@ -214,15 +237,15 @@ namespace Heliopause
             c.Body(Frame,new(15,0,0),13,140,9,3,1.5f);
             c.Body(Back,new(24,0,0),26,26,8,13,1.5f,Across);
             c.Body(Silver,new(31,0,0),14,14,14,7,1,Across);
-            var hinge=new FreightCase.Stamp("Satellite hinge",c,paints);
+            var hinge=new FreightCase.Stamp("Satellite hinge",c,paints,readable:c.Coarse);
 
             LeafParts(c);
-            var panel=new FreightCase.Stamp("Satellite leaf",c,paints);
+            var panel=new FreightCase.Stamp("Satellite leaf",c,paints,readable:c.Coarse);
 
             // Cut from a steel rule, with cloth tape round the sharp end.
             c.Body(Brass,new(0,0,151),13,1.2f,294,.6f,.2f);
             c.Body(Tape,new(0,0,298),15,2.4f,16,1.1f,.4f);
-            return (fixedParts,hinge,panel,new FreightCase.Stamp("Satellite aerial",c,paints));
+            return (fixedParts,hinge,panel,new FreightCase.Stamp("Satellite aerial",c,paints,readable:c.Coarse));
         }
 
         const int Cols=5,Rows=3;

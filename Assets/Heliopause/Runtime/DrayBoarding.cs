@@ -102,11 +102,12 @@ namespace Heliopause
             return new(-PlugOut*Mathf.Min(1,stroke/.18f),0,-PlugAft*aft*aft*(3-2*aft));
         }
 
+        internal const float PlugClear=.98f;
         void SlidePlug(float t)
         {
             if(hoist.Works!=null) hoist.Open(Door,Mathf.SmoothStep(0,1,t));
             else game.hatch.localPosition=Plug(Mathf.SmoothStep(0,1,t));
-            game.seal.enabled=t<.98f;
+            game.seal.enabled=t<PlugClear;
             plugLeaf.enabled=!game.seal.enabled;
             panel.Show(t,Folding && Deployment is >0 and <1);
         }

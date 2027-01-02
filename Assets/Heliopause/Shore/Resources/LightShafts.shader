@@ -33,6 +33,7 @@ Shader "Heliopause/LightShafts"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_fragment _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #include "../../Shaders/CloudShadow.hlsl"
             float4 _ShaftAir; // scattering per metre, reach
             // From DampAir.cs.
             TEXTURE2D(_DampMap); // crowns, water (negative for river), floor over the origin, damp air under the crowns
@@ -80,6 +81,11 @@ Shader "Heliopause/LightShafts"
                 float slant=length(sight)/max(1e-5,-TransformWorldToViewDir(sight).z);
                 float3 ray=normalize(sight);
                 float reach=min(depth*slant,_ShaftAir.y);
+                // The nearest cloud cells span 281 m, longer than even the
+                // woodland march. Interpolate the ground shader's relative
+                // sunlight across the visible stretch, up to the first surface.
+                float nearSun=CloudBeam(_WorldSpaceCameraPos);
+                float farSun=CloudBeam(_WorldSpaceCameraPos+ray*reach);
                 // Spend half of the samples on the first quarter of the ray.
                 // A 4x4 Bayer order gives every sliding composite window one
                 // sample in each sixteenth of the stride. Gradient noise left
@@ -95,8 +101,9 @@ Shader "Heliopause/LightShafts"
                 [loop]
                 for(int k=0;k<steps;k++)
                 {
-                    float t=(k+1)/float(steps), end=reach*t*t, stride=end-last;
-                    float at=last+jitter*stride;
+                    float t=(k+1)/float(steps), end=t*t, stride=reach*(end-last);
+                    float fraction=lerp(last,end,jitter);
+                    float at=reach*fraction;
                     float3 p=_WorldSpaceCameraPos+ray*at;
                     last=end;
                     bool under=dot(_WaterPlane,float4(p,1))<0;
@@ -116,7 +123,7 @@ Shader "Heliopause/LightShafts"
                     }
                     float scatter=exp(-seen)*density*stride;
                     seen+=density*stride;
-                    beam+=scatter*lit;
+                    beam+=scatter*lit*lerp(nearSun,farSun,fraction);
                 }
                 return float4(beam,depth,sky,1-exp(-hidden));
             }

@@ -1,28 +1,58 @@
 "use client";
 import { useState } from "react";
 import { news, topic } from "./topics";
+
+type Result = { name: string; kind: string; href: string };
+export type Destination = Result & { keywords: string[] };
+type Entry = { id: string; name: string; kind: string; words: string };
+
+function normalize(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[’']/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+export function search(query: string, index: Entry[] = [], destinations: Destination[] = []) {
+  const term = normalize(query);
+  if (!term) return [];
+  const words = term.split(" ");
+  const matches = (value: string) => words.every((word) => value.includes(word));
+  const ids = topic(query.trim())?.ids ?? [];
+  const results: (Result & { rank: number })[] = [];
+  for (const destination of destinations) {
+    const name = normalize(destination.name);
+    const keys = destination.keywords.map(normalize);
+    if (matches(name) || keys.some(matches)) {
+      const rank = name === term ? 1 : keys.includes(term) ? 3 : 4;
+      results.push({ ...destination, rank });
+    }
+  }
+  for (const entry of [news, ...index]) {
+    const exact = normalize(entry.name) === term;
+    const position = ids.indexOf(entry.id);
+    if (!exact && position < 0 && !matches(entry.words) && !matches(normalize(entry.words)))
+      continue;
+    const rank = exact ? 0 : position >= 0 ? 2 + position / ids.length : 5;
+    results.push({ name: entry.name, kind: entry.kind, href: `/almanac/${entry.id}/`, rank });
+  }
+  return results.sort((a, b) => a.rank - b.rank);
+}
+
 export default function Search({
   index,
+  destinations,
   failed,
 }: {
   failed: boolean;
-  index?: { id: string; name: string; kind: string; words: string }[];
+  index?: Entry[];
+  destinations?: Destination[];
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const term = query.trim().toLowerCase();
-  const words = term.split(/\s+/);
-  const ids = topic(term)?.ids;
-  const results = [news, ...(index ?? [])].filter(
-    (entry) => ids?.includes(entry.id) || words.every((word) => entry.words.includes(word)),
-  );
-  if (ids) {
-    const rank = (id: string) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
-    results.sort((a, b) => rank(a.id) - rank(b.id));
-  }
-  const exact = results.findIndex((entry) => entry.name.toLowerCase() === term);
-  if (exact > 0) results.unshift(...results.splice(exact, 1));
-  const target = ids || exact >= 0 || results.length === 1 ? results[0] : undefined;
+  const results = search(query, index, destinations);
+  const target = results.length === 1 || results[0]?.rank < 5 ? results[0] : undefined;
   return (
     <search
       className="search relative"
@@ -36,8 +66,10 @@ export default function Search({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (target) location.assign(`/almanac/${target.id}/`);
-          else setOpen(true);
+          if (target) {
+            setOpen(false);
+            location.assign(target.href);
+          } else setOpen(true);
         }}
       >
         <svg
@@ -64,12 +96,17 @@ export default function Search({
           }}
         />
       </form>
-      {open && term && (
+      {open && query.trim() && (
         <div className="results absolute z-10">
           {results.map((e) => (
-            <a className="flex justify-between" key={e.id} href={`/almanac/${e.id}/`}>
+            <a
+              className="flex justify-between gap-3"
+              key={e.href}
+              href={e.href}
+              onClick={() => setOpen(false)}
+            >
               {e.name}
-              <span>{e.kind}</span>
+              <span className="shrink-0 text-sm">{e.kind}</span>
             </a>
           ))}
           {!results.length && (

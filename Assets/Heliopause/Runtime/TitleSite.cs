@@ -30,7 +30,7 @@ namespace Heliopause
         // The site stands at the port of the saved flight, not at a new landing.
         bool atPort;
         // A session has begun in this scene. The next one needs a fresh scene.
-        bool spent, opened;
+        bool spent, opened, siteFirst;
         int patches, quiet, rehearsed;
         (int ready,int all) ground;
 
@@ -78,7 +78,8 @@ namespace Heliopause
         void PrepareSite(float dt)
         {
             bool hurry=Boarding;
-            double until=Time.realtimeSinceStartupAsDouble+(hurry ? .009 : 0);
+            double start=Time.realtimeSinceStartupAsDouble;
+            double until=start+(hurry ? .009 : 0);
             if(view)
             {
                 eyes.enabled=false;
@@ -100,16 +101,34 @@ namespace Heliopause
                     if(Pipelines.Cold && !Pipelines.Ready) warmAt=Time.realtimeSinceStartupAsDouble+Opening;
                 }
             }
-            WayIn.Compile(hurry ? .012 : .002);
+            bool windows=Application.platform==RuntimePlatform.WindowsPlayer;
+            if(!windows) WayIn.CompileUntil(Time.realtimeSinceStartupAsDouble+(hurry ? .012 : .002));
+            else if(!hurry) WayIn.CompileUntil(start+.002);
             if(!hurry && Pipelines.Cold && Time.realtimeSinceStartupAsDouble<warmAt) return;
             if(hurry)
             {
+                if(windows && Time.realtimeSinceStartupAsDouble>=until) return;
                 way.PrepareShaders();
-                // Return to the player loop after a slow shader submission.
-                // Once the first list is ready, always advance the site.
-                if(Application.platform==RuntimePlatform.WindowsPlayer && !Pipelines.Ready &&
-                    Time.realtimeSinceStartupAsDouble>=until+.016) return;
+                if(windows)
+                {
+                    // Leave at least a millisecond for the site. A single Mono
+                    // method can run past the deadline. Give the next turn to
+                    // the site in that case, even if every method is slow.
+                    double now=Time.realtimeSinceStartupAsDouble;
+                    if(now>=until) return;
+                    if(!siteFirst) WayIn.CompileUntil(Math.Min(now+.002,until-.001));
+                    siteFirst=Time.realtimeSinceStartupAsDouble>=until;
+                    if(siteFirst) return;
+                }
             }
+            AdvanceSite(dt,hurry,until);
+            // A short site step leaves more room for the same list, with no
+            // catch-up work required at reveal.
+            if(windows && hurry) WayIn.CompileUntil(until);
+        }
+
+        void AdvanceSite(float dt,bool hurry,double until)
+        {
             if(spent) { if(!hurry) Pipelines.Build(until); return; }
             // The heavy parts of the weather one by one, before it first runs.
             if(!weather.Fit(this)) return;

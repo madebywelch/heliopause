@@ -59,10 +59,10 @@ export const photos = {
   ),
   inside: photo("power-inside", "Air unit and batteries along the back wall."),
   panel: photo(
-    "home-panel-close",
-    "Sources lights up gold with a Square prompt. Power shows 20.9 kW total demand and 20.0 kW supplied to the furnace. The Power cable row reads “No power post”.",
+    "home-panel-tabs",
+    "The battery gauge reads 75%. Sources lights up gold with an E prompt. Power shows 20.9 kW total demand and 20.0 kW supplied to the furnace. The Power cable row reads “No power post”.",
   ),
-  board: photo("power-board", "Home panel showing supply, demand and stored energy."),
+  board: photo("home-panel-tabs", "The home panel shows 75% charge and 20.9 kW total demand."),
   post: photo(
     "power-post",
     "An orange lever above the plug. The prompt reads “Take the power cable”.",

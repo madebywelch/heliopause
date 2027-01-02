@@ -473,6 +473,74 @@ namespace Heliopause
                 kept.TryGet<MotionBlur>(out var blur) && blur.IsActive(),"film grain and motion blur are drawn in a release player");
         }
 
+        void CheckSettledPicture()
+        {
+            var picture=game.GetComponent<PictureOptions>();
+            var asset=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            var rate=new RefreshRate { numerator=60,denominator=1 };
+            var pixels=new Vector2Int(1280,800);
+            bool Refresh() => picture.Refresh(rate,pixels);
+            // The editor has no keeper. Give Choose a real governor without
+            // letting the editor's own frame timings into its vote.
+            var keeper=typeof(RenderScale).GetField("keeper",Hidden);
+            var governor=typeof(RenderScale).GetField("governor",Hidden);
+            var previous=keeper.GetValue(null);
+            var scale=game.gameObject.AddComponent<RenderScale>();
+            scale.enabled=false;
+            var saved=game.Settings;
+            try
+            {
+                keeper.SetValue(null,scale);
+                var s=game.Settings=new FlightSettings { hud=false };
+                KeyMap.Load(s);
+                Require(Refresh(),"a new settings object applies its picture");
+                var load=(RenderScale.Governor)governor.GetValue(scale);
+                for(int i=0;i<25;i++) load.Tick(.03f,true,true);
+                Require(load.Scale==.88f,"one drop and twelve votes toward the next");
+                governor.SetValue(scale,load);
+                RenderScale.Apply(asset,load.Scale);
+
+                int calls=0;
+                hud.Change(SettingsTable.Find("volume"),v=>v.volume=.33f);
+                if(Refresh()) calls++;
+                Require(KeyMap.Assign(s,Deed("foot.use"),Key.R)==null && s.keys=="foot.use=R;foot.hose=E","swap two keys");
+                if(Refresh()) calls++;
+                s.SwapButtons(Btn.Cross,Btn.Circle);
+                if(Refresh()) calls++;
+                load=(RenderScale.Governor)governor.GetValue(scale);
+                Require(calls==0 && asset.renderScale==.88f && !s.hud &&
+                    (string)typeof(RenderScale).GetField("filter",Hidden).GetValue(null)=="amd.fsr1",
+                    $"volume, key and pad swaps applied the picture {calls} times and kept the reduced scale, filter and hidden HUD");
+                Require(load.Tick(.03f,true,true) && load.Scale==.775f,"the thirteenth late vote still counts");
+
+                PictureOptions.Pace(s,false);
+                Require(Application.targetFrameRate==15,"losing focus slows the picture");
+                PictureOptions.Pace(s,true);
+                Require(Application.targetFrameRate==60 && !Refresh(),"focus restores the limit without choosing a size");
+                rate.numerator=120;
+                Require(Refresh() && asset.renderScale==1 && !Refresh(),"a new refresh rate restarts Automatic once");
+                pixels.x+=100;
+                Require(Refresh() && !Refresh(),"a resized window starts a new workload once");
+                hud.Change(SettingsTable.Find("preset"),v=>v.Choose("Low"));
+                Require(Refresh() && asset.shadowCascadeCount==2,"a preset changes the shadows");
+                hud.PutBack();
+                Require(Refresh() && game.Settings.preset=="High" && !game.Settings.hud,"cancel restores the picture and keeps the HUD hidden");
+                hud.Change(SettingsTable.Find("size"),v=>v.size=.7f);
+                Require(Refresh() && asset.renderScale==.7f,"fixed size takes effect");
+                hud.OpenPage(SettingsTable.Graphics);
+                hud.ResetPage();
+                Require(Refresh() && asset.renderScale==1,"reset returns to automatic size");
+            }
+            finally
+            {
+                keeper.SetValue(null,previous);
+                Destroy(scale);
+                game.Settings=saved;
+                KeyMap.Load(saved);
+                picture.Refresh(Screen.currentResolution.refreshRateRatio,new(Screen.width,Screen.height));
+            }
+        }
+
         IEnumerator CheckEffects()
         {
             var probes=Probes();
@@ -818,6 +886,7 @@ namespace Heliopause
             yield return Frames(10);
             var after=(asset.mainLightShadowmapResolution,asset.shadowDistance,asset.shadowCascadeCount,asset.additionalLightsShadowmapResolution,asset.renderScale,asset.fsrSharpness);
             Require(before.Equals(after),$"the defaults leave the pipeline as it is, {before} and {after}");
+            Part(CheckSettledPicture);
             yield return Part(CheckEffects());
             yield return Part(CheckMenu());
             yield return Part(CheckMouse());

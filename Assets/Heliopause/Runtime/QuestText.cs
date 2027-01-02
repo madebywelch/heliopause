@@ -811,13 +811,11 @@ namespace Heliopause
                 {
                     // The captain's pulse isn't shared. Use the passenger's own marks on landing.
                     string target=Crafting.Plain(ore);
-                    if(!ObserverShip.Landed) return Flight($"Wait for the captain to land near {target}.");
+                    if(!ObserverShip.Landed || (!Outside && Crew.VisitingHatchLocked))
+                        return Flight($"Wait for the captain to land near {target}.");
                     if(Outside) return Flight(Scan(ore));
                     if(distance<nearOre || NearbyPin(ore,OceanWorld.World,Latitude,SurfaceAngle,out _))
-                    {
-                        if(DoorsLocked && !SideHatchOpen) return Flight("Ask the captain to unlock the side door.");
                         return SideDoor(ore);
-                    }
                     string crew=pad?$"{Sign(Hands.Context,Btn.Down)}   More > Crew":KeyMap.Cap(KeyMap.Place.Everywhere,"F2");
                     return Flight($"Ask the captain to find {target}. To fly yourself, choose {crew} > Return to my ship.");
                 }

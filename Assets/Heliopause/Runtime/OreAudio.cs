@@ -110,7 +110,7 @@ namespace Heliopause
         {
             if(!active && !holding && level==0 && serial==receipt) return;
             if(Time.time-last>1.5f) streak=0;
-            float gain=game.Settings.cues*(game.sounds?game.sounds.Others:1);
+            float gain=game.Settings.steps*(game.sounds?game.sounds.Others:1);
             // Repeated hits settle back. The motor holds its level for the whole cut.
             float motor=gain*Hearing.Glove(game,glove);
             float repeat=Mathf.Lerp(1,.70f,streak/12f);

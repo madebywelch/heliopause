@@ -1,0 +1,133 @@
+using System;
+using System.Globalization;
+using UnityEngine;
+
+namespace UnityEngine
+{
+    record struct RefreshRate(uint numerator,uint denominator);
+    class Screen
+    {
+        public static int width=1920,height=1080;
+        public static Screen currentResolution=new();
+        public RefreshRate refreshRateRatio=new(60,1);
+    }
+    class Application { public static bool isFocused=true; }
+    class Time { public static float unscaledDeltaTime; }
+    class SystemInfo { public const string graphicsDeviceName="Replay"; }
+    class Debug { public static void Log(string message) {} }
+    class Mathf
+    {
+        public static int Max(int a,int b) => Math.Max(a,b);
+        public static float Lerp(float a,float b,float t) => a+(b-a)*t;
+    }
+}
+
+namespace Heliopause
+{
+    class PictureOptions { public static bool Racing,Forced=false; }
+    class Expedition
+    {
+        public FlightSettings Settings=new();
+        public bool Paused=true,AtTitle=false,Lost=false;
+        public bool Open => false;
+        public Expedition Pack => this;
+        public Expedition weather => this;
+        public Expedition LocalAir => this;
+        public float Coverage => 0;
+    }
+    class FlightSettings
+    {
+        public const int Standard=2;
+        public const string Automatic="Automatic",Machine="Replay";
+        public record Preset(string Name);
+        public static Preset[] Presets={new("Low"),new("Medium"),new("High"),new("Ultra")};
+        public int frames=60,size,Revision,saves;
+        public string level="",measured="",preset=Automatic;
+        public bool Unmeasured => preset==Automatic && level=="";
+        public void Take(Preset p) => preset=p.Name;
+        public void Choose(string name) => preset=name;
+        public FlightSettings Write() => this;
+        public static FlightSettings Parse(FlightSettings settings) => (FlightSettings)settings.MemberwiseClone();
+        public void Save() => saves++;
+    }
+
+    class MeasureResize
+    {
+        static void Check(bool ok,string reason)
+        {
+            if(!ok) throw new Exception(reason);
+        }
+
+        static void Replay(int interrupt,Action<Expedition> change)
+        {
+            var game=new Expedition();
+            var original=game.Settings;
+            var judge=new Measure(game);
+            void Tick(int count,float ms)
+            {
+                Time.unscaledDeltaTime=ms/1000;
+                for(int i=0;i<count;i++) judge.Tick();
+            }
+            void Start()
+            {
+                Tick(12,125);
+                Check(!PictureOptions.Racing && original.saves==0,"waiting at normal pace");
+                Tick(1,125);
+                Check(PictureOptions.Racing && game.Settings.preset=="Ultra" && judge.Progress==0,"fresh trial");
+            }
+
+            Start();
+            if(change!=null)
+            {
+                Tick(interrupt,32);
+                var trial=game.Settings;
+                change(game);
+                var replacement=game.Settings;
+                Tick(1,32);
+                Check(!judge.Running && !PictureOptions.Racing && original.saves==0,"cancel at "+interrupt);
+                if(replacement!=trial)
+                {
+                    Tick(200,32);
+                    Check(game.Settings==replacement && !judge.Running && replacement.saves==0,"explicit choice");
+                    return;
+                }
+                Check(game.Settings==original && original.Unmeasured,"restore original");
+                game.Paused=Application.isFocused=true;
+                for(int i=0;i<400;i++)
+                {
+                    Screen.width++;
+                    Tick(1,16);
+                    Check(!PictureOptions.Racing && original.saves==0,"dragging");
+                }
+                Start();
+            }
+
+            Tick(24,50);
+            Tick(48,15);
+            Check(game.Settings.preset=="High","clear sky margin");
+            Tick(24,50);
+            Tick(47,9);
+            Check(original.saves==0 && judge.Running,"last sample still needed");
+            Tick(1,9);
+            Check(!PictureOptions.Racing && game.Settings==original && original.saves==1 &&
+                original.level=="High" && original.measured=="High took 9.0 ms here. 60 pictures a second allow 16.7. Ultra took 15.0, too close for a storm.",
+                "stable choice and explanation");
+            Tick(300,16);
+            Check(original.saves==1 && !judge.Running,"save once");
+        }
+
+        static void Main()
+        {
+            CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
+            Replay(0,null);
+            Replay(12,g=>Screen.width++);
+            Replay(48,g=>Screen.height++);
+            Replay(72,g=>Screen.width++);
+            Replay(143,g=>Screen.currentResolution.refreshRateRatio=new(60000,1001));
+            Replay(30,g=>g.Paused=false);
+            Replay(30,g=>Application.isFocused=false);
+            Replay(30,g=>g.Settings=new FlightSettings { preset="Low" });
+            Console.WriteLine("PASS 8 Automatic replays, 144 stable frames per completed comparison");
+        }
+    }
+}

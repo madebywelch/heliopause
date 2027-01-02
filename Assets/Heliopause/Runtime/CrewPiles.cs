@@ -23,7 +23,7 @@ namespace Heliopause
             world.Ready(site) && world.Reaches(peer,site,p.Local);
     }
 
-    // A revision names one immutable pile. Taking part replaces its revision too.
+    // A revision names immutable contents. A moving pile keeps its id. Taking part replaces its revision too.
     internal sealed class PileBook
     {
         internal const int Capacity=3072, Range=60;
@@ -47,6 +47,7 @@ namespace Heliopause
             internal int Id,Deck;
             internal DroppedPile Data;
             internal byte[] Packet;
+            internal float Lift;
         }
         readonly Dictionary<int,Entry> piles=new();
         internal readonly Dictionary<int,Receipt> Last=new();
@@ -173,7 +174,8 @@ namespace Heliopause
                     records+data.Stacks.Length-(merge?.Data.Stacks.Length??0)>Capacity) return Result.Full;
                 old=merge?.Id??0;
             }
-            next=new Entry { Id=checked(++serial), Deck=data.Ship==0?0:deck, Data=data };
+            next=new Entry { Id=checked(++serial), Deck=data.Ship==0?0:deck, Data=data,
+                Lift=old==0?0:piles[old].Lift };
             return Result.Done;
         }
 
@@ -287,7 +289,7 @@ namespace Heliopause
 
     internal sealed class CrewPiles : CrewReplica
     {
-        enum Kind : byte { Ask, Answer, Show, Hide, Reset }
+        enum Kind : byte { Ask, Answer, Show, Hide, Reset, Shift }
         readonly PileBook transient=new();
         PileBook Book => crew.GroundAccounts?.Piles??transient;
         readonly List<(int peer,PileBook.Receipt slip,int old,PileBook.Entry next)> batch=new();
@@ -474,7 +476,12 @@ namespace Heliopause
                     Math.Abs(s.Charge*q.Count/s.Count-q.Deposit.Charge)>1e-6 &&
                     s.Item is not (Inventory.Tool.Cartridge or Inventory.Tool.Foam)) return false;
             }
-            if(p.Ship!=0) return ship.Ship==p.Ship && (actor.Frame.Feet-p.Local).sqrMagnitude<=9;
+            if(p.Ship!=0)
+            {
+                var at=p.Local;
+                if(q.Seen!=0 && Book.Find(q.Seen,out var seen)) at+=Vector3.up*seen.Lift;
+                return ship.Ship==p.Ship && (actor.Frame.Feet-at).sqrMagnitude<=9;
+            }
             return Feet(actor,ship,out var feet) && feet.World==p.Spot.World && PileBook.Distance(feet,p.Spot)<=9 &&
                 crew.Get<CrewHomes>().ReachPile(peer,p);
         }
@@ -524,6 +531,13 @@ namespace Heliopause
                     game.LoadPiles(null);
                     break;
                 case Kind.Hide: game.HidePile(r.ReadInt32()); break;
+                case Kind.Shift:
+                    int id=r.ReadInt32();
+                    var deck=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+                    float lift=r.ReadSingle();
+                    if(!(deck.sqrMagnitude<1e6f && lift>=0 && lift<=1.8f)) return Verdict.Malformed;
+                    game.ShiftPile(id,deck,lift);
+                    break;
                 case Kind.Show:
                     try { game.ShowPile(PileBook.Read(r)); }
                     catch(InvalidDataException) { return Verdict.Malformed; }
@@ -551,6 +565,25 @@ namespace Heliopause
         }
         internal override void Left(int peer) => visible.Remove(peer);
 
+        // Coalesce motion between network ticks. Neither a pickup receipt nor
+        // the cached stack packet needs to be sent again for a change of pose.
+        readonly HashSet<int> shifted=new();
+        internal void Shift(int id,Vector3 deck,float lift)
+        {
+            if(!crew.IsHost || !Book.Find(id,out var e)) return;
+            e.Data.Local=deck;
+            e.Lift=lift;
+            e.Packet=null;
+            shifted.Add(id);
+        }
+
+        void SendPosition(int peer,PileBook.Entry e) => Send(Message(Kind.Shift,w=>
+        {
+            var deck=e.Data.Local;
+            w.Write(e.Id);
+            w.Write(deck.x); w.Write(deck.y); w.Write(deck.z); w.Write(e.Lift);
+        }),peer);
+
         internal override void Tick(float dt,bool publish)
         {
             if(crew.RestoringFlight) return;
@@ -566,6 +599,14 @@ namespace Heliopause
                     retry=now+CrewRequest.Patience;
                 }
                 return;
+            }
+            if(publish && shifted.Count>0)
+            {
+                foreach(int id in shifted)
+                    if(Book.Find(id,out var e))
+                        foreach(var pair in visible)
+                            if(pair.Key!=crew.LocalPeer && pair.Value.Sees(id)) SendPosition(pair.Key,e);
+                shifted.Clear();
             }
             while(writing==null && batch.Count<Decisions && inbox.TryDequeue(out var move))
             {
@@ -601,6 +642,7 @@ namespace Heliopause
         internal sealed class View
         {
             readonly HashSet<int> seen=new();
+            internal bool Sees(int id) => seen.Contains(id);
             readonly List<PileBook.Entry> found=new();
             readonly List<int> gone=new();
             int changes=-1,aboard,index;
@@ -666,7 +708,11 @@ namespace Heliopause
                 view.Refresh(Book,ground,at,pilot.Aboard,pilot.Frame.Feet,
                     e=>{
                         if(peer==crew.LocalPeer) game.ShowPile(e);
-                        else crew.QueueGuest(peer,Show(this,e),true);
+                        else
+                        {
+                            crew.QueueGuest(peer,Show(this,e),true);
+                            if(e.Lift>0) SendPosition(peer,e);
+                        }
                     },
                     id=>{
                         if(peer==crew.LocalPeer) game.HidePile(id);

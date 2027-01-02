@@ -442,8 +442,12 @@ namespace Heliopause
         {
             local=default;
             if(!Ported(ship) || !Aboard(ship,site,Socket(ship).Contact,out local)) return HomeRefusal.Reach;
-            return (local-Outlet(post)).magnitude<=HomeCable.Length?HomeRefusal.None:HomeRefusal.ShortCable;
+            return CableReach(local,post);
         }
+
+        internal static HomeRefusal CableReach(Vector3 local,in HomeFitting post) =>
+            (local-Outlet(post)).magnitude<=HomeCable.Length?HomeRefusal.None:HomeRefusal.ShortCable;
+
         internal static PowerPort.Socket DoorPort(in HomeFitting outlet) =>
             new(outlet.Position+Vector3.up*.52f,outlet.Rotation);
         internal static Vector3 Outlet(in HomeFitting post) => post.Kind==HomeKind.FieldDoor?

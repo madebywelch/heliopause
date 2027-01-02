@@ -211,11 +211,13 @@ namespace Heliopause
         }
 
         // Where the crate would stand, before it stands there. Empty if the ship can feed it.
-        internal string CableShort(HomeSite draft)
+        internal string CableShort(HomeSite draft,ushort cell,int door)
         {
             if(!Poor || Crew?.Active==true || !Settled) return "";
-            float far=(Home.Into(draft,Hull.Port.Contact)).magnitude;
-            return far>HomeCable.Length?$"Your ship is {far:0} m away. Her power cable reaches {HomeCable.Length:0} m":"";
+            var outlet=HomeSite.DoorOutlet(HomeLedger.KitDoor(cell,door));
+            if(Home.CableReach(draft,FreightPeer,outlet,out var port)!=HomeRefusal.ShortCable) return "";
+            int far=CeilToInt(Vector3.Distance(port,HomeField.Outlet(outlet)));
+            return $"Your ship is {far} m away. Her power cable reaches {HomeCable.Length:0} m";
         }
         bool Settled => !Hovering && !InOrbit;
     }

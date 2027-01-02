@@ -1,31 +1,21 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { requestBody, turnLength, turns } from "../ask/conversation";
-import { searchBook } from "../ask/search";
+import { loadPassages, type Passage } from "./passage";
 import { news, topic } from "./topics";
 
 type Page = { id: string; name: string; kind: string; words: string };
-type Result = { suggestions?: string[]; message: string; pages: Pick<Page, "id" | "name">[] };
-
-function localSearch(index: Page[]) {
-  // Reuse the search index, with one searchable section per entry.
-  return searchBook({
-    format: 1,
-    entries: index.map(({ id, name, kind, words }) => ({
-      id,
-      name,
-      kind,
-      summary: words,
-      facts: [],
-      sections: [],
-    })),
-  });
-}
+type Result = {
+  suggestions?: string[];
+  message: string;
+  ids: string[];
+  local?: { request: AbortController; passage?: Passage | null; failed?: boolean };
+};
 
 export default function Ask({ index }: { index: Page[] }) {
   const input = useRef<HTMLInputElement>(null);
   const history = useRef<string[]>([]);
-  const search = useRef<ReturnType<typeof localSearch> | null>(null);
+
   const active = useRef<AbortController | null>(null);
   const [result, setResult] = useState<Result>();
   useEffect(() => () => active.current?.abort(), []);
@@ -40,17 +30,29 @@ export default function Ask({ index }: { index: Page[] }) {
     if (!question || active.current) return;
     const match = topic(question);
     if (match) {
-      const pages = match.ids.flatMap((id) =>
-        id === news.id ? [news] : index.filter((page) => page.id === id),
-      );
       history.current = [...history.current, `${question}\n${match.message}`].slice(-turns);
-      return setResult({ message: match.message, pages });
+      return setResult({ message: match.message, ids: match.ids });
     }
     const request = new AbortController();
     active.current = request;
-    if (index.length) search.current ??= localSearch(index);
-    const pages = search.current?.(question) ?? [];
-    setResult({ message: "Looking for an answer…", pages });
+    setResult({ message: "Looking for an answer…", ids: [], local: { request } });
+    // The shared download may finish after a timeout or after a different question.
+    function showPassage(passage: Passage | null, failed = false) {
+      setResult((current) =>
+        current?.local?.request === request
+          ? { ...current, local: { request, passage, failed } }
+          : current,
+      );
+    }
+    void loadPassages()
+      .then((search) => showPassage(search(question) ?? null))
+      .catch(() => showPassage(null, true));
+
+    function unavailable(message = "Live answers are unavailable.") {
+      setResult((current) =>
+        current?.local?.request === request ? { ...current, message } : current,
+      );
+    }
     // Allow for the service's 15 second limit plus network time.
     const timer = setTimeout(() => request.abort(), 17000);
     try {
@@ -64,12 +66,12 @@ export default function Ask({ index }: { index: Page[] }) {
         redirect: "error",
       });
       if (response.status === 429 && !response.headers.get("Content-Type")?.includes("json"))
-        return setResult({ message: "That was quick. Wait ten seconds and ask again.", pages });
+        return unavailable("That was quick. Wait ten seconds and ask again.");
       const { answer, entries, suggestions } = await response.json();
       if (active.current !== request) return;
       if (typeof answer !== "string" || !answer.trim() || !Array.isArray(entries))
         throw new Error("Invalid answer");
-      const sources = [...new Set(entries)].flatMap((id) => index.filter((page) => page.id === id));
+      const ids = [...new Set(entries.filter((id): id is string => typeof id === "string"))];
       const next =
         response.ok &&
         Array.isArray(suggestions) &&
@@ -77,25 +79,26 @@ export default function Ask({ index }: { index: Page[] }) {
         suggestions.every((q) => typeof q === "string" && q.length > 0 && q.length <= 80)
           ? suggestions
           : undefined;
-      if (next && sources.length)
+      if (next && ids.length)
         history.current = [
           ...history.current,
           [...`${question}\n${answer}`].slice(0, turnLength).join(""),
         ].slice(-turns);
-      setResult({ message: answer, suggestions: next, pages: sources.length ? sources : pages });
+      if (!response.ok) return unavailable(answer);
+      setResult({ message: answer, suggestions: next, ids });
     } catch {
-      if (active.current === request)
-        setResult({
-          message: pages.length
-            ? "Answers are unavailable right now. Try these entries."
-            : "Answers are unavailable and no entries matched. Try a different word.",
-          pages,
-        });
+      unavailable();
     } finally {
       clearTimeout(timer);
       if (active.current === request) active.current = null;
     }
   }
+
+  const local = result?.local;
+  const passage = local?.passage;
+  const pages = result?.ids.flatMap((id) =>
+    id === news.id ? [news] : index.filter((page) => page.id === id),
+  );
 
   return (
     <form
@@ -130,8 +133,23 @@ export default function Ask({ index }: { index: Page[] }) {
         {result && (
           <div className="reply">
             {result.message}
+            {passage && (
+              <blockquote className="mt-2 border-l-2 border-current pl-3">
+                <div className="text-sm">
+                  <a href={`/almanac/${passage.id}/`}>{passage.name}</a> · {passage.heading}
+                </div>
+                {passage.text}
+              </blockquote>
+            )}
+            {local?.passage === null && (
+              <div>
+                {local.failed
+                  ? "The guide could not load."
+                  : "No close guide passage found. Try a different word."}
+              </div>
+            )}
             <div className="flex flex-wrap gap-x-5">
-              {result.pages.map(({ id, name }) => (
+              {pages?.map(({ id, name }) => (
                 <a key={id} href={`/almanac/${id}/`}>
                   {name}
                 </a>

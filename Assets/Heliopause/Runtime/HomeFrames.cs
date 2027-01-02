@@ -644,6 +644,7 @@ namespace Heliopause
                 Why==HomeRefusal.Far && Kind==HomeKind.PowerPost?(detail=PostShortfall()):
                 Why==HomeRefusal.Far?(detail=$"Too far from the home. {site.Lead(spot.Position,out _):0} m, range is {HomeShape.Reach:0} m"):
                 Why==HomeRefusal.Hung && Hanging(site,key) is string thing?(detail=$"Take the {thing} down first"):
+                Why==HomeRefusal.Room && Kind==HomeKind.Furnace && FurnaceObstacle(site,spot) is string obstacle?(detail=obstacle):
                 Why!=HomeRefusal.None?RefusalText(Why):
                 Drawing && !rectangle && wait>0?Waiting(near,wait):
                 Drawing?Sketch():
@@ -655,7 +656,7 @@ namespace Heliopause
                 CarryingCase && Kind==HomeKind.PowerPost && Field.CableReach(site,game.FreightPeer,spot,out _)==HomeRefusal.ShortCable?
                     $"Too far to plug in. Place within {HomeCable.Length:0} m of the ship socket":
                 Kind==HomeKind.PowerPost && !Kit?game.Creative?"Plug its cable into your ship to power your home":$"Power cable {HomeCable.Length:0} m. Home range {HomeShape.Reach:0} m":
-                site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):DeckSpace()):
+                site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft,key,door):DeckSpace()):
                 joining?Joined:
                 site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":
                 wait>0?Waiting(near,wait):"";
@@ -704,6 +705,15 @@ namespace Heliopause
                 if(Note!=reason) game.CrewNotice(reason);
             }
             if(!Aimed) (Stock,purse)=(Field.BuildStock(near,Kind!=HomeKind.Pad),near);
+        }
+
+        internal static string FurnaceObstacle(HomeSite home,in HomeFitting candidate)
+        {
+            // Match TestFit after the preview has slid against a wall.
+            foreach(var other in home.Fittings.Values)
+                if(other.Id!=candidate.Id && HomeShape.Meets(candidate,other))
+                    return $"{HomeShape.Name(other.Kind)} in the way";
+            return null;
         }
 
         string PostShortfall()

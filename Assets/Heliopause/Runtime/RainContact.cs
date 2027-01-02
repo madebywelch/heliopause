@@ -41,19 +41,26 @@ namespace Heliopause
         static readonly int Path=Shader.PropertyToID("_RainDown");
         bool kestrel;
         float paneRadius; // Maximum visible radius in atlas tiles, zero when dry in Glass.shader.
-        // One optical sample per 10 cm tile, with the centre encoded at
+        // One optical sample per tile, with the centre encoded at
         // sub-millimetre precision. Only real strikes on glazing seed beads.
-        const int Columns=320,Rows=32;
+        const int Columns=320;
+        int rows;
+        bool swift;
+        internal int ForwardHits { get; private set; }
+        internal int FineHits { get; private set; }
+        int fineCount;
+        internal int FineCount => fineCount;
         static readonly int GlassMap=Shader.PropertyToID("_PaneRain");
-        readonly Color32[] map=new Color32[Columns*Rows];
+        Color32[] map;
         Texture2D glass;
         struct Bead
         {
             public Vector3 point,normal,velocity,next;
             public float wait,life,radius;
+            public bool fine;
             public int ray;
         }
-        readonly Bead[] beads=new Bead[256];
+        Bead[] beads;
         int beadCount;
         HullDamage damage;
         int openings;
@@ -89,7 +96,8 @@ namespace Heliopause
         NativeArray<RaycastHit> results;
         JobHandle tracing;
         // The first rays are strikes on the ship, then strikes on the ground.
-        int rayCount, shipRays, groundRays;
+        int rayCount, shipRays, paneRays, groundRays;
+        float paneCarry;
         float flux, shipCarry, groundCarry, trikeCarry;
         Vector3 trikeWas;
 
@@ -99,7 +107,12 @@ namespace Heliopause
             if(!model) model=game.Model;
             damage = game.damage;
             kestrel = model;
-            paneRadius = model && model.Type==ShipType.Swift ? .17f : .04f;
+            swift = model && model.Type==ShipType.Swift;
+            // 16 cells per metre on Swift instead of 10, same 17 mm optical radius.
+            paneRadius = swift ? .272f : .04f;
+            rows = swift ? 64 : 32;
+            map = new Color32[Columns*rows];
+            beads = new Bead[swift ? 2304 : 256];
             rain = GetComponent<ParticleSystem>();
             surfaces = new GameObject("Rain catchment").transform;
             // Fast crosswind can pass through a hairline panel gap. The
@@ -191,7 +204,7 @@ namespace Heliopause
             weather.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
             weather.playOnAwake = false;
             weather.startSize = new ParticleSystem.MinMaxCurve(.0045f,.013f);
-            glass = new Texture2D(Columns,Rows,TextureFormat.RGBA32,false,true)
+            glass = new Texture2D(Columns,rows,TextureFormat.RGBA32,false,true)
                 { name="Rain on pressure glass",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp };
             Publish();
             streaks = rain.GetComponent<ParticleSystemRenderer>();
@@ -413,13 +426,16 @@ namespace Heliopause
         static bool Exposed(Surface kind,Vector3 normal) =>
             kind==Surface.Glass || kind==Surface.SideGlass && normal.x>.5f;
 
-        void LandOnGlass(Vector3 point,Vector3 normal,bool draining)
+        void LandOnGlass(Vector3 point,Vector3 normal,bool draining,bool fine=false)
         {
-            if(beadCount==beads.Length) return;
+            // Reserve the original pool for runoff and moving drops.
+            if(fine ? fineCount>=2048 : beadCount-fineCount>=256) return;
+            if(fine) fineCount++;
             float r=draining ? .76f+.24f*Sample() : Sample();
             beads[beadCount++]=new Bead {
-                point=point, normal=normal, radius=.00085f+.0029f*r*r, ray=-1,
-                life=3+7*Sample(), wait=draining ? 0 : r>.68f ? .18f+2*Sample() : 12
+                point=point, normal=normal, fine=fine, ray=-1,
+                radius=fine ? .0012f+.00095f*r : .00085f+.0029f*r*r,
+                life=3+7*Sample(), wait=draining ? 0 : !fine && r>.68f ? .18f+2*Sample() : 12
             };
         }
 
@@ -486,7 +502,11 @@ namespace Heliopause
             Impacts++;
             if(kind is Surface.Glass or Surface.SideGlass)
             {
-                if(Exposed(kind,hit.normal)) LandOnGlass(hit.point,hit.normal,false);
+                if(Exposed(kind,hit.normal))
+                {
+                    if(swift && hit.point.z>3) ForwardHits++;
+                    LandOnGlass(hit.point,hit.normal,false);
+                }
                 return;
             }
             if(Sample()>=.19f) Splash(hit.point,hit.normal,velocity,Vector3.zero,kind==Surface.Plating);
@@ -554,7 +574,13 @@ namespace Heliopause
             }
             for(int i=0;i<shipRays;i++)
                 if(Struck(i,out var hit,out var kind)) Strike(hit,kind,velocity);
-            for(int i=shipRays;i<groundRays;i++)
+            for(int i=shipRays;i<paneRays;i++)
+                if(Struck(i,out var pane,out var surfaceKind) && pane.point.z>3 && Exposed(surfaceKind,pane.normal))
+                {
+                    FineHits++;
+                    LandOnGlass(pane.point,pane.normal,false,true);
+                }
+            for(int i=paneRays;i<groundRays;i++)
             {
                 // The ship takes its own strikes from the finer skin above.
                 if(Struck(i,out var hit,out _) || hit.collider is not MeshCollider ground) continue;
@@ -562,7 +588,7 @@ namespace Heliopause
                 if(!t.IsChildOf(damage.transform))
                     Splash(hit.point,hit.normal,velocity,Vector3.zero);
             }
-            rayCount=shipRays=groundRays=0;
+            rayCount=shipRays=paneRays=groundRays=0;
         }
 
         // The liners stop at head height, a metre below the skin of the roof. What
@@ -605,6 +631,22 @@ namespace Heliopause
                 if(Vector3.ProjectOnPlane(p-eye,along).sqrMagnitude<Sight*Sight) Cast(p,along,2*box.z,Skin);
             }
             shipRays=rayCount;
+            // Sample the fine rain that sticks between the larger visible streaks.
+            // Cover the bow from upwind so the roof, frame and broken glass
+            // reject the same paths as they do for full-size drops.
+            if(swift && aboard && flux>0)
+            {
+                const float span=4.6f;
+                var bow=new Vector3(0,1.7f,3.8f);
+                var start=bow-along*(box.z+Vector3.Dot(bow-shelter.Centre,along));
+                paneCarry=Mathf.Min(128,paneCarry+16*flux*span*span*dt);
+                for(;paneCarry>=1;paneCarry--)
+                {
+                    var p=start+span*((Sample()-.5f)*shelter.Across+(Sample()-.5f)*shelter.Along);
+                    Cast(p,along,2*box.z,Skin);
+                }
+            }
+            paneRays=rayCount;
             float water=flux*(1-Flakes);
             groundCarry=player.Outside ? Mathf.Min(groundCarry+Close*water*Mathf.PI*Near*Near*dt,Rays/4) : 0;
             for(;groundCarry>=1;groundCarry--)
@@ -643,6 +685,7 @@ namespace Heliopause
         // atlas, leaving a gap before the separate observation window.
         Vector2 Tile(Vector3 p)
         {
+            if(swift) return 16*new Vector2(10+Mathf.Sign(p.x)*(Mathf.Abs(p.x)+.82f*(4.5f-p.z)),p.y);
             float u=kestrel ? 16+Mathf.Sign(p.x)*(Mathf.Abs(p.x)+.82f*(13.5f-p.z))
                 : p.z<2 ? p.z+11 : 4+p.x*(1+.3f*Mathf.Abs(p.x));
             return new Vector2(10*u,10*p.y);
@@ -667,6 +710,7 @@ namespace Heliopause
                 b.wait-=dt;
                 if(b.life<=0)
                 {
+                    if(b.fine) fineCount--;
                     beads[i--]=beads[--beadCount];
                     continue;
                 }
@@ -699,7 +743,7 @@ namespace Heliopause
                 for(int y=(int)(tile.y-margin);y<=(int)(tile.y+margin);y++)
                 for(int x=(int)(tile.x-margin);x<=(int)(tile.x+margin);x++)
                 {
-                    if((uint)x>=Columns || (uint)y>=Rows) continue;
+                    if((uint)x>=Columns || (uint)y>=rows) continue;
                     ref var pixel=ref map[y*Columns+x];
                     if(pixel.b>=size*255) continue;
                     pixel=new Color(.5f+.5f*(tile.x-x-.5f),.5f+.5f*(tile.y-y-.5f),size,track);
@@ -797,7 +841,8 @@ namespace Heliopause
         void OnDisable()
         {
             tracing.Complete();
-            filmCount = sprayCount = beadCount = rayCount = shipRays = groundRays = 0;
+            filmCount = sprayCount = beadCount = fineCount = rayCount = shipRays = paneRays = groundRays = 0;
+            paneCarry = 0;
             shelter?.Clear();
             if(glass)
             {

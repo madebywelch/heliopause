@@ -141,7 +141,7 @@ namespace Heliopause
         static string QuestShortcut => KeyMap.Cap(KeyMap.Place.Everywhere,"F5");
 
         HomeSite questSite;
-        readonly System.Collections.Generic.Stack<Quest> recipes=new();
+        readonly System.Collections.Generic.Stack<(Quest quest,int first)> recipes=new();
         Quest? IngredientPlan => preview switch
         {
             Quest.Furnace=>Quest.Room,
@@ -156,10 +156,15 @@ namespace Heliopause
         {
             questSite=site;
             recipes.Clear();
-            preview=game.QuestPin;
-            firstStep=0;
-            questAction=false;
+            ShowQuest(game.QuestPin);
             game.QuestResultUntil=0;
+        }
+
+        void ShowQuest(Quest quest,int first=-1)
+        {
+            preview=quest;
+            firstStep=first; // Resolve a fresh entry once, after measuring wrapped rows.
+            questAction=false;
         }
 
         void PinPreview()
@@ -176,17 +181,15 @@ namespace Heliopause
         {
             if(step==MenuStep.NextPage && IngredientPlan is Quest earlier)
             {
-                recipes.Push(preview);
-                preview=earlier;
-                questAction=false;
-                firstStep=0;
+                recipes.Push((preview,firstStep));
+                ShowQuest(earlier);
                 return false;
             }
             if(step==MenuStep.Back && !questAction)
             {
                 if(recipes.Count==0) return true;
-                preview=recipes.Pop();
-                firstStep=0;
+                var parent=recipes.Pop();
+                ShowQuest(parent.quest,parent.first);
                 return false;
             }
             if(step is MenuStep.Back or MenuStep.Less) questAction=false;
@@ -197,14 +200,15 @@ namespace Heliopause
                 else questAction=true;
             }
             int move=step==MenuStep.Down?1:step==MenuStep.Up?-1:0;
+            if(move==0) return false;
             if(questAction) firstStep=Mathf.Clamp(firstStep+move,0,lastStep);
-            else if(move!=0)
+            else
             {
                 recipes.Clear();
                 var order=QuestBits.Order;
                 do preview=order[(System.Array.IndexOf(order,preview)+move+order.Length)%order.Length];
                 while(!Offered(preview));
-                firstStep=0;
+                ShowQuest(preview);
             }
             return false;
         }
@@ -451,6 +455,15 @@ namespace Heliopause
             return y-box.y;
         }
 
+        static readonly Rect QuestListPane=new(0,0,618,732),QuestDetailPane=new(638,0,618,732);
+
+        internal bool QuestWheel(Vector2 pointer,float delta)
+        {
+            if(delta==0 || !QuestDetailPane.Contains(pointer)) return false;
+            firstStep=Mathf.Clamp(firstStep+(delta>0?1:-1),0,lastStep);
+            return true;
+        }
+
         void DrawQuests()
         {
             face??=new GUIStyle(GUI.skin.label);
@@ -461,8 +474,9 @@ namespace Heliopause
             float w=Screen.width/scale,h=Screen.height/scale;
             Fill(0,0,w,h,CabinLight.Alpha(Inset,.58f));
             GUI.BeginGroup(new Rect((w-1256)/2,(WindowHeight/scale-732)/2,1256,732));
-            KitFrame(new Rect(0,0,618,732));
-            KitFrame(new Rect(638,0,618,732));
+            KitFrame(QuestListPane);
+            KitFrame(QuestDetailPane);
+            Plate(questAction?QuestDetailPane:QuestListPane,Brass,12,2);
             Text(25,24,"Quests",25,Ivory,150);
             int count=0,index=0;
             int pitch=566/QuestCount;
@@ -485,9 +499,7 @@ namespace Heliopause
                 if(GUI.Button(row,GUIContent.none,GUIStyle.none))
                 {
                     recipes.Clear();
-                    preview=quest;
-                    firstStep=0;
-                    questAction=false;
+                    ShowQuest(quest,selected?firstStep:-1);
                 }
             }
             Plain(143,29,$"{count} of {QuestCount} done",15,water,120,TextAnchor.MiddleRight);
@@ -545,29 +557,35 @@ namespace Heliopause
                 heights[i]=QuestLines(new Rect(0,0,526,0),plan.Steps[i],15,Ivory,false)+11;
                 total+=heights[i];
             }
+            const float bottom=536;
+            float heading=y-37;
             lastStep=0;
-            while(total>535-y && lastStep<steps-1) total-=heights[lastStep++];
-            firstStep=Mathf.Clamp(firstStep,0,lastStep);
+            while(total>bottom-y && lastStep<steps-1) total-=heights[lastStep++];
+            if(firstStep<0)
+            {
+                firstStep=0;
+                if(!done) while(firstStep<lastStep && plan.Checked(firstStep)) firstStep++;
+            }
+            firstStep=Mathf.Min(firstStep,lastStep);
             if(lastStep>0)
             {
                 var e=Event.current;
-                if(e.type==EventType.ScrollWheel)
-                {
-                    firstStep=Mathf.Clamp(firstStep+(e.delta.y>0?1:-1),0,lastStep);
-                    e.Use();
-                }
-                if(KitButton(new Rect(1020,y-37,100,34),"Previous",focus:false)) firstStep=Mathf.Max(0,firstStep-1);
-                if(KitButton(new Rect(1130,y-37,100,34),"Next",focus:false)) firstStep=Mathf.Min(lastStep,firstStep+1);
-                Text(920,y-34,$"{firstStep+1} / {steps}",14,SteelText,90,true);
+                if(e.type==EventType.ScrollWheel && QuestWheel(e.mousePosition,e.delta.y)) e.Use();
+                if(KitButton(new Rect(1020,heading,100,34),"Previous",focus:false)) firstStep=Mathf.Max(0,firstStep-1);
+                if(KitButton(new Rect(1130,heading,100,34),"Next",focus:false)) firstStep=Mathf.Min(lastStep,firstStep+1);
             }
-            for(int i=firstStep;i<steps && y+heights[i]<=536;i++)
+            int end=firstStep;
+            while(end<steps && y+heights[end]<=bottom)
             {
+                int i=end++;
                 Fill(664,y,566,1,Lip);
                 if(plan.Checked(i)) QuestSign(680,y+12,true);
                 else Text(664,y+1,$"{i+1:00}",14,water,36);
                 QuestLines(new Rect(704,y,526,0),plan.Steps[i],15,Ivory);
                 y+=heights[i];
             }
+            if(lastStep>0)
+                Text(890,heading+3,$"{firstStep+1}–{end} / {steps}",14,questAction?Brass:SteelText,120,true);
             KitCard(new Rect(664,544,566,98),Lip);
             QuestSign(687,570,done);
             string summary=!done?plan.Current:game.CrewQuest(preview) && preview!=Quest.Copper?"Your crew has done this.":

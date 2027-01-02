@@ -1,11 +1,13 @@
 //! Feed and download requests. https only, no cookies, no accounts, the certificates of the system.
 //! Windows asks through WinHTTP, which knows the proxy of the computer. The Mac asks through ureq.
 use crate::{feed::*, trouble::{Kind, Trouble}};
-use std::{io::{self, Read}, sync::{Arc, Mutex}, time::Duration};
+use std::{io::{self, Read}, sync::{Arc, Mutex}, time::{Duration, Instant}};
 
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(not(windows), path = "mac.rs")]
 mod line;
+mod kept;
+use kept::{Claim, Kept, Key, Source};
 
 #[derive(Clone)]
 pub struct Net {
@@ -14,6 +16,7 @@ pub struct Net {
     homes: Vec<String>,
     /// Where everything else lies.
     base: Arc<Mutex<String>>,
+    kept: Arc<Kept>,
 }
 
 /// What the other side said before the first byte.
@@ -40,15 +43,16 @@ impl Net {
     pub fn new(homes: &str) -> Result<Net, Trouble> {
         let homes = homes.split_whitespace().map(address).collect::<Result<Vec<_>, _>>()?;
         let base = homes.first().cloned().ok_or_else(|| Trouble::new(Kind::Other, "there is no address for the feed"))?;
-        Ok(Net { line: line::Line::new(homes.iter().any(|h| h.starts_with("http://")))?, homes, base: Arc::new(Mutex::new(base)) })
+        Ok(Net { line: line::Line::new(homes.iter().any(|h| h.starts_with("http://")))?, homes, base: Arc::new(Mutex::new(base)), kept: Default::default() })
     }
     /// The feed says that everything lies somewhere else.
     pub fn go(&self, place: &str) -> Result<(), Trouble> { *self.base.lock().unwrap() = address(place)?; Ok(()) }
 
+    fn base(&self) -> String { self.base.lock().unwrap().clone() }
+
     /// `again` counts tries after damaged data. It changes the address, so that no cache on the way answers with the same bytes.
-    fn ask(&self, name: &str, extra: (&str, &str), again: u32, patience: Duration) -> Result<(Head, impl Read), Trouble> {
+    fn ask(&self, base: &str, name: &str, extra: (&str, &str), again: u32, patience: Duration) -> Result<(Head, impl Read), Trouble> {
         let again = if again > 0 { format!("?again={again}") } else { String::new() };
-        let base = self.base.lock().unwrap().clone();
         let (head, body) = self.line.get(&format!("{base}/{name}{again}"), &[("Accept-Encoding", "identity"), extra], patience)?;
         let said = format!("{name}: status {} {}", head.status, head.kind);
         match head.status {
@@ -60,21 +64,38 @@ impl Net {
         }
     }
 
-    /// Part of a pack. A host that does not know ranges sends the whole pack, then the front is read past.
+    /// Part of a pack. A host that does not know ranges sends the whole pack, then the front is read past and the pack is
+    /// kept for the next parts. A try after damaged data always asks the host.
     pub fn part(&self, pack: &Pack, from: u64, to: u64, again: u32, patience: Duration) -> Result<impl Read, Trouble> {
-        let (head, mut body) = self.ask(&pack.name, ("Range", &format!("bytes={from}-{}", to - 1)), again, patience)?;
-        let fits = match head.status {
-            206 => head.range.is_none_or(|r| r == format!("bytes {from}-{}/{}", to - 1, pack.bytes)),
-            _ => head.length.is_none_or(|n| n == pack.bytes),
-        };
-        if !fits { return Err(Trouble::spoiled(format!("{}: another part or size than asked for", pack.name))); }
-        if head.status == 200 { io::copy(&mut (&mut body).take(from), &mut io::sink()).map_err(broke)?; }
-        Ok(Part { body, left: to - from })
+        let key = Key { base: self.base(), name: pack.name.clone(), bytes: pack.bytes };
+        let end = Instant::now() + patience;
+        if again > 0 { self.kept.forget(&key); }
+        loop {
+            if let Some(whole) = (again == 0 && to <= pack.bytes).then(|| self.kept.find(&key, end)).flatten() {
+                return Ok(Part { body: Source::Kept(whole, from as usize), left: to - from });
+            }
+            let (head, body) = self.ask(&key.base, &pack.name, ("Range", &format!("bytes={from}-{}", to - 1)), again, patience)?;
+            let fits = match head.status {
+                206 => head.range.is_none_or(|r| r == format!("bytes {from}-{}/{}", to - 1, pack.bytes)),
+                _ => head.length.is_none_or(|n| n == pack.bytes),
+            };
+            if !fits { return Err(Trouble::spoiled(format!("{}: another part or size than asked for", pack.name))); }
+            let mut body = if head.status == 200 {
+                match self.kept.claim(&key, patience) {
+                    Claim::Mine(fill) => Source::Fill(body, Some(fill)),
+                    // Another line was first. Its pack will do, unless it takes too long.
+                    Claim::Theirs if again == 0 && Instant::now() < end => continue,
+                    Claim::Theirs | Claim::NoRoom => Source::Line(body),
+                }
+            } else { Source::Line(body) };
+            if head.status == 200 { io::copy(&mut (&mut body).take(from), &mut io::sink()).map_err(broke)?; }
+            return Ok(Part { body, left: to - from });
+        }
     }
 
     pub fn whole(&self, name: &str, limit: u64, again: u32, patience: Duration) -> Result<Vec<u8>, Trouble> {
         let mut out = Vec::new();
-        self.ask(name, ("Cache-Control", "no-cache"), again, patience)?.1.take(limit + 1).read_to_end(&mut out).map_err(broke)?;
+        self.ask(&self.base(), name, ("Cache-Control", "no-cache"), again, patience)?.1.take(limit + 1).read_to_end(&mut out).map_err(broke)?;
         if out.len() as u64 > limit { return Err(Trouble::new(Kind::NoAnswer, format!("{name} is larger than allowed"))); }
         Ok(out)
     }
@@ -100,7 +121,7 @@ impl Net {
 }
 
 /// Exactly the bytes that were asked for. The end of the answer is read as well, only then the line can be used again.
-struct Part<R> { body: R, left: u64 }
+struct Part<R: Read> { body: Source<R>, left: u64 }
 impl<R: Read> Read for Part<R> {
     fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
         if self.left == 0 || into.is_empty() { return Ok(0); }
@@ -111,6 +132,8 @@ impl<R: Read> Read for Part<R> {
         Ok(n)
     }
 }
+
+impl<R: Read> Drop for Part<R> { fn drop(&mut self) { if self.left == 0 { self.body.finish(); } } }
 
 /// A line that broke while something came through.
 pub fn broke(error: io::Error) -> Trouble { Trouble::new(Kind::NoAnswer, error) }

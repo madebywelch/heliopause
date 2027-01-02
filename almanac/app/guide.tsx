@@ -36,15 +36,29 @@ function Install() {
         <li>
           <h3>{windowsAndLinux ? "Open the Windows installer" : "Open the file"}</h3>
           <p>
-            In your Downloads folder, double-click <b>HeliopauseSetup.exe</b>.
+            Check your browser’s downloads for <b>HeliopauseSetup.exe</b> from{" "}
+            <b>dl.playheliopause.com</b>. If both match, double-click the file in Downloads.
+          </p>
+          <p>
+            If “Windows protected your PC” says the app is unrecognized, choose <b>More info</b>.
+            The launcher is unsigned. Choose <b>Run anyway</b> only if you trust the download. If
+            Windows reports a threat or blocks the app, stop and leave protection on.
           </p>
         </li>
         <li>
           <h3>Install and play</h3>
           <p>
-            Click <b>Install</b>. When the download finishes, click <b>Play</b> to fly as a guest.
-            To use your reserved pilot name, choose <b>Sign in</b> before you play. The first start
-            takes longer than later ones.
+            Check the download size and choose <b>Install</b>. At “Ready to play”, choose{" "}
+            <b>Play</b> to fly as a guest. To use your reserved pilot name, choose <b>Sign in</b>{" "}
+            before you play. The first start takes longer than later ones.
+          </p>
+          <p>
+            Next time, open <b>Heliopause</b> from the Start menu to check for updates. Downloads
+            pause while you play and resume when you quit. If you chose <b>Pause</b>, choose{" "}
+            <b>Resume</b> in the launcher.
+          </p>
+          <p>
+            Choose <b>Make a report</b> to save a ZIP on your desktop. Review it before sharing.
           </p>
         </li>
       </ol>

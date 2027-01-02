@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Unity.Mathematics;
 using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
@@ -176,6 +177,7 @@ namespace Heliopause
         struct Lump
         {
             internal Vector3 From;
+            internal double3? Cut;
             internal ItemStack What;
             internal string Box;
             internal Vector3? Fixed;
@@ -183,7 +185,7 @@ namespace Heliopause
             internal bool Caught, Tipped;
         }
         readonly Expedition game;
-        readonly Queue<(ItemStack,bool)> coming=new();
+        readonly Queue<(ItemStack what,bool caught,double3? cut)> coming=new();
         readonly List<Lump> flying=new();
         float beat;
         const float Lift=.32f, Return=.34f;
@@ -204,19 +206,19 @@ namespace Heliopause
         internal void Pending(List<ItemStack> into)
         {
             foreach(var f in flying) if(f.Fixed==null) into.Add(f.What);
-            foreach(var (what,_) in coming) into.Add(what);
+            foreach(var next in coming) into.Add(next.what);
         }
 
-        internal bool Offer(in ItemStack lump,bool caught=false)
+        internal bool Offer(in ItemStack lump,bool caught=false,double3? cut=null)
         {
             if(coming.Count>=Waiting) return false;
-            coming.Enqueue((lump,caught));
+            coming.Enqueue((lump,caught,cut));
             return true;
         }
 
         // RoomForBlock was checked before asking the host. Another receipt
         // can fill the queue before this already collected stone comes back.
-        internal void CatchBlock(in ItemStack lump) => coming.Enqueue((lump,true));
+        internal void CatchBlock(in ItemStack lump,double3 cut) => coming.Enqueue((lump,true,cut));
 
         // The nearest box of ours with room, on the ground or strapped to a vehicle that stands here.
         Shipment Near(Vector3 at,Func<Shipment,bool> fit,float reach=Reach)
@@ -244,7 +246,10 @@ namespace Heliopause
             return true;
         }
 
-        Shipment Destination(Tool item) => Near(game.Cutter.Contact,job=>job.FitsLump(item));
+        // Reproject the rock after a shift of the scene origin. A receipt with
+        // no matching stroke can still pay the pack, but cannot pick a box.
+        Shipment Destination(Tool item,double3? cut) =>
+            cut.HasValue ? Near(game.Cutter.Seen(cut.Value),job=>job.FitsLump(item)) : null;
 
         internal const string NoRoomWarning="Ore lost. Free a slot in your pack.";
         void NoRoom()
@@ -268,13 +273,13 @@ namespace Heliopause
             if(coming.Count>0 && beat<=0)
             {
                 beat+=Beat;
-                var (what,caught)=coming.Dequeue();
-                var from=game.Cutter.Contact;
+                var (what,caught,cut)=coming.Dequeue();
                 // Span is shorter than Beat. Each lump gets its own turn, even
                 // if the previous ore could not fit a different started stack.
-                var box=Destination(what.Item);
+                var box=Destination(what.Item,cut);
                 if(box==null && game.Pack.Store.Room(what.Item)<0) NoRoom();
-                else Throw(from,what,box?.Id,null,Span,caught);
+                else flying.Add(new Lump { Cut=cut, Caught=caught || !cut.HasValue, What=what,
+                    Box=box?.Id, Span=Span, Spin=UnityEngine.Random.Range(-1f,1f) });
             }
             for(int i=flying.Count-1;i>=0;i--)
             {
@@ -291,8 +296,8 @@ namespace Heliopause
             Draw();
         }
 
-        void Throw(Vector3 from,in ItemStack what,string box,Vector3? to,float span,bool caught=false) =>
-            flying.Add(new Lump { Caught=caught, From=from, What=what, Box=box, Fixed=to, Span=span, Spin=UnityEngine.Random.Range(-1f,1f) });
+        void Throw(Vector3 from,in ItemStack what,string box,Vector3? to,float span) =>
+            flying.Add(new Lump { From=from, What=what, Box=box, Fixed=to, Span=span, Spin=UnityEngine.Random.Range(-1f,1f) });
 
         // Carry supplies the same handle pose for the glove and the box, before wall clearance.
         internal void Tip(Shipment job,Transform cargo,ref Vector3 grip,ref Quaternion attitude)
@@ -326,28 +331,34 @@ namespace Heliopause
             }
         }
 
-        Shipment Find(string id)
+        Shipment Find(in Lump f)
         {
-            for(int i=0;id!=null && i<game.Manifest.Capacity;i++) if(game.Manifest[i]?.Id==id) return game.Manifest[i];
+            if(f.Box==null || !f.Cut.HasValue || game.Crew?.Visiting==true) return null;
+            for(int i=0;i<game.Manifest.Capacity;i++)
+            {
+                var box=game.Manifest[i];
+                if(box?.Id!=f.Box) continue;
+                return Place(box,out var pose) && (pose.position-game.Cutter.Seen(f.Cut.Value)).sqrMagnitude<Reach*Reach ? box : null;
+            }
             return null;
         }
 
         void Land(in Lump f)
         {
             if(f.Fixed!=null) { Knock(f.Fixed.Value); return; }
-            if(!Credit(f.What,Find(f.Box),out var stored)) return;
+            if(!Credit(f.What,f.Cut,Find(f),out var stored)) return;
             if(stored!=null) Knock(End(stored));
             else if(game.sounds) game.sounds.OreLanded();
         }
 
         // Credit only a successful landing, including a fallback from a moved box.
-        bool Credit(in ItemStack what,Shipment box,out Shipment stored)
+        bool Credit(in ItemStack what,double3? cut,Shipment box,out Shipment stored)
         {
             stored=box!=null && box.Take(what)>0?box:null;
             if(stored==null && !game.Pack.Store.Add(what,Inventory.BeltSize))
             {
                 // The last slot may have gone while this lump was in the air.
-                box=Destination(what.Item);
+                box=Destination(what.Item,cut);
                 if(box==null || box.Take(what)==0) { NoRoom(); return false; }
                 stored=box;
             }
@@ -366,12 +377,12 @@ namespace Heliopause
                 var f=flying[i];
                 if(f.Fixed!=null) { i++; continue; }
                 flying.RemoveAt(i);
-                lost |= !Credit(f.What,Find(f.Box),out _);
+                lost |= !Credit(f.What,f.Cut,Find(f),out _);
             }
             while(coming.Count>0)
             {
-                var (what,_)=coming.Dequeue();
-                lost |= !Credit(what,Destination(what.Item),out _);
+                var (what,_,cut)=coming.Dequeue();
+                lost |= !Credit(what,cut,Destination(what.Item,cut),out _);
             }
             if(lost) NoRoom();
         }
@@ -394,10 +405,11 @@ namespace Heliopause
                 if(!mesh) continue;
                 float t=f.Age/f.Span;
                 var up=game.transform.up;
-                var end=f.Fixed??End(Find(f.Box));
-                var arc=f.Tipped ? Mathf.Clamp(Vector3.Dot(f.From-end,up),0,.45f)*t*(1-t) :
-                    4*t*(1-t)*(.25f+.12f*(end-f.From).magnitude);
-                var at=Vector3.Lerp(f.From,end,t)+up*arc;
+                var end=f.Fixed??End(Find(f));
+                var from=f.Cut.HasValue?game.Cutter.Seen(f.Cut.Value):f.From;
+                var arc=f.Tipped ? Mathf.Clamp(Vector3.Dot(from-end,up),0,.45f)*t*(1-t) :
+                    4*t*(1-t)*(.25f+.12f*(end-from).magnitude);
+                var at=Vector3.Lerp(from,end,t)+up*arc;
                 var pose=Matrix4x4.TRS(at,Quaternion.Euler(360*f.Spin*t+90*f.Spin,500*t*f.Spin,200*t),Vector3.one*((f.Tipped ? .38f : .7f)+.15f*f.Spin));
                 for(int i=0;i<finish.Length;i++) Graphics.RenderMesh(new RenderParams(finish[i]) { shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows=true },mesh,i,pose);
             }
@@ -434,7 +446,7 @@ namespace Heliopause
             voice.transform.position=at;
             voice.spatialBlend=1;
             voice.pitch=UnityEngine.Random.Range(.9f,1.1f);
-            voice.Strike(knocks[UnityEngine.Random.Range(0,knocks.Length)],.4f*game.Settings.cues);
+            voice.Strike(knocks[UnityEngine.Random.Range(0,knocks.Length)],.4f*game.Settings.steps);
         }
 
         internal void Forget() { coming.Clear(); flying.Clear(); tipping=null; caseInHand=null; beat=0; }

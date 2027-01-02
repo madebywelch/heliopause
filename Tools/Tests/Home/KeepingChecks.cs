@@ -10,7 +10,7 @@ namespace Heliopause
     // read, friends, walls against furniture, and players who look for a gain.
     public static partial class HomeChecks
     {
-        static void Keeping() => All(Ground,DigUnderFloor,OldPit,Unread,Friends,Furniture,Shelves,Charges,Racks,Press,Rotors,Fence,Colours,Mending);
+        static void Keeping() => All(Ground,DigUnderFloor,OldPit,Unread,Friends,Furniture,Shelves,Charges,Racks,HandPacking,Press,Rotors,Fence,Colours,Mending);
 
         static HomeLedger Built(Hill hill,out HomeSite site,int w=2,int d=2)
         {
@@ -364,6 +364,81 @@ namespace Heliopause
             Check(ledger.Visitors["ab"]==440,"what a friend had left in the ship is remembered with the world");
         }
 
+        static void HandPacking()
+        {
+            var kit=new Inventory();
+            var pack=kit.Store;
+            pack.Clear();
+            float soil=0;
+            kit.Packing.Running=true;
+            kit.PackSoil(ref soil,150);
+            Check(pack.Empty && !kit.Packing.Running,"no soil makes no blocks");
+            GroundTool.Bank(ref soil,new GroundJudge.Yield { soil=.1f });
+            float dug=soil;
+            pack.Open=0;
+            kit.Packing.Running=true;
+            kit.PackSoil(ref soil,150);
+            Check(pack.Empty && soil==dug && !kit.Packing.Running,"no free slot takes no soil");
+            pack.Open=uint.MaxValue;
+            kit.Packing.Running=true;
+            kit.PackSoil(ref soil,75);
+            kit.Packing.Stop();
+            kit.PackSoil(ref soil,75);
+            Check(pack.Empty && soil==dug && kit.Packing.Seconds==0,"stop halfway keeps the whole load");
+
+            var save=new JourneyRecord { Version=JourneyRecord.Schema, Credits=120, LooseSoil=soil };
+            kit.Packing.Running=true;
+            kit.PackSoil(ref soil,75);
+            kit.Capture(save);
+            save=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(save));
+            kit.Restore(save);
+            soil=save.LooseSoil;
+            Check(kit.Packing.Seconds==75 && kit.Packing.Running && soil==dug && HomeLedger.Carried(pack)==0,
+                "Continue halfway has neither paid nor collected");
+            kit.PackSoil(ref soil,75);
+            Check(HomeLedger.Carried(pack)==30 && Close(soil,dug-SoilPacking.Soil,1e-6),"Continue pays once");
+
+            var book=new CrewGroundBook();
+            book.Admit(Convert.ToBase64String(new byte[32]),1);
+            book.For(1).Hopper=dug;
+            var guest=new Inventory();
+            guest.Store.Clear();
+            guest.Packing.Running=true;
+            Check(!guest.Packing.Advance(75,dug,guest.Store),"no request before a guest finishes");
+            var checkpoint=new JourneyRecord();
+            guest.Capture(checkpoint);
+            book=CrewGroundBook.Restore(book.Hashes.ToArray(),book.Capture());
+            guest.Restore(checkpoint);
+            Check(guest.Packing.Advance(75,book.For(1).Available,guest.Store) && book.For(1).Available==dug &&
+                HomeLedger.Carried(guest.Store)==0,"a guest leaving halfway keeps the soil and the work");
+            var slip=CrewTerrain.PackAward(book,1,1,1);
+            book=CrewGroundBook.Restore(book.Hashes.ToArray(),book.Capture());
+            Check(slip!=null && book.For(1).Owed.Count==1 && Close(book.For(1).Available,soil,1e-6) &&
+                book.Save(1,1) && book.Save(1,1) && book.For(1).Owed.Count==0,"one crate survives a lost reply and settles once");
+
+            var hill=new Hill();
+            var ledger=Built(hill,out var site);
+            ledger.Provision(0,0);
+            site.Stock=0;
+            var press=Print.Table[Print.SavedRow(256+(byte)HomeKind.Press)-1];
+            for(int i=1;i<4;i++) kit.PackSoil(ref soil,150);
+            Check(HomeLedger.Carried(pack)==120 && press.Blocks==100 && Close(dug-soil,4*SoilPacking.Soil,1e-6),
+                "ten minutes from zero blocks buys the press");
+            foreach(var (what,count) in press.Cost) pack.Put(Stuff.Item(what),count,-1);
+            Crafting.SpendBlocks(ledger,0,pack,press.Blocks);
+            foreach(var (what,count) in press.Cost)
+                for(int i=0;i<count;i++) Quiet(pack.Take(Stuff.Item(what)),"pay printer bars");
+            pack.Slots[0]=press.Thing;
+            var spot=new HomeFitting { Kind=HomeKind.Press, Mount=HomeMount.Ground };
+            spot.Set(new Vector3(-6,-.4f,0),0);
+            var place=new HomeEdit { Action=HomeAction.Unpack, Kind=spot.Kind, Spot=spot, Site=site.Id, Revision=site.Revision };
+            Check(ledger.Commit(place,hill,out _,pack)==HomeRefusal.None && ledger.Stock(0)==20 && HomeLedger.Carried(pack)==0 &&
+                save.Credits==120,"place the printed press with the change and credits intact");
+            site.Power.Step(15,3,0,HomePower.Idle(site));
+            HomeLedger.Yield(site);
+            Check(site.Stock==30,"spare power makes a crate in fifteen seconds");
+        }
+
         static void Press()
         {
             var hill=new Hill();
@@ -381,9 +456,10 @@ namespace Heliopause
             Hour(0,0);
             Check(site.Stock==0 && site.Power.Now.Press==0 && Close(site.Power.Of(bank),11.75,1e-6),"it never runs on a battery");
             Hour(.6,.65);
-            Check(site.Stock is 199 or 200 && Close(site.Power.Now.Press,1,1e-6),$"one spare kilowatt makes {site.Stock} kg in an hour");
-            Hour(3,3);
-            Check(site.Stock is >=498 and <=500,"and one and a half is all it takes");
+            Check(site.Stock is 4799 or 4800 && Close(site.Power.Now.Press,1,1e-6),$"one spare kilowatt makes {site.Stock} kg in an hour");
+            site.Stock=0;
+            for(int i=0;i<10;i++) { site.Power.Step(60,3,3,load); HomeLedger.Yield(site); }
+            Check(site.Stock is >=1199 and <=1201,"and one and a half is all it takes");
             site.Power.Set(bank,true,1);
             int stock=site.Stock;
             for(int i=0;i<30;i++) { site.Power.Step(60,2,0,load); HomeLedger.Yield(site); }

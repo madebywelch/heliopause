@@ -10,10 +10,12 @@ export default {
   keywords: ["worlds", "planets", "ice planet", "snow planet"],
   order: 3,
   since: "0008",
-  changed: "0394",
+  changed: "0552",
   related: ["freight", "dray", "system", "rime", "vesper", "ochre"],
   summary: "Lumen is the largest planet and the farthest from the star.",
-  action: "Fly along the edge of the snow with the Wildlife scanner on to find its herds.",
+  // Runtime/Hands.cs (ScanMode, Pulse), HelmLook.cs, Expedition.cs.
+  action:
+    "Fly along the snow line. At the helm, press N to switch from Ore to Wildlife, then Tab to scan for herds.",
   facts: facts("lumen"),
   hero: { src: "/lumen-herd.webp", alt: "Shaggy Lowmanes graze on a snowy slope on Lumen." },
   sections: [
@@ -69,8 +71,10 @@ export default {
       },
     },
     {
+      // Runtime/SolarSystem.cs (DayOf), OutsideAir.cs (OffworldLeast), WorldAtmosphere.cs (Pressure), Squall.cs (DensityFor).
+      // Shore/Regional.hlsl (LumenRipple), BasaltFrag.hlsl, Runtime/Weather.cs (Snow.Veil).
       heading: "Six days of dark",
-      body: "The night lasts 154 hours. The air is good to breathe up to about 1,800 m, so the danger is the cold: toward the poles it falls to −35 °C, below what a field suit takes for long. A squall brings a blizzard with less than 100 m of sight. Then adult Lowmanes close a ring around their calves.",
+      body: "Night lasts about 154 hours. With your visor open, you can breathe up to about 1,800 m in clear weather or 1,400 m in a strong storm. Wear a deep cold suit near the poles.\nLook for long wind ripples across the open snow. In a blizzard you can lose sight of your ship. Watch for adult Lowmanes forming a ring around their calves.",
       picture: {
         src: "/lumen-ring.webp",
         alt: "Seen from above, adult Lowmanes stand in a ring around a calf in the snow.",

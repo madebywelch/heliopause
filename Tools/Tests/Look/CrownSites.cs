@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Mathematics;
 using UnityEngine;
 using static Heliopause.OceanWorld;
 
@@ -7,6 +9,47 @@ namespace Heliopause
 {
     public sealed partial class FloraField
     {
+        // Replay the loaded stand in a scratch ring. Change only one crown
+        // upwind of an empty site across a patch boundary.
+        internal void CompareLee(double east,double north)
+        {
+            var layer=layers[0];
+            int rows=layer.rows;
+            int left=Slot(((int)Math.Floor(east/layer.side)-layer.width/2)*rows);
+            int bottom=Slot(((int)Math.Floor(north/layer.side)-layer.width/2)*rows);
+            int source=-1,target=-1;
+            for(int j=2;j<span-2;j++)
+            for(int i=rows;i<span-rows;i+=rows)
+            {
+                int row=Slot(bottom+j)*span;
+                int from=row+Slot(left+i-1), to=row+Slot(left+i);
+                if(bulk[to]==0 && bulk[from]>0 && (source<0 || bulk[from]>bulk[source]))
+                    (source,target)=(from,to);
+            }
+            if(source<0) { Debug.LogWarning("LOOK LEE no open seam"); return; }
+            using var sites=new NativeArray<byte>(bulk,Allocator.Temp);
+            using var window=new NativeArray<float>(bulk.Length,Allocator.Temp);
+            using var wake=new NativeArray<float>(bulk.Length,Allocator.Temp);
+            using var pixels=new NativeArray<byte>(bulk.Length,Allocator.Temp);
+            var sample=new Shelter {
+                standing=sites,window=window,lee=wake,texels=pixels,span=span,
+                origin=new int2(left,bottom),cell=layer.side/(float)rows
+            };
+            float ReadWake(byte crown,float seconds=0,int direction=1)
+            {
+                sample.standing[source]=crown;
+                sample.way=new float2(direction,0);
+                sample.ease=seconds==0?1:1-Mathf.Exp(-seconds/1.2f);
+                sample.Execute();
+                return wake[target];
+            }
+            byte Size(string name) => CrownBulk(Array.Find(FloraGeometry.Trees,t=>t.Name==name),.65f);
+            float gap=ReadWake(0), shrub=ReadWake(Size("Rushbrush")), broad=ReadWake(Size("Sunroof"));
+            float before=ReadWake(bulk[source]), early=ReadWake(0,1f/3), after=ReadWake(0,17f/3);
+            float reverse=ReadWake(bulk[source],0,-1), reverseGap=ReadWake(0,0,-1);
+            Debug.Log(FormattableString.Invariant($"LOOK LEE seam {source} to {target}, scale .65 gap {gap:F4} Rushbrush {shrub:F4} Sunroof {broad:F4}, actual crown removed at 0, 1/3, 6 s {before:F4} -> {early:F4} -> {after:F4}, reversed with/without {reverse:F4}/{reverseGap:F4}"));
+        }
+
         // A static survey for the picture only. Use Grow's cell, thinning and
         // size draws. No play history (damage, fallen trees or regrowth).
         internal void CrownSites(int i,int j,int species,Action<double,double,float,int,float,uint> add)
