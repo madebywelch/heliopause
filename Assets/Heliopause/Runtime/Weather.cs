@@ -306,10 +306,12 @@ namespace Heliopause
             float datum = height + OpenOcean.Draft - waterline;
             // Lower the contact plane in dry excavations without moving the
             // spherical sea behind the waves or changing the eye height for haze.
-            float seaDistance = !dry && game.WaterSite && height < 9 ? height + OpenOcean.Draft - game.Local.WaveHeight : datum;
-            float contact = dry ? 100 + OpenOcean.Draft - Mathf.Min(0, observer.y) : seaDistance;
+            float surfaceDistance = !dry && game.WaterSite && height < 9 ? height + OpenOcean.Draft - game.Local.WaveHeight : datum;
+            float contact = dry ? 100 + OpenOcean.Draft - Mathf.Min(0, observer.y) : surfaceDistance;
             Shader.SetGlobalVector("_WaterPlane", new Vector4(up.x, up.y, up.z, contact));
-            Shader.SetGlobalFloat("_SeaDistance", seaDistance);
+            // Highland clips distant ground behind the spherical sea. Raising
+            // that sphere to the local river hides the whole valley downstream.
+            Shader.SetGlobalFloat("_SeaDistance", waterline > 0 ? height + OpenOcean.Draft : surfaceDistance);
             Shader.SetGlobalVector("_SnowPlane", new Vector4(up.x, up.y, up.z, datum));
 
             LightSky(game,air,column,inverse,eyeAltitude,space,dust);

@@ -550,6 +550,22 @@ namespace Heliopause
         // original order across decks for drawing, physics and journeys.
         readonly Dictionary<int,List<FoamClump>> decks=new();
         internal IReadOnlyList<FoamClump> OnDeck(int ship) => decks.GetValueOrDefault(ship);
+
+        // Crew poses the exterior copy after Age. Follow its actual door this frame,
+        // keeping both faces of the repair in their shut-door coordinates.
+        internal void CarryDoorSeals(int peer,ShipRig rig,ShipType type)
+        {
+            int ship=peer==game.Crew.LocalPeer ? FoamClump.Mine : peer;
+            if(!decks.TryGetValue(ship,out var yard)) return;
+            Transform leaf=null;
+            foreach(var c in yard)
+            {
+                if(!c.Seal.Any || c.Seal.Hole.Hatch || !type.Walls.OnLeaf(c.Seal.Hole.Point)) continue;
+                leaf??=rig.Body(rig.Plan.Door(type.Air.Leaf(ShipAir.Control.Hatch)).body);
+                c.FollowLeaf(leaf);
+            }
+        }
+
         List<FoamClump> DeckList(int ship)
         {
             if(!decks.TryGetValue(ship,out var list)) decks.Add(ship,list=new());
@@ -997,15 +1013,24 @@ namespace Heliopause
         // ------------------------------------------------------------------- saves
 
         // 1 had no marks in the foam and no store of it.
-        const byte Format=3;
+        // 4 widens only the count. Keep writing 3 when all records fit in a byte.
+        const byte WideCount=4;
         internal string Capture()
         {
             using var bytes=new MemoryStream();
             using var w=new BinaryWriter(bytes);
-            w.Write(Format);
             var kept=clumps.FindAll(c=>(c.Ship is FoamClump.Mine or FoamClump.Planet) && (c.Foamy || c.Seal.Any));
-            int count=Min(255,kept.Count);
-            w.Write((byte)count);
+            int count=kept.Count;
+            if(count<=byte.MaxValue)
+            {
+                w.Write((byte)3);
+                w.Write((byte)count);
+            }
+            else
+            {
+                w.Write(WideCount);
+                w.Write(count);
+            }
             bool coloured=false;
             for(int i=0;i<count;i++)
             {
@@ -1032,8 +1057,10 @@ namespace Heliopause
             {
                 using var r=new BinaryReader(new MemoryStream(Convert.FromBase64String(saved)));
                 int format=r.ReadByte();
-                if(format is <1 or >Format) return;
-                for(int n=r.ReadByte();n>0;n--)
+                if(format is <1 or >WideCount) return;
+                int count=format>=WideCount ? r.ReadInt32() : r.ReadByte();
+                if(count<0) return;
+                for(int n=count;n>0;n--)
                 {
                     if(FoamClump.Read(r,format>1) is not FoamClump c) return;
                     // The hull was laid out with the hole already closed.

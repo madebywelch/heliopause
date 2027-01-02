@@ -132,11 +132,17 @@ namespace Heliopause
 
     public sealed partial class FloraField
     {
-        // Use the wettest wild meadow flower in a draining hollow. Keeping
-        // the outer two metres clear on every side leaves at least four metres
-        // between spikes even when the next patch has not grown yet.
+        // Only a local minimum among the nine patch ranks can grow a spiral.
+        // Compare coordinates even for dry or unloaded neighbours. The two
+        // metre margins then keep roots at least twelve metres apart.
         void SelectIvory(Patch patch)
         {
+            static uint Rank(int x,int z) => FloraLineage.Branch(FloraLineage.Branch(0x49564f52u,x),z);
+            uint rank=Rank(patch.x,patch.z);
+            for(int dz=-1;dz<=1;dz++)
+                for(int dx=-1;dx<=1;dx++)
+                    if((dx!=0 || dz!=0) && Rank(patch.x+dx,patch.z+dz)<=rank) return;
+
             var plants=patch.plants[..patch.count];
             int best=-1;
             float wet=.80f;

@@ -16,7 +16,7 @@ import swarm
 import tickprofile
 
 
-def instrument(runtime, profile=False, count=False):
+def instrument(runtime, profile=False, count=False, window=False):
     # Only in run.build's disposable copy. Time the work inside CrewServer.Update,
     # excluding frame pacing, logging and the independent transport worker.
     server = runtime / 'CrewServer.cs'
@@ -39,7 +39,16 @@ def instrument(runtime, profile=False, count=False):
             raise RuntimeError('CrewServer changed')
         source = source.replace(old, new)
     server.write_text(source)
-    if profile or count:
+    if window:
+        # One disposable build for both sides of the thread comparison.
+        host = runtime / 'CrewHost.cs'
+        source = host.read_text()
+        anchor = 'const int Crowd=175,Handful=4;'
+        if source.count(anchor) != 1:
+            raise RuntimeError('CrewHost thread threshold changed')
+        host.write_text(source.replace(anchor, '''const int Handful=4;
+        static readonly int Crowd=int.Parse(System.Environment.GetEnvironmentVariable("SWARM_CROWD") ?? "175");'''))
+    if profile or count or window:
         tickprofile.instrument(runtime)
     if count:
         tickprofile.count(runtime)
@@ -68,8 +77,10 @@ def stop(proc):
         proc.wait()
 
 
-def step(player, work, port, count, layout, seconds, shares_only=False, processes=1, counting=False):
+def step(player, work, port, count, layout, seconds, shares_only=False, processes=1, counting=False, threshold=None):
     directory = work / (f'{layout}-{count}' + (f'-by-{processes}' if processes > 1 else ''))
+    if threshold is not None:
+        directory = directory.with_name(f'{directory.name}-crowd-{threshold}')
     directory.mkdir()
     log = directory / 'server.log'
     ticks = directory / 'ticks.txt'
@@ -78,7 +89,7 @@ def step(player, work, port, count, layout, seconds, shares_only=False, processe
     memory = []
     try:
         server = run.launch(player, directory, directory, 'load', port, name='server',
-                            SWARM_TICKS=str(ticks))
+                            SWARM_TICKS=str(ticks), SWARM_CROWD=str(threshold or 175))
         deadline = time.monotonic()+90
         while 'Crew server listening' not in read(log):
             if server.poll() is not None or time.monotonic()>deadline:
@@ -130,13 +141,16 @@ def step(player, work, port, count, layout, seconds, shares_only=False, processe
         tickprofile.report(window, shares_only)
         if shares_only:
             return True
+    print(f'POSES {100*on_time:.2f}% on time across {len(bots)} processes', flush=True)
     values = sorted(row[1] for row in window)
     p99 = values[math.ceil(len(values)*.99)-1]
     lost = max(lost,count-min(row[2] for row in window))
     records = window[-1][3]-window[0][3]
     rss = max(kb for t,kb in memory if window[0][4]<=t<=window[-1][4])/1024
     scale = 1000*elapsed*count
-    passed = p99<16.7 and not lost and max(near,far)<=.5
+    # Swarm.Age splits by clearing. Other clearings are on Vesper, at least
+    # 4 km apart, so allow CrewInterest.Ring.Far's period plus delivery time.
+    passed = p99<16.7 and not lost and near<=.5 and far<=5+.5
     print(f'RESULT {layout} {count} {len(values)/elapsed:.2f} {statistics.mean(values):.3f} {p99:.3f} '
           f'{values[-1]:.3f} {rss:.1f} {down/scale:.2f} {up/scale:.2f} {near:.4f} {far:.4f} '
           f'{asked:g} {receipts:g} {moved:g} {records:g} {lost:g} {gap:.4f} {passed}', flush=True)
@@ -251,9 +265,32 @@ def free_port():
         return probe.getsockname()[1]
 
 
+def timing_window(player, logs, until):
+    # Allow for joining, warmup, process startup and delivery before the queue cutoff.
+    def measure(layout, count, seconds, threshold=None):
+        print(f'RUN {layout} {count} sample={seconds}s Crowd={threshold or 175}', flush=True)
+        try:
+            step(player, logs, free_port(), count, layout, seconds,
+                 processes=math.ceil(count/PER_PROCESS), threshold=threshold)
+        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+            print(f'FAILED {layout} {count}: {error}', flush=True)
+
+    measure('clusters', 300, 120)
+    for layout in ('square', 'spread'):
+        measure(layout, 25, 120)
+    for count in (100, 200):
+        if until-time.time() < 5*60:
+            print(f'Skipping remaining thread comparisons from {count}, under five minutes left', flush=True)
+            break
+        for threshold in (2, 100000):
+            measure('square', count, 30, threshold)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--window-until', type=int, metavar='UNIX_SECONDS',
+                      help='exclusive grouped and mixed profiles, then thread pairs if time remains')
     mode.add_argument('--smoke', action='store_true')
     mode.add_argument('--profile', action='store_true', help='profile only 25 mixed pilots per layout')
     mode.add_argument('--count', action='store_true',
@@ -275,6 +312,8 @@ def main():
     shares_only = shared and args.profile
     if shared and not (args.smoke or args.profile or args.count):
         parser.error('timing needs HELIOPAUSE_SHARED=0')
+    if args.window_until is not None and args.window_until <= time.time():
+        parser.error('timing window expired')
     seconds = 5 if args.smoke else 30 if args.count else 120
     print(platform.node(),platform.platform(),subprocess.check_output(['sysctl','-n','machdep.cpu.brand_string']).decode().strip(),
           'seed=151023, 60 Hz, 2 job workers each, loopback, 1:1:1, warmup 15s, sample', seconds, flush=True)
@@ -282,7 +321,7 @@ def main():
         work = Path(scratch)
         logs = Path(tempfile.mkdtemp(prefix='serverload-', dir=os.environ['OUT']))
         try:
-            player, _ = run.build(work, logs, lambda runtime: instrument(runtime, args.profile, args.count))
+            player, _ = run.build(work, logs, lambda runtime: instrument(runtime, args.profile, args.count, args.window_until is not None))
         except Exception:
             print('\n'.join(line for line in read(logs/'build.log').splitlines() if 'error CS' in line)[:3000])
             raise
@@ -299,6 +338,8 @@ def main():
         if not shares_only:
             print('RESULT layout players ticks/s mean_ms p99_ms max_ms peak_MiB down_KBps up_KBps near_s far_s '
               'asked receipts moved records lost max_send_gap_s pass', flush=True)
+        if args.window_until is not None:
+            return timing_window(player, logs, args.window_until)
         for layout in ['square','spread']:
             for count in ([10] if args.smoke else [25] if args.profile else [10,25,50,100,200,400,800]):
                 if not step(player, logs, free_port(), count, layout, seconds, shares_only):

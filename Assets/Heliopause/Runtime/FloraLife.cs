@@ -309,7 +309,8 @@ namespace Heliopause
                     plant.warmth=foliage;
                     plant.thaw=opening;
                     // Stagger the heads. The first reaches seed at .55 in Knot.
-                    plant.fruit=.32f+.22f*Hash01(plant.lineageSite^0x734b35u);
+                    // The rare ivory spiral stands in full flower, no petal spent.
+                    plant.fruit=plant.flowerForm==Knotbloom.Ivory ? .36f : .32f+.22f*Hash01(plant.lineageSite^0x734b35u);
                 }
                 else if(plant.shrub!=0)
                 {

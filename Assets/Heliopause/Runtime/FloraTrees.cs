@@ -39,10 +39,21 @@ namespace Heliopause
             // The model points along +X. Gusts move leaves, never the trunk.
             internal static Quaternion Downwind => Quaternion.LookRotation(Vector3.Cross(Squall.Flow(0),Vector3.up));
 
+            internal bool Suits(in Habitat h,bool grassyGap=false,bool drainingSlope=false,float? minWater=null,bool wetGap=false)
+            {
+                // Wooded measures the whole stand. On the finer grid, living turf
+                // at the root can reveal a sunlit gap even in a closed grove.
+                return h.Zone.Celsius>=warmth && h.Moisture>=(minWater??water) &&
+                    (h.Moisture<=wet || wetGap && h.Grass>=.5f || drainingSlope && h.Up<=.9995f) &&
+                    h.Up>=up && (drainingSlope || h.Up<=maxUp) &&
+                    h.Elevation>=minElevation && h.Elevation<=ceiling &&
+                    h.Wind>=minWind && h.Wind<=maxWind && h.Soil>=soil && h.Grass>=grass &&
+                    (h.Wooded<=woodland || grassyGap && h.Grass>=.5f);
+            }
+
             internal bool Fits(in Habitat h,int x,int z,int cellWidth,double east,double north)
             {
-                if(h.Zone.Celsius<warmth || h.Moisture<water || h.Moisture>wet || h.Up<up || h.Up>maxUp ||
-                    h.Elevation<minElevation || h.Wind<minWind || h.Wind>maxWind || h.Elevation>ceiling || h.Soil<soil || h.Grass<grass || h.Wooded>woodland) return false;
+                if(!Suits(in h)) return false;
                 // One possible host per block, jittered within its central cells.
                 // Negative cells and patch boundaries use the same world grid.
                 int block=(spacing+cellWidth-1)/cellWidth;
@@ -117,12 +128,61 @@ namespace Heliopause
             return Homes.Occupied(0,east,north,room) || Homes.KeepClear(0,east,north,room);
         }
 
+        // A centre and its four neighbours each have a different spacing
+        // class. Stagger the crowns and understory on the fine root grid so
+        // species with similar needs no longer compete for the same few cells.
+        // Only accepted roots take part. Tidewillow keeps unclaimed sites.
+        static int GroveSpacing(int x,int z)
+        {
+            int slot=(x+2*z)%5;
+            return slot<0?slot+5:slot;
+        }
+
+        internal static int GroveKind(in Habitat h,int x,int z)
+        {
+            const int skirtleaf=2,bowfall=3,rushbrush=4,cairnwood=5,knifefan=6,
+                stairpine=7,needlekeep=8,windhook=9,burrowbush=10;
+            var trees=FloraGeometry.Trees;
+            switch(GroveSpacing(x,z))
+            {
+                case 0:
+                    if(trees[bowfall].Suits(in h)) return bowfall;
+                    if(trees[stairpine].Suits(in h,drainingSlope:true)) return stairpine;
+                    break;
+                case 1:
+                    if(trees[needlekeep].Suits(in h)) return needlekeep;
+                    if(trees[cairnwood].Suits(in h)) return cairnwood;
+                    break;
+                case 2:
+                    if(trees[burrowbush].Suits(in h)) return burrowbush;
+                    // Dense living turf marks a rooted gap even on saturated valley floors.
+                    if(trees[skirtleaf].Suits(in h,grassyGap:true,wetGap:true)) return skirtleaf;
+                    break;
+                case 3:
+                    if(trees[knifefan].Suits(in h,grassyGap:true)) return knifefan;
+                    if(trees[rushbrush].Suits(in h,grassyGap:true,minWater:.68f)) return rushbrush;
+                    break;
+                case 4:
+                    if(trees[windhook].Suits(in h)) return windhook;
+                    break;
+            }
+            return 0;
+        }
+
         static int TreeKindAt(in Habitat habitat,int x,int z,int rows,double east,double north)
         {
             int width=2*TreeRows/rows;
-            // Preserve Sunroof sites. Equal spacing can nominate identical cells
-            // for several new kinds. Rank them per root in both field and survey.
+            // Preserve the broad Sunroof crowns and their existing spacing.
             if(FloraGeometry.Trees[1].Fits(in habitat,x,z,width,east,north)) return 1;
+            if(rows!=TreeRows)
+            {
+                // Bank and gully specialists appended after Burrowbush keep
+                // their own spacing and first claim on those narrow habitats.
+                for(int kind=11;kind<FloraGeometry.Trees.Length;kind++)
+                    if(FloraGeometry.Trees[kind].Fits(in habitat,x,z,width,east,north)) return kind;
+                return GroveKind(in habitat,x,z);
+            }
+            // Older terrain keeps the original per-root ranking.
             int winner=0;
             uint best=0, seed=OceanWorld.SiteSeed(0,x,z);
             for(int kind=2;kind<FloraGeometry.Trees.Length;kind++)

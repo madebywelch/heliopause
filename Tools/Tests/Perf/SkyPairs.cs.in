@@ -1,0 +1,142 @@
+using System;
+using System.Collections;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace Heliopause
+{
+    sealed partial class PerfRoute
+    {
+        [Serializable]
+        sealed class LandingShot
+        {
+            public Vector3 Eye, Position;
+            public Quaternion Look;
+            public double Epoch;
+            public float Weather, View, RenderScale;
+        }
+
+        static LandingShot held;
+
+        // Called just before weather and flora use the observer position.
+        internal static float HoldLanding(Expedition flight,float dt)
+        {
+            if(held==null) return dt;
+            BinarySystem.Reset(held.Epoch);
+            flight.eyes.transform.SetPositionAndRotation(held.Eye,held.Look);
+            flight.eyes.fieldOfView=held.View;
+            return 1e-6f;
+        }
+
+        IEnumerator LandingShotRun()
+        {
+            Leg("boarding");
+            if(Journey.Available) game.RequestContinue();
+            else throw new InvalidOperationException("Unreadable shot save");
+            yield return null;
+            while(!game || game.Boarding || game.AtTitle || TitleView.Covers)
+            {
+                if(!game) game=FindAnyObjectByType<Expedition>();
+                yield return null;
+            }
+            keys.MakeCurrent();
+            yield return For(2);
+
+            var shot=JsonUtility.FromJson<LandingShot>(File.ReadAllText(Setting("STATE","")));
+            Debug.Log($"PERF saved position {game.Local.Position:F3} shot {shot.Position:F3}");
+            if(Vector3.Distance(game.Local.Position,shot.Position)>.5f)
+                throw new InvalidOperationException("Ship moved since save");
+            if(game.Seat!=Expedition.Station.Walking) Sit(Expedition.Station.Walking);
+            Stand(Ground(shot.Eye),shot.Look.eulerAngles.y);
+            Face(shot.Look.eulerAngles.y,Mathf.DeltaAngle(0,shot.Look.eulerAngles.x));
+            yield return For(2);
+            held=shot;
+            game.weather.Airflow.Seek(shot.Weather,shot.Position.y,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
+            var asset=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            var original=RenderSettings.skybox;
+            if(!original || original.shader.name!="Heliopause/Horizon")
+                throw new InvalidOperationException("Expected Horizon skybox");
+            var versions=new[]{"0543","0544","0547","0548"};
+            var skies=new Material[versions.Length];
+            for(int i=0;i<versions.Length;i++)
+            {
+                var shader=Resources.Load<Shader>("Sky"+versions[i]);
+                if(!shader || !shader.isSupported)
+                    throw new InvalidOperationException("Missing sky "+versions[i]);
+                skies[i]=new Material(original){shader=shader};
+            }
+            var baseline=new Material(skies[0]);
+            // Reflection cameras need the original inline cloud march. Only
+            // the player's camera samples the gathered cloud texture.
+            Material selected=original;
+            void SelectSky(ScriptableRenderContext context,Camera camera)
+            {
+                RenderSettings.skybox=camera==game.eyes ? selected : original;
+            }
+            Material drawn=null;
+            void CheckSky(ScriptableRenderContext context,Camera camera)
+            {
+                if(camera==game.eyes) drawn=RenderSettings.skybox;
+            }
+            RenderPipelineManager.beginCameraRendering+=SelectSky;
+            RenderPipelineManager.endCameraRendering+=CheckSky;
+            int batches=int.Parse(Setting("BATCHES","12"));
+            int size=int.Parse(Setting("BATCH_SIZE","5"));
+            // Complete both presets before checking the clock. Busy periods
+            // count just as much as quiet ones, even for the control.
+            for(int batch=0;batch<batches && Time.realtimeSinceStartup<2040;batch++)
+            foreach(string preset in new[]{"Low","High"})
+            {
+                var settings=game.Settings;
+                settings.Choose(preset);
+                settings.size=shot.RenderScale;
+                settings.Revision++;
+                Leg("settle");
+                // Let cloud maps turn over and warm each actual draw on Metal.
+                foreach(var sky in skies)
+                {
+                    selected=sky;
+                    for(int i=0;i<90;i++)
+                    {
+                        if(game.Paused) game.SetPaused(false);
+                        HoldLanding(game,0);
+                        yield return null;
+                    }
+                }
+                Debug.Log($"PERF shot {preset} eye {game.eyes.transform.position:F3} weather {game.weather.Airflow.Seconds} scale {asset.renderScale} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate}");
+                for(int round=batch*size;round<(batch+1)*size;round++)
+                for(int j=0;j<versions.Length;j++)
+                {
+                    // Rotate the control through the run. It switches materials
+                    // as well, but both materials use the very same shader.
+                    int b=(j+round)%versions.Length;
+                    for(int block=0;block<4;block++)
+                    {
+                        var sky=block==1 || block==2 ? skies[b] : baseline;
+                        selected=sky;
+                        Leg($"pair-{preset}-{round}-{versions[b]}-{block}");
+                        for(int i=0;i<40;i++)
+                        {
+                            if(!game.weather.MarchedLastFrame || settings.preset!=preset || game.Paused ||
+                               Mathf.Abs(asset.renderScale-shot.RenderScale)>.001f || !game.Outside ||
+                               game.eyes.pixelWidth!=3456 || game.eyes.pixelHeight!=2168)
+                                throw new InvalidOperationException("Shot changed during comparison");
+                            HoldLanding(game,0);
+                            drawn=null;
+                            yield return null;
+                            if(drawn!=sky) throw new InvalidOperationException("Wrong sky on player camera");
+                        }
+                    }
+                }
+            }
+            RenderPipelineManager.beginCameraRendering-=SelectSky;
+            RenderPipelineManager.endCameraRendering-=CheckSky;
+            RenderSettings.skybox=original;
+            Leg("drain");
+            for(int i=0;i<12;i++) yield return null;
+            held=null;
+        }
+    }
+}

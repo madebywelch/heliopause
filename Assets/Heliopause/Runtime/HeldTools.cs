@@ -28,6 +28,7 @@ namespace Heliopause
         readonly Material ink;
         readonly Texture2D[] portraits=new Texture2D[Stuff.Range];
         readonly Task<Color32[]>[] drawings=new Task<Color32[]>[Stuff.Range];
+        int pendingDrawings;
         // Parts of a home for the builder's wheel.
         readonly System.Collections.Generic.Dictionary<HomeKind,Texture2D> sketches=new();
         readonly System.Collections.Generic.Dictionary<HomeKind,Task<Color32[]>> sketching=new();
@@ -228,6 +229,7 @@ namespace Heliopause
             {
                 var tool=(Tool)i;
                 if(tool==Tool.Grip || !Items.Known(tool)) continue;
+                pendingDrawings++; // Both Ware and Draw queue one portrait.
                 if(Stuff.Loose(tool)) { Ware(tool); continue; }
                 var root=items[i]=Child(mount,tool.ToString());
                 if(tool==Tool.OilPump)
@@ -374,6 +376,7 @@ namespace Heliopause
             int id=(int)tool;
             var image=Stuff.Loose(tool)?Print(meshes[id].name,WareWidth,WareHeight,drawings[id].Result):Print(meshes[id].name,PortraitWidth,PortraitHeight,drawings[id].Result);
             drawings[id]=null;
+            pendingDrawings--;
             return portraits[id]=image;
         }
 
@@ -678,8 +681,9 @@ namespace Heliopause
         {
             PrepareRecipes();
             // Hand over one finished drawing a frame, normally behind the title.
-            for(int i=1;i<drawings.Length;i++)
-                if(drawings[i]?.IsCompleted==true) { Upload((Tool)i); break; }
+            if(pendingDrawings>0)
+                for(int i=1;i<drawings.Length;i++)
+                    if(drawings[i]?.IsCompleted==true) { Upload((Tool)i); break; }
             var kit=game.Pack;
             // Hands on the line, or on the rail, have put everything else away.
             bool line=game.Walk is { State:not Spacewalk.Phase.Aboard } walk && (walk.Clasp>0 || walk.Fasten>0);

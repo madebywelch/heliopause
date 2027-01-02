@@ -19,6 +19,13 @@ namespace Heliopause
         internal static void Apply(KestrelModel level)
         {
             if(level.Finish("K / silica laminate") is Material glass) Crown(glass);
+            // Map the stern face in deck space so the relief spans all the plates.
+            if(level.Finish("Swift cabin walls / Warm enamel") is Material walls)
+            {
+                walls.SetTexture("_MakeMap",Load("SwiftContours"));
+                walls.SetVector("_BaseMap_ST",new(-1/3.4f,1/3.4f,.5f,.18f));
+                walls.SetFloat("_CarvingZ",-3.78f);
+            }
             // Stone white ceramic with shallow rubber strips across the aisle.
             if(level.Finish("Entry Swift floor / linoleum") is Material floor)
             {
@@ -72,6 +79,6 @@ namespace Heliopause
         }
 
         static Texture2D Load(string name) => Resources.Load<Texture2D>(name) is Texture2D found && found ? found :
-            throw new System.IO.FileNotFoundException($"Missing Resources/{name}.jpg. Run Tools/Blender/swift/bake.py");
+            throw new System.IO.FileNotFoundException($"Missing Resources/{name}. See Tools/Blender/swift");
     }
 }

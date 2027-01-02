@@ -4474,9 +4474,14 @@ namespace Heliopause
                 Array.TrueForAll(loops,s=>s.isActiveAndEnabled && s.loop) && !mix.Thunder.loop && !mix.Gust.loop && mix.Gust.clip==gust,
                 "weather routes continuous layers separately from gusts and thunder");
             var filter=mix.Wind.GetComponent<AudioLowPassFilter>();
-            Check(mix.Exposure==0 && glass.volume>0 && mix.Rain.volume==0 && mix.Wind.volume==0 &&
-                filter && filter.enabled && filter.cutoffFrequency<5000,
-                $"sealed cabin hears rain on glass {glass.volume:F3} without direct wind or rain");
+            Check(mix.Exposure==0 && glass.volume>0 && mix.Rain.volume==0,
+                $"sealed cabin hears rain on glass {glass.volume:F3} without direct rain");
+            // Swift carries up to 4% of steady wind through the hull, even when sealed.
+            // Full weather gain gives .62 * .55 * .04 = .01364, filtered at 360 Hz.
+            bool swift=e.Hull==ShipType.Swift;
+            Check(mix.Wind.volume<=(swift ? .014f : 0) && filter && filter.enabled &&
+                filter.cutoffFrequency<(swift ? 361 : 5000),
+                $"sealed cabin wind stays muffled (volume {mix.Wind.volume:F4}, cutoff {(filter ? filter.cutoffFrequency : 0):F0} Hz)");
             float weather=e.Settings.weather;
             try
             {

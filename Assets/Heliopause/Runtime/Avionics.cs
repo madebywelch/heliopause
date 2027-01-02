@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Heliopause
 {
@@ -616,6 +617,37 @@ namespace Heliopause
             _ => Labels[index]
         };
 
+        readonly Plane[] panelPlanes=new Plane[6];
+        bool paintPending;
+        internal int HiddenRefreshes {get;private set;}
+
+        void OnEnable() => RenderPipelineManager.beginCameraRendering+=BeforeCamera;
+        void OnDisable() => RenderPipelineManager.beginCameraRendering-=BeforeCamera;
+
+        // Only the parked terrain and ore pages. Wildlife selection and weather
+        // inspection can change during painting. Keep those on their usual tick.
+        bool CanDeferPaint => Swift && Inventory.OnFoot(game) && game.Outside &&
+            !game.Hovering && !game.InOrbit && !game.Afloat && game.Crew?.Visiting!=true &&
+            standing<0 && !dragging && CanSurvey && !routeMap && !AirOnNav &&
+            !WorldSurvey && !WeatherChart && (!LifeMap || OreMode);
+
+        void BeforeCamera(ScriptableRenderContext context,Camera camera)
+        {
+            if(!paintPending) return;
+            // Every camera, including mirrors. Test the whole glass even if the
+            // previous mesh was empty. Swift has two faces and no key strips.
+            GeometryUtility.CalculateFrustumPlanes(camera.cullingMatrix,panelPlanes);
+            for(int i=0;i<2;i++)
+            {
+                var face=screens[i].Mount;
+                // Enclose the rotated 490 x 316 mm page, with room for its rim.
+                var bounds=new Bounds(face.position,Vector3.one*(.7f*face.lossyScale.x));
+                if(!GeometryUtility.TestPlanesAABB(panelPlanes,bounds)) continue;
+                Draw();
+                return;
+            }
+        }
+
         void LateUpdate()
         {
             if(standing>=0 && (lastPoint!=Time.frameCount || !ReadingGlass || !ScreensOn))
@@ -651,10 +683,15 @@ namespace Heliopause
                 wasWarping=game.Route.Active;
                 next=0;
             }
-            if(Time.time>=next)
+            bool due=Time.time>=next;
+            bool defer=(due || paintPending) && next>0 && CanDeferPaint;
+            if(due || paintPending && !defer)
             {
+                // Only count a refresh once a newer one replaces it unseen.
+                if(due && paintPending) HiddenRefreshes++;
+                paintPending=defer;
                 next=Time.time+Refresh;
-                Draw();
+                if(!paintPending) Draw();
             }
             else if(dragging || game.Seat==Expedition.Station.Helm && !game.Exterior && game.PowerPercent>0 &&
                 game.systems.IsOn("Instruments") && Time.time>=nextAttitude)
@@ -673,6 +710,7 @@ namespace Heliopause
 
         void Draw()
         {
+            paintPending=false;
             typeface.RequestCharactersInTexture(Glyphs+KeyMap.Signs,64);
             typeface.RequestCharactersInTexture(game.Map.Letters,64);
             ink.mainTexture=typeface.material.mainTexture;
@@ -1842,6 +1880,8 @@ namespace Heliopause
             else if(game.Local.Aground) { cue="AGROUND"; color=Gold; }
             else if(game.Afloat) cue=game.Holding?"HOLDING POSITION":"AFLOAT";
             else if(!flying && game.Jacking) cue=game.GearDown ? "GEAR LOWERING" : "GEAR RAISING";
+            else if(Swift && !space && game.GearDown && game.damage.LegsIntact<4 &&
+                !game.WaterSite && !Prone && (!flying || contact<=limit)) cue=Expedition.BrokenLeg;
             else if(!flying) cue=Prone?Lying:game.GearDown?"ENGINE RUNNING":"GEAR RETRACTED";
             else if(flying && game.Local.Sprung && !game.Local.Lifting) cue=game.Holding?"GEAR LOADED":"SETTING DOWN";
             else if(approach && contact>limit)
@@ -1858,6 +1898,12 @@ namespace Heliopause
             else if(approach) { cue=sea?"WATER ENTRY RATE SAFE":"TOUCHDOWN RATE SAFE"; color=Cyan; }
             else if(game.Holding) cue="HOLDING POSITION";
             else cue=game.Local.Lifting?"LIFTING":"FREE FLIGHT";
+            if(Swift && cue==Expedition.BrokenLeg && game.damage.LegsIntact<4 && !game.Local.Embedded)
+            {
+                if(offAtDial) p.Text(Dial.x,-99,"ENGINE OFF",19,Gold,true,132);
+                LegDiagram(p);
+                return;
+            }
             p.Bar(-235,-107,470,1.5f,Grid);
             // A timed hazard or urgent descent can already carry the engine state.
             if(offAtDial && !cue.EndsWith("ENGINE OFF",System.StringComparison.Ordinal))
@@ -1873,6 +1919,37 @@ namespace Heliopause
             if(game.pointer.AirFocused && game.ObservedHull==ShipType.Heron)
                 p.Text(68,-135,cue,18,color,true,328);
             else p.Text(0,-135,cue,18,color,true,465);
+        }
+
+        void LegDiagram(Panel p)
+        {
+            // The space below PITCH lets the plan extend above the warning row.
+            p.Bar(-104,-107,339,1.5f,Grid);
+            const float x=-165;
+            for(int i=0;i<3;i++) p.ChartPoint(x+25*(i-1),-143,Grid,3,i,0);
+            p.ChartPoint(x-25,-94,Grid,3,0,1);
+            p.ChartPoint(x,-73,Grid,3,1,1);
+            p.ChartPoint(x+25,-94,Grid,3,2,1);
+
+            string location="";
+            var legs=ShipType.Swift.Legs;
+            for(int i=0;i<legs.Length;i++)
+            {
+                var sole=legs[i].Sole;
+                bool left=sole.x<0, front=sole.z>0;
+                Vector2 foot=new(x+(left?-36:36),front?-92:-132);
+                if(game.damage.LegIntact(i))
+                    p.Circle(foot,4.5f,9,Cyan,segmentDegrees:18);
+                else
+                {
+                    p.Line(foot-new Vector2(9,9),foot+new Vector2(9,9),5,Red);
+                    p.Line(foot-new Vector2(9,-9),foot+new Vector2(9,-9),5,Red);
+                    location=front ? left?"FRONT LEFT":"FRONT RIGHT" : left?"REAR LEFT":"REAR RIGHT";
+                }
+            }
+            bool single=game.damage.LegsIntact==3;
+            p.Text(-31,-137,single?"BROKEN LEG":"BROKEN LEGS",20,Muted,true,145);
+            p.Text(142,-139,single?location:$"{4-game.damage.LegsIntact} OF 4",26,Red,true,175,keepHeight:true);
         }
 
         string Lying => (game.Rotation*Vector3.up).y switch { <-.5f=>"ON HER ROOF", <.5f=>"ON HER SIDE", _=>"ON HER BELLY" };

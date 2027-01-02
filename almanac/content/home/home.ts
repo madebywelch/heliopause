@@ -34,7 +34,7 @@ export default {
       body: "After switching tools, release the button and press again to build or dismantle. At “STEP OUTSIDE TO BUILD”, leave Swift through the side door. Choose flat ground near the ship. Hold Q and scroll to the Shell page. When a pinned quest needs a Builder part, follow the diamond to its page, then to the part. Point to Room and release Q. Aim at open ground. At “Hold click to draw”, hold the left mouse button and move until the card reads 1 × 1 cells. At “Let go to set it”, release to raise six frames. As a guest, carry your own bars. Keep the Builder in hand until the part appears. Switching away cancels a delayed placement and saves the materials. With the Builder out, press Z or tap L2 to undo the last placement. To take down the part you’re aiming at, hold L2 instead.",
       picture: {
         src: "/tool-builder.webp",
-        alt: "The Builder reads FITS beside a wall outline. The card below offers “Click set”.",
+        alt: "A circled check on the Builder shows the wall fits. The screen lists the blocks and steel it needs.",
       },
     },
     {

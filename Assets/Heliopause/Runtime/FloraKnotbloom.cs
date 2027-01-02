@@ -11,13 +11,13 @@ namespace Heliopause
     // repens), so the lowest petals carry the lowest rank and go first.
     internal static partial class Knotbloom
     {
-        internal const int PinkForms=4, TableForms=3, Ivory=PinkForms+TableForms, Forms=Ivory;
-        internal static bool HasIvory => Forms>Ivory;
+        // Lineages choose among the ordinary forms only. SelectIvory gives the last one.
+        internal const int PinkForms=4, TableForms=3, OrdinaryForms=PinkForms+TableForms, Ivory=OrdinaryForms, Forms=Ivory+1;
         // Same as Burial of low plants in FloraField. The soil lies this high in the mesh.
         internal const float Soil=.032f;
         const int Budget=300;
         // What Knot and Margin in Flora.shader read from the texture coordinate.
-        const int PetalPart=1, MoonPart=2, StemPart=3, StalkPart=4, DiscPart=5;
+        const int BladePart=0, PetalPart=1, MoonPart=2, StemPart=3, StalkPart=4, DiscPart=5;
 
         static readonly Color Stem=new(.33f,.40f,.20f), Deep=new(.20f,.32f,.20f), Leaf=new(.35f,.48f,.28f),
             Rose=new(.72f,.30f,.33f), Cream=new(.96f,.86f,.66f);
@@ -53,6 +53,7 @@ namespace Heliopause
 
         internal static Head[] Heads(int form)
         {
+            if(form==Ivory) return new[]{Crest()};
             if(form>=PinkForms) return Tables(form-PinkForms);
             var random=new System.Random(91+form);
             float Draw(float a,float b) => a+(b-a)*(float)random.NextDouble();
@@ -93,7 +94,7 @@ namespace Heliopause
         // Three resolutions of the same stems. White tables use 298, 117 and 66 triangles.
         internal static Mesh Build(int form,int lod) => new Body(form,lod).Finish();
 
-        sealed class Body
+        sealed partial class Body
         {
             readonly List<Vector3> points=new(), normals=new();
             readonly List<Color> colors=new();
@@ -101,7 +102,7 @@ namespace Heliopause
             readonly List<int> faces=new();
             readonly System.Random random;
             readonly string name;
-            readonly bool table;
+            readonly bool ivory,table;
 
             float Draw(float a,float b) => a+(b-a)*(float)random.NextDouble();
 
@@ -127,7 +128,9 @@ namespace Heliopause
             internal Body(int form,int lod)
             {
                 random=new System.Random(417+form);
+                ivory=form==Ivory;
                 name=$"Knotbloom {form}.{lod}";
+                if(ivory) { Spiral(lod); return; }
                 var heads=Heads(form);
                 table=form>=PinkForms;
                 if(table)
@@ -330,7 +333,8 @@ namespace Heliopause
                 mesh.SetUVs(0,blades); mesh.SetUVs(1,joints); mesh.SetUVs(2,tissue); mesh.SetUVs(3,crowns);
                 mesh.SetTriangles(faces,0);
                 // Discs and stems have no width of their own before the shader.
-                mesh.bounds=table ? new Bounds(new Vector3(0,.36f,0),new Vector3(.72f,.82f,.72f))
+                mesh.bounds=ivory ? new Bounds(new Vector3(0,.52f,0),new Vector3(.90f,1.10f,.90f))
+                    : table ? new Bounds(new Vector3(0,.36f,0),new Vector3(.72f,.82f,.72f))
                     : new Bounds(new Vector3(0,.12f,0),new Vector3(.28f,.30f,.28f));
                 return mesh;
             }

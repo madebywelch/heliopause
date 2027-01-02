@@ -133,7 +133,7 @@ namespace Heliopause
     // renderer, so suits still share materials and batches.
     internal sealed class SuitSkin
     {
-        readonly MeshRenderer[] parts;
+        readonly MeshRenderer[] parts, chests;
         readonly BubbleHelmet[] domes;
         readonly Func<Outfit> Worn;
         uint cloth, glass;
@@ -145,6 +145,7 @@ namespace Heliopause
                 part=>part.name is "Chest" or "PilotHelmet" or "SuitHelmet" or BubbleHelmet.Ring or BubbleHelmet.Face ||
                     part.name.StartsWith("Left",StringComparison.Ordinal) && !part.name.EndsWith("grip",StringComparison.Ordinal) ||
                     part.name.StartsWith("Right",StringComparison.Ordinal) && !part.name.EndsWith("grip",StringComparison.Ordinal));
+            chests=Array.FindAll(parts,part=>part.name=="Chest");
             domes=suit.GetComponentsInChildren<BubbleHelmet>(true);
             Worn=()=>domes.Length>0?domes[0].Style:Outfit.Field;
             Show(default,0,false,1);
@@ -178,6 +179,15 @@ namespace Heliopause
         {
             var suit=Worn();
             if(value==cloth && pane==glass && suit==style) return;
+            // Only the chest reads the low byte. Leave the visor and limbs alone
+            // for the many frames when only the wearer's breath has changed.
+            uint chest=suit==Outfit.Field?value | 1u<<25:value;
+            if((value^cloth)<256u && pane==glass && suit==style)
+            {
+                cloth=value;
+                foreach(var part in chests) if(part) part.SetShaderUserValue(chest);
+                return;
+            }
             (cloth,glass,style)=(value,pane,suit);
             // Nobody can look into a closed mirror dome, so nothing is drawn in there.
             foreach(var dome in domes) if(dome) dome.Open(((pane>>16) & 255u)/255f);
@@ -186,7 +196,7 @@ namespace Heliopause
             foreach(var part in parts) if(part) part.SetShaderUserValue(part.name switch
             {
                 // Only the field suit has a collar that has to lie flat under the ring.
-                "Chest"=>suit==Outfit.Field?value | 1u<<25:value, "PilotHelmet" or "SuitHelmet"=>suit==Outfit.Cabin?value & ~255u:pane, BubbleHelmet.Face=>value & ~0xFF00FFu, _=>value & ~255u
+                "Chest"=>chest, "PilotHelmet" or "SuitHelmet"=>suit==Outfit.Cabin?value & ~255u:pane, BubbleHelmet.Face=>value & ~0xFF00FFu, _=>value & ~255u
             });
         }
     }

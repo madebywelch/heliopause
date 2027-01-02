@@ -199,6 +199,18 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used,bo
             fold=.55*press*(float3(0,0,along)+round*float3(r.y,-r.x,0)*rsqrt(q));
         }
     }
+    #ifndef HULL_TABLE
+    // A planar ceramic relief. The two slopes follow the map axes and
+    // the depth accounts for light lost inside the rounded grooves.
+    [branch] if(_CarvingZ!=0 && abs(p.z-_CarvingZ)<.012 && n.z>.8)
+    {
+        float2 scale=_BaseMap_ST.xy;
+        float2 at=p.xy*scale+_BaseMap_ST.zw;
+        float3 cut=SAMPLE_TEXTURE2D_GRAD(_MakeMap,sampler_BaseMap,at,dx.xy*scale,dy.xy*scale).rgb;
+        fold.xy=sign(scale)*(cut.rg-128.0/255.0)*1.55;
+        figure.rgb*=float3(1.15,1.17,1.21)*(1-.53*cut.b);
+    }
+    #endif
     float3 albedo=lerp(_BaseColor.rgb,_Tint.rgb,saturate(fibre.x+.4*(chips.y-.5)))*figure.rgb;
     // SwiftMid shares the blanket finish with the upholstery. Only dye
     // the 1.30 m of wool on the bunk, including its rounded sides.

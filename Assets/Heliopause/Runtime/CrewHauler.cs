@@ -436,6 +436,7 @@ namespace Heliopause
                 Inner(peer,frame);
                 if(model.Type==ShipType.Swift)
                 {
+                    owner.game.Foam?.CarryDoorSeals(peer,rig,model.Type);
                     uint switches=owner.game.Crew.Get<CrewSystems>()?.PoweredSwitches(peer)??0;
                     Switches((switches&~landing)|(frame.Lights ? landing : 0));
                 }

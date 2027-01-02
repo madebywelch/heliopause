@@ -33,11 +33,21 @@ namespace Heliopause
             return false;
         }
 
+#if UNITY_EDITOR
+        // A fresh woodland census needs species and habitat, before meshing
+        // collision cylinders. Keep the field's root and rock tests.
+        internal delegate void WoodlandVisitor(double square,double east,double north,int x,int z,int rows,Habitat bed,int kind);
+#endif
+
         // Standing trunk and stump cylinders intersecting a local disc, in world metres.
         // The caller supplies this world's rock footprints and authoritative cuts.
         // No scene, streamed terrain, physics or change of the active planet.
         internal static void SolidTrunks(int world,double east,double north,float reach,FloraHistory history,
-            Func<int,double,double,float,bool> rock,List<StandingTrunk> results)
+            Func<int,double,double,float,bool> rock,List<StandingTrunk> results
+#if UNITY_EDITOR
+            ,WoodlandVisitor census=null
+#endif
+            )
         {
             results.Clear();
             if(world is not (0 or 2)) return;
@@ -106,6 +116,14 @@ namespace Heliopause
                             if(line.Tree.Swept) rotation=FloraGeometry.TreeKind.Downwind;
                         }
                     }
+#if UNITY_EDITOR
+                    if(census!=null)
+                    {
+                        if(square<=reach*reach && !rock(world,e,b,TreeRockClearance))
+                            census(square,e,b,i*rows+a%rows,j*rows+a/rows,rows,habitat,line.TreeKind);
+                        continue;
+                    }
+#endif
                     // Age and mutation are deterministic. Bound the effect of
                     // local weather and litter by using full resource supply.
                     if(log!=null)

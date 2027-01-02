@@ -615,7 +615,19 @@ float Hills(Place q, float3 n, float px, float relief, float open, float hard, o
     float a = Ridge(q,n,-2,60u,.24,px/4096,px,da), b = Ridge(q,n,-1,61u,.30,px/2048,px,db)*Keep(px,2048);
     float y = a+.8*b*(.35+.65*a);
     g = ((da*(1+.52*b)*(1.0/4096)+db*(.8*(.35+.65*a)/2048))*peak+swell.xyz*(y*6*up*(1-up)/(.62*4096)))*tall;
+    // A longer divide crosses the local spurs. A second factor of peak
+    // keeps its foothills low at the edges of the highlands. Carry both
+    // slopes into the cuts, including the change in uplift along the range.
+    #if defined(RELIEF_BEDS)
+        float3 spineSlope;
+        float spine = Ridge(q, n, -3, 64u, .22, px / 8192, px, spineSlope);
+        float scale = 3.6 * tall * peak;
+        g += scale * (spineSlope * (peak / 8192)
+            + swell.xyz * (spine * 12 * up * (1 - up) / (.62 * 4096)));
+        return tall * peak * y + scale * peak * spine;
+    #else
     return tall*peak*y;
+    #endif
 }
 
 #if defined(RELIEF_BEDS)

@@ -83,6 +83,8 @@ The last case starts from `ground-69e287a2b.bin`, written by that revision’s G
 
 [serverload.py](serverload.py) starts a server without a pilot and a crowd of runners, miners and Swift pilots ([Swarm.cs](Swarm.cs)) over real sockets, all on one square and then in groups of ten. Plain and `--profile` measure time.
 
+A timed result passes with p99 below 16.7 ms, no lost pilots and both age limits met. `near_s` is the worst pose age within a clearing, limited to 0.5 s even on a crowded square. `far_s` is the worst age across clearings on Vesper, or zero without distant peers. Their centres are at least 4 km apart, beyond the 2.2 km sight range at swarm speeds. Allow 5.5 s for these map updates, including 0.5 s for delivery after the five-second interval. Swarm samples peers in the same process before replacement and at the end of the run.
+
 `--count` counts the work instead, at 50, 100, 200 and 300 pilots, and holds on a busy machine. It writes `counts.txt`: one table per layout and size, then for every counter whether it stays flat or grows with the players or with the pairs. One process drives 100 pilots. If more than 1% of the poses leave late, that size runs once more with twice the processes. The test copy admits pilots however long an update takes. `--count --offline` checks the tables on generated numbers and needs no Studio.
 
 [Contacts/compare.py](Contacts/compare.py) runs the ship contacts of an older commit and of this folder side by side in plain .NET, without Unity or a Studio, in about 15 seconds. It stops if 8000 random passes or a crowd of 25, 100 or 300 Swifts give other blows, and prints pairs, box tests and time for both. Its counts hold anywhere, its times only compare the two.

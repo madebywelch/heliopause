@@ -325,6 +325,8 @@ namespace Heliopause
         internal struct OxygenGauge
         {
             float endurance;
+            int reserveKey, timeKey;
+            string reserveLabel, timeLabel;
             Outfit worn;
             internal void Step(Outfit suit,float charge,float rate,float dt)
             {
@@ -337,8 +339,36 @@ namespace Heliopause
             }
 
             internal float Seconds(float charge) => charge*endurance;
-            internal static string Reserve(float percent) => percent is >0 and <1?"<1%":$"{percent:0}%";
+            static int ReserveKey(float percent) => percent is >0 and <1?-1:Mathf.FloorToInt(percent+.5f);
+            internal static string Reserve(float percent) => FormatReserve(ReserveKey(percent));
+            static string FormatReserve(int value) => value<0?"<1%":$"{value}%";
             internal static float Width(float percent) => .01f*percent;
+
+            internal string ReserveLabel(float percent)
+            {
+                // The custom "0" format rounds halves up. Keep the last breath distinct from zero.
+                int key=ReserveKey(percent);
+                if(reserveLabel==null || reserveKey!=key)
+                {
+                    reserveKey=key;
+                    reserveLabel="Oxygen "+FormatReserve(key);
+                }
+                return reserveLabel;
+            }
+
+            internal string TimeLabel(float seconds)
+            {
+                // Match TimeLeft: whole seconds, then whole minutes, then tenths of a day.
+                int key=Mathf.CeilToInt(seconds);
+                if(seconds>=86400) key=-Mathf.FloorToInt(seconds/86400*10+.5f);
+                else if(key>=3600) key=key/60*60;
+                if(timeLabel==null || timeKey!=key)
+                {
+                    timeKey=key;
+                    timeLabel="~"+Avionics.TimeLeft(seconds);
+                }
+                return timeLabel;
+            }
         }
 
         OxygenGauge oxygen;
@@ -376,9 +406,9 @@ namespace Heliopause
             bool last=percent<10 && air!=water;
             var card=new Rect(x,y-(extra?26:0),263,74+(extra?26:0));
             VisorCard(card,false,true,last?air:SteelText,last?CabinLight.Danger:Graphite);
-            string reserve=OxygenGauge.Reserve(percent);
-            string left="~"+Avionics.TimeLeft(oxygen.Seconds(game.SuitSeconds));
-            Text(x+12,y+1,"Oxygen "+reserve,13,air==water?SteelText:air,106);
+            string reserve=oxygen.ReserveLabel(percent);
+            string left=oxygen.TimeLabel(oxygen.Seconds(game.SuitSeconds));
+            Text(x+12,y+1,reserve,13,air==water?SteelText:air,106);
             Figures(airFigures,x+12,y+22,left,left.Length>6?18:27,air);
             VisorGauge(card,OxygenGauge.Width(percent),air);
 

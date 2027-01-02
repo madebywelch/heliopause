@@ -791,7 +791,15 @@ namespace Heliopause
             float y = a + .8f * b * (.35f + .65f * a);
             g = ((da * (1 + .52f * b) * (1.0f / 4096) + db * (.8f * (.35f + .65f * a) / 2048)) * peak
                 + swell.xyz * (y * 6 * up * (1 - up) / (.62f * 4096))) * tall;
-            return tall * peak * y;
+            // A longer divide crosses the local spurs. A second factor of peak
+            // keeps its foothills low at the edges of the highlands. Carry both
+            // slopes into the cuts, including the change in uplift along the range.
+            if (revision != 4) return tall * peak * y;
+            float spine = Ridge(q, n, -3, 64u, .22f, px / 8192, px, out float3 spineSlope);
+            float scale = 3.6f * tall * peak;
+            g += scale * (spineSlope * (peak / 8192)
+                + swell.xyz * (spine * 12 * up * (1 - up) / (.62f * 4096)));
+            return tall * peak * y + scale * peak * spine;
         }
 
         static float Divide(Place q, float height, float hard, float flow, float px, ref float3 hill)

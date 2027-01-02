@@ -76,16 +76,31 @@ namespace Heliopause
             internal void Replay(int through)
             {
                 var mature=new List<RootSite>();
+                var plan=KeepnutPair.Plan;
+                // Only the last crop escapes Replay. Earlier years finish
+                // sprouting before the planner reuses their storage.
+                bool pocketbills=plan==PocketbillFood.Plan;
+                PocketbillFood.Planner planner=null;
                 for(year=FirstYear;year<=through;year++)
                 {
-                    if(gaps.Count==0 || born.Count==0 || KeepnutPair.Plan==null) year=through;
+                    if(gaps.Count==0 || born.Count==0 || plan==null) year=through;
                     mature.Clear();
                     foreach(var root in born.Keys)
                         if(Age(root)>=2) mature.Add(root);
                     mature.Sort();
                     if(year<through && mature.Count==0) continue;
-                    crop=KeepnutPair.Plan?.Invoke(year,mature,gaps) ??
-                        new KeepnutCrop(year,mature,t=>false,t=>null,s=>false);
+                    if(pocketbills)
+                    {
+                        if(!PocketbillFood.CanFeed(mature.Count,year))
+                        {
+                            if(year<through) continue;
+                            crop=new KeepnutCrop();
+                            break;
+                        }
+                        planner??=new PocketbillFood.Planner();
+                        crop=planner.Plan(year,mature,gaps);
+                    }
+                    else crop=plan?.Invoke(year,mature,gaps) ?? new KeepnutCrop();
                     if(year==through) break;
                     // Only a failed fern establishment can leave a gap. Remove
                     // it at the first successful Greenup, even for later years.
@@ -332,8 +347,21 @@ namespace Heliopause
             System.Func<Trip,RootSite?> destination,System.Func<RootSite,bool> vacant)
         {
             if(OceanWorld.World!=0) return;
-            var roots=new SortedSet<RootSite>(mature);
-            var claimed=new HashSet<RootSite>();
+            Fill(year,new List<RootSite>(new SortedSet<RootSite>(mature)),present,destination,vacant,new HashSet<RootSite>());
+        }
+
+        internal KeepnutCrop() {}
+
+        internal void Reset()
+        {
+            eaten.Clear();
+            buried.Clear();
+            foreach(var times in debits.Values) times.Clear();
+        }
+
+        internal void Fill(int year,List<RootSite> roots,System.Func<Trip,bool> present,
+            System.Func<Trip,RootSite?> destination,System.Func<RootSite,bool> vacant,HashSet<RootSite> claimed)
+        {
             int half=Keepnut.Half(OceanWorld.Seed(0),year),total=half*roots.Count;
             int slot=0,food=0;
             double opening=LifeClock.At(0,year+LifeClock.Opening(LifeSeason.Thinning));
@@ -351,7 +379,7 @@ namespace Heliopause
                 else
                 {
                     food=0;
-                    if(destination(trip) is not RootSite site || roots.Contains(site) ||
+                    if(destination(trip) is not RootSite site || roots.BinarySearch(site)>=0 ||
                         !vacant(site) || !claimed.Add(site)) continue;
                     buried.Add(new Cache(trip,site));
                 }

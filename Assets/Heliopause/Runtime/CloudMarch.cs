@@ -167,8 +167,8 @@ namespace Heliopause
                 // at the size it was drawn in, or the sky would blur at each step.
                 if(i!=frame%2 && history[i]!=null) continue;
                 made|=history[i]==null;
-                RenderingUtils.ReAllocateHandleIfNeeded(ref history[i],kind,FilterMode.Bilinear,TextureWrapMode.Clamp,name:"Cloud history "+i);
-                RenderingUtils.ReAllocateHandleIfNeeded(ref memory[i],age,FilterMode.Bilinear,TextureWrapMode.Clamp,name:"Cloud age "+i);
+                RenderingUtils.ReAllocateHandleIfNeeded(ref history[i],kind,FilterMode.Bilinear,TextureWrapMode.Clamp,name:i==0 ? "Cloud history 0" : "Cloud history 1");
+                RenderingUtils.ReAllocateHandleIfNeeded(ref memory[i],age,FilterMode.Bilinear,TextureWrapMode.Clamp,name:i==0 ? "Cloud age 0" : "Cloud age 1");
             }
             var project=Project(out var eye);
             // Metres since the last frame, taken in doubles. The origin of the

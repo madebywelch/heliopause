@@ -195,6 +195,11 @@ namespace Heliopause
             return r;
         }
 
+        internal void FollowLeaf(Transform leaf)
+        {
+            if(body && body.activeSelf) body.transform.SetPositionAndRotation(leaf.TransformPoint(At),leaf.rotation*Lean);
+        }
+
         // Out of sight for as long as the deck under it is.
         internal void Show(bool seen,Vector3 at,Quaternion turn,bool room)
         {

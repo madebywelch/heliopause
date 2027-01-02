@@ -857,7 +857,7 @@ namespace Heliopause
             yield return Reel("stern-09",()=>new Vector3(0,1.3f,-7.5f));
         }
 
-        static IEnumerator OverTheNose()
+        static IEnumerator OverTheNose(bool horizon)
         {
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
@@ -884,11 +884,11 @@ namespace Heliopause
                 for(int i=Array.IndexOf(QuestBits.Order,Quest.Lamp);i<Array.IndexOf(QuestBits.Order,Quest.Nose);i++)
                     hud.QuestInput(Instruments.MenuStep.Down);
                 yield return Frames(18);
-                Save("nose-first-"+height);
+                if(!horizon) Save("nose-first-"+height);
                 hud.QuestInput(Instruments.MenuStep.More);
                 for(int i=0;i<Plan().Steps.Length;i++) hud.QuestInput(Instruments.MenuStep.Down);
                 yield return Frames(10);
-                Save("nose-last-"+height);
+                if(!horizon) Save("nose-last-"+height);
                 if(height==1080) hud.QuestInput(Instruments.MenuStep.Use);
                 game.CloseQuests();
             }
@@ -902,7 +902,7 @@ namespace Heliopause
             Note("nose-out");
             Expect(Plan().Stage==QuestStage.Nose,"on the line");
             yield return Turn(()=>game.NoseMark,90);
-            yield return Still("nose-drift");
+            if(!horizon) yield return Still("nose-drift");
             yield return Until("push",()=>Pace.z>1.25f,350,Key.W);
             yield return Until("past bow",()=>Suit.z>7.6f,900);
             yield return Until("braked",()=>Pace.magnitude<.05f,400,Key.LeftShift);
@@ -918,7 +918,11 @@ namespace Heliopause
             game.QuestsHidden=false;
             Expect(Plan().Checked(8) && Plan().Door && !Plan().Checked(9),"continue on the line");
             yield return Frames(25);
-            yield return Still("A1");
+            yield return Still(horizon?"swift-over-vesper":"A1");
+            var eye=game.eyes;
+            var disc=FlightScenery.Disc(0);
+            float down=90-Vector3.Angle(game.Rotation*eye.transform.forward,(Vector3)disc);
+            Log($"tether sky {RenderSettings.skybox?.shader.name} {eye.clearFlags} height {game.Altitude:F0} disc {disc.w:F4} down {down:F1} fov {eye.fieldOfView:F1}");
             Note("nose-view");
             yield return Until("back on deck",()=>!game.Walk.Floating,1600,Key.F);
             Press();
@@ -936,6 +940,8 @@ namespace Heliopause
             Expect(CrewWelcome.StartingQuest(Quest.Nose)==Quest.Iron && !game.QuestDone(Quest.Nose) &&
                 !Plan().Checked(8),"guest starts with no borrowed view");
 
+            if(horizon) yield break;
+
             // A second composition for the choice of light and side only.
             Lit(14,-60);
             game.OpenToSpace();
@@ -951,7 +957,7 @@ namespace Heliopause
         static IEnumerator Tethered()
         {
             deadline+=1800;
-            if(Wanted("tether-nose")) yield return OverTheNose();
+            if(Wanted("tether-nose") || Wanted("tether-horizon")) yield return OverTheNose(Wanted("tether-horizon"));
             if(Wanted("tether")) yield return Outing();
             if(Wanted("tether-hands") || Wanted("tether-hands-sun") || Wanted("tether-hands-shade") || Wanted("tether-hands-near") || Wanted("tether-hands-beside")) yield return Handed();
             if(Wanted("tether-satellite")) yield return Satellite();

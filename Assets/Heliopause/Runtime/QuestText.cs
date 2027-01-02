@@ -184,12 +184,14 @@ namespace Heliopause
         // SwiftPlan: the bow is 4.47 m ahead of the deck origin. Lead out
         // past the starboard engines and up away from Vesper for the view.
         internal static readonly Vector3 SwiftBow=new(0,.7f,4.47f);
+        // At parking height the horizon is 21 degrees down, about 4 m
+        // of rise looking back from 6 m starboard and 9 m forward.
         internal Vector3 NoseMark
         {
             get
             {
                 var up=Quaternion.Inverse(Rotation)*Vector3.up;
-                return new Vector3(Mathf.Max(4,6+up.x*6),1+up.y*7,Mathf.Max(7,9+up.z*6));
+                return new Vector3(Mathf.Max(4,6+up.x*6),1+up.y*4,Mathf.Max(7,9+up.z*6));
             }
         }
         bool OffSwift => InOrbit && Path.World==0 && Walk.State==Spacewalk.Phase.Adrift && Walk.Holds(Lifeline.Rail.Hatch);

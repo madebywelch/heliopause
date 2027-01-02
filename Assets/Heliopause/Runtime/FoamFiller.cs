@@ -221,6 +221,8 @@ namespace Heliopause
             return game.Goods.Knows(Print.Table[row-1]) ? "Print Sealing foam on board" : "Find iron or graphite to make foam";
         }
 
+        string TakeGunPrompt => Guest ? "E   Take foam gun to check level" : "E   Take foam gun";
+
         internal bool Aim(Ray ray)
         {
             aimed=null;
@@ -229,7 +231,7 @@ namespace Heliopause
             AtHolder=(can || HasGun) && ship!=null && ship.Root && ship.HolderHit(ray,reach,HasGun);
             if(AtHolder)
             {
-                Prompt=!HasGun ? "E   Hang foam gun" : can ? "Foam gun in holder" : "E   Take foam gun";
+                Prompt=!HasGun ? "E   Hang foam gun" : can ? "Foam gun in holder" : TakeGunPrompt;
                 return true;
             }
             Prompt=null;
@@ -241,7 +243,7 @@ namespace Heliopause
                 if(socket==ship && !can && HasGun && !(Refills && Room>=.95f))
                 {
                     AtHolder=true;
-                    Prompt="E   Take foam gun";
+                    Prompt=TakeGunPrompt;
                     return true;
                 }
                 float left=socket==home ? Full : Stock;

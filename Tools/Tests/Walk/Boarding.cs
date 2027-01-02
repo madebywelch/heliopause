@@ -27,11 +27,40 @@ namespace Heliopause
                 !game.Fall.Capture().Present,$"back on Swift's deck without moving the player at {at:F3}");
         }
 
+        static void SuitBreath()
+        {
+            var root=new GameObject("Breathing test");
+            try
+            {
+                MeshRenderer Part(string name)
+                {
+                    var child=new GameObject(name);
+                    child.transform.SetParent(root.transform);
+                    return child.AddComponent<MeshRenderer>();
+                }
+                var chest=Part("Chest");
+                var arm=Part("LeftArm");
+                var suit=new SuitSkin(root.transform);
+                var lungs=new Respiration(0);
+                lungs.Step(.25f,0,0);
+                // A sentinel detects redundant writes even when the colour is unchanged.
+                arm.SetShaderUserValue(123u);
+                suit.Show(lungs,0,false,1);
+                uint breath=(uint)Mathf.RoundToInt(255*lungs.Swell*.5f);
+                Check(breath>0 && chest.GetShaderUserValue()==(1u<<31 | 1u<<25 | breath) &&
+                    arm.GetShaderUserValue()==123u,"only the chest follows a breath");
+                suit.Show(lungs,1,false,1);
+                Check(arm.GetShaderUserValue()==(1u<<31 | 255u<<8),"rain still reaches the sleeve");
+            }
+            finally { UnityEngine.Object.Destroy(root); }
+        }
+
         // HELIOPAUSE_WALK_PART=Boarding HELIOPAUSE_SHIP=Swift HELIOPAUSE_FREIGHT_TEST=walk
         // EXIT_SAVE is a disposable directory containing shot 0173 as Journey.sav.
         static void Boarding()
         {
             var hull=game.Hull;
+            if(hull==ShipType.Swift) SuitBreath();
             var root=Environment.GetEnvironmentVariable("EXIT_SAVE");
             if(hull==ShipType.Swift && root!=null)
             {

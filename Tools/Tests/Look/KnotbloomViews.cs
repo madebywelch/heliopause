@@ -106,8 +106,8 @@ namespace Heliopause
             yield return Run(40);
 
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
-            var forms=new Mesh[Knotbloom.Forms,3];
-            for(int f=0;f<Knotbloom.Forms;f++)
+            var forms=new Mesh[Knotbloom.OrdinaryForms,3];
+            for(int f=0;f<Knotbloom.OrdinaryForms;f++)
             for(int lod=0;lod<3;lod++)
             {
                 var mesh=forms[f,lod]=Knotbloom.Build(f,lod);
@@ -122,7 +122,7 @@ namespace Heliopause
             foreach(var (e,n,size) in swapped)
             {
                 bool hero=plants.Count==0;
-                Put(e,n,hero ? 0 : random.Next(Knotbloom.Forms),hero ? 1.08f : .78f+.34f*(float)random.NextDouble(),
+                Put(e,n,hero ? 0 : random.Next(Knotbloom.OrdinaryForms),hero ? 1.08f : .78f+.34f*(float)random.NextDouble(),
                     hero ? .5f : Mathf.Lerp(.25f,.72f,(float)random.NextDouble()));
             }
             var skin=new RenderParams(field.leaves){receiveShadows=true,shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.On,

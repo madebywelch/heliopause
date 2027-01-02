@@ -1409,7 +1409,7 @@ namespace Heliopause
                 if(only<0) approaching[specimen.Model]=true;
             }
             if(census!=null || patch.count==0 || only>=0) return;
-            if(patch.flowers && Knotbloom.HasIvory) SelectIvory(patch);
+            if(patch.flowers) SelectIvory(patch);
             if(cushion)
             {
                 var start=WorldClimate.DayAt(2,(x+layer.side*.5)/Radius,(z+layer.side*.5)/Radius,0,0);

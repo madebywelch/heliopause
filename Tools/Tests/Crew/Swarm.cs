@@ -32,10 +32,12 @@ namespace Heliopause
         // first to first+count-1 of total, and all measure at the same time.
         int first,count,total,seconds,lost;
         int[] mix;
-        bool spread,measuring,film;
+        bool spread,clusters,measuring,film;
         double next,start,end,origin=double.NaN,worst,distant,gap;
         long down,up,asked,receipts,moved,sends,late;
-        int Group(int i) => spread ? i/10 : 0;
+        // Rotate each process's 30-pilot blocks across three clearings. Each sees
+        // near and far peers, and each clearing gets all 100 slots with a balanced mix.
+        int Group(int i) => clusters ? (i/100+i%100/30)%3 : spread ? i/10 : 0;
         static float Height(double x,double z) => OceanWorld.IntactHeight(0,x,z,0);
 
         Vector2Int Centre(int group,CrewWelcome welcome)
@@ -76,6 +78,7 @@ namespace Heliopause
             seconds=int.Parse(Env("SECONDS"));
             mix=Array.ConvertAll(Env("MIX").Split(','),int.Parse);
             spread=Env("LAYOUT")=="spread";
+            clusters=Env("LAYOUT")=="clusters";
             film=Env("LAYOUT")=="film";
             next=Now+first*.08;
         }
@@ -204,7 +207,8 @@ namespace Heliopause
                 run.groups.Add(peer,group);
                 if(double.IsNaN(run.origin)) run.origin=Now-welcome.Epoch;
                 var centre=run.Centre(group,welcome);
-                double angle=index*2.39996323,r=10+Math.Sqrt((run.spread?index%10:index)%100)*5;
+                int slot=run.clusters ? index%100 : index;
+                double angle=slot*2.39996323,r=10+Math.Sqrt(slot%(run.spread?10:100))*5;
                 x=centre.x+r*Math.Cos(angle);
                 z=centre.y+r*Math.Sin(angle);
                 if(run.film)

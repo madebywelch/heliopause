@@ -640,6 +640,7 @@ namespace Heliopause
             yield return Look("swift-pilot",At(-.74f,2.32f,2.16f),At(-.60f,1.77f,3.16f),75);
             yield return Look("swift-suits",At(-.17f,2.29f,-3.22f),At(-1.12f,2.12f,-1.52f),63);
             yield return Look("swift-cabin",At(.1f,2.56f,-1.3f),At(-1.0f,1.7f,-3.3f),72);
+            yield return Look("swift-pillow",At(-1.17f,2.10f,-2.08f),At(-.78f,2.34f,-3.78f),66);
             yield return Look("swift-cabin-fore",At(.2f,2.56f,-3.6f),At(-.7f,1.8f,-1.4f),72);
             yield return Look("swift-drill-bay",At(-.62f,2.6f,-3.02f),At(1.05f,1.42f,-3.26f),68);
             yield return Look("swift-washroom",At(.6f,2.56f,-1.24f),At(1.22f,1.72f,-2.1f),73.7f);

@@ -609,7 +609,10 @@ Shader "Heliopause/Flora"
             float closed = (1-opened*life.z)*(1-spent);
             half3 brown = lerp(half3(.52,.34,.22),half3(.47,.38,.29),seed);
             half3 bud = half3(.55,.40,.29);
-            if (part==1)
+            // Part 0 is solid: petals of the ivory spiral, and its basal leaves,
+            // which neither shut nor fade with the flowers.
+            bool basal = part==0 && v.joint.z>1;
+            if (part<=1 && !basal)
             {
                 v.pos += closed*shut+spent*last;
                 float3 outward = SafeNormalize(float3(v.crown.y,.001,v.crown.z));
@@ -623,7 +626,7 @@ Shader "Heliopause/Flora"
                 v.pos += asleep*shut;
                 v.normal = SafeNormalize(lerp(v.normal,last,asleep));
             }
-            else
+            else if (!basal)
             {
                 // Turn strips and discs to the eye. Without the inverse matrix,
                 // which these instances do not carry.
@@ -657,7 +660,7 @@ Shader "Heliopause/Flora"
                     v.color.rgb = lerp(v.color.rgb,brown,part==3 ? .7*seed : 0);
                 }
             }
-            if (part==2 || part==4)
+            if (part==2 || part==4 || basal)
             {
                 // Frosted leaves brown first, then sink back to the crown.
                 v.color.rgb = lerp(half3(.40,.31,.18),v.color.rgb,smoothstep(.45,1,life.w));

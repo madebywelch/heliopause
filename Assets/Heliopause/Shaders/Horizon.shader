@@ -592,6 +592,11 @@ Shader "Heliopause/Horizon"
 
                 float clear = smoothstep(360,2120,height);
                 float marineWeight = (1-clear)*smoothstep(-.028,0,horizon);
+                // From shore even the next few crests fall within the angular
+                // width of the limb. Keep their distance haze above and bring
+                // in the sky blend only as the sea approaches the tangent.
+                float tangentDistance = cosLimb*(Radius+height);
+                if (d>0) marineWeight *= smoothstep(0,max(.001,tangentDistance),d);
                 float3 marine = HazeRadiance(direction);
                 if (marineWeight>0 && horizon>0)
                     marine = lerp(marine,MarineSky(ray,0),smoothstep(0,.13,horizon));

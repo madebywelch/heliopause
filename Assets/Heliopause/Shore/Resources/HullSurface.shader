@@ -16,6 +16,7 @@ Shader "Heliopause/Hull surface"
         _Relief("Relief slope",Float)=.05
         _Turn("Grain runs vertically",Float)=0
         _Veneer("Mapped figure, 2 for a hull with a picture round it",Float)=0
+        _CarvingZ("Ceramic relief plane in deck space",Float)=0
         _Wear("Bare edges",Range(0,1))=0
         _Soil("Soiling",Range(0,1))=0
         _Plating("Exterior plating",Range(0,1))=0
@@ -48,6 +49,7 @@ Shader "Heliopause/Hull surface"
         half _Grain, _Pitch, _Relief, _Turn, _Veneer;
         half _Wear, _Soil, _Plating, _Field, _Deck, _Shelter, _Eroded, _Oil, _Handled;
         uint _SkinSnow;
+        float _CarvingZ;
         CBUFFER_END
 
         // Floors split along Y below the origin. Walls and sliding leaves split along Z.
