@@ -183,8 +183,9 @@ namespace Heliopause
         // an emergency one. A visitor cannot take from the host's ship.
         void Rouse()
         {
-            bool own=Crew?.Visiting!=true;
-            bool found=own && TakeSuit(Closet) || TakeSuit(Pack.Store) || own && TakeSuit(Stores);
+            bool ownShip=Crew?.Visiting!=true;
+            bool ownCloset=ownShip || Hull==ShipType.Swift;
+            bool found=ownCloset && TakeSuit(Closet) || TakeSuit(Pack.Store) || ownShip && TakeSuit(Stores);
             if(!found) Wear(Outfit.Cabin);
             RefreshAir();
 

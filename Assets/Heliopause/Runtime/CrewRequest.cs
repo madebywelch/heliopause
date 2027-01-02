@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    internal enum CrewAsk : byte { Gate, Hatch, Bay, Cargo, Wet, Fitting, Circuit, Valve, Freight, Habit, Party, Satellite }
+    internal enum CrewAsk : byte { Gate, Hatch, Bay, Cargo, Wet, Fitting, Circuit, Valve, Freight, Habit, Party, Satellite, Hold }
 
     // Every request gets exactly one of these. Pending never travels: it means
     // another machine owns the decision and will give it.
@@ -20,13 +20,15 @@ namespace Heliopause
     // on a pose or a roster having arrived first.
     internal struct CrewRequest
     {
-        internal const int Layout=12;
+        internal const int Layout=13;
         // Seconds without an answer before the player is told so.
         internal const float Patience=3;
         internal static readonly string[] Circuits={ "Forward hob","Aft hob","Reading","Galley","Washroom","Porch","Ventilation","Heater",
             "Deck","Chart","Hold","Cab","Work","Landing" };
         internal static readonly string[] Valves={ "Tap","Basin tap","Basin heater","Shower","Toilet lid","Flush","Shower temperature",TouchBoard.Room };
 
+        internal long Transfer;
+        internal ItemStack Stack;
         internal uint Number;
         internal int Actor,Ship;
         internal CrewAsk What;
@@ -53,7 +55,7 @@ namespace Heliopause
             w.Int(ref r.Actor,0,65535);
             w.Int(ref r.Ship,0,65535);
             int what=(int)r.What;
-            w.Int(ref what,0,(int)CrewAsk.Satellite);
+            w.Int(ref what,0,(int)CrewAsk.Hold);
             if(!w.Ok) return;
             r.What=(CrewAsk)what;
             if(r.What==CrewAsk.Party)
@@ -65,6 +67,22 @@ namespace Heliopause
                 return;
             }
             CrewFrame.Body(w,ref r.Body);
+            if(r.What==CrewAsk.Hold)
+            {
+                r.Transfer=(long)w.Bits((ulong)r.Transfer,63);
+                w.Int(ref r.Slot,0,ItemStore.Ship);
+                w.Int(ref r.Revision,int.MinValue,int.MaxValue);
+                w.Flag(ref r.Open); // into the pack
+                r.Stack.Item=(Inventory.Tool)w.Bits((byte)r.Stack.Item,8);
+                r.Stack.Count=(byte)w.Bits(r.Stack.Count,8);
+                r.Stack.Mode=(GripMode)w.Bits((byte)r.Stack.Mode,2);
+                w.Flag(ref r.Stack.Level);
+                w.Raw(ref r.Stack.Charge);
+                if(r.Stack.Item==Inventory.Tool.Kit) w.Int(ref r.Target,0,ItemStore.Pack*CrateShelf.Stack);
+                if(r.Transfer<=0 || !r.Stack.Valid || r.Stack.Empty ||
+                    r.Slot==ItemStore.Ship && r.Stack.Item!=Inventory.Tool.Kit) w.Refuse();
+                return;
+            }
             if(r.What==CrewAsk.Satellite)
             {
                 w.Id(ref r.Cargo);
@@ -173,6 +191,13 @@ namespace Heliopause
 
         partial void BeforeReleaseAnswer(int peer,ref bool drop);
         partial void BeforeCircuitSend(int peer,ref bool drop);
+
+        internal void AskHold(CrewRequest r)
+        {
+            Record(Me,game.CaptureShip());
+            r.Body=Me.Frame;
+            Ask(r);
+        }
 
         void Ask(CrewRequest r)
         {
@@ -303,6 +328,11 @@ namespace Heliopause
             var captain=Find(r.Ship);
             if(!Guest(actor,captain) || r.Body.Deck!=captain.Peer) return CrewAnswer.Aboard;
             if(!Credible(actor,captain,r.Body)) return CrewAnswer.Reach;
+            if(r.What==CrewAsk.Hold && r.Stack.Item==Inventory.Tool.Kit)
+            {
+                if(r.Body.Outside || r.Body.Seated || actor.Frame.Outside || Me==null) return CrewAnswer.Reach;
+                return Get<CrewMakers>().ServeHold(r);
+            }
             if(captain==Me) return Perform(actor,r);
             if(!core.members.ContainsKey(captain.Peer)) return CrewAnswer.Gone;
             if(!Post(captain.Peer,r)) return CrewAnswer.Unfit;
@@ -326,6 +356,11 @@ namespace Heliopause
         {
             if(Visiting || !Guest(actor,Me) || r.Body.Deck!=LocalPeer) return CrewAnswer.Aboard;
             if(r.Body.Seated) return CrewAnswer.Unfit;
+            if(r.What==CrewAsk.Hold)
+            {
+                if(r.Body.Outside || actor.Frame.Outside || r.Stack.Item==Inventory.Tool.Kit) return CrewAnswer.Reach;
+                return Get<CrewMakers>().ServeHold(r);
+            }
             // The case they pick up now must be in the hand of someone standing
             // where they say, and this is newer than any snapshot here. A control
             // is asked for when the hand arrives, and its body is from the key.

@@ -15,7 +15,7 @@ TESTS = HERE.parent
 ROOT = TESTS.parents[1]
 TEMP = ROOT / "Temp/logic"
 RELEASES = Path.home() / "Development/heliosphere/internal/store.noindex/linux"
-CREW = {"NetChecks", "PlacesChecks", "WildlifeChecks", "MortalityChecks"}
+CREW = {"TwoPilots", "NetChecks", "PlacesChecks", "WildlifeChecks", "MortalityChecks"}
 FLIGHT = ["CheckShotHistory()", "CheckShotCosts()", "CheckShotNumbers()", "CheckRenderScale()"]
 TRACKS = ["CrushMarks()"]
 
@@ -69,9 +69,14 @@ def exclusions():
     # Whole fixtures are discovered afresh so new suites cannot disappear silently.
     mixed = {"RunChecks.cs", "Crew/GearChecks.cs", "Crew/WildlifeChecks.cs", "Crew/NetChecks.cs", "Crew/PlacesChecks.cs", "Home/HomeChecks.cs",
              "Home/FrameChecks.cs", "Home/PowerChecks.cs", "Tracks/CrushChecks.cs"}
-    covered = {"Crew/ChatChecks.cs", "Crew/MortalityChecks.cs"}
+    mixed.update({"Crew/FuelCellChecks.cs", "Crew/HosePair.cs", "Crew/TouchPair.cs", "Crew/TransportChecks.cs"})
+    covered = {"Crew/ChatChecks.cs", "Crew/MortalityChecks.cs", "Crew/MarineChecks.cs", "Crew/TracksChecks.cs"}
     print("Left out of mixed fixtures (only the reported checks and their callees run)")
-    print("  Crew/NetChecks: Ground, Terrain, Golden, Seats, CheckRosterPacing, Collisions, Fuzz, Sockets")
+    print("  Crew packet and join checks left out (18, including callees and integration checks)")
+    print("    Resources: Ground, Terrain (Welcome and JoinGravity run with fixed survey input, restoring gravity on leaving does not), ClockChecks")
+    print("    Native rotations: Golden, Seats, CheckRosterPacing, Collisions, Fuzz, CheckContacts, "
+          "CheckTrikeService, CheckCellRange, CheckPlantPackets, CheckDamageWire, TrikePackets, RoverPackets, StrapRecords")
+    print("    Integration: Sockets, CheckCellAuthority. HosePair and TouchPair run packet checks only.")
     print("  Crew/GearChecks CheckHeldTools, PlacesChecks SharedPlaces, WildlifeChecks WildlifePair")
     print("  Home/HomeChecks: ListenerRocks, ArrayCargo, ArrayTransfer, Addresses, Slopes, Refusals, "
           "Kits, Edits, Order, Founders, Air, Records and scene checks")
@@ -106,7 +111,8 @@ def compile_checks(work, sdk, lib):
         if source.stem in CREW:
             # Only the test's success log needs the engine.
             target = work / source.name
-            text = source.read_text().replace('Debug.Log(', 'Console.WriteLine(')
+            text = source.read_text().replace('Debug.Log("CREW PASS "+Role+" "+message);', 'Logic.Check(ok,message);')
+            text = text.replace('Debug.Log(', 'System.Console.WriteLine(')
             target.write_text(text.replace('static class NetChecks', 'static partial class NetChecks'))
             source = target
         files.append(source)

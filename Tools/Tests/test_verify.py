@@ -249,8 +249,8 @@ class VerificationTests(unittest.TestCase):
 
         with patch.object(verify, "unity", check), patch.object(verify.STOP, "wait", side_effect=[False]*5 + [True]):
             self.assertEqual(verify.watch(verify.LANES, 5), 130)
-        self.assertEqual(seen, [("quick", "ship"), ("kestrel", "ship"),
-                                ("quick", "deck"), ("kestrel", "deck"), ("dray", "deck")])
+        self.assertEqual(seen, [("quick", "ship"), ("swift", "ship"),
+                                ("quick", "deck"), ("swift", "deck")])
 
     def test_watch_does_not_repeat_a_blocked_run(self):
         with patch.object(verify, "run", return_value=False) as run, \
@@ -332,12 +332,12 @@ class VerificationTests(unittest.TestCase):
             self.assertEqual(verify.main(), 0)
             commands = [call.args[0] for call in editor.call_args_list]
             self.assertEqual([Path(cmd[cmd.index("-projectPath") + 1]).name for cmd in commands],
-                             ["quick", "kestrel", "dray"])
+                             ["quick", "swift"])
             self.assertEqual([cmd[cmd.index("-executeMethod") + 1] for cmd in commands],
-                             ["Heliopause.RunChecks.Smoke", "Heliopause.RunChecks.Start", "Heliopause.DrayChecks.Start"])
+                             ["Heliopause.RunChecks.Smoke", "Heliopause.RunChecks.Start"])
             self.assertEqual([call.args[1]["HELIOPAUSE_SHIP"] for call in editor.call_args_list],
-                             ["Kestrel", "Kestrel", "Dray"])
-            self.assertEqual(["-quit" in cmd for cmd in commands], [True, False, False])
+                             ["Swift", "Swift"])
+            self.assertEqual(["-quit" in cmd for cmd in commands], [True, False])
             for lane in verify.LANES:
                 project = verify.CACHE / lane
                 self.assertEqual((project / "Assets/Heliopause/Runtime/DrayChecks.cs").exists(), lane == "dray")
@@ -346,7 +346,7 @@ class VerificationTests(unittest.TestCase):
             ps.side_effect = ["/sbin/launchd", "/Games/Heliopause.app/Contents/MacOS/Heliopause"]
             self.assertEqual(verify.main(), 1)
             editor.assert_called_once()
-            failed = json.loads((verify.CACHE / "kestrel.json").read_text())
+            failed = json.loads((verify.CACHE / "swift.json").read_text())
             self.assertIn("Heliopause is open", failed["error"])
 
     def test_editor_stuck_after_reporting_failure(self):

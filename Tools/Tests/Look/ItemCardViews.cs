@@ -13,6 +13,148 @@ namespace Heliopause
         static IEnumerator FixedPrinter(Vector3 spot,Vector3 light) =>
             PlayerViews.FixedPrinter(game,Frames,Lit,Stand,Save,Resize);
 
+        [LookView("pack-shortcuts")]
+        static IEnumerator PackShortcuts(Vector3 spot,Vector3 light) => PackViews(false);
+
+        [LookView("visor-windows")]
+        static IEnumerator VisorWindows(Vector3 spot,Vector3 light) => PackViews(true);
+
+        static IEnumerator PackViews(bool windows)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            Lit(48,121);
+            Stand(new Vector3(-.31f,.05f,.72f),270,14);
+            yield return Frames(90);
+            var pack=game.Pack;
+            pack.Reset();
+            pack.Fit(Outfit.Field);
+            pack.Store.Add(ItemStack.Of(Tool.Steel,9),Inventory.BeltSize);
+            pack.Store.Add(ItemStack.Of(Tool.Glass,4),Inventory.BeltSize);
+            pack.Store.Add(ItemStack.Of(Tool.Wire,3),Inventory.BeltSize);
+            int steel=Array.FindIndex(pack.Store.Slots,s=>s.Item==Tool.Steel);
+            var site=new HomeSite();
+            site.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.Locker };
+            site.Fittings[2]=new HomeFitting { Id=2, Kind=HomeKind.Furnace };
+            var locker=site.Lockers[1]=new ItemStore(ItemStore.Locker);
+            locker.Add(ItemStack.Of(Tool.Carbon,6));
+            locker.Add(Tool.Lamp);
+            var fire=site.Lockers[2]=new ItemStore(ItemStore.Locker);
+            fire.Add(Stuff.Lump(Matter.Iron,.75f));
+            fire.Add(ItemStack.Of(Tool.Steel,4),Furnace.Half);
+            var pad=InputSystem.AddDevice<Gamepad>();
+            if(windows)
+            {
+                game.Goods.Restore(new JourneyRecord { Learned=new[]{(int)Tool.Steel,(int)Tool.Glass,(int)Tool.Wire} });
+                foreach(var (width,height) in new[]{(1280,720),(1920,1080),(2560,1080)})
+                {
+                    Resize(width,height);
+                    yield return Frames(12);
+                    foreach(string name in new[]{"attributes","craft","locker","furnace","printer","map"})
+                    {
+                        InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(12,12) });
+                        InputSystem.Update();
+                        if(name=="map") game.Map.Show(game);
+                        else if(name=="printer") pack.Unlock(game,game.Goods);
+                        else if(name is "locker" or "furnace") pack.Unlock(game,site,(ushort)(name=="locker"?1:2));
+                        else
+                        {
+                            Call(pack,"Show",game);
+                            pack.SelectPackPage(name=="craft");
+                        }
+                        yield return Frames(20);
+                        if(name=="map"?!game.Map.Open:!pack.Open) throw new InvalidOperationException(name+" did not open");
+                        Save(name+"-"+width);
+                        if(height==1080)
+                        {
+                            InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(GamepadButton.DpadRight));
+                            InputSystem.Update();
+                            yield return Frames(3);
+                            InputSystem.QueueStateEvent(pad,new GamepadState());
+                            InputSystem.Update();
+                            yield return Frames(6);
+                            Save(name+"-pad-"+width);
+                            yield return Tap(Key.LeftShift);
+                        }
+                        if(name=="map") game.Map.Close();
+                        else pack.Close(game);
+                        yield return Frames(5);
+                    }
+                }
+                InputSystem.RemoveDevice(pad);
+                yield break;
+            }
+            foreach(int height in new[]{720,1080})
+            {
+                Resize(height*16/9,height);
+                yield return Frames(12);
+                foreach(string kind in new[]{"pack","furnace","locker"})
+                {
+                    if(kind=="pack") Call(pack,"Show",game);
+                    else pack.Unlock(game,site,(ushort)(kind=="locker"?1:2));
+                    yield return Frames(8);
+                    var point=pack.ScreenSlot(kind=="furnace"?Inventory.SlotCount+Furnace.Half:steel).center*pack.PageScale;
+                    InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(point.x,Screen.height-point.y) });
+                    InputSystem.Update();
+                    yield return Frames(8);
+                    Save(kind+"-"+height);
+                    if(kind=="locker")
+                    {
+                        InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(GamepadButton.DpadRight));
+                        InputSystem.Update();
+                        yield return Frames(3);
+                        InputSystem.QueueStateEvent(pad,new GamepadState());
+                        InputSystem.Update();
+                        yield return Frames(6);
+                        Save("controller-"+height);
+                        yield return Tap(Key.LeftShift);
+                    }
+                    pack.Close(game);
+                    yield return Frames(4);
+                }
+                game.SetPaused(true);
+                hud.OpenPage(SettingsTable.Keys);
+                yield return Frames(12);
+                Save("keys-"+height);
+                game.SetPaused(false);
+                yield return Frames(5);
+            }
+            InputSystem.RemoveDevice(pad);
+        }
+
+        [LookView("hold-aboard")]
+        static IEnumerator HoldAboard(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            Lit(48,121);
+            Stand(new Vector3(-.31f,.05f,.72f),270,14);
+            Resize(1920,1080);
+            yield return Frames(90);
+            var pack=game.Pack;
+            pack.LoadBelt(true);
+            game.Stores.Clear();
+            game.Home.Ledger.Provision(game.FreightPeer,180);
+            for(int i=0;i<47;i++) pack.Store.Add(Stuff.Lump(Matter.Iron,.75f),Inventory.BeltSize);
+            game.Stores.Add(Tool.Cartridge,4);
+            yield return Tap(Key.Tab);
+            yield return Frames(8);
+            const int first=Inventory.SlotCount;
+            if(game.Outside || pack.Beside!=game.Stores || pack.BesideName!=game.Hull.Name ||
+                !pack.BeginDrag(8) || !pack.Drop(first+1) || !pack.SendAcross(9))
+                throw new InvalidOperationException("Tab and ore transfer aboard "+game.Hull.Name);
+            var point=pack.ScreenSlot(first+1).center*pack.PageScale;
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(point.x,Screen.height-point.y) });
+            InputSystem.Update();
+            yield return Frames(10);
+            Save("hold-aboard");
+            pack.Close(game);
+        }
+
         [LookView("pack-drop")]
         static IEnumerator PackDrop(Vector3 spot,Vector3 light)
         {

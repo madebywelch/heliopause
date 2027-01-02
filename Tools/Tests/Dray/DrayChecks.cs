@@ -1146,7 +1146,6 @@ namespace Heliopause
             yield return Wait(8);
             Require(Pressure(Room.Cargo)<Pressure(Room.Engineering)-2 || game.AmbientPressure>90,"only the hold leaks");
             Require(Pressure(Room.Engineering)>101 && Pressure(Room.Cabin)>101,"the crew keeps its air");
-            hull.Patch();
             hull.Service();
             Require(hull.CanSeal && hull.Integrity==100,"mended");
             hull.Contact(Ship.Legs[1].Sole,Vector3.up,9,3);

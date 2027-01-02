@@ -58,7 +58,7 @@ export default {
       },
     },
     {
-      // Footing.cs and GravityMotor.cs (AlongSwift), DoorHabits.cs (HelmBrace), Expedition.cs, SwiftModel.cs.
+      // Footing.cs and GravityMotor.cs (AlongSwift), Expedition.cs, SwiftModel.cs.
       heading: "Leave Swift and climb back aboard",
       keywords: ["side hatch", "boarding", "stuck on steps", "walking in place"],
       body: "After landing, press F or Triangle to stand. If the inner doorway is clear, you face the side door. If the helm door is shut, aim anywhere on it and tap E or Square. A red light on the switch means you need a suit on the other side. Walk to the side door and press E or Square if it’s closed. Wait for the steps to unfold, then walk down. Look under the landing feet for prints in soft soil. Bare rock stays unmarked. To reach the stern, turn along the hull. You can run past the rear engine and keep the path in sight.\nAt night, look for the light on the sill and both steps. You can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.",
@@ -72,7 +72,7 @@ export default {
       // Runtime/WreckExit.cs (AimWreck, BelowSill).
       heading: "When the steps are blocked",
       keywords: ["amber sill", "no steps", "climb aboard"],
-      body: "If you’ve dug under the steps, stand below the open door. Look up at the sill. At “Climb aboard”, tap E or Square. This works on a friend’s Swift too.\nThree amber strips light up across the open doorway when the steps have no room to unfold. Walk straight into the low sill and keep moving to climb aboard.\nIf Swift has toppled and you’re outside, stand beneath the open doorway. Look up at the sill and press Space to pull yourself aboard.\nTrapped upside down at the helm with DRIVE LOCKED? Press F to stand. Turn to the door behind the seat. Aim at its frame and press F or Triangle at “Brace frame”. Look for “Frame braced” before returning to the seat.",
+      body: "If you’ve dug under the steps, stand below the open door. Look up at the sill. At “Climb aboard”, tap E or Square. This works on a friend’s Swift too.\nThree amber strips light up across the open doorway when the steps have no room to unfold. Walk straight into the low sill and keep moving to climb aboard.\nIf Swift has toppled and you’re outside, stand beneath the open doorway. Look up at the sill and press Space to pull yourself aboard.",
       picture: {
         src: "/0507-blocked.webp",
         alt: "Three amber strips glow across Swift’s sill just above the ground. The steps are tucked away.",
@@ -133,10 +133,10 @@ export default {
       },
     },
     {
-      // Runtime/HullPuncture.cs, OpenHold.cs (DoorLoad), DamageSurvey.cs, Expedition.cs (BraceFrame).
+      // Runtime/HullPuncture.cs, OpenHold.cs (DoorLoad), DamageSurvey.cs.
       heading: "Is the side door sealed?",
-      keywords: ["dent", "No repair made", "Seal lost", "Door torn", "Frame braced"],
-      body: `Close the side door and skylight. At the helm, hold ${altKey} and click AIR + H2O on the left screen. The right screen shows each room’s pressure in kPa. Pressing Esc leaves AIR + H2O on that screen. A red ring at the side door marks a leak.\nFor DOOR BENT / SEAL LOST, spray foam along the closed door’s seal. For DOOR TORN / SEAL LOST, spray into the tear. Check AIR + H2O again. A blue ring marks the foam seal.\nAt the side door, press F or Triangle at “Brace frame”. “Frame braced” confirms the frame repair. Hold O to check for holes. The door can still leak.`,
+      keywords: ["dent", "Seal lost", "Door torn"],
+      body: `Close the side door and skylight. At the helm, hold ${altKey} and click AIR + H2O on the left screen. The right screen shows each room’s pressure in kPa. Pressing Esc leaves AIR + H2O on that screen. A red ring at the side door marks a leak.\nFor DOOR BENT / SEAL LOST, spray foam along the closed door’s seal. For DOOR TORN / SEAL LOST, spray into the tear. Check AIR + H2O again. A blue ring marks the foam seal.`,
       picture: {
         src: "/0534-tear.webp",
         alt: "Grass is visible through a jagged tear below the window in Swift’s closed side door.",

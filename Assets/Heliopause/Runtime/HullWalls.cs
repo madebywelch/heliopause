@@ -8,8 +8,7 @@ namespace Heliopause
     // plating asks from its workers.
     internal abstract class HullWalls
     {
-        // Frames that can break stand between these stations. Beyond them the
-        // keel and crown run out into fairings.
+        // Beyond these stations the keel and crown run out into fairings.
         internal readonly float Aft,Fore;
         protected HullWalls(float aft,float fore)
         {
@@ -30,9 +29,6 @@ namespace Heliopause
         internal abstract float Clearance(Vector3 point);
         // Distance to the hatch and the glazing, which hold their shape.
         internal abstract float Openings(Vector3 point);
-        // Height of the line that a broken frame folds round. Its folds stand
-        // proud of the ship, so this has to run through the rooms.
-        internal virtual float Axis(float z) => .9f;
         // Puts a point of the bent skin back behind the lining, if it came through.
         internal virtual Vector3 Behind(Vector3 rest,Vector3 bent) => bent;
         // The deck that people walk on, where it is flat.
@@ -43,8 +39,6 @@ namespace Heliopause
         // and the inner face of the door behind it.
         internal virtual bool OnLeaf(Vector3 p) => false;
         internal Vector3 LeafInside(Vector3 p) => p+(Inside(p)-p).normalized*.10f;
-        // Whether a broken frame leaves a ridge in the lining. Kestrel's splits.
-        internal virtual bool Ridges => false;
         // From the floor to the ceiling of the room behind a spot on its lining.
         internal virtual float Headroom(Vector3 lining) => Inside(new(lining.x,9,lining.z)).y-Inside(new(lining.x,-9,lining.z)).y;
         // Whether a sheet of the shell with this normal is a plate of the skin.

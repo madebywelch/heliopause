@@ -309,7 +309,7 @@ namespace Heliopause
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             place(new Vector3(18,0,4),0);
             yield return frames(20);
-            if(only=="power-look-down") { yield return PlugIn(); yield break; }
+            if(only is "power-look-down" or "power-socket-aim") { yield return PlugIn(); yield break; }
             if(only=="power-pump") { yield return PumpCable(); yield break; }
             if(only=="power-shelter-dusk") { yield return ShelterCell(); yield break; }
             if(only is "power-shelter-cable" or "power-shelter-stow") { yield return ShelterCable(); yield break; }
@@ -685,6 +685,18 @@ namespace Heliopause
             Require(game.Prompt=="E   Take the power cable","the post offers its cable, "+game.Prompt);
             yield return Tap(Key.E);
             Require(site.Cable.Carrier==0 && game.Home.Carried==site && game.Tools.Current==Inventory.Tool.None,"E takes the plug and the tools go away");
+            if(only=="power-socket-aim")
+            {
+                var hud=game.GetComponent<Instruments>();
+                hud.enabled=true;
+                game.Settings.hud=game.Settings.markers=true;
+                typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+                place(Before(1.65f),0);
+                yield return Settle(30);
+                yield return Aim(Port.Contact+Vector3.up*.45f+Vector3.forward*.4f);
+                yield return hold("power-socket-aim");
+                yield break;
+            }
             if(only=="power-sleeves")
             {
                 var toward=Port.Seat-game.transform.position;

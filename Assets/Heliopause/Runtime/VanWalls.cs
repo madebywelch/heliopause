@@ -122,8 +122,6 @@ namespace Heliopause
             return Mathf.Sqrt(near);
         }
 
-        internal override float Axis(float z) => 1;
-        internal override bool Ridges => true;
         internal override bool Outer(Vector3 p,Vector3 n) => true;
 
         internal override Vector3 Behind(Vector3 rest,Vector3 bent)

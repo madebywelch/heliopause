@@ -102,7 +102,6 @@ namespace Heliopause
             yield return PlayFor(2);
             Note($"at hatch after flight '{game.Prompt}', hull {game.damage.Integrity:F1}");
             Snap("after-flight");
-            if(game.damage.Integrity<100) yield return PlayFor(6,null,Key.F);
             Require(game.Outside,"outside for prospecting");
             yield return Tap(Key.M);
             yield return PlayFor(5);

@@ -88,8 +88,6 @@ namespace Heliopause
         }
 
         internal override float Clearance(Vector3 p) => Mathf.Min((p-Inside(p,false)).magnitude-.04f,Openings(p));
-        internal override float Axis(float z) => Mathf.Lerp(6.2f,3.6f,Mathf.InverseLerp(4.8f,6.9f,z));
-        internal override bool Ridges => true;
         internal override float Headroom(Vector3 p) => p.y>=Bunk ? Roof(p.z)-Bunk : Head(p.z)-Deck;
 
         internal override bool Outer(Vector3 p,Vector3 n)

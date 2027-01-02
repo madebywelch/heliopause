@@ -182,7 +182,7 @@ namespace Heliopause
                 yield return null;
                 game.UnlockDoors();
                 yield return Wait("the route is over",()=>!game.Route.Active,60);
-                game.OpenToSpace(aft?ShipAir.Room.Cargo:ShipAir.Room.Cabin);
+                game.OpenToSpace(aft?ShipAir.Room.Cargo:game.Hull.Air.Entry);
             }
             yield return Wait("ship open for the last trip",()=>(aft?game.ObservedRamp?.Open==true:game.HatchAperture>.99f) && !game.Route.Active,40);
             if(Helper) yield return StepOut(aft?new Vector3(.3f,.2f,-2.2f):Off(game.ObservedHull,2,.2f,.4f),aft?Lifeline.Rail.Stern:Lifeline.Rail.Hatch);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using Unity.Mathematics;
 using static Heliopause.OceanWorld;
 using static Heliopause.FloraField;
 
@@ -706,6 +707,7 @@ namespace Heliopause
             if(!crew.IsHost) return;
             woods.Remove(peer);
             absent.Remove(peer);
+            foreach(var reading in deckReadings.Values) reading.Told.Remove(peer);
             ReturnRunners(history,peer,outgoing);
             var lost=new List<Change>();
             history.sedges.CollectWards(peer,lost);
@@ -773,6 +775,54 @@ namespace Heliopause
         readonly List<byte[]> joinPackets=new();
         readonly List<Change> carriedMeters=new();
 
+        // After a private reading, remember who has that sample even if
+        // charging stops. A later approach still needs one catch-up.
+        sealed class DeckReading
+        {
+            internal Change Plug;
+            internal readonly HashSet<int> Told=new();
+            internal int World;
+            internal double3 Hull;
+        }
+        readonly Dictionary<(int,int,int),DeckReading> deckReadings=new();
+        readonly List<Change> readings=new();
+
+        void SendDeckReadings()
+        {
+            if(deckReadings.Count==0) return;
+            foreach(var reading in deckReadings.Values)
+            {
+                reading.World=-1;
+                if(Pilot(reading.Plug.spot.deck) is not { Heard:true } ship || !CrewCoordinates.Valid(ship.Frame)) continue;
+                reading.World=ship.Frame.World;
+                reading.Hull=CrewInterest.Centred(Place.Of(ship.Frame));
+            }
+            foreach(var pilot in crew.Pilots)
+            {
+                int peer=pilot.Peer;
+                if(peer<=0) continue;
+                int world=-1;
+                double3 feet=default;
+                if(pilot.Heard && Pilot(pilot.Aboard) is {} vessel && pilot.Frame.Stands(vessel.Frame,out var at))
+                {
+                    world=at.World;
+                    feet=CrewInterest.Centred(at);
+                }
+                readings.Clear();
+                foreach(var reading in deckReadings.Values)
+                {
+                    ref var plug=ref reading.Plug;
+                    int deck=plug.spot.deck;
+                    // Receipts and warnings follow identities, even in transit.
+                    // DrawCases reaches 100 m and a spot can be 50 m off centre.
+                    if(peer!=deck && peer!=plug.keeper && pilot.Aboard!=deck &&
+                        (world<0 || world!=reading.World || math.distancesq(feet,reading.Hull)>150*150)) continue;
+                    if(reading.Told.Add(peer)) readings.Add(plug);
+                }
+                SendChanges(readings,peer);
+            }
+        }
+
         void SendChanges(List<Change> entries,int target,bool snapshot=false)
         {
             for(int start=0;start<entries.Count;start+=Batch)
@@ -830,21 +880,35 @@ namespace Heliopause
                 meterTime=0;
                 Report();
             }
-            if(crew.IsHost && meterTime>=1)
+            // A transfer replaces the entire reading, including its audience.
+            if(deckReadings.Count!=0)
+                foreach(var change in outgoing)
+                    if(change.kind==Change.Sedge) deckReadings.Remove(change.Donor);
+            bool sampleMeters=crew.IsHost && meterTime>=1;
+            if(sampleMeters)
             {
                 if(!field) ServerCases(meterTime);
                 meterTime=0;
                 foreach(var donor in meters)
                 {
                     if(!history.sedges.TryGetValue(donor,out var current) || !current.Sealed) continue;
-                    // Only the carrier reads a positive reserve in hand. Others
-                    // see the lamp, so broadcast depletion and all parked meters.
-                    // Transfers already publish the full authoritative change.
-                    if(current.carrier>=0 && current.keeper==current.carrier && current.reserveWh>0)
+                    if(current.carrier==Change.Parked && current.spot.deck>=0 && current.reserveWh>0)
+                    {
+                        if(!deckReadings.TryGetValue(donor,out var reading))
+                            deckReadings[donor]=reading=new DeckReading();
+                        reading.Plug=current;
+                        reading.Told.Clear();
+                    }
+                    else if(current.carrier>=0 && current.keeper==current.carrier && current.reserveWh>0)
                     {
                         if(current.carrier>0) carriedMeters.Add(current);
                     }
-                    else outgoing.Add(current);
+                    else
+                    {
+                        // Depletion reaches everyone and supersedes any catch-up.
+                        deckReadings.Remove(donor);
+                        outgoing.Add(current);
+                    }
                 }
                 meters.Clear();
             }
@@ -868,6 +932,7 @@ namespace Heliopause
                 outgoing.Clear();
             }
             // A pickup or seal in this publication must precede its first reading.
+            if(sampleMeters) SendDeckReadings();
             if(carriedMeters.Count==0) return;
             using var stream=new MemoryStream();
             using var writer=new BinaryWriter(stream);

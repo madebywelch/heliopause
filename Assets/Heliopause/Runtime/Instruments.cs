@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0544";
+        public const string BuildNumber="0545";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -91,10 +91,11 @@ namespace Heliopause
         {
             bool rich=face.richText;
             face.richText=false;
+            using var type=Printed();
             // Only the controls were translated. A name may itself be a key.
             face.fontSize=15;
             float width=PadSigns.Measure(label,game.Hands.Sony,face)+38;
-            Fill((w-width)/2,y,width,35,panel);
+            VisorStrip(new Rect((w-width)/2,y,width,35));
             Plain(0,y+3,label,15,frost,w,TextAnchor.MiddleCenter);
             face.richText=rich;
         }
@@ -106,9 +107,10 @@ namespace Heliopause
         void StripRow(string text,float y,float w)
         {
             const float height=35;
+            using var type=Printed();
             face.fontSize=15;
             float width=(Hands.Signed(text)?PadSigns.Measure(text,game.Hands.Sony,face):face.CalcSize(new GUIContent(text)).x)+38;
-            Fill((w-width)/2,y,width,height,panel);
+            VisorStrip(new Rect((w-width)/2,y,width,height));
             Plain(0,y+(height-29)*.5f,text,15,frost,w,TextAnchor.MiddleCenter);
         }
 
@@ -133,7 +135,6 @@ namespace Heliopause
         {
             if(!game.Settings.hints || game.Danger!=null) return "";
             if(game.Seat==Expedition.Station.Riding) return "Park by the hold service port and dismount. Face the vehicle and press R to connect. Seal the hold to refill oxygen.";
-            if(game.FrameStep() is string repair) return repair;
             if(game.Seat==Expedition.Station.Helm && game.SwiftUnloadHint is string unload) return unload;
             if(game.steps.Overturned && game.Seat==Expedition.Station.Helm)
                 return game.EngineOn?"Hold Space to pull free.":"Press I to start the engines.";
@@ -369,7 +370,7 @@ namespace Heliopause
             _ => act
         };
 
-        internal static string AimText(string prompt,string door,bool vacuum,bool repair,bool teach)
+        internal static string AimText(string prompt,string door,bool vacuum,bool teach)
         {
             var key=actionKey.Match(prompt);
             var split=detail.Match(prompt,key.Success?key.Index+key.Length:0);
@@ -395,7 +396,6 @@ namespace Heliopause
                 else if(prompt.Contains("Check drop")) warning="Check drop";
                 else if(prompt.Contains("behind it")) warning="Buried door";
                 else if(prompt.Contains("Boarding drops the plug")) warning="Drops cable";
-                else if(repair) warning="Frame failed";
                 else if(prompt.Contains("needs power") || prompt.Contains("Needs power") || prompt.Contains("needs ship power")) warning="No power";
             }
             else if(!key.Success && split.Success && action is ("Soil press" or "Wind turbine" or "Solar panel" or "Air unit" or "Thermometer" or "Foam socket"))
@@ -440,12 +440,13 @@ namespace Heliopause
 #endif
             // A player or cargo name can be longer than a stock label.
             if(label.Length>AimLimit) label=label[..(AimLimit-1)].TrimEnd()+"…";
+            using var type=Printed();
             face.fontSize=size;
             float width=PadSigns.Measure(label,game.Hands.Sony,face)+(wheel?34:12);
             float scale=Mathf.Min(1,(w-2*VisorInset(w))/width);
             var matrix=GUI.matrix;
             GUI.matrix=matrix*Matrix4x4.TRS(new Vector3((w-width*scale)*.5f,top),Quaternion.identity,new Vector3(scale,scale,1));
-            Plate(new Rect(0,2,width,size+10),panel);
+            VisorStrip(new Rect(0,2,width,size+10));
             if(wheel)
             {
                 GUI.color=Brass;
@@ -460,7 +461,7 @@ namespace Heliopause
         {
             bool choices=game.ActionChoices;
             string label=AimText(prompt,game.DoorChoices?game.DoorVerb:null,
-                game.AmbientPressure<Expedition.Vacuum,choices && game.RepairOffered,choices && game.Hands.TeachWheel);
+                game.AmbientPressure<Expedition.Vacuum,choices && game.Hands.TeachWheel);
             bool wheel=choices && label.StartsWith("E   ");
             AimLine(game.Hands.Prompt(label),w,y,17,Ivory,wheel);
         }
@@ -570,7 +571,7 @@ namespace Heliopause
             {
                 if(chosen.dot>0 && !game.Behind) Fill(w*.5f-2,h*.5f-2,4,4,amber);
                 // The switches stay in sight at the helm, so their name keeps small.
-                if (helm) AimLine(game.Hands.Say(AimText(game.Target,null,false,false,false)),w,h*.5f+9,13,amber);
+                if (helm) AimLine(game.Hands.Say(AimText(game.Target,null,false,false)),w,h*.5f+9,13,amber);
                 else Strip(game.Target,h-57,w);
             }
             else if (chosen.dot==2 && !game.pointer.MapFocused && !game.Route.Active && !game.Pack.Scanner.Aiming && helm)
@@ -584,6 +585,7 @@ namespace Heliopause
             var aim=new Rect(w*.5f-32,h*.5f-32,64,64);
             var prompt=new Rect(w*.5f-200,h*.5f+8,400,44);
             int drawn=0,checks=0;
+            using var type=Printed();
             bool TryName(CrewDisplay.NameTag tag)
             {
                 string name=tag.pilot.Name;
@@ -598,7 +600,7 @@ namespace Heliopause
                 checks++;
                 if(Physics.Linecast(game.eyes.transform.position,tag.head,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
                 placeTags.Add(box);
-                Plate(box,ink);
+                VisorStrip(box);
                 Plain(box.x,box.y-2,name,15,tag.party?water:frost,width,TextAnchor.MiddleCenter);
                 drawn++;
                 return true;
@@ -728,6 +730,7 @@ namespace Heliopause
             text=NoticeLine(game.Hands.Prompt(SwiftJourney?BriefNotice(text):text));
             int size=15;
             float width;
+            using var type=Printed();
             do
             {
                 face.fontSize=size;
@@ -737,7 +740,7 @@ namespace Heliopause
             } while(true);
             width=Mathf.Min(width,w-48);
             float left=Mathf.Clamp(x-width/2,24,w-width-24);
-            Plate(new Rect(left,y,width,35),ink);
+            VisorStrip(new Rect(left,y,width,35));
             Plain(left,y+(21-size)*.5f,text,size,tint,width,TextAnchor.MiddleCenter);
         }
     }

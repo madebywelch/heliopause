@@ -19,6 +19,26 @@ namespace Heliopause
         // Ledger arithmetic and handovers. No scene, transport or clock.
         internal static void CheckCells()
         {
+            CheckCellRange();
+            CheckCellLedger();
+            CheckCellReturn();
+            CheckCellPackets();
+        }
+
+        static void CheckCellRange()
+        {
+            const double full=FuelCell.Capacity;
+            // About half an hour at full throttle, and less with a load, on a
+            // climb or with one cell. All of it inside one trip's air.
+            static double Minutes(double kWh,bool loaded,float strength,float rise) =>
+                60*kWh/CargoTrike.LoadKW(1,loaded,strength,rise);
+            Verify(Minutes(2*full,false,1,0) is >25 and <35 && Minutes(2*full,true,1,0)<Minutes(2*full,false,1,0) &&
+                Minutes(2*full,false,1,1)<.85*Minutes(2*full,false,1,0) && Minutes(full,false,.64f,0) is >15 and <25 &&
+                CargoTrike.LoadKW(0,false,1,-3)<1,"a pair of cells lasts one hard outing and a hill costs extra");
+        }
+
+        static void CheckCellLedger()
+        {
             const double full=FuelCell.Capacity;
             var ledger=new CellLedger();
             ledger.Issue(0);
@@ -47,13 +67,6 @@ namespace Heliopause
             Verify(!ledger.Fit(flat.Id,flat.Revision,0,CellPlace.Dock,0,4) && !ledger.Fit(flat.Id,flat.Revision,0,CellPlace.Bay,0,-1) &&
                 ledger.Fit(flat.Id,flat.Revision,0,CellPlace.Dock,0,0) && Near(Stored(ledger),before-1.5),"swapping neither makes nor loses energy");
 
-            // About half an hour at full throttle, and less with a load, on a
-            // climb or with one cell. All of it inside one trip's air.
-            static double Minutes(double kWh,bool loaded,float strength,float rise) =>
-                60*kWh/CargoTrike.LoadKW(1,loaded,strength,rise);
-            Verify(Minutes(2*full,false,1,0) is >25 and <35 && Minutes(2*full,true,1,0)<Minutes(2*full,false,1,0) &&
-                Minutes(2*full,false,1,1)<.85*Minutes(2*full,false,1,0) && Minutes(full,false,.64f,0) is >15 and <25 &&
-                CargoTrike.LoadKW(0,false,1,-3)<1,"a pair of cells lasts one hard outing and a hill costs extra");
             // Lit segments never promise more than the cell holds.
             foreach(var (level,lit) in new[]{(0f,0),(.004f,1),(.19f,1),(.41f,2),(.62f,3),(.82f,4),(.98f,4),(1f,5)})
                 Verify(FuelCellKit.Whole(new FuelCell { Charge=level*full })==lit,$"{100*level:0}% lights {lit} segments");
@@ -74,8 +87,6 @@ namespace Heliopause
                 Near(power.Charge,PowerSupply.CapacityKWh*.01) && power.ServiceBudget<1e-9,"the dock cannot spend the emergency reserve");
 
             CheckCellRaces(ledger);
-            CheckCellReturn();
-            CheckCellPackets();
         }
 
         static void CheckCellRaces(CellLedger ledger)

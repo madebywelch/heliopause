@@ -574,7 +574,7 @@ namespace Heliopause
 
             // Catching a key: use on foot goes from E to G.
             hud.OpenPage(SettingsTable.Keys);
-            typeof(Instruments).GetField("row",Hidden).SetValue(hud,1+Deed("foot.use"));
+            typeof(Instruments).GetField("row",Hidden).SetValue(hud,hud.BindingRow(Deed("foot.use")));
             yield return Tap(Key.Enter);
             Require(hud.Capturing,"Enter waits for a key");
             yield return Tap(Key.M);
@@ -669,7 +669,9 @@ namespace Heliopause
             // A key, by mouse: click the line, press the key.
             hud.OpenPage(SettingsTable.Keys);
             yield return Frames(2);
-            float use=top+38+38*Deed("foot.use")+19;
+            typeof(Instruments).GetField("scroll",Hidden).SetValue(hud,38f*hud.BindingRow(Deed("foot.ahead")));
+            yield return Frames(2);
+            float use=top+38*Deed("foot.use")+19;
             yield return Click(x+710,use);
             Require(hud.Capturing,"a click on a key waits for the new one");
             bool numbers=hud.ShowFps;
@@ -698,7 +700,7 @@ namespace Heliopause
             Require(game.Settings.preset=="High" && !game.Settings.hud,"putting a picture back leaves the display switched off");
             hud.Change(SettingsTable.Find("preset"),s=>s.Choose("Low"));
             hud.OpenPage(SettingsTable.Keys);
-            typeof(Instruments).GetField("row",Hidden).SetValue(hud,1+Deed("foot.use"));
+            typeof(Instruments).GetField("row",Hidden).SetValue(hud,hud.BindingRow(Deed("foot.use")));
             yield return Tap(Key.Enter);
             if(!hud.Capturing) yield return Tap(Key.Enter);
             yield return Tap(Key.G);

@@ -458,7 +458,7 @@ namespace Heliopause
             internal override void ParkedDetail()
             {
                 var eyes=owner.game.eyes;
-                detail.Torn=owner.applied is { } state && (state.Strikes.Length>0 || state.Frames.Length>0 || state.Scour.Any);
+                detail.Torn=owner.applied is { } state && (state.Strikes.Length>0 || state.Scour.Any);
                 float grain=2000*Mathf.Tan(.5f*Mathf.Deg2Rad*eyes.fieldOfView)/Mathf.Max(1,eyes.pixelHeight);
                 if(crowd!=null) Share(eyes.transform.position,grain);
                 else detail.Refresh(eyes.transform.position,grain);
@@ -506,7 +506,7 @@ namespace Heliopause
             {
                 var eye=owner.root.InverseTransformPoint(owner.game.eyes.transform.position);
                 float metres=HullLevels.Distance(model.Type,eye);
-                bool struck=owner.applied is { } damage && (damage.Strikes.Length>0 || damage.Frames.Length>0 || damage.Scour.Any);
+                bool struck=owner.applied is { } damage && (damage.Strikes.Length>0 || damage.Scour.Any);
                 int next=struck ? 0 : HullLevels.Choose(outer,metres,skin), lining=HullLevels.Choose(inner,metres,fitout);
                 if(next!=skin)
                 {

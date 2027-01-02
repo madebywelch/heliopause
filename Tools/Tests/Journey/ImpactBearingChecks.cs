@@ -23,8 +23,8 @@ namespace Heliopause
             var state=new JourneyRecord();
             game.damage.Capture(state);
             Require(state.Strikes.Length==1 && state.Strikes[0].Point==bearing &&
-                Mathf.Abs(state.FrameAnchor.x)>1.5f && game.damage.FrameFailed,
-                "failed frame and saved strike are on a struck engine");
+                Mathf.Abs(bearing.x)>1.5f && game.damage.Integrity<100,
+                "saved strike is on a struck engine");
             Require(Mathf.Abs(flight.AngularVelocity.z)<.001f && Mathf.Abs(velocity.x)<.001f,
                 "symmetric stern impact retains balanced angular response");
             game.damage.Service();
@@ -105,7 +105,6 @@ namespace Heliopause
             var flight=game.Local;
             bool ran=game.EngineOn;
             float spool=game.EngineSpool;
-            game.damage.Patch();
             Set("EngineOn",true);
             Set("EngineSpool",1f);
             Set("ThrustCut",false);

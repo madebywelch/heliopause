@@ -7,7 +7,7 @@ namespace Heliopause
     // see of it follows from these few numbers, so every pilot sees the same.
     internal readonly struct HullWound
     {
-        internal enum Kind : byte { Blow, Slap, Frame, Eaten }
+        internal enum Kind : byte { Blow, Slap }
 
         internal readonly Kind kind;
         internal readonly Vector3 point,inward,way;
@@ -16,12 +16,10 @@ namespace Heliopause
         internal readonly bool torn,mended,pane; // pane: it hit a window, and went through if torn
         internal readonly HullGash gash;         // of a torn one
 
-        internal const float Belt=1.55f;
         internal const float Crazing=5; // m/s at which a window cracks
-        internal static float Station(Vector3 anchor,HullWalls walls) => Mathf.Clamp(anchor.z,walls.Aft,walls.Fore);
 
         // Crumpling at the contact starts above the 2 m/s elastic limit and is
-        // complete at 10 m/s. Above that whole frames give way, up to a wreck.
+        // complete at 10 m/s. Harder impacts deform a wider area.
         internal static float Dent(float speed) => Mathf.Clamp01((speed*speed-4)/96);
         internal static float Wreck(float speed) => Mathf.Sqrt(Mathf.Clamp01((speed*speed-100)/2400));
 
@@ -30,8 +28,8 @@ namespace Heliopause
             this.gash=gash; this.pane=pane;
             this.kind=kind; this.point=point; this.inward=inward; this.speed=speed; this.torn=torn; this.mended=mended;
             wreck=kind==Kind.Blow ? Wreck(speed) : 1;
-            radius=kind switch { Kind.Blow=>.36f+1.02f*Dent(speed)+1.75f*wreck, Kind.Frame=>Belt, Kind.Slap=>3.4f, _=>2.3f };
-            depth=kind switch { Kind.Blow=>.024f+.30f*Dent(speed)+.80f*wreck, Kind.Frame=>.58f, Kind.Slap=>.10f*Mathf.InverseLerp(5,30,speed), _=>.10f };
+            radius=kind==Kind.Blow ? .36f+1.02f*Dent(speed)+1.75f*wreck : 3.4f;
+            depth=kind==Kind.Blow ? .024f+.30f*Dent(speed)+.80f*wreck : .10f*Mathf.InverseLerp(5,30,speed);
             slide-=inward*Vector3.Dot(slide,inward);
             float run=slide.magnitude;
             way=run>.05f ? slide/run : Vector3.zero;
@@ -47,20 +45,11 @@ namespace Heliopause
         // Water loads every plate at once. It dishes them between the frames.
         internal static HullWound Slap(Vector3 point,Vector3 inward,float speed) =>
             new(Kind.Slap,point,inward,Vector3.zero,speed,0,false,false);
-        internal static HullWound Failure(Vector3 anchor,bool eroded,bool braced,HullWalls walls)
-        {
-            var at=new Vector3(anchor.x,anchor.y,Station(anchor,walls));
-            var axis=new Vector3(0,walls.Axis(at.z),at.z);
-            var inward=axis-at;
-            inward=inward.sqrMagnitude>.01f ? inward.normalized : Vector3.down;
-            return new(eroded ? Kind.Eaten : Kind.Frame,at,inward,Vector3.zero,0,0,false,braced);
-        }
 
-        internal float Reach => kind==Kind.Frame ? 9 : radius*(1+.7f*drag);
+        internal float Reach => radius*(1+.7f*drag);
 
-        internal bool Near(Vector3 p) => kind==Kind.Frame ? Mathf.Abs(p.z-point.z)<Belt+.3f : (p-point).sqrMagnitude<Reach*Reach;
-        internal bool Near(in Bounds b) => kind==Kind.Frame ? b.min.z<point.z+Belt+.3f && b.max.z>point.z-Belt-.3f :
-            b.SqrDistance(point)<Reach*Reach;
+        internal bool Near(Vector3 p) => (p-point).sqrMagnitude<Reach*Reach;
+        internal bool Near(in Bounds b) => b.SqrDistance(point)<Reach*Reach;
 
         // Soil that stays on the metal, as linear colours. The number travels
         // with the strike.
@@ -89,7 +78,7 @@ namespace Heliopause
 
         internal struct Wear
         {
-            internal float crush,scrape,eaten,soil,burnt;
+            internal float crush,scrape,soil,burnt;
             internal Color32 dust;
             internal Vector3 way;
         }
@@ -126,7 +115,7 @@ namespace Heliopause
         internal static Vector3 Move(Vector3 p,ReadOnlySpan<HullWound> wounds,HullWalls walls,out Wear wear)
         {
             wear=default;
-            Vector3 sum=Vector3.zero,pressed=Vector3.zero,proud=Vector3.zero;
+            Vector3 sum=Vector3.zero,pressed=Vector3.zero;
             float room=-1,frame=0,crater=0;
             foreach(var w in wounds)
             {
@@ -142,9 +131,7 @@ namespace Heliopause
                     w.Press(p,ref pressed,ref wear);
                     if(w.torn) crater=Mathf.Max(crater,w.Crater(p,walls));
                 }
-                else if(w.kind==Kind.Frame) w.Buckle(p,walls.Axis(p.z),ref sum,ref proud,ref wear);
                 else if(w.kind==Kind.Slap) sum+=w.inward*(w.depth*(1-Smooth(.5f,1,(p-w.point).magnitude/w.radius))*(1-Mathf.Max(0,Rib(p))));
-                else w.Rot(p,ref sum,ref wear);
             }
             if(room<0) return Vector3.zero;
             sum+=pressed;
@@ -152,7 +139,6 @@ namespace Heliopause
             // is a distance, so this holds for any direction of travel.
             float edge=Mathf.Clamp01(frame/.12f);
             wear.crush=Mathf.Clamp01(wear.crush)*edge;
-            wear.eaten=Mathf.Clamp01(wear.eaten)*edge;
             float length=sum.magnitude,limit=.88f*room;
             if(length>1e-5f) sum*=limit*(float)Math.Tanh(length/limit)/length;
             // Where it went through, the skin is driven right up to the lining.
@@ -162,11 +148,7 @@ namespace Heliopause
                 float left=Mathf.Min(crater,gap.magnitude-.03f);
                 if(left>0) sum+=gap.normalized*(left*Smooth(0,.12f,frame));
             }
-            // What stands proud stands away from the rooms, whichever way they lie.
-            var into=walls.Inside(p)-p;
-            float toward=Vector3.Dot(proud,into);
-            if(toward>0) proud-=into*(toward/into.sqrMagnitude);
-            return sum+proud*Smooth(0,.30f,frame);
+            return sum;
         }
 
         // Metres that a blow which went through drives the skin on. All sheets go as far as
@@ -264,51 +246,6 @@ namespace Heliopause
             float soil=dust.a==0 ? 0 : (1-Smooth(.35f,1,r))*hold*Mathf.Clamp01(speed/16);
             if(soil>wear.soil) { wear.soil=soil; wear.dust=dust; }
             wear.burnt=Mathf.Max(wear.burnt,heat*hold*(1-Smooth(.45f,1,r)));
-        }
-
-        // Metres forward of the crease, which wanders as it goes round.
-        float Past(Vector3 p,float turn) => p.z-point.z-.16f*Mathf.Sin(2*turn+seed)-.10f*Wave(turn*.95f+seed);
-
-        // The sheet parts along stretches of the crease.
-        internal bool Parted(Vector3 p,HullWalls walls)
-        {
-            if(kind!=Kind.Frame || mended) return false;
-            float dz=Past(p,Mathf.Atan2(p.y-walls.Axis(p.z),p.x));
-            return Mathf.Abs(dz+.03f)<.10f*(.35f+Fold(p*1.3f,seed*1.9f));
-        }
-
-        // The skin round a broken frame folds like a crushed can. One half of
-        // the hull is driven under the other, so a step runs right round it. The
-        // upper lap stands proud, where the lining leaves no room behind.
-        void Buckle(Vector3 p,float axis,ref Vector3 sum,ref Vector3 proud,ref Wear wear)
-        {
-            var arm=new Vector2(p.x,p.y-axis);
-            float reach=arm.magnitude;
-            if(reach<.05f) return;
-            arm/=reach;
-            float turn=Mathf.Atan2(arm.y,arm.x),dz=Past(p,turn);
-            float r=Mathf.Abs(dz)/Belt;
-            if(r>=1) return;
-            float side=.74f+.26f*Mathf.Clamp01(-(arm.x*inward.x+arm.y*inward.y)*1.2f);
-            float fall=(1-r)*(1-r);
-            float swell=Mathf.Max(0,1-Mathf.Abs(r-.58f)/.30f);
-            float amount=side*(depth*fall-.085f*swell*swell);
-            float cross=.12f*(1-r)*side*Wave(dz*.9f+turn*1.05f+seed)*Wave(dz*.9f-turn*1.05f);
-            amount+=cross;
-            var outward=new Vector3(arm.x,arm.y,0);
-            sum-=outward*(dz<0 ? amount : .35f*amount);
-            proud+=outward*Mathf.Max(0,-cross);
-            if(dz>0) proud+=outward*(side*.42f*Smooth(0,.10f,dz)*(1-r)*(1+.45f*Fold(p*1.7f,seed)));
-            wear.crush=Mathf.Max(wear.crush,side*Mathf.Min(1,1.9f*(1-r)));
-        }
-
-        void Rot(Vector3 p,ref Vector3 sum,ref Wear wear)
-        {
-            float r=(p-point).magnitude/radius;
-            if(r>=1) return;
-            float eaten=(1-Smooth(.25f,1,r))*(1+.35f*Fold(p*1.9f,seed));
-            sum+=inward*(depth*(1-Smooth(0,.8f,r))*(1-.7f*Mathf.Max(0,Rib(p))));
-            wear.eaten=Mathf.Max(wear.eaten,eaten);
         }
     }
 }

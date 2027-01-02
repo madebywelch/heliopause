@@ -488,7 +488,7 @@ namespace Heliopause
                     Call(game,"Winch");
                     AtTheHelm(game,()=>{ if(!game.SealDoors()) wound??="the helm cannot shut the doors"; });
                     Live(game,75,until:()=>!game.DoorOpen && !game.OnSuit && game.Atmosphere.Pressure(Room.Cabin)>90 && (!hasRamp || game.Atmosphere.Pressure(Room.Cargo)>90));
-                    if(wound==null && (game.DoorOpen || game.OnSuit) && !game.damage.CanPatch) wound="the ship does not fill with air again";
+                    if(wound==null && (game.DoorOpen || game.OnSuit)) wound="the ship does not fill with air again";
                     Watch();
                 }
                 Expect(wound==null,$"round {round}, {place}: {wound??"nothing breaks"}");

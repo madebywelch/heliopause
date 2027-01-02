@@ -1,3 +1,9 @@
+0545
+- Read oxygen time at a glance and open Swift's hold with Tab
+- Plant cases charging on distant ships use less bandwidth
+- You wake in your own suit when a friend's Swift runs out of air
+- Carrying a power cable? Both hands climb, the left taps switches
+
 0544
 - Continue keeps you at the furnace and Swift parked beside Home
 - Pressing E just past the box or steps keeps your lamp on

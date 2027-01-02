@@ -82,6 +82,7 @@ namespace Heliopause
         void DrawPins(float w,float h,float scale)
         {
             aimedMark=(float.PositiveInfinity,null,default,default);
+            using var type=Printed();
             Rect navigation=default;
             var card=game.pointer.Card;
             if(game.Seat==Expedition.Station.Helm && !game.Exterior && card.width>0)
@@ -125,7 +126,7 @@ namespace Heliopause
                     if(StarMap.Overlaps(placeTags,box)) return;
                 }
                 placeTags.Add(box);
-                Plate(box,Graphite);
+                VisorStrip(box);
                 Text(box.x,box.y+1,label,15,aimedMark.tint,width,true,literal:true);
             }
         }
@@ -242,7 +243,7 @@ namespace Heliopause
             onFoot && (secondary || ray.z>=ray.magnitude*Mathf.Cos(3*Mathf.Deg2Rad));
 
         (Rect icon,Rect caption) DrawPin(float w,float h,float scale,Vector3 point,string label,Color accent,
-            (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null,float top=65,bool selectedOre=false,bool quiet=false,bool keepLabel=false)
+            (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null,float top=65,bool selectedOre=false,bool quiet=false,bool keepLabel=false,bool iconOnly=false)
         {
             var cam=game.eyes;
             var ray=cam.transform.InverseTransformPoint(point);
@@ -257,6 +258,10 @@ namespace Heliopause
             float bottom=pilot?(game.Exterior?h-97:h*.58f):h-143;
             // The call strip starts at h-147 and is drawn over the pins.
             if(keepLabel && game.CallingShip) bottom=h-170;
+            // Leave the whole return arrow above the build panel. The caption flips above it.
+            bool returning=sign is PlaceKind.Home or PlaceKind.Ship;
+            if(returning && Inventory.OnFoot(game) && game.Build?.Active==true)
+                bottom=Mathf.Min(bottom,BuildPanelTop(h)-22);
             bool edge=ray.z<=0 || pin.x<108 || pin.x>w-108 || pin.y<top || pin.y>bottom;
             if(edge)
             {
@@ -279,7 +284,6 @@ namespace Heliopause
                 pin=center-delta*Mathf.Min(right,below);
                 edge=true;
             }
-            bool returning=sign is PlaceKind.Home or PlaceKind.Ship;
             var glass=returning?ToolGlass(h,scale):default;
             // Keep the bearing. Stop at the near side of the lower-right display,
             // leaving room for the arrow and the small ship or home behind it.
@@ -315,7 +319,7 @@ namespace Heliopause
             float width=0;
             bool sought=sign==PlaceKind.Ore && DepositSigns.Column(PlaceKind.Ore,label)==SoughtSign;
             int letters=sought?16:14;
-            if(!walking)
+            if(!walking && !iconOnly)
             {
                 text=PinText(label,range);
                 face.fontSize=letters;
@@ -338,7 +342,7 @@ namespace Heliopause
             width+=signed;
             var icon=new Rect(pin.x-14,pin.y-14,28,28);
             if(Obstructed(icon) || !edge && sign.HasValue && RepeatDeposit(pin,sign.Value,label)) return default;
-            if(walking && !edge)
+            if(walking && !edge && !iconOnly)
             {
                 ConsiderMark(pin,center,range,label,accent);
                 if((pin-center).sqrMagnitude<18*18) return (icon,default);
@@ -347,7 +351,7 @@ namespace Heliopause
             PinOutline(pin,direction,accent,edge,sign==null,sought && edge?1.5f:1);
             if(!edge && sign.HasValue) game.Map.Signs.Draw(pin,30,sign.Value,accent,label);
             else if(edge && returning) game.Map.Signs.Draw(pin-direction.normalized*12,19,sign.Value,accent);
-            if(walking || sign==PlaceKind.Ore && OreIconOnly(pin,w,h,label)) return (icon,default);
+            if(iconOnly || walking || sign==PlaceKind.Ore && OreIconOnly(pin,w,h,label)) return (icon,default);
             float y=pin.y+(pin.y>bottom-48?-46:17);
             float x=Mathf.Clamp(pin.x-width*.5f,8,w-width-8);
             var caption=new Rect(x,y,width,28);
@@ -370,7 +374,7 @@ namespace Heliopause
                     (swiftOre && !ClearSwiftPost(ref caption,w,h,scale)) || Obstructed(caption))
                     return (icon,default);
             }
-            Fill(caption.x,caption.y,width,28,CabinLight.Alpha(panel,panel.a*accent.a));
+            VisorStrip(caption,accent.a);
             if(signed>0) game.Map.Signs.Draw(new Vector2(caption.x+20,caption.center.y),20,PlaceKind.Ore,accent,label);
             Text(caption.x+signed,caption.y-1,text,letters,accent,width-signed,true,height:28);
             return (icon,caption);

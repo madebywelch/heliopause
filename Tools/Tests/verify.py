@@ -32,7 +32,8 @@ AUDIO = Path("ProjectSettings/AudioManager.asset")
 SETTINGS = Path("ProjectSettings/ProjectSettings.asset")
 VERSION = Path("ProjectSettings/ProjectVersion.txt")
 SEARCH = Path("UserSettings/Search.settings")
-LANES = ("quick", "kestrel", "dray")
+LANES = ("quick", "swift")
+MANUAL = ("kestrel", "dray")
 STOP = threading.Event()
 
 
@@ -103,7 +104,7 @@ def snapshot(root, before):
 
 
 def sync(project, files):
-    if project.parent != CACHE or project.name not in (*LANES, "player") or project.resolve() != project:
+    if project.parent != CACHE or project.name not in (*LANES, *MANUAL, "player") or project.resolve() != project:
         raise ValueError(f"Unsafe project path {project}")
     marker = project / ".flight-cache"
     if not project.exists():
@@ -306,6 +307,7 @@ def run(lane, files, digest, before, timeout, private_product=None):
             binary = os.environ.get("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")
             method = {
                 "quick": "RunChecks.Smoke",
+                "swift": "RunChecks.Start",
                 "kestrel": "RunChecks.Start",
                 "ecology": "RunChecks.Start",
                 "dray": "DrayChecks.Start",
@@ -318,7 +320,7 @@ def run(lane, files, digest, before, timeout, private_product=None):
             if lane in ("quick", "player"):
                 cmd.append("-quit")
             result["syncSeconds"] = round(time.monotonic() - start, 2)
-            env = dict(os.environ, HELIOPAUSE_SHIP="Dray" if lane == "dray" else "Kestrel")
+            env = dict(os.environ, HELIOPAUSE_SHIP={"dray": "Dray", "kestrel": "Kestrel"}.get(lane, "Swift"))
             env.pop("HELIOPAUSE_SITE_SEED", None)
             if lane == "player":
                 folder = ROOT / "Build/Playtests" / f"{digest[:12]}-{time.time_ns()}"
@@ -382,7 +384,7 @@ def watch(lanes, timeout):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suite", choices=(*LANES, "all", "player", "status"), nargs="?", default="quick")
+    parser.add_argument("suite", choices=(*LANES, *MANUAL, "all", "player", "status"), nargs="?", default="quick")
     parser.add_argument("--watch", action="store_true", help="Recheck the latest saved revision after edits")
     parser.add_argument("--private-product", metavar="NAME", help="Expect the exact productName of a private player fixture")
     args = parser.parse_args()
@@ -392,7 +394,7 @@ def main():
         parser.error("Each player build creates a new app. Run player once per desired build.")
     if args.suite == "status":
         _, current = snapshot(ROOT, revision(ROOT))
-        for lane in (*LANES, "player"):
+        for lane in (*LANES, *MANUAL, "player"):
             path = CACHE / (lane + ".json")
             if path.exists():
                 if lane == "player":

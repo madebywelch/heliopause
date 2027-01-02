@@ -33,7 +33,7 @@ namespace Heliopause
         public int Miner;
         public float Seam;
         public int PrinterPilot;
-        public long PrinterSerial;
+        public long PrinterSerial, LastHold;
         public CrewMakers.Order PrinterOrder;
         public CrewMakers.Receipt[] PrinterReceipts;
         public long LockerOrder;
@@ -589,7 +589,7 @@ namespace Heliopause
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
             if(!Crew.Get<CrewHomes>().RestoreLocker(state) && state.Stay.PrinterOrder.Number==0 &&
-                Crew.Get<CrewGear>().Kept is { Pack:not null } newer)
+                Crew.Get<CrewGear>().Kept is { Pack:not null } newer && newer.LastHold>=state.Stay.LastHold)
             {
                 // A disconnect can beat the last gear update. Only the local
                 // save has both halves of a Swift cabin suit exchange.
@@ -616,7 +616,7 @@ namespace Heliopause
             Crew.Get<CrewMakers>().Restore(state.Stay);
             Crew.Get<CrewHomes>().PaidPrint=state.Stay.PaidPrint;
             BeginQuests(state);
-            Crew?.Get<CrewHomes>()?.Bring(Pack.Store.Holds(Inventory.Tool.Kit),HomeLedger.Unpack(Stores));
+            Crew.Get<CrewMakers>().BringStock(HomeLedger.Unpack(Stores));
             damage.Restore(state);
             EnsureVehicles();
             if(state.Drover.Present || state.Trike.Present) Garage.Restore(state);

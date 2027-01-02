@@ -58,8 +58,7 @@ namespace Heliopause
             // While idle the quest gives the next action in the furnace's own slot.
             // With a batch in progress keep the live readings above any next step.
             if(recipe==0 && MachineQuest(HomeKind.Furnace,kit.LockerSite,panel)) return;
-            Plate(panel,state.Running?Burnished:Inset,7);
-            Plate(panel,Lip,7,1);
+            Well(panel,state.Running?Finish.Running:Finish.Empty);
             if(recipe==0)
             {
                 if(idleTitle==null)
@@ -129,7 +128,7 @@ namespace Heliopause
         void DrawPrinter(Crafting goods)
         {
             var panel=new Rect(628,0,532,Inventory.Height);
-            KitFrame(panel);
+            WindowFrame(panel,clipped:true);
             bool home=goods.Yard!=null;
             Text(648,14,home?"Large printer":"Printer",25,Ivory,232);
             if(!game.Pack.PrinterStorage) Text(988,19,"The world goes on",15,SteelText,152,true);
@@ -212,7 +211,7 @@ namespace Heliopause
                 bool on=i==chosen,over=hands.On(r);
                 hands.Offer(r,on);
                 PrintCard(r,recipe);
-                KitRow(r,on,over);
+                WindowRow(r,on,over);
                 if(on) Fill(r.x+2,r.y+7,3,34,Brass);
                 KitImage(recipe.Thing,RowIcon(new Rect(r.x+5,r.y,50,48)));
                 string name=recipe.Name;
@@ -244,7 +243,7 @@ namespace Heliopause
             ref readonly var about=ref Items.Of(row.Makes);
             bool busy=state.Recipe!=0,paid=busy && !state.Waiting;
             var picture=new Rect(856,82,284,112);
-            Plate(picture,CabinLight.Raised,7);
+            WindowRow(picture);
             PrintCard(picture,row);
             var icon=new Rect(860,87,132,100);
             KitImage(row.Thing,icon);
@@ -296,8 +295,7 @@ namespace Heliopause
             if(state.Finished) { if(KitButton(button,row.Makes==Tool.Grip?"Upgrade multi-tool":"Take",true)) goods.Use(); return; }
             // Keep Print's place for Take until the pilot moves away.
             if(game.Hands.On(button)) game.Hands.Offer(button);
-            Plate(button,Inset);
-            Plate(button,Lip,5,1);
+            Well(button,Finish.Empty);
             Text(button.x,button.y+6,state.Starved?goods.Yard!=null?"Waits for power":"Waits for ship power":"Printing",17,state.Starved?Brass:Ivory,button.width,true);
         }
     }

@@ -117,7 +117,6 @@ TRIGGERS = {
     'Expedition:92': 'Gear down and load reaches caution',
     'Expedition:101': 'Descending below 40 m with gear up',
     'Expedition:708': 'Ramp control pressed',
-    'Expedition:860': 'Frame braced at hatch',
     'Expedition:870': 'Plate repair succeeds',
     'Expedition:1298': 'Trying hatch when steps cannot open',
     'Expedition:1599': 'Lift rejected for mass',
@@ -223,7 +222,7 @@ OreDisplay 103 115 Helm Ore scan state | Keep range and pulse availability.
 OreDisplay 138 156 Helm Selected fix | Keep bearing or obstruction. Explain mineral vein as ore.
 JourneyStart 81 83 Look First cabin on new journey | Keep iron first and point to the scanner at the helm.
 HelmLook 23 28 Look First helm until looked | Keep pulse and mode controls with the look hint.
-Instruments 409 417 Danger Solar, damage, outage, message, cabin in order | Move low oxygen before ordinary answers. Suppress duplicate hatch repair controls.
+Instruments 409 417 Danger Solar, damage, outage, message, cabin in order | Move low oxygen before ordinary answers.
 SessionDisplay 244 262 Life Suit or low cabin, good outside for 7 s | Keep source and recovery. Avoid second refill line.
 HandsDisplay 200 202 Pad Context changes, first 14 greetings | Repeat risk on seat changes. Once per unfamiliar context with hints enabled.
 HandsDisplay 214 214 PadLost Pad unplugged | Keep fallback while disconnected.

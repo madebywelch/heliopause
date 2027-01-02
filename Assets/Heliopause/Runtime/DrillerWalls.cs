@@ -79,8 +79,6 @@ namespace Heliopause
         }
 
         // Through the lower rooms and the drill room, and forward through the cab.
-        internal override float Axis(float z) => Mathf.Lerp(1.05f,2.45f,Mathf.InverseLerp(Step-.6f,Step+.6f,z));
-        internal override bool Ridges => true;
 
         // The bow and the waist have an inner sheet round the rooms, which is no plate.
         internal override bool Outer(Vector3 p,Vector3 n)

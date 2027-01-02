@@ -12,13 +12,14 @@ limit=${UNITY_TIMEOUT:-600}
 [[ -x "$editor" ]] || { echo "Set UNITY_EDITOR to the Unity $version executable." >&2; exit 2; }
 [[ "$limit" =~ ^[1-9][0-9]*$ ]] || { echo "UNITY_TIMEOUT must be a positive integer in seconds." >&2; exit 2; }
 
-case "${HELIOPAUSE_SHIP:-both}" in
+export HELIOPAUSE_SHIP="${HELIOPAUSE_SHIP:-Swift}"
+case "$HELIOPAUSE_SHIP" in
     both)
         HELIOPAUSE_SHIP=Kestrel bash Tools/Tests/flight-tests.sh
         HELIOPAUSE_SHIP=Dray bash Tools/Tests/flight-tests.sh
         exit 0 ;;
-    Kestrel|Dray) echo "Airframe $HELIOPAUSE_SHIP" ;;
-    *) echo "Use Kestrel, Dray or both for HELIOPAUSE_SHIP" >&2; exit 2 ;;
+    Swift|Kestrel|Dray) echo "Airframe $HELIOPAUSE_SHIP" ;;
+    *) echo "Use Swift, Kestrel, Dray or both for HELIOPAUSE_SHIP" >&2; exit 2 ;;
 esac
 
 project=$(mktemp -d "${TMPDIR:-/tmp}/Heliopause.XXXXXXXX")

@@ -31,7 +31,7 @@ namespace Heliopause
             if(count<IronLumps) return "Load banded iron in ship stores or boxes on deck";
             var ledger=game.Home.Ledger;
             if(!ledger.Provisioned(game.FreightPeer) || ledger.Stock(game.FreightPeer)>HomeLedger.Issued-ReturnKg)
-                return $"Make room for {ReturnCrates} crates on the racks";
+                return $"Make room for {ReturnKg:N0} blocks";
             return OceanWorld.World!=2 || !game.FreightLanded ? "Land on dry ground on Lumen" : null;
         }
 
@@ -66,13 +66,13 @@ namespace Heliopause
             }
             game.Home.Ledger.Restock(game.FreightPeer,ReturnKg);
             Persist(game);
-            return Report($"Iron delivered    /    {ReturnCrates} building crates aboard");
+            return Report($"Iron delivered    /    {ReturnKg:N0} blocks aboard");
         }
     }
 
     public sealed partial class StarMap
     {
-        readonly Rect freight=new(986,19,106,42);
+        readonly Rect freight=new(986,19,64,42);
         int? repairPrice;
         bool stocking, trading;
         readonly Rect trade=new(394,573,210,43), repairButton=new(392,400,212,43);
@@ -171,8 +171,8 @@ namespace Heliopause
         void DrawShip(Expedition game,in ShipMass mass)
         {
             var manifest=game.Manifest;
-            Fill(new Rect(28,100,602,620),field);
-            Fill(new Rect(650,100,602,620),field);
+            Instruments.WindowFrame(new Rect(28,100,602,620));
+            Instruments.WindowFrame(new Rect(650,100,602,620));
             void Pair(int x,int y,string name,string value,Color ink,int size=16)
             {
                 var row=new Rect(x,y,x==694?516:544,34);
@@ -234,15 +234,15 @@ namespace Heliopause
             Text(new Rect(680,266,544,34),$"Each crate holds {Items.KitKg} blocks",16,muted,TextAnchor.MiddleCenter);
             Pair(680,330,DepotStatus(game),$"{manifest.Credits:N0} cr available",aqua,17);
             Text(new Rect(680,366,544,28),$"Land on dry ground within {CourierManifest.Reach} m of SITE.",15,muted);
-            Instruments.KitRow(new Rect(680,412,544,50));
-            Instruments.KitRow(new Rect(680,468,544,50));
-            Pair(694,420,$"{crates} building crates",$"{delivery} blocks",aqua);
+            Instruments.WindowRow(new Rect(680,412,544,50));
+            Instruments.WindowRow(new Rect(680,468,544,50));
+            Pair(694,420,$"{crates} crates",$"{delivery} blocks",aqua);
             Pair(694,476,"Price",$"{price} cr",aqua);
             string held=manifest.CanRestock(game);
             if(after>HomeLedger.Issued && balance<0)
                 Pair(680,533,"Shortfall",$"{after-HomeLedger.Issued:N0} blocks of space    /    {-balance:N0} cr",warning);
             else if(after>HomeLedger.Issued)
-                Pair(680,533,"Rack space",$"Make room for {after-HomeLedger.Issued:N0} more blocks",warning);
+                Pair(680,533,"Block limit",$"Make room for {after-HomeLedger.Issued:N0} more blocks",warning);
             else if(balance<0)
                 Pair(680,533,"Credit shortfall",$"{-balance:N0} cr",warning);
             else Pair(680,533,"After purchase",$"{after:N0} blocks aboard    /    {balance:N0} cr left",aqua);

@@ -24,7 +24,6 @@ namespace Heliopause
             const float Rise=.92f;
             readonly Dictionary<(int frame,int side,int cell),Plate> plates=new();
             internal readonly List<Plate> open=new();
-            readonly HullWound[] breaks;
             readonly HullWalls walls;
 
             // The same hash as Scatter in HullSurface.hlsl.
@@ -62,8 +61,7 @@ namespace Heliopause
             internal Tears(HullPlating hull,HullWound[] wounds)
             {
                 walls=hull.walls;
-                breaks=Array.FindAll(wounds,w=>w.kind==HullWound.Kind.Frame && !w.mended);
-                var violent=Array.FindAll(wounds,w=>w.kind==HullWound.Kind.Blow && w.speed>=12 || w.kind==HullWound.Kind.Frame);
+                var violent=Array.FindAll(wounds,w=>w.kind==HullWound.Kind.Blow && w.speed>=12);
                 if(violent.Length==0) return;
                 foreach(var sheet in hull.sheets)
                 {
@@ -129,20 +127,14 @@ namespace Heliopause
 
             static void Pull(in HullWound w,List<((int,int,int) key,Plate plate)> whole)
             {
-                bool frame=w.kind==HullWound.Kind.Frame;
                 var ranked=new List<(float score,float luck,Plate plate)>();
                 foreach(var (key,plate) in whole)
                 {
                     var d=plate.centre-w.point;
                     if(!w.Near(plate.centre)) continue;
-                    if(Vector3.Dot(plate.normal,w.inward)>-.2f)
-                    {
-                        // Some rivets give right round a broken frame.
-                        if(frame && Mathf.Abs(d.z)<1) ranked.Add((.62f,Hash(key.Item1,key.Item2,key.Item3),plate));
-                        continue;
-                    }
+                    if(Vector3.Dot(plate.normal,w.inward)>-.2f) continue;
                     var flat=d-w.inward*Vector3.Dot(d,w.inward);
-                    float far=frame ? new Vector2(flat.magnitude*.45f,d.z).magnitude/HullWound.Belt : flat.magnitude/w.radius;
+                    float far=flat.magnitude/w.radius;
                     if(far<1) ranked.Add((far,Hash(key.Item1,key.Item2,key.Item3),plate));
                 }
                 ranked.Sort((a,b)=>a.score.CompareTo(b.score));
@@ -151,11 +143,11 @@ namespace Heliopause
                     var (score,luck,plate)=ranked[i];
                     // A mended ship has its plates bolted back over the ribs.
                     if(w.mended) continue;
-                    float chance=frame ? 1.1f*(1-score) : 1.15f*w.wreck*(1-.8f*score);
-                    bool lost=i==0 && (frame || w.speed>=26) || luck<chance*.42f;
+                    float chance=1.15f*w.wreck*(1-.8f*score);
+                    bool lost=i==0 && w.speed>=26 || luck<chance*.42f;
                     if(!lost && i!=0 && luck>chance) continue;
                     plate.gone|=lost;
-                    float angle=Mathf.Lerp(.22f,1.55f,Mathf.Clamp01((frame ? .50f : w.wreck)*(.45f+.9f*luck)));
+                    float angle=Mathf.Lerp(.22f,1.55f,Mathf.Clamp01(w.wreck*(.45f+.9f*luck)));
                     if(angle<=plate.angle) continue;
                     plate.angle=angle;
                     // It hangs from the edge furthest from the blow.
@@ -182,15 +174,6 @@ namespace Heliopause
                 return null;
             }
 
-            // Open along the crease of a broken frame.
-            internal bool Pierced(Vector3 p)
-            {
-                foreach(var w in breaks) if(w.Near(p) && w.Parted(p,walls)) return true;
-                return false;
-            }
-
-            // Lace of eaten metal. The frames behind it last longest.
-            internal bool Eaten(float eaten,Vector3 p) => eaten>.42f && eaten*.72f+.30f*HullWound.Fold(p*2.7f,1.3f)>.66f;
         }
     }
 }

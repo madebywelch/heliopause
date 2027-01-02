@@ -315,10 +315,11 @@ namespace Heliopause
 
             internal float Seconds(float charge) => charge*endurance;
             internal static string Reserve(float percent) => percent is >0 and <1?"<1%":$"{percent:0}%";
-            internal static float Width(float percent) => .76f*percent;
+            internal static float Width(float percent) => .01f*percent;
         }
 
         OxygenGauge oxygen;
+        readonly VisorFigures airFigures=new();
 
         // Once per frame after life support, independent of IMGUI repaint count.
         void LateUpdate()
@@ -345,30 +346,35 @@ namespace Heliopause
                 x=position.x;
                 y=position.y;
             }
-            Plate(new Rect(x,y-(extra?26:0),263,74+(extra?26:0)),Graphite);
+            using var type=Printed();
             var air=OxygenTint(game);
             float percent=game.Air;
+            // The last tenth colours the whole card. It never blinks.
+            bool last=percent<10 && air!=water;
+            var card=new Rect(x,y-(extra?26:0),263,74+(extra?26:0));
+            VisorCard(card,false,true,last?air:SteelText,last?CabinLight.Danger:Graphite);
             string reserve=OxygenGauge.Reserve(percent);
-            Text(x+10,y+1,"Oxygen "+reserve,13,SteelText,96);
-            Text(x+12,y+22,"~"+Avionics.TimeLeft(oxygen.Seconds(game.SuitSeconds)),19,air,86);
-            Fill(x+14,y+58,76,4,Lip);
-            Fill(x+14,y+58,OxygenGauge.Width(percent),4,air);
+            string left="~"+Avionics.TimeLeft(oxygen.Seconds(game.SuitSeconds));
+            Text(x+12,y+1,"Oxygen "+reserve,13,air==water?SteelText:air,106);
+            Figures(airFigures,x+12,y+22,left,left.Length>6?18:27,air);
+            VisorGauge(card,OxygenGauge.Width(percent),air);
 
             bool losing=Elements.Loses(game.Outfit,climate.Felt);
             var danger=CabinLight.Flare;
             string Heat(float c) => game.Settings.Heat(c*1.8f+32);
-            Text(x+98,y+1,"Outside",14,SteelText,80,true);
-            Text(x+98,y+24,Heat(climate.Felt),17,losing?danger:Ivory,80,true);
-            Text(x+180,y+1,"In suit",14,SteelText,74,true);
-            Text(x+180,y+24,Heat(climate.SuitCelsius),17,climate.Body>.02f?danger:Ivory,74,true);
+            // Each column a little lower, along the curve of the line below.
+            Text(x+116,y+2,"Outside",13,SteelText,68,true);
+            Text(x+116,y+23,Heat(climate.Felt),17,losing?danger:Ivory,68,true);
+            Text(x+186,y+4,"In suit",13,SteelText,68,true);
+            Text(x+186,y+25,Heat(climate.SuitCelsius),17,climate.Body>.02f?danger:Ivory,68,true);
             // A moving marker shows both the direction and extent of exposure.
-            Fill(x+188,y+59,58,2,Lip);
+            Fill(x+191,y+56,58,1,SteelText);
             float shift=27*climate.Warmth;
-            Fill(x+217+Mathf.Min(0,shift),y+58,Mathf.Abs(shift),4,danger);
-            Fill(x+215+shift,y+56,4,8,climate.Body>.02f?danger:SteelText);
+            Fill(x+220+Mathf.Min(0,shift),y+55,Mathf.Abs(shift),3,danger);
+            Fill(x+218.5f+shift,y+53,3,7,climate.Body>.02f?danger:SteelText);
 
             if(!extra) return;
-            Fill(x+14,y,235,1,Lip);
+            Fill(x+14,y,235,1,CabinLight.Alpha(SteelText,.35f));
             void Row(string label,string value,Color tint)
             {
                 Text(x+12,y-27,label,14,tint,143);

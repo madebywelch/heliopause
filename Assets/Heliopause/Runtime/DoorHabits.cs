@@ -19,13 +19,6 @@ namespace Heliopause
         // The door whose plate or opening the eye rests on.
         Control? doorAimed;
 
-        // On the ceiling the pilot may be unable to cross the helm partition.
-        // Its frame is within reach even when the pilot blocks the sliding leaf.
-        bool HelmBrace => Hull==ShipType.Swift && steps.Overturned && !Outside && NeedsService;
-        internal bool MarkHelmDoor => HelmBrace && AirRoom==ShipAir.Room.Cabin;
-        bool BraceTarget => focus is (Use.Hatch or Use.Earth or Use.ClimbOut) || focus==Use.BayDoor && HelmBrace;
-
-        bool SwiftDoorAim => focus==Use.Hatch && Hull==ShipType.Swift && !Crew.Visiting;
         bool homeDoor;
         internal bool DoorChoices => !Build.Active && Inventory.OnFoot(this) &&
             (doorAimed.HasValue && !ManualDoors || homeDoor && focus==Use.Home);
@@ -43,7 +36,7 @@ namespace Heliopause
             _=>homeView.Site.Parts.TryGetValue(homeKey,out var part) && part.Is(HomePart.Open)?"Close door":"Open"
         };
 
-        enum Alternative { None, Automatic, Brace, Winch, Shelf, Recover, Fill, Lash, Unlash, TakeIn, Cooler, Storage, Draw, Tip }
+        enum Alternative { None, Automatic, Winch, Shelf, Recover, Fill, Lash, Unlash, TakeIn, Cooler, Storage, Draw, Tip }
         Alternative second,third;
         object actionTarget;
         int actionSlot;
@@ -51,16 +44,14 @@ namespace Heliopause
         internal bool BareHands => Pack.Held==Inventory.Tool.None && Home?.Carried==null;
         internal bool ActionChoices => PlantChoices || !Build.Active && Inventory.OnFoot(this) && focus!=Use.Return && second!=Alternative.None;
         internal int ActionCount => PlantChoices || third==Alternative.None?2:3;
-        internal bool RepairOffered => second==Alternative.Brace || third==Alternative.Brace;
         internal int ActionSign(int index) =>
             ActionCount==2 && (focus==Use.Home && !homeDoor || second==Alternative.Fill) ? 7+index :
             index==0 ? DoorChoices?3:5 :
-            (index==1?second:third) switch { Alternative.Automatic=>4, Alternative.Brace=>6, _=>5 };
+            (index==1?second:third) switch { Alternative.Automatic=>4, _=>5 };
         internal string ActionLabel(int index) => PlantChoices ? (index==0?PlantVerb:PlantOther) :
             index==0 ? usual : (index==1?second:third) switch
         {
             Alternative.Automatic=>DoorAutomatic?"Auto-close off":"Auto-close on",
-            Alternative.Brace=>"Brace frame",
             Alternative.Winch when actionTarget is Vehicle v=>(v.Here?"Winch ":"Recover ")+v.Spec.Callsign,
             Alternative.Shelf=>"Open shelf",
             Alternative.Recover=>"Recover gear",
@@ -86,8 +77,6 @@ namespace Heliopause
         bool ActionUse(Hands keys,bool click)
         {
             if(DoorChoices) OfferAction(Alternative.Automatic,DoorVerb);
-            if(BraceTarget && !Crew.Visiting && NeedsService && Prompt.Contains("E   "))
-                OfferAction(Alternative.Brace,doorAimed.HasValue?DoorVerb:focus==Use.ClimbOut?"Climb out":open?"Close":"Open");
             if(focus==Use.Stern && doorAimed.HasValue && Winched is Vehicle stray && Prompt.Contains("E   "))
                 OfferAction(Alternative.Winch,DoorVerb,stray);
             if(!ActionChoices && !keys.ActionPending && !keys.ActionReleased) return click;
@@ -108,7 +97,6 @@ namespace Heliopause
                         if(doorAimed is Control door) TurnHabit(door);
                         else HandleHome(HomePart.AutoClose);
                         break;
-                    case Alternative.Brace: BraceFrame(); break;
                     case Alternative.Winch: Winch(); break;
                     case Alternative.Recover:
                     case Alternative.Shelf: OpenShelf(); break;

@@ -50,7 +50,6 @@ namespace Heliopause
             }
 
             internal HullDamage.ScourRecord Scour;
-            internal HullDamage.FrameRecord[] Frames=Array.Empty<HullDamage.FrameRecord>();
             internal Hit[] Strikes=Array.Empty<Hit>();
             internal Opening[] Holes=Array.Empty<Opening>();
             internal Vector3[] LostLights=Array.Empty<Vector3>();
@@ -90,8 +89,6 @@ namespace Heliopause
                         a.Direct!=b.Direct || a.Patched!=b.Patched || a.Slap!=b.Slap || a.Ground!=b.Ground ||
                         a.OuterDoor!=b.OuterDoor || a.Torn!=b.Torn || !a.Slide.Equals(b.Slide)) return 0;
                 }
-                if(previous.Frames.Length>Frames.Length) return 0;
-                for(int i=0;i<previous.Frames.Length;i++) if(!previous.Frames[i].Equals(Frames[i])) return 0;
                 return previous.Strikes.Length;
             }
         }
@@ -134,12 +131,7 @@ namespace Heliopause
             wire.Write(state.Ice);
             wire.Write(state.Erosion);
             wire.Write(state.Drift);
-            wire.Write((byte)state.Frames.Length);
-            foreach(var frame in state.Frames)
-            {
-                Point(frame.Point);
-                wire.Write((byte)((frame.Eroded?1:0)|(frame.Braced?2:0)));
-            }
+            wire.Write((byte)0); // Retired entries. Older senders put up to four before Scour.
             Point(state.Scour.Up);
             wire.Write(state.Scour.Height);
             wire.Write((byte)state.Scour.Ground);
@@ -198,13 +190,11 @@ namespace Heliopause
             state.Drift=wire.ReadUInt32();
             count=wire.ReadByte();
             if(count>HullDamage.FrameLimit) return null;
-            state.Frames=new HullDamage.FrameRecord[count];
             for(int i=0;i<count;i++)
             {
                 var p=Point();
                 byte flags=wire.ReadByte();
                 if(!(p.sqrMagnitude<10000) || flags>3) return null;
-                state.Frames[i]=new HullDamage.FrameRecord { Point=p,Eroded=(flags&1)!=0,Braced=(flags&2)!=0 };
             }
             state.Scour=new HullDamage.ScourRecord { Up=Point(),Height=wire.ReadSingle(),Ground=wire.ReadByte() };
             if(!state.Scour.Valid) return null;
@@ -261,10 +251,9 @@ namespace Heliopause
                 return;
             }
             int start=boarding==captain ? snapshot?.CommonPrefix(shown)??0 : 0;
-            int bent=start>0 ? shown.Frames.Length : 0;
             boarding=captain;
             shown=snapshot;
-            hull.ShowDamage(snapshot,crew.Deck,true,start,bent);
+            hull.ShowDamage(snapshot,crew.Deck,true,start);
         }
 
         void Restore()
@@ -315,7 +304,7 @@ namespace Heliopause
             var copy=new CrewDamage.Snapshot
             {
                 Revision=revision, Strikes=strikes.ToArray(), LostLights=game.VesselLights.BrokenLights(),
-                Holes=openings.GetRange(0,Math.Min(openings.Count,Limit)).ToArray(), Frames=frames.ToArray(), Scour=Scour
+                Holes=openings.GetRange(0,Math.Min(openings.Count,Limit)).ToArray(), Scour=Scour
             };
             for(int i=0;i<broken.Length;i++) if(broken[i]) copy.LostGear|=1<<i;
             return copy;
@@ -323,7 +312,7 @@ namespace Heliopause
 
         // Keep the parked owner's contact history and service records intact.
         // Only the displayed geometry and currently active leak list change.
-        internal void ShowDamage(CrewDamage.Snapshot state,KestrelModel model,bool visiting,int start=0,int bent=0)
+        internal void ShowDamage(CrewDamage.Snapshot state,KestrelModel model,bool visiting,int start=0)
         {
             guestHull=visiting;
             later.Clear();
@@ -338,7 +327,7 @@ namespace Heliopause
             skin.Weather((state?.Erosion??0)/255f,state?.Scour??default);
             if(state!=null)
             {
-                Paint(state,start,bent,skin,forward,observation,model ? model.Type.Walls : null);
+                Paint(state,start,skin,forward,observation,model ? model.Type.Walls : null);
                 foreach(var hole in state.Holes) Breach(hole);
             }
             LegsIntact=4;
@@ -351,7 +340,7 @@ namespace Heliopause
             game.VesselLights?.ShowLights(state);
         }
 
-        internal static void Paint(CrewDamage.Snapshot state,int first,int bent,DentableHull shell,PressurePane left,
+        internal static void Paint(CrewDamage.Snapshot state,int first,DentableHull shell,PressurePane left,
             PressurePane right,HullWalls walls)
         {
             for(int i=first;i<state.Strikes.Length;i++)
@@ -379,11 +368,6 @@ namespace Heliopause
                     (walls!=null?walls.Loads(p,n):LoadsLiner(p,n));
                 shell.Dent(hit,rupture,out _);
                 if(hit.Direct) Jar(hit,left,right);
-            }
-            for(int i=bent;i<state.Frames.Length;i++)
-            {
-                shell.Fail(state.Frames[i]);
-                Craze(state.Frames[i],left,right);
             }
         }
     }
@@ -429,10 +413,9 @@ namespace Heliopause
             }
             if(state==applied) return;
             int start=state?.CommonPrefix(applied)??0;
-            int bent=start>0 ? applied.Frames.Length : 0;
             if(start==0 && applied!=null) ClearDamage();
             applied=state;
-            if(state==null || state.Strikes.Length==start && state.Frames.Length==bent && state.Erosion==0 && !state.Scour.Any) return;
+            if(state==null || state.Strikes.Length==start && state.Erosion==0 && !state.Scour.Any) return;
             kestrel?.Complete();
             if(!remoteHull)
             {
@@ -450,7 +433,7 @@ namespace Heliopause
                     else rightGlass=pane;
                 }
             }
-            HullDamage.Paint(state,start,bent,remoteHull,leftGlass,rightGlass,model.Type.Walls);
+            HullDamage.Paint(state,start,remoteHull,leftGlass,rightGlass,model.Type.Walls);
             remoteHull.Gaskets(state.Holes);
         }
 

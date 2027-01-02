@@ -7,7 +7,7 @@ namespace Heliopause
     sealed partial class HullPlating
     {
         // What a wreck gains: cables that hang from torn plates, patches over
-        // sealed holes and the strongbacks of a field brace.
+        // sealed holes.
         sealed class Fittings
         {
             readonly HullPlating hull;
@@ -34,7 +34,6 @@ namespace Heliopause
                 {
                     if(!w.mended) continue;
                     if(w.kind==HullWound.Kind.Blow) { if(w.speed>=30 && w.torn && tears.Under(w.point)==null) Patch(w); }
-                    else Splice(w);
                 }
                 var bounds=new Bounds(vertices.Count>0 ? vertices[0].p : Vector3.zero,Vector3.zero);
                 foreach(var v in vertices) bounds.Encapsulate(v.p);
@@ -190,67 +189,6 @@ namespace Heliopause
                         Beam(Bare,p-x*.011f,p+x*.011f,-w.inward,.022f,.010f);
                     }
             }
-
-            // Two or three strongbacks bolted across the kink, tied together.
-            void Splice(in HullWound w)
-            {
-                const float Span=1.62f;
-                float axis=hull.walls.Axis(w.point.z), anchor=Mathf.Atan2(w.point.y-axis,w.point.x);
-                var beams=new List<(Vector3 a,Vector3 b,Vector3 up,float turn)>();
-                foreach(float offset in new[]{ -.17f,.17f,-.42f,.42f,-.7f,.7f,-1f,1f,-1.35f,1.35f,-1.75f,1.75f,-2.2f,2.2f })
-                {
-                    float turn=anchor+offset;
-                    var outward=new Vector3(Mathf.Cos(turn),Mathf.Sin(turn),0);
-                    var points=new Vector3[9];
-                    bool sound=true;
-                    for(int i=0;i<points.Length && sound;i++)
-                    {
-                        float z=w.point.z+Span*(2f*i/(points.Length-1)-1);
-                        sound=hull.Trace(new Vector3(0,axis,z)+outward*9,-outward,8.4f,false,out var rest) &&
-                            hull.walls.Clearance(rest)>.10f;
-                        points[i]=sound ? Skin(rest) : default;
-                    }
-                    if(!sound) continue;
-                    // Stand the beam off until the highest fold clears it.
-                    float lift=0;
-                    for(int i=1;i<points.Length-1;i++)
-                        lift=Mathf.Max(lift,Vector3.Dot(points[i]-Vector3.Lerp(points[0],points[^1],i/(points.Length-1f)),outward));
-                    if(lift>.5f) continue;
-                    var stand=outward*(lift+.03f);
-                    var up=Vector3.Cross(points[^1]-points[0],Vector3.Cross(outward,points[^1]-points[0])).normalized;
-                    beams.Add((points[0]+stand,points[^1]+stand,up,turn));
-                    foreach(int end in new[]{ 0,points.Length-1 })
-                    {
-                        var foot=points[end]+outward*.012f;
-                        var run=Vector3.forward*(end==0?-.02f:.02f);
-                        Beam(Paint,foot-Vector3.forward*.15f+run,foot+Vector3.forward*.15f+run,outward,.26f,.022f);
-                        if(lift>.02f) Beam(Paint,foot,points[end]+stand+outward*.02f,Vector3.forward,.07f,.07f);
-                        for(int k=0;k<4;k++)
-                        {
-                            var bolt=foot+outward*.022f+Vector3.forward*(k<2?-.11f:.11f)+Vector3.Cross(outward,Vector3.forward)*(k%2==0?-.09f:.09f);
-                            Beam(Bare,bolt-Vector3.forward*.014f,bolt+Vector3.forward*.014f,outward,.028f,.018f);
-                        }
-                    }
-                    if(beams.Count==3) break;
                 }
-                foreach(var (a,b,up,_) in beams)
-                {
-                    Beam(Paint,a,b,up,.095f,.022f);
-                    Beam(Paint,a+up*.022f,b+up*.022f,up,.024f,.070f);
-                    Beam(Paint,a+up*.092f,b+up*.092f,up,.095f,.020f);
-                }
-                beams.Sort((a,b)=>a.turn.CompareTo(b.turn));
-                for(int i=1;i<beams.Count;i++)
-                {
-                    if(beams[i].turn-beams[i-1].turn>.8f) continue;
-                    foreach(float t in new[]{ .22f,.5f,.78f })
-                    {
-                        var p=Vector3.Lerp(beams[i-1].a,beams[i-1].b,t)+beams[i-1].up*.112f;
-                        var q=Vector3.Lerp(beams[i].a,beams[i].b,t)+beams[i].up*.112f;
-                        Beam(Paint,p,q,(beams[i].up+beams[i-1].up).normalized,.07f,.016f);
-                    }
-                }
-            }
-        }
     }
 }

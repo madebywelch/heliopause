@@ -43,7 +43,7 @@ namespace Heliopause
 
         // Metres from the middle of the planet, so that no pole is special and
         // a distance is one subtraction.
-        static double3 Centred(in Place p)
+        internal static double3 Centred(in Place p)
         {
             double r=OceanWorld.RadiusOf(p.World)+p.Level,cos=Math.Cos(p.Latitude);
             return new(r*Math.Sin(p.Latitude),r*cos*Math.Cos(p.Longitude),r*cos*Math.Sin(p.Longitude));

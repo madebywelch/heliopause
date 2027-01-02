@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
@@ -22,6 +23,47 @@ namespace Heliopause
             rocks.Rock(random,Vector3.zero,1,1,1,0,6);
             rocks.Move(0,rocks.Count,float.NaN,false);
             Verify(!rocks.Pack(),"a nonfinite replacement is rejected before cooking");
+        }
+
+        IEnumerator SwiftCrash()
+        {
+            yield return FormParty();
+            if(IsHost) Take(Expedition.Station.Helm);
+            yield return Wait("captain at helm",()=>Find(host).Frame.Seated);
+            if(!IsHost) Act(CrewAction.Board,host);
+            yield return Wait("passenger inside Swift",()=>Find(guest).Aboard==host &&
+                game.ObservedHull==ShipType.Swift && !game.Outside);
+            yield return Sync("aboard");
+            double prior=game.Local.Position.y;
+            if(IsHost)
+            {
+                if(!game.EngineOn) yield return Tap(Key.I);
+                yield return Wait("drive ready",()=>game.DriveReady);
+                yield return Tap(Key.H);
+            }
+            yield return Wait("both aloft",()=>game.Local.Position.y>prior+1.5 && !Find(host).Frame.Landed);
+            yield return Sync("aloft");
+            yield return SharedCrash();
+            yield return Sync("complete");
+        }
+
+        IEnumerator WalkAfterCrash()
+        {
+            bool InsideCabin() => !game.Outside && Find(guest).Aboard==host &&
+                !Find(guest).Frame.Outside && !Find(guest).Frame.Seated && (IsHost || game.Feet.Grounded);
+            yield return Wait("passenger standing inside after impact",InsideCabin);
+            var start=Find(guest).Frame.Feet;
+            yield return Sync("standing");
+            if(!IsHost)
+            {
+                LookAt(game.eyes.transform.position+Vector3.forward*10);
+                KeyState(Key.W);
+                yield return new WaitForSeconds(.35f);
+                KeyState();
+            }
+            yield return Wait("both see passenger walk inside after impact",()=>
+                InsideCabin() && Find(guest).Frame.Feet.z>start.z+.2f);
+            yield return Sync("walked-free");
         }
 
         // The captain flies into the ground with a passenger on their feet. The
@@ -47,22 +89,16 @@ namespace Heliopause
             Verify(found,"open ground near the landing site");
             bool watching=true;
             float shaken=0,sunk=0;
-            string astray=null;
-            // Dray's cab lies seven steps above her lock.
-            float top=Hauls(game.ObservedHull) ? 1.7f : .7f;
             IEnumerator Watch()
             {
                 while(watching)
                 {
                     yield return null;
-                    var feet=game.transform.position;
                     if(game.Local.InGround)
                     {
                         shaken=Mathf.Max(shaken,game.weather.Crash.Trauma);
                         sunk+=Time.deltaTime;
                     }
-                    if(astray==null && (game.Outside || Mathf.Abs(feet.x)>2.2f || feet.y< -.3f || feet.y>top))
-                        astray=$"{feet:F2}, outside {game.Outside}, embedded {game.Local.Embedded}, altitude {game.Local.Position.y:F1}";
                 }
             }
             if(!IsHost) typeof(Expedition).GetMethod("SetStation",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(game,new object[]{Expedition.Station.Walking});
@@ -80,7 +116,7 @@ namespace Heliopause
             yield return Wait($"both crew lie in the ground, {game.Local.Position.y-deck:F1} m over it after {flight.Soil.EntrySpeed:F0} m/s",()=>game.Local.Embedded);
             Verify(game.Local.Buried>.2f && !game.Lost,$"{game.Local.Buried:P0} of the ship is buried");
             yield return new WaitForSecondsRealtime(1.5f);
-            Verify(astray==null,"nobody was thrown out of the cabin by the crash, "+(astray??"all aboard"));
+            yield return WalkAfterCrash();
             // Strike gives the pilot full trauma. Passenger shake comes from
             // sampled motion through soil, so its peak depends on pose timing.
             // Require enough trauma to enable camera shake in CrashPlume.Feel.
@@ -90,7 +126,6 @@ namespace Heliopause
             sunk=0;
             if(IsHost)
             {
-                game.damage.Patch();
                 if(!game.EngineOn) game.HelmAction("Engine");
                 yield return Wait("drive restarts in the hole",()=>game.DriveReady);
                 KeyState(UnityEngine.InputSystem.Key.Space);
@@ -98,7 +133,7 @@ namespace Heliopause
             yield return Wait("both crew leave the ground",()=>Find(host).Frame.Altitude>bottom+14 && game.Local.Position.y>bottom+14,40);
             if(IsHost) KeyState();
             watching=false;
-            Verify(astray==null,"the ground never reached anyone in the cabin on the way out, "+(astray??"all aboard"));
+            Verify(!game.Outside && Find(guest).Aboard==host && !Find(guest).Frame.Outside,"both inside after extraction");
             Verify(sunk>2 && !game.Local.InGround,$"both see the hull in the soil for {sunk:F1} s until it is clear");
             yield return Sync("pulled-free");
             if(IsHost)

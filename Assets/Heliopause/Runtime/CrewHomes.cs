@@ -697,6 +697,22 @@ namespace Heliopause
         // coming back would load it anew.
         readonly Dictionary<int,(string id,int kits)> guests=new();
         readonly Dictionary<int,int> parted=new();
+        // A delayed Gear report must not replace the pack count saved with
+        // the ledger debit. The visitor stamps the first settled pack.
+        readonly Dictionary<int,long> awaitingHold=new();
+        internal void HoldBalance(int actor,long number,int kits,int ship)
+        {
+            if(guests.TryGetValue(actor,out var guest))
+            {
+                guests[actor]=(guest.id,kits);
+                awaitingHold[actor]=number;
+                Remember(actor);
+                Send(Holding(ship,Ledger.Stock(ship)),actor);
+            }
+            Remember(ship);
+            if(!crew.OwnHomes && actor!=crew.LocalPeer) Journey.KeepHomes(game,false);
+        }
+
         void Remember(int peer)
         {
             if(guests.TryGetValue(peer,out var guest) && guest.id?.Length>0 && Ledger.Provisioned(peer) && !Ledger.PrintDebits.ContainsKey(guest.id))
@@ -1278,7 +1294,15 @@ namespace Heliopause
             }
             foreach(var pilot in crew.Pilots)
             {
-                if(guests.TryGetValue(pilot.Peer,out var guest)) guests[pilot.Peer]=(guest.id,HomeRecord.Kits(crew.Get<CrewGear>().For(pilot.Peer).Pack));
+                if(guests.TryGetValue(pilot.Peer,out var guest))
+                {
+                    var gear=crew.Get<CrewGear>().For(pilot.Peer);
+                    if(gear.Pack!=null && (!awaitingHold.TryGetValue(pilot.Peer,out long number) || gear.LastHold>=number))
+                    {
+                        awaitingHold.Remove(pilot.Peer);
+                        guests[pilot.Peer]=(guest.id,HomeRecord.Kits(gear.Pack));
+                    }
+                }
                 int kg=Ledger.Stock(pilot.Peer);
                 if(stock.TryGetValue(pilot.Peer,out int had) && had==kg) continue;
                 stock[pilot.Peer]=kg;
@@ -1427,6 +1451,7 @@ namespace Heliopause
         internal override void Left(int peer)
         {
             stock.Remove(peer);
+            awaitingHold.Remove(peer);
             if(!crew.IsHost) return;
             returningShips.RemoveAll(entry=>entry.peer==peer);
             foreach(var site in Ledger.Sites)

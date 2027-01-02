@@ -279,6 +279,7 @@ namespace Heliopause
                 }
             Debug.Log($"HOME folded array in hold axes {measured.min:F4} to {measured.max:F4}");
             Quiet(measured.size.sqrMagnitude>0 && load.Contains(measured.min) && load.Contains(measured.max),"folded array inside cargo bounds");
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_TEST_FLEET")!="1") return;
             var hold=ShipType.Dray.Garage;
             // Centreline lift over the bridge plate, allowing 6 cm for a lifting eye and 6 cm under the load.
             float top=size.y+.06f;

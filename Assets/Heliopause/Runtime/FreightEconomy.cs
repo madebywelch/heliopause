@@ -105,7 +105,7 @@ namespace Heliopause
             return Report($"Ship repaired   -{cost:N0} cr");
         }
 
-        // Ten crates of building stock for the racks of the ship, at SITE.
+        // Ten crates of blocks for the ship at SITE.
         internal const int StockKg=10*Items.KitKg, StockPrice=360;
         internal string CanRestock(Expedition game)
         {
@@ -113,8 +113,8 @@ namespace Heliopause
             if(reason!=null) return reason;
             if(game.Crew?.Active==true && !game.Crew.IsHost) return "Host only";
             if(!FreightDepot.Attending(game)) return "Land near SITE";
-            if(!game.Home.Ledger.Provisioned(game.FreightPeer)) return "Racks unavailable";
-            if(game.Home.Ledger.Stock(game.FreightPeer)>HomeLedger.Issued-StockKg) return "Racks are full";
+            if(!game.Home.Ledger.Provisioned(game.FreightPeer)) return "Blocks unavailable";
+            if(game.Home.Ledger.Stock(game.FreightPeer)>HomeLedger.Issued-StockKg) return "Block limit reached";
             return StockPrice>Credits?"Insufficient credits":null;
         }
 
@@ -125,7 +125,7 @@ namespace Heliopause
             Credits-=StockPrice;
             int kg=game.Home.Ledger.Restock(game.FreightPeer,StockKg);
             Persist(game);
-            return Report($"Building crates   +{kg/Items.KitKg}   -{StockPrice} cr");
+            return Report($"Building blocks   +{kg}   -{StockPrice} cr");
         }
 
         internal bool HasReceipt(string id)

@@ -34,10 +34,6 @@ namespace Heliopause
         // A survey swaps every finish. Leave the metal alone until it ends.
         internal void Pump(bool wait=false) => plating?.Pump(wait);
 
-        internal void Fail(in HullDamage.FrameRecord frame) => plating?.Fail(frame.Point,frame.Eroded,frame.Braced);
-
-        internal void Forget(in HullDamage.FrameRecord frame) => plating?.Forget(frame.Point,frame.Eroded);
-
         internal bool Whole(MeshRenderer renderer,out Mesh mesh,out Material[] paint)
         {
             mesh=null;

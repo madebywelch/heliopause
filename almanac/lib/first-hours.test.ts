@@ -584,7 +584,8 @@ it("compares first journeys with the game source", () => {
   );
   says(post, "second tile in the top row");
   for (const [file, page, labels] of [
-    ["QuestWindow", first, ["Shelter socket", "Ship socket", "Power cable"]],
+    ["QuestWindow", first, ["Shelter socket", "Power cable"]],
+    ["PlaceMarks", first, ["Ship socket"]],
     [
       "HomeBoard",
       post,

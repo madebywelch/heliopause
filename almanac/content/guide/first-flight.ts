@@ -206,11 +206,9 @@ export default {
       picture: photos.port,
     },
     {
-      // Runtime/QuestWindow.cs (DoorMark), DoorHabits.cs (HelmBrace), Expedition.cs (BraceFrame).
-      // Runtime/WreckExit.cs, HullDamage.cs (CanPatch, Patch), Avionics.cs.
-      heading: "Brace a broken frame for free",
-      keywords: ["drive locked", "buried", "frame broken", "stuck after a crash"],
-      body: "HULL DAMAGED tells you where to look. Hold O to see the damage. If DRIVE LOCKED warns of a failed frame, press F or hold Triangle in flight to leave the helm. Follow the “Door” marker. If Swift is upside down and you’re in the cockpit, aim at the door behind the helm. Otherwise, aim at the side door.\nWhen “Brace frame” appears, press F or Triangle even if you’re blocking the doorway. At “Frame braced”, hold O to check for holes. Close the door and foam any leak before returning to the helm. If buried, start the engines and hold Space or the right trigger to pull free.",
+      heading: "After a hard landing",
+      keywords: ["buried", "stuck after a crash"],
+      body: "Hold O to check for holes. Close the door and seal any leaks with foam. If buried, start the engines and hold Space or the right trigger to pull free.",
       picture: {
         src: "/0377-hatch.webp",
         alt: "Soil fills Swift’s door with the ship upright and upside down.",
@@ -286,7 +284,7 @@ export default {
     {
       // Runtime/Inventory.cs (slot layout and Send stack), Expedition.cs (HandReach), HomeBoard.cs (HomeReach), ShipCargo.cs (Aim).
       heading: "Move a stack between pack and locker",
-      body: "No prompt at a machine or cargo case? Step within 2 m and aim at it.\nOpen a locker, ship storage or a furnace. Your pack stays on the left. The slots on the right match it in size. Point at a stack and Shift-click or press T or Triangle to send it across. These shortcuts also work at a friend’s locker.\nSend one with Ctrl+T or L1. Shift+T or R1 sends half, rounded down. G or L2 sends every stack of that kind. Shift+G or R2 sends everything.",
+      body: "No prompt at a machine or cargo case? Step within 2 m and aim at it.\nOpen a locker, ship storage or a furnace. Your pack stays on the left. The slots on the right match it in size. Point at a stack and Shift-click or press T or Triangle to send it across. These shortcuts also work at a friend’s locker.\nSend one with Ctrl+T or L1. Shift+T or R1 sends half, rounded down. G or L2 sends every stack of that kind. Shift+G or R2 sends everything.\nTo drop a stack on the ground, point at it and press Q or R3. Shift+Q drops half and Ctrl+Q drops one. You can also drag the stack outside the pack and release it. Turn the wheel while dragging to change the amount.\nOn a controller, lift with Square. Choose half with R2 or one with L2, or adjust with L1 and R1. Press R3 to drop that amount or Square to place it in another slot.",
       picture: {
         src: "/0478-locker.webp",
         alt: "The locker shows nine steel bars. Shift+T sends four of them.",

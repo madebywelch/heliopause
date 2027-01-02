@@ -30,7 +30,7 @@ namespace Heliopause
         {
             var hull=game.ObservedHull;
             var spot=game.Freight[0] is { Stage:FreightStage.Secured } job ? job.Rest : SharedFloor;
-            Place(Hauls(hull) ? new Vector3(-.3f,.09f,spot.z) : new Vector3(1.45f,.06f,-3.75f));
+            Place(hull==ShipType.Swift ? hull.Deck.Beside : Hauls(hull) ? new Vector3(-.3f,.09f,spot.z) : new Vector3(1.45f,.06f,-3.75f));
             Verify(!game.Outside,"standing on the shared deck");
         }
 

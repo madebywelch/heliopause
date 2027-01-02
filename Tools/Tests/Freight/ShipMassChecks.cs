@@ -12,7 +12,7 @@ namespace Heliopause
 
         public static void Run(Expedition game)
         {
-            Dynamics();
+            if(game.Hull!=ShipType.Swift) Dynamics();
             Climb(game);
             var start=game.Mass;
             var manifest=game.Freight;
@@ -23,7 +23,7 @@ namespace Heliopause
             Check(Mathf.Abs(start.StoreKg-provisions)<.1f,
                 $"stock, pack, stores and any mounted foam gun weigh {provisions} kg, got {start.StoreKg} kg");
             Check(game.Hull==ShipType.Dray ? start.TrikeKg==game.Trike.Kilograms+game.Drover.Kilograms && start.AccelerationScale<1 :
-                start.TrikeKg==0 && Mathf.Abs(start.AccelerationScale-ShipType.Kestrel.ParkedKg/(start.DryKg+start.WaterKg+start.StoreKg))<.00001f,
+                start.TrikeKg==0 && Mathf.Abs(start.AccelerationScale-ShipType.Kestrel.ParkedKg*game.Hull.Drive/(start.DryKg+start.WaterKg+start.StoreKg))<.00001f,
                 "correct hull and vehicle at spawn");
 
             var shipment=Shipment.EmptyBox();

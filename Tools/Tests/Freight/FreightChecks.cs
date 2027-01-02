@@ -393,7 +393,7 @@ namespace Heliopause
             land.Provision(game.FreightPeer,951);
             yield return Click(button);
             yield return Click(button);
-            Require(land.Stock(game.FreightPeer)==951 && ledger.Credits==wallet-CourierManifest.StockPrice && ledger.CanRestock(game)=="Racks are full","full racks take no more");
+            Require(land.Stock(game.FreightPeer)==951 && ledger.Credits==wallet-CourierManifest.StockPrice && ledger.CanRestock(game)=="Block limit reached","block limit stops the purchase");
             land.Provision(game.FreightPeer,before);
             yield return Tap(Key.M);
             station.Invoke(game,new object[]{Expedition.Station.Walking});
@@ -416,6 +416,7 @@ namespace Heliopause
             var job=ledger[slot];
             var target=placing?FloorSpot(ledger.SecuredCount):job.Rest;
             if(game.Hull==ShipType.Dray) yield return Walk(.42f,target.z+.36f);
+            else if(game.Hull==ShipType.Swift) yield return Walk(game.Hull.Deck.Beside.x,game.Hull.Deck.Beside.z);
             else yield return Walk(1.55f,-4.1f);
             yield return Aim(target);
             var ray=new Ray(game.eyes.transform.position,game.eyes.transform.forward);
@@ -438,7 +439,7 @@ namespace Heliopause
                         yield return Walk(.45f,-2);
                         yield return Aim(game.Freight[0].Rest);
                     }
-                    else yield return Aim(new Vector3(1.737f,1.03f,-5.1f));
+                    else if(game.Hull==ShipType.Kestrel) yield return Aim(new Vector3(1.737f,1.03f,-5.1f));
                     Capture("locked");
                 }
             }
@@ -655,6 +656,26 @@ namespace Heliopause
             // Suit, bottle and hose are only used where nobody can breathe.
             FoulAir.Set(game,true);
             bool dray=requested==ShipType.Dray;
+            if(requested==ShipType.Swift)
+            {
+                Require(game.Model.Type==requested && Fleet.Active==requested,"Swift loaded");
+                FootingWind();
+                WadingSuit();
+                WadingMarks();
+                ShipMassChecks.Run(game);
+                yield return Supplies();
+                yield return CheckCameraResponse();
+                yield return CheckSlots();
+                int wallet=game.Freight.Credits;
+                Require(game.Freight.Box(game.FreightPeer),"take a printed box");
+                yield return null;
+                yield return OnDeck(0,true);
+                Require(game.Mass.CargoKg==game.Freight[0].Kilograms,"one case secured in Swift");
+                yield return OnDeck(0,false);
+                Require(game.Freight.Credits==wallet,"handling the case leaves the wallet alone");
+                Complete();
+                yield break;
+            }
             Require((dray || requested==ShipType.Kestrel) && game.Model.Type==requested && Fleet.Active==requested,"requested hull loaded");
             Require(dray ? game.Trike is { Docked:true } && game.Drover is { Docked:true } : game.Trike==null && game.Drover==null,
                 "only the Dray provides a cargo trike and a Drover");

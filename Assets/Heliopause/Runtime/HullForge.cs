@@ -66,7 +66,7 @@ namespace Heliopause
             {
                 var v=new Vertex { p=p,n=n,rest=p,batch=shape.batch };
                 var shift=Move(p,out var wear);
-                if(shift==Vector3.zero && wear.crush+wear.soil+wear.eaten==0) return v;
+                if(shift==Vector3.zero && wear.crush+wear.soil==0) return v;
                 var side=Vector3.Cross(n,Mathf.Abs(n.y)<.8f ? Vector3.up : Vector3.right).normalized;
                 var up=Vector3.Cross(n,side);
                 var a=side*Step+Move(p+side*Step,out _)-shift;
@@ -81,7 +81,7 @@ namespace Heliopause
             static byte Unit(float x) => (byte)(255*Mathf.Clamp01(x)+.5f);
             internal static void Mark(ref Vertex v,in HullWound.Wear wear)
             {
-                v.wear=new Color32(Unit(wear.crush),Unit(wear.scrape),Unit(wear.eaten),Unit(wear.soil));
+                v.wear=new Color32(Unit(wear.crush),Unit(wear.scrape),0,Unit(wear.soil));
                 v.dust=wear.dust;
                 v.way=new Color32(Unit(.5f+.5f*wear.way.x),Unit(.5f+.5f*wear.way.y),Unit(.5f+.5f*wear.way.z),Unit(wear.burnt));
             }
@@ -172,15 +172,9 @@ namespace Heliopause
                 foreach(var w in wounds)
                 {
                     var p=a+ab*Mathf.Clamp01(Vector3.Dot(w.point-a,ab)/(length*length));
-                    if(w.kind==HullWound.Kind.Frame)
-                    {
-                        float dz=Mathf.Max(0,Mathf.Max(Mathf.Min(a.z,rest[j].z)-w.point.z,w.point.z-Mathf.Max(a.z,rest[j].z)));
-                        if(dz<HullWound.Belt) limit=Mathf.Min(limit,dz<.3f ? .070f : .085f+.10f*dz/HullWound.Belt);
-                        continue;
-                    }
                     float r=(p-w.point).magnitude/w.Reach;
                     if(r>=1) continue;
-                    float fine=w.kind==HullWound.Kind.Eaten ? .060f : w.torn && r<.25f ? .058f : .078f;
+                    float fine=w.torn && r<.25f ? .058f : .078f;
                     limit=Mathf.Min(limit,fine+.10f*Mathf.Max(0,r-.35f));
                 }
                 return length-limit;
@@ -284,11 +278,9 @@ namespace Heliopause
                     var p=(rest[a]+rest[b]+rest[c])/3;
                     var n=normal[a]+normal[b]+normal[c];
                     var plate=tears.Find(p,n);
-                    float eaten=(vertices[a].wear.b+vertices[b].wear.b+vertices[c].wear.b)/765f;
-                    bool hole=tears.Pierced(p) || tears.Eaten(eaten,p);
-                    if(plate==null && !hole || !walls.Outer(p,n.normalized)) { Add(slot,a,b,c); continue; }
+                    if(plate==null || !walls.Outer(p,n.normalized)) { Add(slot,a,b,c); continue; }
                     Behind(a,b,c,plate);
-                    if(hole || plate.gone) continue;
+                    if(plate.gone) continue;
                     int x=Lift(a,plate),y=Lift(b,plate),z=Lift(c,plate);
                     Add(slot,x,y,z);
                     Add(Bare,Back(x,plate),Back(z,plate),Back(y,plate));
@@ -515,9 +507,6 @@ namespace Heliopause
                     var box=parts[Find(a)];
                     bool small=box.size.sqrMagnitude<.9f*.9f;
                     var p=small ? box.center : (rest[a]+rest[b]+rest[c])/3;
-                    if(tears.Pierced(p)) continue;
-                    Move(p,out var wear);
-                    if(tears.Eaten(wear.eaten,p)) continue;
                     // Paint lies on its plate, also where that plate curves away.
                     var plate=(sheet.plate && !small ? tears.Find(p,normal[a]+normal[b]+normal[c]) : null) ?? tears.Under(p);
                     if(plate!=null)
@@ -526,6 +515,7 @@ namespace Heliopause
                         Add(slot,Lift(a,plate),Lift(b,plate),Lift(c,plate));
                         continue;
                     }
+                    Move(p,out var wear);
                     float luck=Mathf.Repeat(p.x*12.9898f+p.y*78.233f+p.z*37.719f,1);
                     if(small && wear.crush>.55f && luck<1.1f*(wear.crush-.45f)) continue;
                     Add(slot,a,b,c);

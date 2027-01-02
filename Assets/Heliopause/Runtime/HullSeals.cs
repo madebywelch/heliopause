@@ -347,7 +347,6 @@ namespace Heliopause
             forward?.Repair();
             observation?.Repair();
             foreach(var hit in strikes) Strike(hit,true);
-            foreach(var frame in frames) Show(frame);
         }
     }
 }

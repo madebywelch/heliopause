@@ -213,7 +213,6 @@ namespace Heliopause
             yield return Shot("break-park-pit",e,n,new(24,12,-24),new(0,-5,0),60);
             Holes(e,n,20,"a ship at the bottom of a pit");
             Sit(Expedition.Station.Helm);
-            game.damage.Patch();
             if(!game.EngineOn) game.HelmAction("Engine");
             for(float until=Time.time+12;game.EngineSpool<1 && Time.time<until;) yield return null;
             double low=game.Local.Position.y;

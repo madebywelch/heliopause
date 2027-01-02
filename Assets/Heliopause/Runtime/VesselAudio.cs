@@ -350,7 +350,7 @@ namespace Heliopause
         internal void LampClick(bool on) => GripSound((on?relays:released).Next());
 
         // A switch in the hand is audible outside the cabin too.
-        void GripSound(AudioClip clip)
+        internal void GripSound(AudioClip clip)
         {
             if(!Listening || !clip) return;
             claw.Strike(clip,Answer*game.Settings.steps*Hearing.Glove(game,glove));
@@ -376,7 +376,6 @@ namespace Heliopause
         }
         internal void QuestTap() => Handle(clamp.Next(),.32f*Answer);
         internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next());
-        internal void FrameBraced() => Handle(latches.Next(),.6f);
 
         internal void TripodHinge(Pose site,bool opening) =>
             TripodHand(hinge,opening?tripodOpen:tripodFold,site,Vector3.up*GroundKit.Hinge);

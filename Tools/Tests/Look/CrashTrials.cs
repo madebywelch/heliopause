@@ -885,7 +885,6 @@ namespace Heliopause
         {
             double x=e.Latitude*OceanWorld.Radius,z=e.SurfaceAngle*OceanWorld.Radius;
             Call(e,"SetStation",Expedition.Station.Helm);
-            e.damage.Patch();
             Judge(Soiled(e,out string there)<4,label+" no ground stands in the cabin before the pull"+there);
             float before=Solid(e,x,z),share=e.Local.Buried,whole=share*HullForm.Current.volume,ground=e.Local.Position.y+e.Local.SurfaceRise;
             if(!e.EngineOn) yield return Tap(Key.I);
@@ -987,7 +986,6 @@ namespace Heliopause
             string ground=GroundLog.Capture();
             var path=new System.Collections.Generic.List<(Vector3 at,Quaternion pose,Vector3 velocity,GroundStroke? stroke,bool left)>();
             float level=e.Local.Position.y;
-            e.damage.Patch();
             Call(e,"SetStation",Expedition.Station.Helm);
             if(!e.EngineOn) e.HelmAction("Engine");
             while(e.EngineSpool<1) yield return null;

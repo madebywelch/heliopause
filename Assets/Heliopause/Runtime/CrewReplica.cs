@@ -98,7 +98,7 @@ namespace Heliopause
             new("Wildlife",Flow.Stream,Writer.Owner,16,(c,g)=>new CrewWildlife(c,g)),
             new("Marine",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewMarine(c,g)),
             new("Tracks",Flow.Stream,Writer.Owner,3,(c,g)=>new CrewTracks(c,g),100),
-            new("Gear",Flow.State,Writer.Owner,20,(c,g)=>new CrewGear(c,g),250),
+            new("Gear",Flow.State,Writer.Owner,21,(c,g)=>new CrewGear(c,g),250),
             new("Systems",Flow.State,Writer.Owner,4,(c,g)=>new CrewSystems(c,g),2200),
             new("Damage",Flow.State,Writer.Owner,5,(c,g)=>new CrewDamage(c,g),2200),
             new("Trikes",Flow.State,Writer.Owner,7,(c,g)=>new CrewTrikes(c,g),2200),
@@ -122,7 +122,7 @@ namespace Heliopause
             new("Foldray",Flow.Log,Writer.Host,4,(c,g)=>new CrewFoldray(c,g)),
             new("Satellites",Flow.Log,Writer.Host,7,(c,g)=>new CrewSatellites(c,g),needsScene:true),
             new("Attributes",Flow.Log,Writer.Host,1,(c,g)=>new CrewAttributes(c,g)),
-            new("PrinterOrders",Flow.Log,Writer.Owner,1,(c,g)=>new CrewPrinterOrders(c,g))
+            new("PrinterOrders",Flow.Log,Writer.Owner,2,(c,g)=>new CrewPrinterOrders(c,g))
         };
 
         const int Header=7;
@@ -370,7 +370,8 @@ namespace Heliopause
             {
                 return false;
             }
-            if(relay)
+            // Printer and hold traffic has one recipient, routed by the channel.
+            if(relay && domain is not CrewPrinterOrders)
             {
                 packet[2]=0;
                 Broadcast(packet,source);

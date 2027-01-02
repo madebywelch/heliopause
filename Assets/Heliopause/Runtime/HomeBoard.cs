@@ -1269,6 +1269,8 @@ namespace Heliopause
 
         readonly GUIContent buildTitle=new();
 
+        float BuildPanelTop(float h) => h-182-(game.Prompt.Length>0 || game.Target!=null?46:0);
+
         // The part in hand, what it weighs and what is left, or why it will not go there.
         void DrawBuild(float w,float h)
         {
@@ -1284,8 +1286,7 @@ namespace Heliopause
             face.fontSize=17;
             buildTitle.text=build.Card;
             float wide=Max(740,Ceil(face.CalcSize(buildTitle).x)+reserved);
-            float left=x-wide/2, y=h-162;
-            if(game.Prompt.Length>0 || game.Target!=null) y-=46;
+            float left=x-wide/2, y=BuildPanelTop(h)+20;
             Plate(new Rect(left,y-20,wide,75),panel);
             Text(left+16,y-17,build.Card,17,sized && scarce?Brass:Ivory,wide-reserved);
             if(!sized && !build.Shutting && game.Pack.Held!=Inventory.Tool.Fitting) Text(left+wide-166,y-15,game.Creative?"Free":build.Cost>0 && !scarce?$"{build.Stock-build.Cost:N0} blocks left":$"{build.Stock:N0} blocks",15,scarce?Brass:SteelText,150,true);

@@ -103,8 +103,6 @@ namespace Heliopause
         }
 
         // The cell and the cab stand higher than the tube behind them.
-        internal override float Axis(float z) => Mathf.Lerp(.9f,2.45f,Mathf.InverseLerp(Nose-.6f,Nose+.6f,z));
-        internal override bool Ridges => true;
 
         // The armour of the cab has an inner sheet. Torn with the plate opposite to
         // it, it would curl down through the ceiling.

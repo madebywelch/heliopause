@@ -40,3 +40,23 @@ The exclusions include the following dependencies.
   wire records and selected power calculations run here.
 - Frame history and scale use synthetic timings from the original checks.
   Ignore wall times printed by individual fixtures for performance decisions.
+
+### Crew
+
+The command runs 29 named crew checks, including the 17 original groups.
+Welcome uses a fixed array of distinct heights to check the real packet,
+guest flight selection, starting quests and berth counts through 4095.
+It also joins under the host's gravity. Restoring it on leaving disposes a
+session, which needs the engine and stays in the player fixture.
+The player fixture still supplies the actual ground survey. CheckDedicatedJoin
+calls the quest selector on a session with no local expedition. AccountNames
+feeds synthetic old and current records directly to CrewAccount.Restore.
+It never opens a vault, contacts a service or launches a browser.
+
+The output names 18 omitted checks from NetChecks and the crew packet
+fixture, counting nested checks separately where a fixture is split.
+These include native terrain and rotation dependencies, the live socket
+test and guest cell authority in a running expedition. The remaining player
+scenarios, crowd measurements and platform sign-in flows stay outside this
+count. CheckReceiveLimits uses the original receive clock and queue limits
+without opening a port.

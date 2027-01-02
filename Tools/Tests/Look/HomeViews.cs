@@ -2115,8 +2115,8 @@ namespace Heliopause
             if(game.Hull==ShipType.Swift)
             {
                 var pack=game.Pack;
-                Require(game.Outside && pack.Open && pack.Beside?.Slots.Length==0 && pack.Yard?.Site==site &&
-                    pack.Racks is { Site:null, Kg:940 },"only crates at Swift's hatch, with the same yard in reach");
+                Require(game.Outside && pack.Open && pack.Beside==game.Stores && pack.Yard?.Site==site &&
+                    pack.Racks is { Site:null, Kg:940 },"Swift's hold at the hatch, with the same yard in reach");
                 int ship=Ledger.Stock(game.FreightPeer), kit=Array.FindIndex(pack.Store.Slots,s=>s.Item==Tool.Kit);
                 Require(kit>=0 && pack.SendAcross(Inventory.SlotCount,1) && Ledger.Stock(game.FreightPeer)==ship-Items.KitKg &&
                     pack.SendAcross(kit,1) && Ledger.Stock(game.FreightPeer)==ship,"load and return a crate beside Swift's hatch");

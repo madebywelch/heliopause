@@ -10,7 +10,6 @@ namespace Heliopause
 
         internal ClawRig ChangeClaw(ClawMode wanted,float dt)
         {
-            nose??=new ClawMotion(TakeClaw(mount),wanted);
             // On the way down the pack holds nothing, and the nose stays as it was.
             if(game.Pack.Held==Inventory.Tool.Grip) nose.Rig.Fit(game.Pack.HeldFit);
             nose.Tick(wanted,game.Paused?0:dt,game.Settings.nature*(game.sounds?game.sounds.Others:1));
@@ -49,6 +48,14 @@ namespace Heliopause
                 motor.loop=true;
                 motor.clip=Resources.Load<AudioClip>("Outdoors/DrillMotor");
                 parts.pitch=1.45f;
+            }
+
+            // Mode changes animate in sight. A tool taken from the belt is already set.
+            internal void Equip(ClawMode mode)
+            {
+                travel=1;
+                spin=0;
+                Rig.Rest(mode);
             }
 
             internal void Tick(ClawMode wanted,float dt,float gain)

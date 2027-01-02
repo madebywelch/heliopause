@@ -16,7 +16,7 @@ namespace Heliopause
             yield return Depart();
             yield return Outside();
             yield return Sync("complete");
-            if(IsHost && !Hauls(game.Hull))
+            if(IsHost && game.Hull.Air.Entry==ShipAir.Room.Cabin)
             {
                 yield return Wait("captain alone aboard",()=>crew.Pilots.Length==1);
                 LastAir();
@@ -45,8 +45,8 @@ namespace Heliopause
                 if(!game.EngineOn) yield return Tap(Key.I);
                 yield return Wait("drive available for warp",()=>game.DriveReady);
             }
-            // Dray vents only her lock. Her captain keeps the air of the cab.
-            yield return Wait("cabin vented with passenger inside",()=>game.HatchAperture>.96f && game.OnSuit==(Helper || !Hauls(game.ObservedHull)));
+            // Only a hatch directly into the helm vents the captain's room.
+            yield return Wait("cabin vented with passenger inside",()=>game.HatchAperture>.96f && game.OnSuit==(Helper || game.ObservedHull.Air.Entry==ShipAir.Room.Cabin));
             // Stay in reach until the hatch opens. In orbit the draught
             // can pull a standing passenger out of the Kestrel's aft aisle.
             var station=Freighter ? Forward(OwnerHull) : OwnerHull.Deck.Spawn;

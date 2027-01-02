@@ -127,8 +127,6 @@ namespace Heliopause
         public float Output { get; private set; }
         public bool WaterSite => Local.Offshore;
         public string Target { get; private set; }
-        // Structural failure cuts propulsion. Only an opening vents the cabin.
-        // The crew can still watch the wreck settle and attempt a repair.
         public bool Lost => damage.Debris || crushed;
         bool crushed;
         internal void CrashKilled() => crushed=true;
@@ -982,11 +980,6 @@ namespace Heliopause
                 if (k.Down(Act.Time)) HelmAction("Warp");
                 if (k.Down(Act.Warp)) HelmAction("Jump");
             }
-            if(AimingToBrace && k.Down(Act.Mount))
-            {
-                if(NeedsService) BraceFrame();
-                else if(SwiftDoorAim) Notify("No repair made");
-            }
             OfferCrane();
             if(!Exterior && !ChangingSeat && Seat==Station.Walking && !Build.Active &&
                 focus==Use.None && Target==null && damage.PlateTarget(new Ray(eyes.transform.position,eyes.transform.forward)) is HullDamage.Mouth tear)
@@ -1121,15 +1114,6 @@ namespace Heliopause
 
         public static Vector3 HatchTravel(float t) => Vector3.back * (1.146f * Mathf.SmoothStep(0,1,t));
 
-        void BraceFrame()
-        {
-            damage.Patch();
-            Journey.Save(this);
-            if(SwiftDoorAim) { Notify("Frame braced"); return; }
-            Notify(damage.CanSeal?"Frame braced. Service via Map > Ship":"Frame braced. Seal holes with foam");
-        }
-
-        bool NeedsService => damage.CanPatch;
         public bool InHatch(Vector3 feet) => Model
             ? ObservedHull.Entry.Blocked(feet) || steps.OnPorch(feet) || steps.OnLadder(feet)
             : Mathf.Abs(feet.x-1.83f)<.55f && Mathf.Abs(feet.z+3.32f)<.85f;
@@ -1291,7 +1275,6 @@ namespace Heliopause
                         open?"E   Close side door":Aloft?SpacePrompt(ObservedHull.Air.Entry):!steps.CanOpen?steps.HatchHint:
                         DoorsLocked?"E   Open side door and unlock":
                         steps.Fallback?"E   Open side door     Check drop":"E   Open side door";
-                    if(NeedsService && !Crew.Visiting) Prompt+="      F   "+damage.PatchAction;
                     if(!Crew.VisitingHatchLocked) doorAimed=ShipAir.Control.Hatch;
                 }
                 else if(ObservedRamp is SternGate ramp && ramp.Aim(ray))
@@ -1318,8 +1301,6 @@ namespace Heliopause
                 {
                     focus=Use.BayDoor;
                     Prompt=Bay.Door.Prompt;
-                    if(HelmBrace)
-                        Prompt=(Bay.Door.Open && Bay.Door.Occupied ? "" : Prompt+"      ")+"F   "+damage.PatchAction;
                     doorAimed=ShipAir.Control.Engineering;
                 }
                 else if(Freight?.CarriedBy(FreightPeer) is Shipment held)
@@ -1402,7 +1383,6 @@ namespace Heliopause
                     // The steps to the door lead over a man's height of ceiling now.
                     focus=Use.ClimbOut;
                     Prompt="E   Climb out";
-                    if(NeedsService) Prompt+="      F   "+damage.PatchAction;
                 }
             }
         }
@@ -1741,7 +1721,7 @@ namespace Heliopause
                     IsolateDrive();
                     return;
                 }
-                if(damage.Integrity<=0 || Bay.Isolated)
+                if(Bay.Isolated)
                 {
                     Refused();
                     return;
@@ -2204,7 +2184,7 @@ namespace Heliopause
             Sun=SolarSystem.Observe(this);
             // The warp field bends the light of the star around the hull with it.
             if(!Route.Active) damage.SolarExposure(Sun,elapsed);
-            if(damage.Integrity<=0 && EngineOn) IsolateDrive();
+            if(damage.Debris && EngineOn) IsolateDrive();
             var relative=InOrbit?Vector3.zero:Quaternion.Inverse(Rotation)*(Local.Velocity-weather.Airflow.Wind);
             damage.AirLoad(InOrbit?0:Squall.DensityAt(Altitude),relative,dt,mass.AccelerationScale*BoostGain);
             Strain(dt);

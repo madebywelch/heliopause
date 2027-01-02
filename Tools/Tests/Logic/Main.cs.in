@@ -12,7 +12,16 @@ namespace Heliopause
         internal static void Offline()
         {
             verify=Logic.Check;
-            Logic.Group("NetChecks",Wire,Places,Snapshots,Requests,Probe,Playback,Lists,Transitions,Shares,Adrift);
+            Logic.Run("NetChecks.Welcome",()=>{
+                // Known packet input only. Generating terrain needs Unity resources.
+                var survey=new float[CrewGround.Samples*OceanWorld.WorldCount];
+                for(int i=0;i<survey.Length;i++) survey[i]=i*.25f;
+                Welcome(verify,survey);
+                int prior=BinarySystem.GravityRevision;
+                try { JoinGravity(verify,survey,new CrewSession(null)); }
+                finally { BinarySystem.GravityRevision=prior; }
+            });
+            Logic.Group("NetChecks",Wire,Places,Snapshots,Requests,Probe,Playback,Lists,AnimalRoutes,Transitions,Shares,Adrift);
             Logic.Run("NetChecks.Spread(9)",()=>Spread(9));
             Logic.Run("NetChecks.Spread(99)",()=>Spread(99));
         }
@@ -21,13 +30,25 @@ namespace Heliopause
     public sealed partial class TwoPilots
     {
         internal static void Offline() =>
-            Logic.Group("TwoPilots",CheckGear,CheckPlacePackets,WildlifeChecks,MortalityChecks);
+            Logic.Group("TwoPilots",CheckReceiveLimits,CheckCellLedger,CheckCellPackets,CheckCellReturn,CheckMarinePackets,
+                TracksChecks,HoseChecks,TouchChecks,CheckGear,CheckPlacePackets,WildlifeChecks,MortalityChecks);
     }
 
     public static partial class HomeChecks
     {
         internal static void Offline() =>
             Logic.Group("HomeChecks",Bearing,Rooms,Goods,Wire,WideStores,Suns,Winds,WaitingOrders,Law,Guests,Line,Openings);
+    }
+
+    public sealed partial class CrewSession
+    {
+        internal static void CheckDedicatedJoin()
+        {
+            // A dedicated host sends a welcome without a local expedition or quest pin.
+            // No link or game is opened. Dispose accesses native Unity state.
+            var host=new CrewSession(null);
+            Logic.Check(host.JoiningQuest()==Quest.Iron,"dedicated host starts guests at iron");
+        }
     }
 
     static class Logic
@@ -65,11 +86,33 @@ namespace Heliopause
             }
         }
 
+        static void AccountNames()
+        {
+            // Exercise only the stored format with synthetic values. Never open a platform vault.
+            var restore=typeof(CrewAccount).GetMethod("Restore",
+                System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .CreateDelegate<Action<CrewAccount,string>>();
+            void Read(string saved,bool signedIn,string name,bool suggest)
+            {
+                var account=new CrewAccount(new CrewMemoryRefreshStore());
+                restore(account,saved);
+                Check(account.SignedIn==signedIn && account.PilotName==name && account.SuggestName==suggest,
+                    "reserved name and prompt after account restore");
+            }
+            Read(null,false,null,false);
+            Read("legacy",true,null,false);
+            Read("example\nRowan",true,"Rowan",false);
+            Read("example\n",true,null,true);
+            Read("example\nInvalid!",true,null,false);
+        }
+
         static int Main()
         {
             Run("ChatChecks.Run",()=>ChatChecks.Run(Check));
             NetChecks.Offline();
             TwoPilots.Offline();
+            Group("CrewSession",CrewSession.CheckDedicatedJoin);
+            Group("CrewAccount",AccountNames);
             HomeChecks.Offline();
             Group("RunChecks",CheckShotHistory,CheckShotNumbers,CheckRenderScale);
             Group("RutChecks",CrushMarks);

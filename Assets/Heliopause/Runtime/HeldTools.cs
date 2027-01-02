@@ -119,6 +119,40 @@ namespace Heliopause
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly CharacterController player;
         float lift,change,clearance=1;
+        readonly AudioClip gripSeat=GripSeat();
+
+        internal static bool BeltDraw(Tool tool) =>
+            tool is Tool.Grip or Tool.Lamp or Tool.Cartridge or Tool.Foam or Tool.Builder;
+
+        // Meet the working pose in 133 ms, then let the wrist settle over 67 ms.
+        // Keep the final approach moving through the grip rather than stopping twice.
+        const float Contact=2f/3;
+        static float Rise(float t)
+        {
+            if(t>=Contact) return 1+.035f*Sin(PI*InverseLerp(Contact,1,t));
+            float u=t/Contact;
+            return u*u*(2.78f-1.78f*u);
+        }
+
+        // Soft palm impact followed by the short, harder catch of the handle.
+        static AudioClip GripSeat()
+        {
+            const int rate=48000;
+            var samples=new float[rate/10];
+            var random=new System.Random(71);
+            float rub=0;
+            for(int i=0;i<samples.Length;i++)
+            {
+                float t=i/(float)rate, noise=(float)random.NextDouble()*2-1;
+                rub+=.21f*(noise-rub);
+                float tap=Max(0,t-.013f);
+                samples[i]=(.36f*Sin(2*PI*t*(158-540*t))+.44f*rub)*Exp(-58*t)
+                    +(.18f*Sin(2*PI*925*tap)+.16f*noise)*Min(1,tap*4000)*Exp(-220*tap);
+            }
+            var clip=AudioClip.Create("Tool grip",samples.Length,1,rate,false);
+            clip.SetData(samples,0);
+            return clip;
+        }
         bool hauling,lowering;
         readonly CellHands cells;
         MoverRig mover;
@@ -242,6 +276,11 @@ namespace Heliopause
             spout=Child(items[(int)Tool.Foam],"Nozzle");
             spout.localPosition=new(0,.184f,.176f);
             stains=Stain(items[(int)Tool.Foam]);
+            // Build the moving nose and its audio with the rest of the belt.
+            nose=new ClawMotion(TakeClaw(mount),ClawMode.Dig);
+            items[(int)Tool.Grip]=nose.Rig.Root;
+            nose.Rig.Root.gameObject.SetActive(false);
+            clawPanel=new Panel(nose.Rig.Screen,game.avionics.Typeface,ink);
         }
 
         // A remote instrument shares the casting but no local scanner readings.
@@ -268,6 +307,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            Object.Destroy(gripSeat);
             if(crude) Object.Destroy(crude);
             folded?.Dispose();
             back.Dispose();
@@ -662,7 +702,8 @@ namespace Heliopause
             bool laden=cells.Tick(free && job==null,dt,returning);
             Pose plug=default;
             float plugScale=1;
-            bool cable=spare && CableGrip(out plug,out plugScale);
+            bool clinging=game.Feet?.Clinging==true;
+            bool cable=spare && !clinging && CableGrip(out plug,out plugScale);
             if(holdingCable && !cable) hand.Wear(null);
             holdingCable=cable;
             if(cable) { wipe.End(); spare=false; laden=true; }
@@ -672,7 +713,7 @@ namespace Heliopause
             // The control of the crane is no item, and it fills the right hand.
             bool control=game.CraneInHand && free && !laden && job==null;
             laden|=control;
-            var desired=!strapped && game.Feet?.Clinging!=true && Inventory.Handy(game) && !kit.Open && game.Walk?.Gripping!=true && job==null && !laden && !kit.Scoped?kit.Held:Tool.None;
+            var desired=!strapped && !clinging && Inventory.Handy(game) && !kit.Open && game.Walk?.Gripping!=true && job==null && !laden && !kit.Scoped?kit.Held:Tool.None;
             if(desired==Tool.Tripod && game.Cutter.Tripod is { Remote:false }) desired=Tool.None;
             // The glove comes down from the visor before it takes a tool.
             if(wipe.Active && desired!=Current && desired!=Tool.None)
@@ -705,7 +746,10 @@ namespace Heliopause
                 lowering=away;
                 change=0;
             }
-            change=MoveTowards(change,1,dt*game.HandSpeed/.19f);
+            bool drawing=BeltDraw(desired) && !lowering;
+            float last=change;
+            change=MoveTowards(change,1,dt*game.HandSpeed/(drawing?.2f:.19f));
+            if(drawing && last<Contact && change>=Contact) game.sounds?.GripSound(gripSeat);
             if(lowering)
             {
                 if(change<1) desired=Current;
@@ -715,14 +759,9 @@ namespace Heliopause
             {
                 if(Visible) items[(int)Current].gameObject.SetActive(false);
                 Current=desired;
-                if(Current==Tool.Grip && nose==null)
-                {
-                    var rig=ChangeClaw((ClawMode)kit.Mode,0);
-                    items[(int)Tool.Grip]=rig.Root;
-                    clawPanel=new Panel(rig.Screen,game.avionics.Typeface,ink);
-                }
+                if(Current==Tool.Grip) nose.Equip((ClawMode)kit.Mode);
                 Reading=null;
-                lift=Current is Tool.Grip or Tool.Lamp?1:0;
+                lift=BeltDraw(Current)?1:0;
                 hauling=laden;
                 if(!Visible && job==null && !laden) hand.Pose(0,0,1);
                 if(job!=null && !cargo)
@@ -767,13 +806,15 @@ namespace Heliopause
             // The wheel of parts is in front, and the hand makes room for it.
             lift=MoveTowards(lift,kit.Function==Tool.Builder && game.Build.Wheel.Seen>0?0:1,dt*game.HandSpeed/.19f);
             float raised=SmoothStep(0,1,lift);
+            if(drawing) raised*=Rise(change);
+            float arm=lowering?SmoothStep(0,1,change):1;
             if(Current==Tool.Grip)
             {
                 var mode=(ClawMode)kit.Mode;
                 var rig=ChangeClaw(mode,dt);
                 var at=game.Cutter.Place;
                 rig.Tint(CrashPlume.Lit(CrashPlume.Tint(OceanWorld.World,at.x,at.y,0)));
-                HoldClaw(raised,dt,SmoothStep(0,1,change));
+                HoldClaw(raised,dt,arm);
                 Mine(rig,game.Paused?0:dt);
                 Letters();
                 ReadClaw(clawPanel,mode);
@@ -800,9 +841,11 @@ namespace Heliopause
             // The parts wheel moves the hand to the side as the view tips down.
             float down=building?Clamp01(-Vector3.Dot(eye.forward,game.Feet.Stance*Vector3.up)):0;
             depth+=.145f*down;
+            // Only the parts wheel takes the Builder sideways when looking down.
+            float aside=down*(1-SmoothStep(0,1,lift));
             float lower=(Current==Tool.Builder?1.35f:.86f)*(1-raised);
-            var center=new Vector3(2*depth*half*cam.aspect*side+down*(.025f+.30f*(1-raised)),
-                depth*half*(-drop+.011f*(breath-.5f)-lower*(1-down))+.09f*down,depth);
+            var center=new Vector3(2*depth*half*cam.aspect*side+down*.025f+.30f*aside,
+                depth*half*(-drop+.011f*(breath-.5f)-lower+(Current==Tool.Builder?1.35f:0)*aside)+.09f*down,depth);
             var turn=Quaternion.LookRotation(center,Vector3.up)*
                 Quaternion.Euler(-5-22*down,(detector?-4:-23)-24*down,1.1f*(breath-.5f)-16*(1-raised));
             if(Current==Tool.Foam)
@@ -820,7 +863,7 @@ namespace Heliopause
             if(Current==Tool.Lamp)
             {
                 float steep=SmoothStep(0,1,InverseLerp(.25f,.85f,-Vector3.Dot(eye.forward,game.Feet.Stance*Vector3.up)));
-                var pose=InstrumentPose(1,0);
+                var pose=InstrumentPose(raised,0);
                 center=Vector3.Lerp(center,pose.grip+pose.turn*pivot*pose.scale,steep);
                 turn=Quaternion.Slerp(turn,pose.turn,steep);
                 scale=Lerp(scale,pose.scale,steep);
@@ -864,7 +907,7 @@ namespace Heliopause
                 mount.localPosition=grip;
                 mount.localRotation=turn;
             }
-            if(Current==Tool.Lamp) hand.Instrument(SmoothStep(0,1,change),scale,false,lowering);
+            if(Current==Tool.Lamp) hand.Instrument(arm,scale,false,lowering);
             else hand.Pose((int)Current,raised,scale,0,docked);
             if(Current==Tool.Lamp)
             {

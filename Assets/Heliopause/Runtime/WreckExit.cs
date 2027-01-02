@@ -55,7 +55,7 @@ namespace Heliopause
             get
             {
                 if(Seat!=Station.Helm || Lost || Crew.Visiting || InOrbit || Exterior) return "";
-                if(damage.CanPatch || !Local.Embedded) return "";
+                if(!Local.Embedded) return "";
                 if(Jacking && Local.Jacked) return "";
                 if(TooHeavyToLift) return "Too heavy to lift. Unload cargo";
                 if(!DriveReady) return "I   Start the engine to pull free";
@@ -181,7 +181,6 @@ namespace Heliopause
             focus=cover<=Passable || hollow ? Use.ClimbOut : open ? Use.Hatch : Use.Earth;
             Prompt=hollow ? "E   Climb out" : cover>Passable ? open ? $"E   Close side door{DigHint}" : $"E   Open side door     {cover:0.0} m of {Cover} behind it" :
                 HatchCrowded ? "E   Squeeze out through the gap" : "E   Climb out";
-            if(NeedsService) Prompt+="      F   "+damage.PatchAction;
             return true;
         }
 
@@ -212,7 +211,6 @@ namespace Heliopause
             focus=open ? Use.Hatch : Use.Earth;
             Prompt=open ? "E   Close side door"+(dug ? "" : DigHint) :
                 dug ? "E   Open side door" : $"E   Open side door     {cover:0.0} m of {Cover} behind it";
-            if(NeedsService) Prompt+="      F   "+damage.PatchAction;
             return true;
         }
 

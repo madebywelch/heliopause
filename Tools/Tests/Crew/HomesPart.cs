@@ -9,7 +9,7 @@ namespace Heliopause
         IEnumerator HomesPart()
         {
             yield return World();
-            yield return MixedPlans();
+            if(HostHull.Plan!=GuestHull.Plan) yield return MixedPlans();
             yield return Reconnect();
             yield return ReplayedWorld();
             yield return Sync("complete");

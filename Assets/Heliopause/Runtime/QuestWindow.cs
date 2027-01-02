@@ -205,9 +205,9 @@ namespace Heliopause
             return false;
         }
 
-        void QuestImage(Quest quest,Rect box,bool large=false)
+        void QuestImage(Quest quest,Rect box,bool large=false,bool bare=false)
         {
-            SlotPlate(box,false,false,false,true);
+            if(!bare) SlotPlate(box,false,false,false,true);
             var kind=quest switch
             {
                 Quest.Room=>HomeWheel.Room,
@@ -847,6 +847,7 @@ namespace Heliopause
             if(!done && plan.Stage==QuestStage.BrakeNow) game.avionics.BrakePrompt();
             float x=36,y=HelmGauge?137:36;
             const float width=342;
+            using var type=Printed();
             string message=done?QuestResult(quest,plan):plan.Current;
             float height=LayoutVisorRow(visorStep,message,16,262,pin:true);
             bool loading=!done && plan.Ingredient!=Tool.None;
@@ -857,24 +858,20 @@ namespace Heliopause
             float range=lead.Length>0?LayoutVisorRow(visorLead,lead,14,262):0;
             float below=detail.Length>0?LayoutVisorRow(visorDetail,detail,14,262):0;
             questCard=new Rect(x,y,width,Mathf.Max(110,61+height+range+below));
-            KitFrame(questCard);
+            VisorCard(questCard,false,false,SteelText,Graphite);
             QuestSign(x+22,y+22,done);
-            LayoutVisorRow(visorTitle,plan.Name,15,172,wrap:false);
+            LayoutVisorRow(visorTitle,plan.Name,15,190,wrap:false);
             PaintVisorRow(visorTitle,x+40,y+7,done?water:Brass);
             Plain(x+210,y+8,route,13,SteelText,120,TextAnchor.MiddleRight);
-            Fill(x+14,y+43,width-28,1,Lip);
+            Fill(x+14,y+43,width-28,1,CabinLight.Alpha(SteelText,.35f));
             var icon=new Rect(x+14,y+54,46,46);
-            if(loading)
-            {
-                SlotPlate(icon,false,false,false,true);
-                KitImage(plan.Ingredient,RowIcon(icon));
-            }
+            if(loading) KitImage(plan.Ingredient,RowIcon(icon));
             else if(!done && plan.Gather!=Matter.Air) KitImage(Stuff.Item(plan.Gather),RowIcon(icon));
             else if(!done && plan.Stage is QuestStage.Craft or QuestStage.Belt or QuestStage.Select or QuestStage.Place)
                 KitImage(ItemStack.Case(plan.Machine),RowIcon(icon));
             else if(!done && plan.Machine==HomeKind.Printer)
                 KitImage(QuestPrint(quest),RowIcon(icon));
-            else QuestImage(quest,icon);
+            else QuestImage(quest,icon,bare:true);
             PaintVisorRow(visorStep,x+69,y+48,Ivory);
             if(range>0) PaintVisorRow(visorLead,x+69,y+48+height,Ivory);
             if(below>0) PaintVisorRow(visorDetail,x+69,y+48+height+range,water);
@@ -981,44 +978,6 @@ namespace Heliopause
             return null;
         }
 
-        // Swift's printer is against the cable side. Guide a walker round the
-        // nearer end before showing the door, even when it is already open.
-        bool PrinterApproach(float w,float h,float scale)
-        {
-            var feet=game.transform.position;
-            var door=game.steps.HatchBounds;
-            if(feet.x>=door.min.x && Mathf.Abs(feet.z-door.center.z)<2)
-            {
-                if(game.HatchAperture>=.9f && Mathf.Abs(feet.z-door.center.z)<door.extents.z) return false;
-                if(!game.PointingAtDoor)
-                {
-                    if(!game.SideHatchOpen) game.MarkForUse(door.center,"door");
-                    Pin(door.center,"Side door");
-                }
-                return true;
-            }
-
-            // SwiftPlan spans x ±2.37 and z -5.055 to 4.466 in deck metres.
-            // Clear the engines before cutting across, then turn for the steps.
-            const float lane=3.4f;
-            float end=feet.z<-.3f?-5.055f:4.466f;
-            if(feet.x>=2.85f || feet.x>=door.min.x && Mathf.Abs(feet.z)<4)
-                Pin(new(lane,0,door.center.z),"Around Swift");
-            else
-            {
-                bool across=(feet.z-end)*Mathf.Sign(end)>.55f || feet.x>=0;
-                Pin(new(across?lane:-lane,0,end+Mathf.Sign(end)*1.2f),"Around Swift");
-            }
-            return true;
-
-            void Pin(Vector3 point,string label)
-            {
-                var mark=DrawPin(w,h,scale,point,label,Brass);
-                placeTags.Add(mark.icon);
-                placeTags.Add(mark.caption);
-            }
-        }
-
         void PrinterOrFurnitureMark(float w,float h,float scale)
         {
             if(!CanShowPin() || !Inventory.OnFoot(game) || game.Map.Guidance(OceanWorld.World)!=null) return;
@@ -1028,7 +987,18 @@ namespace Heliopause
             {
                 if(game.Crew.Visiting || game.Hull!=ShipType.Swift || game.AtPrinter() ||
                     !MakerPlaces.Of(game.Hull,out var pose)) return;
-                if(game.Outside && !game.InOrbit && PrinterApproach(w,h,scale)) return;
+                // Keep the mark on the entrance from either side of Swift.
+                // Once aboard, the printer itself is the next target.
+                if(game.Outside && !game.InOrbit)
+                {
+                    if(game.PointingAtDoor) return;
+                    var door=game.steps.HatchBounds.center;
+                    if(!game.SideHatchOpen) game.MarkForUse(door,"door");
+                    var entrance=DrawPin(w,h,scale,door,"Side door",Brass);
+                    placeTags.Add(entrance.icon);
+                    placeTags.Add(entrance.caption);
+                    return;
+                }
                 point=pose.position+pose.rotation*new Vector3(.09f,.28f,.4f);
                 if(!game.Outside) game.MarkForUse(point,"printer");
             }
@@ -1047,20 +1017,13 @@ namespace Heliopause
         void DoorMark(float w,float h,float scale)
         {
             var point=game.steps.HatchBounds.center;
-            bool helmDoor=visorPlan.Brace && game.MarkHelmDoor;
-            if(helmDoor)
-            {
-                var helm=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Engineering));
-                foreach(var panel in helm.panels)
-                    if(panel.normal.z>0) { point=panel.position; break; }
-            }
-            else if(!game.SideHatchOpen)
+            if(!game.SideHatchOpen)
             {
                 var hatch=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Hatch));
                 foreach(var panel in hatch.panels)
                     if(panel.normal.x<0) { point=panel.position; break; }
             }
-            game.MarkForUse(point,"door",helm:helmDoor);
+            game.MarkForUse(point,"door");
             var mark=DrawPin(w,h,scale,point,"Door",Brass);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
@@ -1363,14 +1326,8 @@ namespace Heliopause
             {
                 fitting=post.Id;
                 if(!stow && !HomeField.Cold(site) || game.PointingAtCable(site,post,stow)) return;
-                if(game.Home.Carried==site && !stow)
-                {
-                    if(!game.Home.CableTarget(site,out var port)) return;
-                    at=view.Root.TransformPoint(port);
-                    name="Ship socket";
-                    // CarryPrompt owns the approach and the bearing.
-                }
-                else if(!stow && (site.Cable.Lies || site.Cable.Carrier>=0))
+                if(game.Home.Carried==site && !stow) return; // CableMark owns the ship end.
+                if(!stow && (site.Cable.Lies || site.Cable.Carrier>=0))
                 {
                     if(!game.Home.End(site,out var plug,out _,out _)) return;
                     at=view.Root.TransformPoint(plug);

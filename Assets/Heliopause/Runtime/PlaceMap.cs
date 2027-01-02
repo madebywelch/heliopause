@@ -1047,7 +1047,7 @@ namespace Heliopause
                 if(!named && !Overlaps(captions,box))
                 {
                     captions.Add(box);
-                    Fill(box,CabinLight.Overlay);
+                    Instruments.VisorStrip(box);
                     Text(new Rect(box.x+7,box.y,width,22),text,13,tint);
                 }
                 if(Active(row) || DefaultHome(row)) Ring(p,tint);
@@ -1058,7 +1058,7 @@ namespace Heliopause
                 if(plot.Local) DrawGroundList(game,hover);
                 else DrawList(game,hover);
             }
-            if(HasChoice) DrawFollowCard(game);
+            if(HasChoice) DrawFollowCard();
             if(placesOpen && !Naming && game.Satellites.Count>0) DrawHomePacket(game,hover);
             if(Naming) DrawCard(game);
             foreach(var satellite in game.Satellites)
@@ -1096,7 +1096,7 @@ namespace Heliopause
             var tag=new Rect(p.x-18,p.y+(ahead.y>p.y?-34:14),36,20);
             captions.Add(new Rect(p.x-9,p.y-9,18,18));
             captions.Add(tag);
-            Fill(tag,CabinLight.Overlay);
+            Instruments.VisorStrip(tag);
             Text(tag,"You",13,Color.white,TextAnchor.MiddleCenter);
         }
 
@@ -1191,7 +1191,7 @@ namespace Heliopause
             }
             var box=PacketBox;
             if(second.Length==0) box.height=52;
-            Fill(box,Glass(panel,.94f));
+            Instruments.VisorStrip(box);
             Fill(new Rect(box.x,box.y,3,box.height),live?aqua:gold);
             string status=live?"Satellite":"Satellite silent for "+Elapsed(silent);
             label.fontSize=14;
@@ -1234,21 +1234,29 @@ namespace Heliopause
                     captions.Add(Rect.MinMaxRect(point.x-22,Mathf.Min(end,point.y),point.x+22,Mathf.Max(end,point.y)));
                 Fill(new Rect(point.x,above?end:point.y+14,1,Mathf.Abs(end-point.y)-14),ink);
                 Fill(new Rect(right?point.x:point.x-22,end,22,1),ink);
-                Instruments.KitCard(box,rule);
+                Instruments.VisorStrip(box);
                 Text(box,text,16,ink,TextAnchor.MiddleCenter,true);
                 return;
             }
         }
 
+        void DrawPlaceButtons(Expedition game)
+        {
+            // On the pad only Here has a shortcut. Choose acts on the pointed button.
+            bool keys=(suit || plot.Local) && !game.Hands.OnPad;
+            string here=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Map,Btn.Triangle))+"   Here":keys?"K   Here":"Here";
+            Button(MarkHere,here,plot.Local || game.Standing(out _,out _,out _),size:14);
+            Button(MarkShip,keys?"S   Mark ship":"Mark ship",game.Moored(out _,out _,out _),size:14);
+            Button(Undoes,keys?"Z   Undo":"Undo",deleted.Count>0,size:14);
+        }
+
         void DrawGroundList(Expedition game,int hover)
         {
             // When only the ship is known, its sign and range suffice.
-            Instruments.KitCard(Board,rule);
+            Instruments.WindowFrame(Board);
             if(VisibleRows>0)
                 Text(new Rect(Left+6,ListTop,298,30),"Places on "+OceanWorld.Name(FocusedWorld),17,paper,bold:true);
-            Button(MarkHere,"K   Here",size:14);
-            Button(MarkShip,"S   Mark ship",game.Moored(out _,out _,out _),size:14);
-            Button(Undoes,"Z   Undo",deleted.Count>0,size:14);
+            DrawPlaceButtons(game);
             for(int shown=0;shown<VisibleRows;shown++)
             {
                 int i=shown+scroll;
@@ -1257,7 +1265,7 @@ namespace Heliopause
                 r.height-=4;
                 game.Hands.Offer(r);
                 bool selected=i==chosen || Editing(row);
-                Instruments.KitRow(r,selected,i==hover);
+                Instruments.WindowRow(r,selected,i==hover);
                 var ink=selected?gold:aqua;
                 signs.Draw(new Vector2(r.x+21,r.center.y),21,row.Place.Kind,ink,row.Place.Name);
                 if(Active(row)) Fill(new Rect(r.x+2,r.y+6,4,r.height-12),aqua);
@@ -1272,31 +1280,25 @@ namespace Heliopause
             }
         }
 
-        void DrawFollowCard(Expedition game)
+        void DrawFollowCard()
         {
             var target=rows[chosen];
             bool active=Active(target);
-            Instruments.KitCard(followCard,rule);
+            Instruments.WindowFrame(followCard);
             signs.Draw(new Vector2(950,144),24,target.Place.Kind,gold,target.Place.Name);
             Text(new Rect(974,122,166,44),Fit(target.Place.Label,166,20,true),20,paper,bold:true);
             Text(new Rect(1140,122,96,44),Range(target.Metres),16,aqua,TextAnchor.MiddleRight);
             Text(new Rect(936,163,300,42),active?"Following on foot":target.Owner??"Show the way on foot.",16,muted);
             Button(followAction,active?"Stop following":"Follow",primary:true,size:18);
-            // The sign has its own dark backing, even on the light button.
-            if(game.Hands.OnPad)
-                Text(new Rect(followAction.x+12,followAction.y,32,followAction.height),
-                    game.Hands.Say("Click"),18,Color.white,TextAnchor.MiddleCenter);
         }
 
         void DrawList(Expedition game,int hover)
         {
-            Instruments.KitFrame(Board);
+            Instruments.WindowFrame(Board);
             string title=FocusedWorld>=0?$"Places on {OceanWorld.Name(FocusedWorld)}":"Your places";
             Text(new Rect(Left,ListTop,200,28),title,15,paper,bold:true);
             if(FocusedWorld>=0) Text(new Rect(Left+200,ListTop,ListWidth-200,28),$"{SurfacePinCount(FocusedWorld)} / {SurfacePinLimit}",13,muted,TextAnchor.MiddleRight);
-            Button(MarkHere,suit?"K   Here":"Here",game.Standing(out _,out _,out _),size:14);
-            Button(MarkShip,suit?"S   Mark ship":"Mark ship",game.Moored(out _,out _,out _),size:14);
-            Button(Undoes,suit?"Z   Undo":"Undo",deleted.Count>0,size:14);
+            DrawPlaceButtons(game);
             for(int shown=0;shown<VisibleRows;shown++)
             {
                 int i=shown+scroll;
@@ -1332,9 +1334,7 @@ namespace Heliopause
 
         void DrawCard(Expedition game)
         {
-            Fill(new Rect(card.x-1,card.y-1,card.width+2,card.height+2),rule);
-            Fill(card,panel);
-            Fill(new Rect(card.x,card.y,card.width,2),aqua);
+            Instruments.WindowFrame(card);
             var place=pins[cardWorld][cardIndex];
             // A pixel of the globe is kilometres wide. Say how far the click went.
             double metres=cardWorld==OceanWorld.World?Away(game,place.Latitude,place.Longitude):-1;

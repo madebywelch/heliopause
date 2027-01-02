@@ -16,13 +16,13 @@ namespace Heliopause
         internal readonly QuestStage Stage;
         internal readonly int Slot;
         internal readonly Tool Ingredient;
-        internal readonly bool Helm,Brace,Door,LeaveHelm;
+        internal readonly bool Helm,Door,LeaveHelm;
         internal readonly OilTarget Oil;
         internal readonly ushort OvenId;
         internal readonly bool Output;
         internal QuestStep(string text,HomeKind machine=HomeKind.None,Tool ingredient=Tool.None,QuestStage stage=QuestStage.None,int slot=-1,bool helm=false,
-            Matter gather=Matter.Air,ushort ovenId=0,bool output=false,OilTarget oil=OilTarget.None,bool brace=false,bool door=false,bool leaveHelm=false) =>
-            (Text,Machine,Ingredient,Helm,Gather,OvenId,Output,Oil,Stage,Slot,Brace,Door,LeaveHelm)=(text,machine,ingredient,helm,gather,ovenId,output,oil,stage,slot,brace,door,leaveHelm);
+            Matter gather=Matter.Air,ushort ovenId=0,bool output=false,OilTarget oil=OilTarget.None,bool door=false,bool leaveHelm=false) =>
+            (Text,Machine,Ingredient,Helm,Gather,OvenId,Output,Oil,Stage,Slot,Door,LeaveHelm)=(text,machine,ingredient,helm,gather,ovenId,output,oil,stage,slot,door,leaveHelm);
         public static implicit operator QuestStep(string text) => new(text);
     }
 
@@ -41,7 +41,7 @@ namespace Heliopause
         internal readonly string[] Steps;
         internal readonly Matter Gather;
         internal readonly Tool Ingredient;
-        internal readonly bool Helm,Brace,Door,LeaveHelm;
+        internal readonly bool Helm,Door,LeaveHelm;
         internal readonly OilTarget Oil;
         internal readonly ushort OvenId;
         internal readonly bool Output;
@@ -76,7 +76,6 @@ namespace Heliopause
             Helm=rows[first].step.Helm;
             Stage=rows[first].step.Stage;
             Slot=rows[first].step.Slot;
-            Brace=rows[first].step.Brace;
             LeaveHelm=rows[first].step.LeaveHelm;
             Door=rows[first].step.Door;
             Oil=rows[first].step.Oil;
@@ -91,22 +90,8 @@ namespace Heliopause
 
         internal bool CarryingOil => OilSlot>=0;
 
-        internal bool AimingToBrace => !Exterior && Target==null && BraceTarget;
-
         string LeaveKey => Hands.OnPad?(Flying?"Hold ":"")+Heliopause.Hands.Sign(Settings.Physical(Ctx.Flight,Btn.Triangle)):
             KeyMap.Cap(KeyMap.Place.Helm,"F");
-
-        internal string FrameStep()
-        {
-            if(!damage.CanPatch || Outside) return null;
-            if(Seat==Station.Helm)
-                return $"{LeaveKey}   Leave the helm to brace the frame.";
-            if(Seat!=Station.Walking) return null;
-            if(!AimingToBrace) return MarkHelmDoor ? "Aim at the marked door to brace the frame." :
-                "Aim at the side door to brace the frame.";
-            string brace=Hands.OnPad?Heliopause.Hands.Sign(Settings.Physical(Hands.Under(this),Btn.Triangle)).ToString():KeyMap.Cap(KeyMap.Place.Foot,"F");
-            return $"{brace}   Brace frame.";
-        }
 
         string BlockSource(HomeSite site,int missing) => Home.Ledger.Stock(FreightPeer)>=missing?
             Build.ShipHint(site,new HomeCost(1),"Bring Swift closer to use its blocks"):null;
@@ -548,7 +533,6 @@ namespace Heliopause
             QuestStep LeaveHelm(Matter ore=Matter.Air) => new($"{FlightKey("F",Btn.Triangle)}   Leave the helm.",gather:ore,leaveHelm:true);
             QuestStep LeaveShip()
             {
-                if(Flying && FrameStep() is string repair) return new QuestStep(repair,brace:true);
                 if(Seat is Station.Berth or Station.Window)
                 {
                     string stand=pad?Sign(Ctx.Seat,Btn.Square):use;
@@ -752,7 +736,6 @@ namespace Heliopause
                 // Landed beside it, the next action is to get out, not to sit down again.
                 if(Settled && !Outside && (distance<nearOre || savedGraphite))
                     return Seat==Station.Helm?LeaveHelm(ore):SideDoor(ore);
-                if(FrameStep() is string repair) return new QuestStep(repair,gather:ore,brace:true);
                 if(Seat!=Station.Helm) return Flight(helm,markHelm:true);
                 if(Local.Embedded) return Flight(SwiftUnloadHint ?? (!EngineOn?$"{FlightKey("I",Btn.Left)}   Start the engines.":$"Hold {FlightKey("Space",Btn.R2)} to pull free."));
                 if(!avionics.OreMode) return Flight(pad?$"{more}   Choose More, then Scanner mode.":$"{mode}   Switch the scanner to Ore.");
@@ -871,7 +854,6 @@ namespace Heliopause
                     "Ship socket too high. Stow the cable by the shelter door.":
                     "Ship socket too high. Stow the cable at the power post.");
                 if(Outside) return new QuestStep("Ship socket too high. Return to the helm to level Swift.",door:true);
-                if(FrameStep() is string repair) return new QuestStep(repair,brace:true);
                 if(Seat!=Station.Helm) return new QuestStep(helm,helm:true);
                 if(SwiftUnloadHint is string unload) return unload;
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
@@ -900,7 +882,6 @@ namespace Heliopause
                 if(!away && (Settled || Seat!=Station.Helm)) return LeaveShip();
                 string name=Map.HomeLabel(site);
                 if(Seat!=Station.Helm || InOrbit) return $"Fly back to {name}.";
-                if(FrameStep() is string repair) return new QuestStep(repair,brace:true);
                 var course=FreightRoute.Offset(this,site.Anchor.East,site.Anchor.North);
                 if(cable && site.CableOutlet(out var outlet))
                 {
@@ -1111,7 +1092,7 @@ namespace Heliopause
                             if(!away || Seat==Station.Helm) return ReturnHome();
                             // A plugged cable means Swift never left home.
                             if(site.Cable.Plugged) return $"Walk back to {Map.HomeLabel(site)}.";
-                            return FrameStep() is string repair?new QuestStep(repair,brace:true):new QuestStep(helm,helm:true);
+                            return new QuestStep(helm,helm:true);
                         }
                         string ready="";
                         void Ready(int lack,Tool bar)

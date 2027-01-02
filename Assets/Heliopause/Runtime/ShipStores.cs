@@ -25,6 +25,13 @@ namespace Heliopause
         Part stores;
         BoxCollider bin;
         bool presentStores;
+        float guestDrawerUntil;
+
+        internal void GuestDrawer(int slot,bool open)
+        {
+            if(Fitting(slot)==stores && stores!=null)
+                guestDrawerUntil=open?Time.unscaledTime+CrewRequest.Patience:0;
+        }
 
         // Surveyor is the scene rig. Its first 27 fittings are serialized,
         // so append the replacement for the vacuum unit after the old leaves.
@@ -83,7 +90,7 @@ namespace Heliopause
 
         // Use the physical bin, including its open top. The ray over its pull
         // lands inside the drawer as it approaches a stationary observer.
-        bool CanUseBin(Ray ray) => game.Crew?.Visiting!=true && Inventory.OnFoot(game) &&
+        bool CanUseBin(Ray ray) => Inventory.OnFoot(game) &&
             !game.Outside && game.AirRoom==ShipAir.Room.WetRoom &&
             Physics.Raycast(ray,out var hit,1.5f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
             hit.collider==bin;

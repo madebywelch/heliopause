@@ -11,7 +11,7 @@ namespace Heliopause
     {
         IEnumerator DeckPart()
         {
-            CheckOwnedTrike();
+            if(HostHull!=ShipType.Swift) CheckOwnedTrike();
             yield return Deck();
             yield return Sync("complete");
         }
@@ -19,6 +19,14 @@ namespace Heliopause
         IEnumerator Deck()
         {
             yield return Wait("remote vessel materialized",()=>GameObject.Find(RemoteName));
+            if(HostHull!=ShipType.Swift) CheckRemoteRig();
+            Verify(!crew.Can(CrewAction.Board,Other) && !crew.Can(CrewAction.Invite,crew.LocalPeer),
+                "boarding and self invitation blocked before joining");
+            yield return DeckVisit();
+        }
+
+        void CheckRemoteRig()
+        {
             var other=GameObject.Find(RemoteName).transform;
             Verify(Has(other,"Ramp inner")==Hauls(Find(Other).Hull),"the ramp belongs only to a remote freighter");
             int bells=0;
@@ -37,9 +45,11 @@ namespace Heliopause
             Verify(rig && other.Find("Remote hull") && jets==bells &&
                 Mathf.Abs(other.position.magnitude-CrewCoordinates.Distance(Find(host).Frame,Find(guest).Frame))<.35f && !other.GetComponentInChildren<Camera>(true),
                 $"remote hull, landing gear, ramp, hatch and {jets} nozzles at measured range");
-            Verify(!crew.Can(CrewAction.Board,Other) && !crew.Can(CrewAction.Invite,crew.LocalPeer),
-                "boarding and self invitation blocked before joining");
             CheckShipView(game);
+        }
+
+        IEnumerator DeckVisit()
+        {
             yield return Tap(Key.F2);
             Verify(crew.MenuOpen && !game.Paused,"crew roster opens without pausing");
             yield return Tap(Key.Escape);
@@ -63,7 +73,7 @@ namespace Heliopause
             yield return Exchange("party",ChatText.Party,true);
             yield return Exchange("two ships",ChatText.Ship,false);
             yield return SharedPlaces();
-            yield return ConnectTrikes();
+            if(HostHull!=ShipType.Swift) yield return ConnectTrikes();
             if(IsHost) typeof(Expedition).GetMethod("SetStation",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(game,new object[]{Expedition.Station.Helm});
             yield return Wait("captain at helm",()=>Find(host).Frame.Seated);
             if(!IsHost) Act(CrewAction.Board,host);
@@ -77,6 +87,14 @@ namespace Heliopause
             else yield return Wait("passenger suit visible on captain deck",()=>GameObject.Find("Crew "+guest));
             yield return Sync("boarded");
             yield return ChatAboard();
+            if(HostHull==ShipType.Swift)
+            {
+                yield return Systems();
+                yield return CheckHeldTools();
+                yield return SwiftDoor();
+                yield return ChatChoices();
+                yield break;
+            }
             if(!IsHost) CheckVisitingTrike();
             yield return DisconnectTrikes();
             yield return Systems();
@@ -313,6 +331,35 @@ namespace Heliopause
             Use(false,hold);
             yield return null;
             if(hold) { Use(false,false); yield return null; }
+        }
+
+        IEnumerator SwiftDoor()
+        {
+            var door=game.Bay.CargoDoor;
+            var sill=new Vector3(-.1f,.05f,game.ObservedHull.Air.Bulkhead);
+            if(!IsHost)
+            {
+                Place(sill+Vector3.forward);
+                yield return AimControl(sill+Vector3.up*1.2f);
+                yield return Wait("guest reaches the cabin door",()=>game.Prompt.Contains("Open door to the cabin"));
+                yield return Tap(Key.E);
+            }
+            yield return Wait("both see the cabin door open",()=>door.Aperture>.995f);
+            if(!IsHost) Place(sill);
+            else
+            {
+                yield return Wait("captain sees the passenger in the doorway",()=>crew.CargoDoorBlocked);
+                door.Toggle();
+                Verify(door.Open,"the cabin door cannot close on a passenger");
+            }
+            yield return Sync("swift-sill");
+            if(!IsHost) Place(game.ObservedHull.Deck.Spawn);
+            else
+            {
+                yield return Wait("the doorway clears",()=>!crew.CargoDoorBlocked);
+                door.Toggle();
+            }
+            yield return Wait("both see the cabin door shut",()=>door.Aperture==0);
         }
 
         IEnumerator Stern()

@@ -153,6 +153,9 @@ PARTS = sorted(path.stem.removesuffix('Part').lower() for path in TEST.glob('*Pa
 
 def hulls(part):
     """The ships of host and guest. Only two of one plan can board each other."""
+    # CREW_LEGACY=1 python3 Tools/Tests/Crew/run.py pair restores the mixed fleet.
+    if part in PARTS and os.getenv('CREW_LEGACY') != '1':
+        return 'Swift', 'Swift'
     if part == 'wells':
         return 'Turnstone', 'Kestrel'
     if part in ('parked', 'first', 'pump', 'regional', 'steps'):

@@ -362,7 +362,7 @@ namespace Heliopause
             }
         }
 
-        // Dig out, look back, climb in again, brace the frame and pull free.
+        // Dig out, look back, climb in again and pull free.
         static IEnumerator Leave(Expedition e,Camera shoot,string label)
         {
             object Call(string name,params object[] with) => typeof(Expedition).GetMethod(name,Hidden).Invoke(e,with);
@@ -384,9 +384,8 @@ namespace Heliopause
             Call("ClimbIn");
             yield return Frames(60);
             Debug.Log($"LOOK exit {label} back inside {!e.Outside} at {e.transform.position:F1}");
-            e.damage.Patch();
             Call("SetStation",Expedition.Station.Helm);
-            e.HelmAction("Engine");
+            if(!e.EngineOn) e.HelmAction("Engine");
             float limit=Time.time+12;
             while(e.EngineSpool<1 && Time.time<limit) yield return null;
             float start=Time.time, height=e.Local.Position.y;
@@ -636,9 +635,7 @@ namespace Heliopause
             double x=e.Latitude*OceanWorld.Radius,z=e.SurfaceAngle*OceanWorld.Radius;
             Call(e,"SetStation",Expedition.Station.Helm);
             Debug.Log($"LOOK {label} the pilot reads: {e.Stuck}");
-            e.damage.Patch();
-            Debug.Log($"LOOK {label} the pilot reads: {e.Stuck}");
-            e.HelmAction("Engine");
+            if(!e.EngineOn) e.HelmAction("Engine");
             while(e.EngineSpool<1) yield return null;
             Debug.Log($"LOOK {label} the pilot reads: {e.Stuck}");
             if(film)

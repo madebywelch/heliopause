@@ -13,7 +13,7 @@ namespace Heliopause
             public Renderer lens;
             public int slot;
             public Color tint,glow;
-            public bool broken,moving,dark;
+            public bool broken,moving;
             public Bounds Position => moving && lens ? lens.bounds : bounds;
         }
 
@@ -52,46 +52,6 @@ namespace Heliopause
             Apply(vessel);
         }
 
-        // A broken frame parts some of the wiring round it at once. The rest
-        // makes and breaks contact until the frame is braced.
-        internal void Shake(Vector3 anchor)
-        {
-            bool changed=false;
-            foreach(var f in fixtures)
-            {
-                var p=f.bounds.center;
-                if(f.broken || Mathf.Abs(p.z-anchor.z)>2.3f || Mathf.Repeat(p.x*7.3f+p.y*3.1f+p.z*5.7f,1)>.4f) continue;
-                changed=f.broken=true;
-            }
-            if(!changed) return;
-            NeedsService=true;
-            System.Array.Fill(drawn,-1);
-            Apply(vessel);
-        }
-
-        bool faltering;
-        internal void Falter(Vector3? anchor)
-        {
-            if(anchor==null && !faltering) return;
-            faltering=anchor!=null;
-            bool changed=false;
-            for(int i=0;i<fixtures.Count;i++)
-            {
-                var f=fixtures[i];
-                bool dark=false;
-                if(anchor is Vector3 at && !f.broken && f.circuit is not ("Landing" or "Porch" or "Instruments") &&
-                    Mathf.Abs(f.bounds.center.z-at.z)<4.2f)
-                {
-                    // A few short dips every several seconds, never a strobe.
-                    float t=Time.time*.13f+i*.37f, spell=Mathf.Repeat(t,1);
-                    dark=spell<.10f && Mathf.PerlinNoise(Time.time*5.5f,i*3.7f)>.5f;
-                }
-                changed|=dark!=f.dark;
-                f.dark=dark;
-            }
-            if(changed) Apply(vessel);
-        }
-
         public void Repair()
         {
             if(!NeedsService) return;
@@ -111,10 +71,10 @@ namespace Heliopause
             {
                 // The original ship already switches its grouped diffuser
                 // materials in CabinSystems. Override only damaged fittings.
-                if(!Kestrel.Active && !f.broken && !f.dark) continue;
-                bool on=!f.broken && !f.dark && game.systems.IsOn(f.circuit);
+                if(!Kestrel.Active && !f.broken) continue;
+                bool on=!f.broken && game.systems.IsOn(f.circuit);
                 // Ships without night lamps turn the ones of their rooms down.
-                bool night=!on && f.circuit=="Cabin" && resting && !f.broken && !f.dark;
+                bool night=!on && f.circuit=="Cabin" && resting && !f.broken;
                 on|=night;
                 if(f.lamp) f.lamp.enabled=on;
                 if(f.bounce) f.bounce.enabled=on;
@@ -470,7 +430,7 @@ namespace Heliopause
             if(game.Model && game.Model.Works)
                 foreach(string circuit in circuits) game.Model.Works.Glow(circuit,game.systems.IsOn(Circuit(circuit)));
             foreach(var f in fixtures)
-                if((f.broken || f.dark) && f.finish!=null && separated.Add(f.finish)) Separate(f.finish);
+                if((f.broken) && f.finish!=null && separated.Add(f.finish)) Separate(f.finish);
             // The glass follows its lamp, which at night burns low in the rooms.
             float Burning(string circuit) => game.systems.IsOn(circuit) ? 1 : circuit=="Cabin" && resting ? Glimmer : 0;
             foreach(var (lens,circuit,tint,glow) in lit)
@@ -494,7 +454,7 @@ namespace Heliopause
             block.SetColor("_EmissionColor",Color.black);
             block.SetColor("_BaseColor",new Color(.046f,.038f,.032f));
             foreach(var (lens,slot,lamp) in independent)
-                lens.SetPropertyBlock(lamp.broken || lamp.dark ? block : null,slot);
+                lens.SetPropertyBlock(lamp.broken ? block : null,slot);
         }
 
         // The ones farther off keep their glowing lens. In daylight none of them
@@ -507,8 +467,8 @@ namespace Heliopause
             var eye=game.eyes.transform.position;
             ranks.Clear();
             foreach(var f in fixtures)
-                if(f.lamp && f.circuit=="Landing") f.lamp.enabled=dark && !f.broken && !f.dark && game.systems.IsOn(f.circuit);
-                else if(f.lamp && f.circuit is "Work" or "Porch") ranks.Add((f.broken || f.dark || !game.systems.IsOn(f.circuit) ? 1e9f : (f.lamp.transform.position-eye).sqrMagnitude,f.lamp));
+                if(f.lamp && f.circuit=="Landing") f.lamp.enabled=dark && !f.broken && game.systems.IsOn(f.circuit);
+                else if(f.lamp && f.circuit is "Work" or "Porch") ranks.Add((f.broken || !game.systems.IsOn(f.circuit) ? 1e9f : (f.lamp.transform.position-eye).sqrMagnitude,f.lamp));
             ranks.Sort((a,b)=>a.range.CompareTo(b.range));
             for(int i=0;i<ranks.Count;i++)
             {

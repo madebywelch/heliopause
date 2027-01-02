@@ -36,6 +36,8 @@ namespace Heliopause
             };
         }
 
+        static bool FleetChecks => Environment.GetEnvironmentVariable("HELIOPAUSE_TEST_FLEET")=="1";
+
         static void CheckShipAir()
         {
             const ShipAir.Room cabin=ShipAir.Room.Cabin, bay=ShipAir.Room.Engineering,
@@ -48,56 +50,64 @@ namespace Heliopause
             bad=air.Capture();
             bad.CargoPressure=0;
             Check(!air.Restore(bad),"vacuum cannot carry a breathable reserve");
-            var layout=ShipType.Dray.Air;
-            Check(layout.At(new(-1,1,10))==wet && layout.At(new(0,1,6.5f))==bay &&
-                layout.At(new(0,1,-2))==cargo,"Dray pressure zones follow the physical bulkheads");
+            if(FleetChecks)
+            {
+                var layout=ShipType.Dray.Air;
+                Check(layout.At(new(-1,1,10))==wet && layout.At(new(0,1,6.5f))==bay &&
+                    layout.At(new(0,1,-2))==cargo,"Dray pressure zones follow the physical bulkheads");
 
-            var plan=ShipType.Kestrel.Air;
-            const float leaf=-1.314f, partition=-5.573f;
-            Check(plan.At(new(leaf+.01f,1,-3.4f))==cabin && plan.At(new(leaf-.01f,1,-3.4f))==wet &&
-                plan.At(new(0,1,partition+.01f))==cabin && plan.At(new(0,1,partition-.01f))==bay &&
-                plan.Doors.Length==3,"pressure boundaries follow the cabin door leaves");
-            var zones=new ShipAir();
-            zones.Step(3,0,false,plan,hatch:1);
-            Check(zones.Pressure(cabin)==0 && zones.Pressure(wet)>101 && zones.Pressure(bay)>101,
-                "a vented cabin leaves both closed compartments habitable");
-            zones.Step(2,0,false,plan,wet:1);
-            Check(zones.Pressure(cabin)>1 && zones.Pressure(wet)<20 && zones.Pressure(bay)>101,
-                "opening the washroom shares its air without venting isolated machinery");
+                var plan=ShipType.Kestrel.Air;
+                const float leaf=-1.314f, partition=-5.573f;
+                Check(plan.At(new(leaf+.01f,1,-3.4f))==cabin && plan.At(new(leaf-.01f,1,-3.4f))==wet &&
+                    plan.At(new(0,1,partition+.01f))==cabin && plan.At(new(0,1,partition-.01f))==bay &&
+                    plan.Doors.Length==3,"pressure boundaries follow the cabin door leaves");
+                var zones=new ShipAir();
+                zones.Step(3,0,false,plan,hatch:1);
+                Check(zones.Pressure(cabin)==0 && zones.Pressure(wet)>101 && zones.Pressure(bay)>101,
+                    "a vented cabin leaves both closed compartments habitable");
+                zones.Step(2,0,false,plan,wet:1);
+                Check(zones.Pressure(cabin)>1 && zones.Pressure(wet)<20 && zones.Pressure(bay)>101,
+                    "opening the washroom shares its air without venting isolated machinery");
 
-            air.Step(3,0,true,layout,ramp:1);
-            Check(air.Exposed(cargo) && !air.Pumping(cargo) && air.Pressure(cargo)==0 && air.Oxygen(cargo)==0 &&
-                air.Pumping(bay) && air.Pressure(bay)>101 && air.Oxygen(cabin)==100 && !air.Exposed(cabin),
-                "an open ramp vents only the isolated hold in vacuum");
-            var saved=air.Capture();
-            air.Step(.3f,0,false,layout,cargo:.1f);
-            float partial=air.Pressure(cargo);
-            Check(air.Restore(saved) && air.Pressure(cargo)==0 && air.Exposed(cargo),"restore independent zones");
-            air.Step(.3f,0,false,layout,cargo:1);
-            Check(partial>0 && air.Pressure(cargo)>partial,"partly open bulkhead limits the rate of exchange");
-            air.Step(4,0,false,layout,cargo:1);
-            double share=layout.Volume(bay)/(double)(layout.Volume(cargo)+layout.Volume(bay));
-            Check(Math.Abs(air.Pressure(bay)-share*101.3)<.001 && Math.Abs(air.Pressure(cargo)-share*101.3)<.001 &&
-                Math.Abs(air.Oxygen(bay)-share*100)<.001 && Math.Abs(air.Oxygen(cargo)-share*100)<.001,
-                "sealed compartments conserve pressure-volume and breathable gas when equalizing");
-            air.Step(1,0,true,layout,ramp:1,cargo:1,engineering:1);
-            Check(air.Exposed(bay) && air.Exposed(cabin) && !air.Pumping(cabin) && air.Pumping(wet) &&
-                !air.Exposed(wet) && air.Oxygen(wet)==100,"wet room stays sealed across a fully vented corridor");
-            air.Step(2,0,false,layout,hatch:1,engineering:1);
-            var mix=(air.Pressure(cabin)*layout.Volume(cabin)+air.Pressure(wet)*layout.Volume(wet))/(layout.Volume(cabin)+layout.Volume(wet));
-            air.Step(4,0,false,layout,wet:1);
-            Check(air.Pressure(cabin)>1 && air.Oxygen(cabin)>1 && Math.Abs(air.Pressure(wet)-mix)<.001 &&
-                Math.Abs(air.Pressure(cabin)-air.Pressure(wet))<.001,"wet room shares its air when opened");
-            air.Step(30,0,true,layout);
-            Check(air.Oxygen(cargo)==100 && air.Oxygen(cabin)==100 && air.Pressure(wet)>101,
-                "sealed rooms recover independently under power");
-            air.Reset(98,92);
-            air.Step(3,98,false,plan,ramp:1,cargo:1);
-            Check(air.Pressure(bay)==98 && air.Oxygen(wet)==92 && !air.Exposed(bay),
-                "legacy saves seed all rooms and hulls without a cargo ramp ignore its state");
+                air.Step(3,0,true,layout,ramp:1);
+                Check(air.Exposed(cargo) && !air.Pumping(cargo) && air.Pressure(cargo)==0 && air.Oxygen(cargo)==0 &&
+                    air.Pumping(bay) && air.Pressure(bay)>101 && air.Oxygen(cabin)==100 && !air.Exposed(cabin),
+                    "an open ramp vents only the isolated hold in vacuum");
+                var saved=air.Capture();
+                air.Step(.3f,0,false,layout,cargo:.1f);
+                float partial=air.Pressure(cargo);
+                Check(air.Restore(saved) && air.Pressure(cargo)==0 && air.Exposed(cargo),"restore independent zones");
+                air.Step(.3f,0,false,layout,cargo:1);
+                Check(partial>0 && air.Pressure(cargo)>partial,"partly open bulkhead limits the rate of exchange");
+                air.Step(4,0,false,layout,cargo:1);
+                double share=layout.Volume(bay)/(double)(layout.Volume(cargo)+layout.Volume(bay));
+                Check(Math.Abs(air.Pressure(bay)-share*101.3)<.001 && Math.Abs(air.Pressure(cargo)-share*101.3)<.001 &&
+                    Math.Abs(air.Oxygen(bay)-share*100)<.001 && Math.Abs(air.Oxygen(cargo)-share*100)<.001,
+                    "sealed compartments conserve pressure-volume and breathable gas when equalizing");
+                air.Step(1,0,true,layout,ramp:1,cargo:1,engineering:1);
+                Check(air.Exposed(bay) && air.Exposed(cabin) && !air.Pumping(cabin) && air.Pumping(wet) &&
+                    !air.Exposed(wet) && air.Oxygen(wet)==100,"wet room stays sealed across a fully vented corridor");
+                air.Step(2,0,false,layout,hatch:1,engineering:1);
+                var mix=(air.Pressure(cabin)*layout.Volume(cabin)+air.Pressure(wet)*layout.Volume(wet))/(layout.Volume(cabin)+layout.Volume(wet));
+                air.Step(4,0,false,layout,wet:1);
+                Check(air.Pressure(cabin)>1 && air.Oxygen(cabin)>1 && Math.Abs(air.Pressure(wet)-mix)<.001 &&
+                    Math.Abs(air.Pressure(cabin)-air.Pressure(wet))<.001,"wet room shares its air when opened");
+                air.Step(30,0,true,layout);
+                Check(air.Oxygen(cargo)==100 && air.Oxygen(cabin)==100 && air.Pressure(wet)>101,
+                    "sealed rooms recover independently under power");
+                air.Reset(98,92);
+                air.Step(3,98,false,plan,ramp:1,cargo:1);
+                Check(air.Pressure(bay)==98 && air.Oxygen(wet)==92 && !air.Exposed(bay),
+                    "legacy saves seed all rooms and hulls without a cargo ramp ignore its state");
+            }
 
             // The Swift in orbit with a torn gasket, whose lock ran empty and fell silent.
             var van=ShipType.Swift.Air;
+            Check(van.At(new(0,1,2))==cabin && van.At(new(0,1,0))==bay && van.At(new(0,1,-2))==cargo,
+                "Swift helm and cabin doors separate the porch");
+            air.Step(3,0,false,van,hatch:1);
+            Check(air.Pressure(bay)==0 && air.Pressure(cabin)>101 && air.Pressure(cargo)>101,
+                "Swift vents the porch and keeps both closed rooms pressurized");
             var torn=new List<HullDamage.Opening>{ HullDamage.Hole(new(1.9f,1,.6f),Vector3.left,HullDamage.Pane.None,true) };
             foreach(float outside in new[]{0f,72.9f})
             {
@@ -185,18 +195,18 @@ namespace Heliopause
         static void CheckAimLines()
         {
             const string shot="Tap E   Open the side door     3,310 m/s outside     The inner door shuts to keep the rest     Door sealed   ·   Hold for options";
-            Check(!Instruments.ValidAim(shot) && !Instruments.ValidAim("E   Open · No air · Frame failed") &&
+            Check(!Instruments.ValidAim(shot) && !Instruments.ValidAim("E   Open · No air · High winds") &&
                 !Instruments.ValidAim(new string('x',41)) && Instruments.ValidAim(new string('x',40)),
                 "aim rejects shot 0196, two warnings and the 41st character");
 
-            void Aim(string target,string prompt,string expected=null,string door=null,bool wheel=false,bool vacuum=false,bool repair=false)
+            void Aim(string target,string prompt,string expected=null,string door=null,bool wheel=false,bool vacuum=false)
             {
-                string line=Instruments.AimText(prompt,door,vacuum,repair,wheel);
+                string line=Instruments.AimText(prompt,door,vacuum,wheel);
                 if(!Instruments.ValidAim(line) || line!=(expected??prompt))
                     Check(false,$"aim at {target} ({line.Length}): {line}");
             }
             Aim("Swift side door (0196)","E   Open the side door     3,310 m/s outside     The inner door shuts to keep the rest","E   Open · No air outside",door:"Open",wheel:true,vacuum:true);
-            Aim("Side door, damaged","E   Open the side door     The air goes out. Falling into the wind     The inner door shuts to keep the rest      F   Brace frame","E   Open · No air outside",door:"Open",wheel:true,vacuum:true,repair:true);
+            Aim("Side door, venting","E   Open the side door     The air goes out. Falling into the wind     The inner door shuts to keep the rest","E   Open · No air outside",door:"Open",wheel:true,vacuum:true);
             Aim("Side door, locked","E   Open side door and unlock","E   Unlock and open · Hold for options",door:"Open",wheel:true);
             Aim("Side door, second press","E   Open it anyway     3,310 m/s outside     The inner door shuts to keep the rest","E   Open anyway · Fast flight",door:"Open",wheel:true);
             Aim("Side door, venting","Venting   101 kPa     E   Open now and hold on","E   Open now · Air escapes",door:"Open",wheel:true,vacuum:true);
@@ -206,14 +216,12 @@ namespace Heliopause
             Aim("Side door, wind","E   Open the side door     The wind will bend it","E   Open · Wind can bend door",door:"Open",wheel:true);
             Aim("Side door, drop","E   Open side door     Check drop","E   Open · Check drop",door:"Open",wheel:true);
             Aim("Side door, afloat","E   Open the side door     Open water outside","E   Open · Water outside",door:"Open",wheel:true);
-            Aim("Door frame","E   Close side door      F   Brace frame","E   Close · Frame failed",door:"Close",wheel:true,repair:true);
-            Aim("Buried door","E   Open side door     99.9 m of earth behind it      F   Brace frame","E   Open · Buried door",wheel:true,repair:true);
-            Aim("Gap","E   Squeeze out through the gap      F   Brace frame","E   Squeeze out · Frame failed",wheel:true,repair:true);
+            Aim("Buried door","E   Open side door     99.9 m of earth behind it","E   Open · Buried door",wheel:true);
             Aim("Steps","E   Lower steps by hand");
             Aim("Stern ramp","E   Open the stern     Everything loose goes out     The inner door shuts to keep the rest     R   Have the Drover brought back","E   Lower ramp · Loose items fly out",door:"Lower ramp",wheel:true);
             Aim("Stern lock","E   Lower stern ramp and unlock","E   Unlock and lower ramp",door:"Lower ramp",wheel:true);
             Aim("Cargo door","E   Open cargo bulkhead     Only 03:29 of suit air     The inner door shuts to keep the rest","E   Open · Low suit air",door:"Open",wheel:true);
-            Aim("Engineering door","E   Open engineering door     The air goes out      F   Brace frame","E   Open · Air escapes",door:"Open",wheel:true,repair:true);
+            Aim("Engineering door","E   Open engineering door     The air goes out","E   Open · Air escapes",door:"Open",wheel:true);
             Aim("Washroom door","E   Close washroom door","E   Close · Hold for options",door:"Close",wheel:true);
             Aim("Roof window","E   Close roof window by hand","E   Close by hand · Hold for options",door:"Close by hand",wheel:true);
             Aim("Roof rim","E   Climb out through the roof");
@@ -621,12 +629,15 @@ namespace Heliopause
             CheckShipAir();
             CheckMirror();
             CheckRenderScale();
-            CheckVisorAir();
+            if(FleetChecks)
+            {
+                CheckVisorAir();
+                CheckSightlines();
+                CheckRoomImages();
+                CheckMachinery();
+            }
             CheckAimLines();
             CheckNotices();
-            CheckSightlines();
-            CheckRoomImages();
-            CheckMachinery();
             CheckRumble();
             {
                 Check(!default(WaterState).Valid &&
@@ -1836,7 +1847,6 @@ namespace Heliopause
                     float height=new[]{5f,9,14,17,28,45}[(leg+place)%6];
                     var course=Quaternion.Euler(0,60*leg,0);
                     e.damage.Service();
-                    // A crash cuts the thrust, and a broken frame the engine, for every flight after it.
                     if(!e.EngineOn) e.HelmAction("Engine");
                     for(int i=0;i<300 && !e.DriveReady;i++) flight(e.Hands,dt);
                     typeof(Expedition).GetProperty("ThrustCut").GetSetMethod(true).Invoke(e,new object[]{false});
@@ -3496,6 +3506,26 @@ namespace Heliopause
             finally { e.eyes.cullingMask=seen; }
         }
 
+        static IEnumerator CheckLift(Expedition e)
+        {
+            yield return Tap(Key.I);
+            float level=e.Altitude;
+            Press(Key.Space);
+            yield return new WaitForSeconds(.45f);
+            Check(e.Starting && e.Hovering && e.Local.Lifting && e.DriveReady && e.Output>0,
+                "Space opens the lift valves during the first crank");
+            yield return new WaitForSeconds(4);
+            Press();
+            Check(e.Hovering && e.Altitude>level+1 && e.EngineSpool>.9f && !e.DoorOpen,
+                $"powered lift clears the ground by {e.Altitude-level:F2} m");
+            yield return Tap(Key.L);
+            yield return new WaitForSeconds(1.9f);
+            Check(!e.GearDown && e.steps.Deployment<.01f && e.damage.LegsIntact==4,"retracted ladder and four intact unloaded gear");
+            yield return Tap(Key.L);
+            yield return new WaitForSeconds(1.9f);
+            Check(e.GearDown && e.damage.Integrity==100 && !e.Lost,"airborne gear cycles without damage");
+        }
+
         static IEnumerator CheckKestrel(Expedition e)
         {
             CheckVanity(e);
@@ -3784,22 +3814,7 @@ namespace Heliopause
             yield return Tap(Key.Escape);
             Check(!e.Paused && Time.timeScale==1,"resume after window recovery");
             yield return CheckParkedGear(e);
-            yield return Tap(Key.I);
-            float level=e.Altitude;
-            Press(Key.Space);
-            yield return new WaitForSeconds(.45f);
-            Check(e.Starting && e.Hovering && e.Local.Lifting && e.DriveReady && e.Output>0,
-                "Space opens the lift valves during the first crank");
-            yield return new WaitForSeconds(4);
-            Press();
-            Check(e.Hovering && e.Altitude>level+1 && e.EngineSpool>.9f && !e.DoorOpen,
-                $"powered lift clears the ground by {e.Altitude-level:F2} m");
-            yield return Tap(Key.L);
-            yield return new WaitForSeconds(1.9f);
-            Check(!e.GearDown && e.steps.Deployment<.01f && e.damage.LegsIntact==4,"retracted ladder and four intact unloaded gear");
-            yield return Tap(Key.L);
-            yield return new WaitForSeconds(1.9f);
-            Check(e.GearDown && e.damage.Integrity==100 && !e.Lost,"airborne gear cycles without damage");
+            yield return CheckLift(e);
             yield return CheckGo(e);
             CheckBallisticWaterEntry(e);
             CheckEmptyAir(e);
@@ -4091,16 +4106,14 @@ namespace Heliopause
                 Check(!damage.GlassCracked(pane) && !damage.GlassOpen && damage.CanSeal,$"service restores {pane}");
             }
             e.HelmAction("Engine");
-            Check(e.EngineOn,"drive available before frame failure");
+            Check(e.EngineOn,"drive available before impact");
             damage.Touchdown(58,Vector3.up,false,false);
             yield return null;
-            Check(damage.FrameFailed && damage.CanSeal && !e.Lost && !damage.Debris && !e.EngineOn && e.SpeedCap==0,
-                "frame failure stops the drive without venting or destroying the ship");
+            if(e.EngineOn) e.HelmAction("Engine");
             e.HelmAction("Engine");
-            Check(!e.EngineOn,"failed frame prevents restart");
+            Check(e.EngineOn && damage.Integrity>0 && damage.Integrity<100 && !e.Lost,"drive restarts after a hard landing");
             damage.Service();
-            e.HelmAction("Engine");
-            Check(e.EngineOn && damage.Integrity==100,"service restores the drive");
+            Check(e.EngineOn && damage.Integrity==100,"service restores the hull");
             e.damage.SolarExposure(SolarSystem.Surface(0,0,0,0,0),60);
             Check(e.damage.Integrity==100,"ordinary daylight cannot burn through thermal protection");
             var star=SolarSystem.Centre(0);
@@ -4502,9 +4515,9 @@ namespace Heliopause
 
         static IEnumerator Test(Expedition e)
         {
-            if(e.Hull!=ShipType.Kestrel)
+            if(e.Hull!=ShipType.Kestrel && e.Hull!=ShipType.Swift)
             {
-                Check(false,$"RunChecks requires HELIOPAUSE_SHIP=Kestrel, got {e.Hull?.Name}");
+                Check(false,$"RunChecks requires Swift or Kestrel, got {e.Hull?.Name}");
                 yield break;
             }
             // A graphics-disabled editor has no OS keyboard. Expedition needs
@@ -4547,7 +4560,15 @@ namespace Heliopause
             yield return CheckLighting(e);
             yield return CheckWeatherMix(e);
             yield return CheckFrameRate(e);
-            yield return CheckKestrel(e);
+            if(e.Hull==ShipType.Swift)
+            {
+                Station(e,Expedition.Station.Helm);
+                yield return CheckLift(e);
+                yield return CheckGo(e);
+                CheckBallisticWaterEntry(e);
+                CheckEmptyAir(e);
+            }
+            else yield return CheckKestrel(e);
             CheckTiltedContact(e);
             yield return CheckBoulders(e);
             Station(e,Expedition.Station.Helm);
@@ -4564,12 +4585,12 @@ namespace Heliopause
             CheckMoonFlight(e);
             if(e.EngineOn) e.HelmAction("Engine");
             CheckTerrainWarning(e);
-            CheckSweptContact(e);
+            if(e.Hull==ShipType.Kestrel) CheckSweptContact(e);
             e.Local.ManualEntry(144998,1.7,0);
             for(int i=0;i<30;i++) e.Local.Tick(e,Vector3.zero,.001f,e.Rotation);
             Check(e.Local.Position.y<144997.9f,"high-altitude sub-centimetre steps accumulate");
             CheckBurial(e);
-            yield return CheckBreakup(e);
+            if(e.Hull==ShipType.Kestrel) yield return CheckBreakup(e);
             InputSystem.RemoveDevice(keyboard);
             SessionState.SetBool(Running,false);
             Debug.Log("PASS completed");

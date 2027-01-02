@@ -176,7 +176,7 @@ namespace Heliopause
             pack.TransferAcross(own,Inventory.Transfer.One);
             Check(tray.Holds(Tool.Steel)==4,"one into the tray");
             Benches.Of(site,1).State=new MakerState { Kind=MakerState.HomePrinter, Recipe=(byte)Print.Row(Tool.ColdSuit), Running=true };
-            Check(!pack.Transfers(own).stack && !pack.SendAcross(own),"nothing in while it prints");
+            Check(!pack.CanSend(own) && !pack.SendAcross(own),"nothing in while it prints");
             had=pack.Store.Holds(Tool.Steel);
             pack.TransferAcross(first,Inventory.Transfer.Stack);
             Check(tray.Empty && pack.Store.Holds(Tool.Steel)==had+4,"out while it prints");

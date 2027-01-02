@@ -35,6 +35,22 @@ namespace Heliopause
             return Quaternion.Inverse(game.Rotation)*offset;
         }
 
+        // The cable in hand owns the last turn even without a pinned workshop quest.
+        void CableMark(float w,float h,float scale)
+        {
+            if(game.Home.Carried is not HomeSite site || !game.Outside || !Inventory.OnFoot(game) ||
+                !CanShowPin() || game.InOrbit || game.Home.HighPort(site) ||
+                questWorkshop==site && visorPlan.Stage==QuestStage.Stow ||
+                !game.Home.CableTarget(site,out var port,out int ship)) return;
+            // Leave the detour around Swift to CarryPrompt. Never point through the hull.
+            if(ship==game.FreightPeer && game.Crew?.Visiting!=true && game.Hull==ShipType.Swift &&
+                game.transform.position.x>game.Hull.Port.Contact.x) return;
+            if(game.CableReadyToConnect==site) return;
+            game.Home.Locate(site,out var at,out var facing);
+            var mark=DrawPin(w,h,scale,at+facing*port,"Ship socket",Brass,top:178,iconOnly:true);
+            placeTags.Add(mark.icon);
+        }
+
         void DrawFollowed(float w,float h,float scale,(Rect icon,Rect caption) freight,Rect navigation)
         {
             placeTags.Clear();
@@ -43,21 +59,17 @@ namespace Heliopause
             placeTags.Add(freight.caption);
             placeTags.Add(navigation);
             if(questCard.width>0) placeTags.Add(questCard);
+            int beforeQuest=placeTags.Count;
+            CableMark(w,h,scale);
             if(QuestBoarding(w,h,scale)) return;
             int world=OceanWorld.World,index=game.Map.GuidanceIndex(world);
-            int beforeQuest=placeTags.Count;
             var guide=game.SurfaceGuide;
             bool visible=SurfacePin(out var point);
             float distance=visible?Vector3.Distance(point,game.eyes.transform.position):0;
             bool near=distance<22 || guide?.Kind!=PlaceKind.Home;
             if(near && questCard.width>0 && (visorQuest==Quest.Room || visorPlan.Machine==HomeKind.Furnace && visorPlan.Stage==QuestStage.Place) && !game.QuestDone(visorQuest))
                 PlacementMark(w,h,scale);
-            if(questCard.width>0 && visorPlan.Brace && game.damage.CanPatch && game.Hull==ShipType.Swift && !game.Outside &&
-                game.Seat==Expedition.Station.Walking && CanShowPin() && !game.QuestDone(visorQuest))
-            {
-                if(!game.AimingToBrace) DoorMark(w,h,scale);
-            }
-            else if(questCard.width>0 && !game.QuestDone(visorQuest) && (visorQuest==Quest.Iron || visorPlan.Gather==Matter.Iron ||
+            if(questCard.width>0 && !game.QuestDone(visorQuest) && (visorQuest==Quest.Iron || visorPlan.Gather==Matter.Iron ||
                 !game.Outside && visorSite!=null && visorPlan.Stage!=QuestStage.Supplies && visorQuest is Quest.Power or Quest.Furnace or Quest.Steel))
                 ExitOrIronMark(w,h,scale);
             else if(questCard.width>0 && visorPlan.Stage is QuestStage.PickBox or QuestStage.LowerBox && !game.QuestDone(visorQuest))

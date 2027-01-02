@@ -3,7 +3,7 @@
 HELIOPAUSE_JOURNEY_BUILD=1 HELIOPAUSE_PERF_RELEASE=1 python3 Tools/Tests/Perf/perf.py build SOURCE CACHE APP
 HELIOPAUSE_JOURNEY_BUILD=1 bash Tools/Linux/build.sh FOLDER
 python3 Tools/Tests/Journey/run.py --player APP_OR_LINUX_EXECUTABLE
-Both routes run all 14 release steps. The editor is the default. Optional method and ship filters apply to either route.
+Use --fleet for all ships, including the Kestrel damage round trip and Dray swap. The editor is the default. Optional method and ship filters apply to either route.
 """
 import argparse
 import errno
@@ -46,7 +46,7 @@ def prepare_editor(project):
     return editor
 
 
-def run(only="", ship="", player=None):
+def run(only="", ship="", player=None, fleet=False):
     logs = Path(tempfile.mkdtemp(prefix="HeliopauseJourney.", dir=os.getenv("HELIOPAUSE_JOURNEY_OUTPUT"))).resolve()
     print(f"Unity logs at {logs}", flush=True)
     # Studio collects the entire logs tree even if project cleanup fails.
@@ -59,7 +59,7 @@ def run(only="", ship="", player=None):
             executable = prepare_editor(project)
         journey = project / "Build/Journey"
         steps = [
-            ("JourneyChecks.CheckFiles", "Kestrel", "journey storage checks completed", journey),
+            ("JourneyChecks.CheckFiles", "Swift", "journey storage checks completed", journey),
             ("JourneyPlayChecks.WriteFlight", "Kestrel", "journey written", journey),
             ("JourneyPlayChecks.ReadFlight", "Dray", "journey resumed", journey),
         ]
@@ -74,16 +74,21 @@ def run(only="", ship="", player=None):
         steps += [(f"JourneyPlayChecks.{name}", "Swift", "hands and place kept", project / "Build" / name)
                   for name in ("Hands", "ToppledHands")]
         if not player and only == "ModeCheckFiles":
-            steps = [("JourneyChecks.ModeCheckFiles", "Kestrel", "journey storage checks completed", journey)]
+            steps = [("JourneyChecks.ModeCheckFiles", "Swift", "journey storage checks completed", journey)]
         elif not player and only == "HeatCheckFiles":
             steps = [("JourneyChecks.HeatCheckFiles", "Swift", "ship heat checked", journey)]
         elif not player and only == "Drift":
             steps = [("JourneyPlayChecks.Drift", "Swift", "drift checked", project / "Build/Drift")]
+        if not fleet and ship in ("", "Swift") and only != "SwapShips":
+            # Keep loading both historic files into their real ships from a Swift preview.
+            steps = [(method, "Swift", expected, saves) for method, vessel, expected, saves in steps
+                     if method in ("OldSaveChecks.Resume", "JourneyPlayChecks.WriteFlight", "JourneyPlayChecks.ReadFlight") or
+                     (vessel == "Swift" and method != "JourneyPlayChecks.SwapShips")]
         matches = [step for step in steps if only in step[0] and ship in step[1]]
         if not matches:
             raise ValueError("No matching journey checks")
         for method, vessel, expected, saves in matches:
-            log = logs / f"{method}-{vessel}.log"
+            log = logs / f"{method}-{vessel}-{saves.name}.log"
             command = [executable, "-batchmode", "-job-worker-count", "3", "-logFile", str(log)]
             if player:
                 command.append("-disable-audio")
@@ -115,5 +120,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("only", nargs="?", default="")
     parser.add_argument("ship", nargs="?", default="")
+    parser.add_argument("--fleet", action="store_true")
     parser.add_argument("--player", type=Path)
     run(**vars(parser.parse_args()))

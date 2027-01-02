@@ -24,7 +24,7 @@ namespace Heliopause
     public sealed partial class StarMap : IDisposable
     {
         readonly StarPlot plot=new();
-        readonly Rect close=new(1104,19,148,42), placesButton=new(536,19,132,42);
+        readonly Rect close=new(1062,19,190,42), placesButton=new(536,19,132,42);
         Rect systemPath=>new(Left,19,108,42);
         Rect worldPath=>new(Left+136,19,122,42);
         Rect groundPath=>new(Left+286,19,192,42);
@@ -720,7 +720,7 @@ namespace Heliopause
             bool ready=FocusedWorld==OceanWorld.World && painted==Lines*Block;
             float legend=ready?142:0;
             var panel=new Rect(area.xMax-bar-100-legend,area.yMax-58,bar+84+legend,42);
-            Fill(panel,CabinLight.Overlay);
+            Instruments.VisorStrip(panel);
             float x0=panel.x+52,y0=panel.y+29;
             Text(new Rect(panel.x+7,panel.y+1,28,20),"N",13,aqua,TextAnchor.MiddleCenter,true);
             Fill(new Rect(panel.x+20,panel.y+20,2,14),aqua);
@@ -774,14 +774,14 @@ namespace Heliopause
             {
                 if(Event.current.type==EventType.Repaint)
                 {
-                    label??=new GUIStyle(GUIStyle.none) {font=game.avionics.Typeface,richText=false,clipping=TextClipping.Clip};
+                    label??=new GUIStyle(GUIStyle.none) {font=Instruments.VisorType,richText=false,clipping=TextClipping.Clip};
                     var screen=new Rect(-Origin/Scale,new Vector2(Screen.width,Screen.height)/Scale);
                     Fill(screen,Glass(field,.45f));
-                    Instruments.KitFrame(new Rect(Left-10,10,1272-Left,60));
+                    Instruments.WindowFrame(new Rect(Left-10,10,1272-Left,60));
                     FlightStatus(game);
                     if(!suit && !FreightOpen) Button(freight,"Ship");
                     Button(close,Naming && !game.Hands.OnPad?"Close":game.Hands.OnPad?
-                        Hands.Sign(Btn.Touch)+"   Close map":game.Hands.Prompt("M   Close map"));
+                        Hands.Sign(game.Settings.Physical(Ctx.Map,Btn.Touch))+"  Close map":game.Hands.Prompt("M   Close map"));
                     if(FreightOpen)
                     {
                         DrawShip(game,game.Mass);
@@ -921,7 +921,7 @@ namespace Heliopause
                 break;
             }
             captions.Add(card);
-            Fill(card,CabinLight.Overlay);
+            Instruments.VisorStrip(card);
             Text(new Rect(card.x,card.y+3,card.width,23),satellite.Readout,14,ink,TextAnchor.MiddleCenter,true);
             Text(new Rect(card.x,card.y+25,card.width,23),detail,13,paper,TextAnchor.MiddleCenter);
         }
@@ -955,7 +955,7 @@ namespace Heliopause
                 {
                     bool selected=Inspecting && SelectedWorld==i;
                     game.Hands.Offer(tag);
-                    Instruments.KitRow(tag,selected,tag.Contains(pointer) || i==plot.Hover);
+                    Instruments.WindowRow(tag,selected,tag.Contains(pointer) || i==plot.Hover);
                     Text(new Rect(tag.x,tag.y,tag.width,28),OceanWorld.Name(i),15,ink,TextAnchor.MiddleCenter,true);
                     float y=tag.y+26;
                     void Note(string text,Color tint)
@@ -978,7 +978,7 @@ namespace Heliopause
                     }
                 }
             }
-            Instruments.KitFrame(new Rect(Left-10,730,1272-Left,60));
+            Instruments.WindowFrame(new Rect(Left-10,730,1272-Left,60),bottom:true);
             int under=Naming || Inspecting && inspector.Contains(pointer)?-1:RowAtPointer();
             bool pad=game.Hands.OnPad;
             char Sign(Btn b)=>Hands.Sign(game.Settings.Physical(Ctx.Map,b));
@@ -998,7 +998,7 @@ namespace Heliopause
         void DrawAhead()
         {
             var box=new Rect(plot.Area.xMax-196,100,180,46);
-            Fill(box,CabinLight.Overlay);
+            Instruments.VisorStrip(box);
             Fill(new Rect(box.x,box.y,2,box.height),gold);
             Text(new Rect(box.x+12,box.y,160,46),$"In {Hours(plot.Ahead)}",21,gold,bold:true);
         }
@@ -1024,7 +1024,7 @@ namespace Heliopause
             var air=game.weather.Airflow;
             var conditions=air.FrontOn(world,latitude,longitude);
             var atmo=WorldAtmosphere.Sample(world,0,conditions.Hazard.Severity(conditions.Storm));
-            Instruments.KitFrame(inspector);
+            Instruments.WindowFrame(inspector);
             Text(new Rect(x+23,152,218,46),OceanWorld.Name(world),24,home?aqua:target?gold:paper,bold:true);
             Button(dismiss,"Hide",size:14);
             Fill(new Rect(x+23,201,302,1),rule);

@@ -448,7 +448,7 @@ namespace Heliopause
         internal string GuestTarget(Ray ray,out int slot,out bool open,out RaycastHit contact)
         {
             var p=Aim(ray,out contact);
-            if(p==stores) p=null;
+            if(p!=null && p==stores && !CanUseBin(ray)) p=null;
             slot=p==null || p.bathroom?-1:p.blind ? CutterFittings+blinds.IndexOf(p) : Array.IndexOf(fittings,p);
             open=p!=null && !(p.blind ? p.blind.Pulls : p.open);
             return Use(p,false);
@@ -462,7 +462,7 @@ namespace Heliopause
         // hold the panel shut after a good aim.
         internal bool RequestFitting(Ray ray,int slot,bool open)
         {
-            if(Fitting(slot) is not Part part || part==stores || Aim(ray)!=part) return false;
+            if(Fitting(slot) is not Part part || Aim(ray)!=part) return false;
             if(FittingOpen(slot)!=open) Use(part,true);
             return true;
         }
@@ -509,7 +509,17 @@ namespace Heliopause
 
         void Update()
         {
-            if (parts==null || game.Halted || game.Lost || game.Crew?.Visiting==true) return;
+            if (parts==null || game.Halted || game.Lost) return;
+            if(game.Crew?.Visiting==true)
+            {
+                if(Time.unscaledTime<guestDrawerUntil && AtBin)
+                {
+                    guestDrawerUntil=0;
+                    game.Pack.OpenStores(game);
+                }
+                return;
+            }
+            guestDrawerUntil=0;
             if(stores!=null && PresentStores()) return;
             foreach (var part in parts)
             {

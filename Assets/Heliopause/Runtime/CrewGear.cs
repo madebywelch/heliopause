@@ -18,6 +18,7 @@ namespace Heliopause
             internal bool BuyingPrint;
             // The last durable ore award in this pack, the lumps still on their way
             // to a store and the part of the next one that is already cut.
+            internal long LastHold;
             internal uint Mined;
             internal float Seam;
             internal GroundJudge.Sample[] Cuts;
@@ -136,7 +137,7 @@ namespace Heliopause
 
             public readonly bool News(in State told,double since,int breathing=0)
             {
-                if(Mined!=told.Mined || Seam!=told.Seam || !SameBoxes(told) || !Same(told,false) || LowAir(breathing)!=told.LowAir(breathing)) return true;
+                if(LastHold!=told.LastHold || Mined!=told.Mined || Seam!=told.Seam || !SameBoxes(told) || !Same(told,false) || LowAir(breathing)!=told.LowAir(breathing)) return true;
                 bool turned=Suit>told.Suit!=told.Filling && Suit!=told.Suit;
                 return (Suit!=told.Suit || Reserve!=told.Reserve) && (turned || since>=AirEvery);
             }
@@ -148,7 +149,8 @@ namespace Heliopause
             {
                 // The belt and pack use 32 slots. Keep pickup history even if the ore was spent.
                 // The third outfit bit shares the selection byte above the 32 slots.
-                writer.Write((byte)(Selected|((int)Outfit&4)<<3|(FirstGraphite?128:0)));
+                writer.Write((byte)(Selected|(LastHold!=0?64:0)|((int)Outfit&4)<<3|(FirstGraphite?128:0)));
+                if(LastHold!=0) writer.Write(LastHold);
                 writer.Write((byte)Equipped);
                 writer.Write((byte)Held);
                 writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|((int)Outfit&3)<<3|(OnBack?32:0)|(VisorNeeded?64:0)|(FirstIron?128:0)));
@@ -231,7 +233,7 @@ namespace Heliopause
             {
                 state=default;
                 byte selection=reader.ReadByte();
-                if((selection&64)!=0) return false;
+                if((selection&64)!=0 && (state.LastHold=reader.ReadInt64())<=0) return false;
                 state.Selected=(byte)(selection&31);
                 state.FirstGraphite=(selection&128)!=0;
                 state.Equipped=(Tool)reader.ReadByte();
@@ -399,6 +401,7 @@ namespace Heliopause
             if(!crew.IsHost) (state.Mined,state.Seam,state.Pending)=(crew.Get<CrewTerrain>().Mined,game.Goods.Seam,Pending());
             if(!crew.IsHost && !crew.OreOnDisk(state.Mined)) state.CaptureBoxes(game.Manifest);
             var homes=crew.Get<CrewHomes>();
+            state.LastHold=crew.Get<CrewMakers>().LastHold;
             state.Building=homes.Building;
             state.BuyingPrint=homes.BuyingPrint;
             state.PaidPrint=homes.PaidPrint;
@@ -440,7 +443,7 @@ namespace Heliopause
             PendingReport=Math.Max(PendingReport,data.Stay.PendingReport);
             uint mined=data.Stay.Miner==crew.LocalPeer?data.Stay.Mined:0;
             // A pending move needs the exact saved pocket for its refund or withdrawal.
-            bool pocket=data.Stay.LockerOrder!=0 || data.Stay.PrinterOrder.Number!=0;
+            bool pocket=data.Stay.LastHold>Kept.LastHold || data.Stay.LockerOrder!=0 || data.Stay.PrinterOrder.Number!=0;
             // The awards, the lumps on their way and the pack come from one source.
             // With parts of both an award would count twice or not at all.
             if(Kept.Pack!=null && !pocket && !Superseded(Kept,data,mined))

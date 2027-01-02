@@ -1,5 +1,5 @@
 // Two independent Unity batch processes, sharing an empty HELIOPAUSE_SAVE_ROOT
-// WriteFlight starts with HELIOPAUSE_SHIP=Kestrel and HELIOPAUSE_SITE_SEED=404.
+// Swift writes and resumes in separate processes. In --fleet, Kestrel writes with seed 404.
 // ReadFlight uses HELIOPAUSE_SHIP=Dray to force a real scene reload into Kestrel.
 using System;
 using System.Collections.Generic;
@@ -28,8 +28,9 @@ namespace Heliopause
 
         static void Begin(int step)
         {
+            string ship=Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP");
             if(!Application.isBatchMode || !Path.IsPathRooted(DirectoryPath) ||
-                Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP")!=(step==1?"Kestrel":step==6?"Swift":"Dray") ||
+                (ship!="Swift" && ship!=(step==1?"Kestrel":step==6?"Swift":"Dray")) ||
                 Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED")!=Seed.ToString())
                 throw new InvalidOperationException("Use a disposable save directory, expected airframe and seed in batch mode.");
             if(step==1 && Directory.Exists(DirectoryPath))
@@ -92,6 +93,15 @@ namespace Heliopause
 #endif
                 if(step==1) Write(game);
                 else if(step==4) CheckDoorHabits(game);
+                else if(step==2 && game.Hull==ShipType.Swift)
+                {
+                    Require(Journey.Available && Journey.Seed==Seed && Journey.SavedShip==ShipType.Swift &&
+                        Journey.Credits==755,"new process found Swift and her wallet");
+                    game.OpenTitle();
+                    JourneyRunner.Tick=ReadSwift;
+                    game.ContinueJourney();
+                    return;
+                }
                 else if(step==2)
                 {
                     Require(Journey.Available && Journey.Seed==Seed && Journey.SavedShip==ShipType.Kestrel &&
@@ -114,6 +124,28 @@ namespace Heliopause
                 }
                 else Read(game);
                 Debug.Log(step==6?"PASS drift checked":step==4?"PASS door habits checked":step==1?"PASS journey written":"PASS journey resumed");
+                JourneyRunner.Exit(0);
+            }
+            catch(Exception error)
+            {
+                Debug.LogException(error);
+                JourneyRunner.Exit(1);
+            }
+        }
+
+        static void ReadSwift()
+        {
+            var game=Object.FindAnyObjectByType<Expedition>();
+            if(!game || game.Crew==null || game.Boarding) return;
+            JourneyRunner.Tick=null;
+            try
+            {
+                Require(!game.AtTitle && game.Hull==ShipType.Swift && string.IsNullOrEmpty(game.JourneyError),
+                    "Continue enters Swift");
+                Require(game.Manifest.Count==1 && game.Manifest[0]?.Stage==FreightStage.Secured &&
+                    game.Manifest.Credits==755 && new JourneyStore(DirectoryPath).Latest.Ice==0x52e6,
+                    "the case, balance and frost survive a restart");
+                Debug.Log("PASS journey resumed");
                 JourneyRunner.Exit(0);
             }
             catch(Exception error)
@@ -222,19 +254,14 @@ namespace Heliopause
                 foreach(var p in skin) depth+=Moved(p);
                 depth/=skin.Count*.001f;
                 Require(depth>last*1.04f,$"a {speed} m/s blow folds more metal than a softer one, {depth:F2} mm over the whole hull");
-                Require(hull.Frames.Count==(speed<50?0:1) && Moved(crown)>.1f==hull.FrameFailed,
-                    $"the hull line breaks at {speed} m/s only if the frame does");
                 last=depth;
                 hull.Service();
                 Require(Moved(flank)==0,"a serviced hull is whole");
             }
 
-            // Bumps that a pilot would shrug off add up. The last one still
-            // breaks the ship where everyone can see it.
             int bumps=0;
-            for(;bumps<200 && !hull.FrameFailed;bumps++) hull.Contact(flank+new Vector3(0,0,(bumps%5-2)*.6f),Vector3.right,9,0);
-            Require(hull.FrameFailed && hull.Frames.Count==1 && Moved(crown)>.1f,$"{bumps} bumps leave a visibly broken frame");
-            var bent=hull.skin.WetSurface(crown);
+            for(;bumps<200 && hull.Integrity>1;bumps++) hull.Contact(flank+new Vector3(0,0,(bumps%5-2)*.6f),Vector3.right,9,0);
+            var bent=hull.skin.WetSurface(flank);
             foreach(var part in game.Model.Parts)
             {
                 if(!KestrelLiner.Plating(part) || !HullSkin.Cutter.Fixed(part)) continue;
@@ -247,14 +274,14 @@ namespace Heliopause
             }
             var saved=new JourneyRecord();
             hull.Capture(saved);
+            saved.Integrity=0;
+            saved.FrameAnchor=crown;
+            saved.Frames=new[]{new HullDamage.FrameRecord { Point=crown }};
             saved=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(saved));
             hull.Service();
             hull.Restore(saved);
-            Require(hull.FrameFailed && hull.skin.WetSurface(crown)==bent,"a saved wreck has the same shape");
-            hull.Patch();
-            Require(!hull.FrameFailed && hull.Frames[0].Braced && Moved(crown)>.1f,"a brace holds the frame without straightening it");
+            Require(hull.Integrity==10 && hull.skin.WetSurface(flank)==bent && Moved(crown)==0,"legacy save keeps local dents and restores drive integrity");
             hull.Service();
-            Require(hull.Frames.Count==0 && Moved(crown)==0,"service replaces the broken frame");
 
             // The control jets are bolted to that skin. They cannot stay behind.
             var ports=KestrelDrives.Ports(game,game.Model).GetComponent<MeshFilter>();
@@ -267,29 +294,16 @@ namespace Heliopause
             hull.skin.Pump(true);
             Require(ports.sharedMesh==jets,"serviced control jets sit in their sockets");
 
-            // A brace that breaks again is gone, now and after loading.
-            hull.Contact(flank,Vector3.right,50,0);
-            hull.Patch();
-            hull.Contact(flank,Vector3.right,50,0);
-            Require(hull.FrameFailed && hull.Frames.Count==1 && !hull.Frames[0].Braced,"the frame breaks again through its brace");
-            bent=hull.skin.WetSurface(crown);
-            hull.Capture(saved=new JourneyRecord());
-            hull.Service();
-            hull.Restore(saved);
-            Require(hull.skin.WetSurface(crown)==bent,"a frame that broke twice reloads with the same shape");
-            hull.Service();
-
-            // Acid shows on the whole skin long before it stops the ship.
             hull.Corrode(40);
-            Require(hull.Erosion is >.39f and <.41f && hull.Frames.Count==0,"lost metal shows as worn plates");
+            Require(hull.Erosion is >.39f and <.41f,"lost metal shows as worn plates");
             hull.Corrode(100);
-            Require(hull.FrameFailed && hull.Frames[0].Eroded && Moved(hull.Frames[0].Point)>.02f,"an eaten frame has a place on the hull");
+            Require(hull.Erosion==1 && hull.Integrity>0,"corrosion wears the hull without disabling propulsion");
             hull.Service();
             hull.skin.Pump(true);
             Require(hull.skin.Settled,"the worker leaves nothing behind");
         }
 
-        static void CheckSurveyMaterial(Expedition game,Vector3 failed,Vector3 leak)
+        static void CheckSurveyMaterial(Expedition game,Vector3 leak)
         {
             if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             foreach(var part in game.Model.Parts)
@@ -300,11 +314,11 @@ namespace Heliopause
                 try
                 {
                     var survey=part.Renderer.sharedMaterial;
-                    Require(game.damage.Surveying && survey!=finish && survey.GetFloat("_DamageCount")>=2,
+                    Require(game.damage.Surveying && survey!=finish && survey.GetFloat("_DamageCount")>=1,
                         "O replaces the live plate finish with a populated structural survey");
                     var anchors=survey.GetVectorArray("_Anchors");
-                    Require(anchors[0].w>0 && anchors[1].w>0 && (Vector3)anchors[0]==failed && (Vector3)anchors[1]==leak,
-                        "the survey shader receives the failed frame and open breach first");
+                    Require(anchors[0].w>0 && (Vector3)anchors[0]==leak,
+                        "the survey shader receives the open breach first");
                 }
                 finally { game.damage.SetSurvey(game,false); }
                 Require(part.Renderer.sharedMaterial==finish,"releasing O restores the plate finish");
@@ -394,6 +408,16 @@ namespace Heliopause
             var initial=new JourneyStore(DirectoryPath).Latest;
             game.RestoreJourney(initial);
             Require(game.damage.Ice.Packed==0x52e6,"hull and drive frost survive a reload independently");
+            if(game.Hull==ShipType.Swift)
+            {
+                var box=Shipment.EmptyBox();
+                box.Rest=game.Hull.Floor;
+                box.Turn=Quaternion.identity;
+                Require(game.Manifest.Restore(new[]{box},755),"one ore box on Swift's deck");
+                Journey.Save(game);
+                Require(Journey.SaveError==null && Journey.Credits==755,"Swift saved for the next process");
+                return;
+            }
             CheckBoardingSave(game);
             CheckSpacewalk(game);
             CheckOpenDoors(game);
@@ -415,7 +439,7 @@ namespace Heliopause
             game.Power.Tick(60,0,true,1,0);
             game.damage.Contact(LandingGear.Feet[0],Vector3.up,8,2);
             var strut=game.damage.SurveySites();
-            Require(!game.damage.CanPatch && strut.Count==1 && strut[0].Label=="Landing leg broken" &&
+            Require(strut.Count==1 && strut[0].Label=="Landing leg broken" &&
                 strut[0].Critical && strut[0].Point==KestrelGear.Socket(0),"the broken landing leg marks its socket");
             Require(Instruments.SurveyRepair(game).first=="On the map, open Ship to repair.",
                 "the survey directs the pilot to the Ship tab on the map for landing leg repair");
@@ -563,38 +587,21 @@ namespace Heliopause
             Puncture(hull);
             hull.Corrode(100);
             var sites=hull.SurveySites();
-            Require(hull.CanPatch && hull.FrameFailed && sites.Count>=3 &&
-                sites[0].Label=="Frame eroded" && sites[1].Label==hull.StrongestLeak.Fault &&
-                sites[2].Label=="Landing leg broken","erosion, breach and missing gear remain independently visible");
+            Require(sites.Count>=2 && sites[0].Label==hull.StrongestLeak.Fault &&
+                sites[1].Label=="Landing leg broken","breach and missing gear remain independently visible");
             SealLeaks(hull);
-            hull.Patch();
-            Require(hull.CanSeal && !hull.CanPatch && hull.Fault=="" && hull.Integrity==10 && hull.LegsIntact==3 &&
-                hull.SurveySites()[0].Label=="Landing leg broken","field patch restores minimum drive integrity only");
-            hull.Corrode(.1f);
-            Require(hull.Integrity>9.8f && !hull.CanPatch,"excess erosion does not carry onto a new brace");
+            Require(hull.CanSeal && hull.Fault=="" && hull.Integrity>0 && hull.LegsIntact==3 &&
+                hull.SurveySites()[0].Label=="Landing leg broken","sealing leaves gear damage visible");
             hull.Service();
             hull.Contact(new Vector3(80,0,0),Vector3.left,80,0);
-            Require(hull.Integrity==100 && !hull.CanPatch && hull.SurveySites().Count==0,
-                "a sweep missing every physical part cannot cause a drive lock");
+            Require(hull.Integrity==100 && hull.SurveySites().Count==0,
+                "a sweep missing every physical part cannot damage the ship");
             hull.Touchdown(58,Vector3.up,false,false);
-            var frame=hull.SurveySites()[0];
-            Require(hull.CanSeal && hull.FrameFailed && hull.CanPatch && frame.Critical &&
-                frame.Label=="Structural frame failed","a crushing keel strike has its own sealed failure marker");
-            var failed=new JourneyRecord();
-            hull.Capture(failed);
-            hull.Service();
-            hull.Restore(JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(failed)));
-            Require(hull.CanPatch && hull.CanSeal && hull.SurveySites()[0].Point==frame.Point,
-                "the failure location survives save and replay");
             Puncture(hull);
             sites=hull.SurveySites();
-            Require(hull.FrameFailed && sites[0].Point==frame.Point &&
-                sites[1].Label==hull.StrongestLeak.Fault,"a second impact can breach a disabled hull without moving its failed frame");
-            CheckSurveyMaterial(game,frame.Point,hull.StrongestLeak.Point);
+            Require(sites[0].Label==hull.StrongestLeak.Fault,"a later breach leads the survey");
+            CheckSurveyMaterial(game,hull.StrongestLeak.Point);
             SealLeaks(hull);
-            hull.Patch();
-            Require(hull.CanSeal && !hull.CanPatch && hull.PatchAction=="" && hull.Integrity==10,
-                "frame brace restores the drive without an outstanding leak prompt");
             hull.Service();
             CheckVisibleDamage(game);
             var state=new JourneyRecord();

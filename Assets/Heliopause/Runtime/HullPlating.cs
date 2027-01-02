@@ -139,11 +139,9 @@ namespace Heliopause
         Task preload;
         bool dirty;
         MaterialPropertyBlock block;
-        WreckFx fx;
-        Expedition game;
         float erosion;
         HullDamage.ScourRecord scoured;
-        Material primer,dark,brace,girder,cavity,strap,batting,shards;
+        Material primer,dark,patch,backing,cavity,batting,shards;
         Sheet loose,trim;
         internal readonly List<Vector3> hungOutside=new(),hungInside=new();
         readonly KestrelModel cabin;
@@ -445,16 +443,14 @@ namespace Heliopause
             var wound=hit.Slap ? HullWound.Slap(contact,inward,speed) :
                 HullWound.Blow(contact,inward,hit.Slide,speed,hit.Ground,opened,hit.Patched,gash,pane);
             // Drop the same contact as the saved record does, so that a loaded
-            // ship keeps its shape. Broken frames are saved beside the contacts.
+            // ship keeps its shape.
             var target=hit.OuterDoor ? doorBlows : wounds;
-            int blows=0,weakest=-1;
+            int weakest=-1;
             for(int i=0;i<target.Count;i++)
             {
-                if(target[i].kind is not (HullWound.Kind.Blow or HullWound.Kind.Slap)) continue;
-                blows++;
                 if(weakest<0 || target[i].speed<target[weakest].speed) weakest=i;
             }
-            if(blows>=Limit)
+            if(target.Count>=Limit)
             {
                 if(target[weakest].speed>=speed) { if(!hit.OuterDoor) contact+=Displacement(contact); return true; }
                 target.RemoveAt(weakest);
@@ -494,26 +490,6 @@ namespace Heliopause
             Color dust=HullWound.Ground.Tint(scour.Ground);
             block.SetVector("_ScourDust",scour.Any ? dust : Color.clear);
             foreach(var face in weathered) if(face) face.SetPropertyBlock(eroded>0 || scour.Any ? block : null);
-        }
-
-        internal void Fail(Vector3 anchor,bool eroded,bool braced)
-        {
-            var wound=HullWound.Failure(anchor,eroded,braced,walls);
-            wounds.Add(wound);
-            Changed();
-            fx?.Dispose();
-            fx=null;
-            if(braced || eroded) return;
-            if(!game) game=Object.FindAnyObjectByType<Expedition>();
-            var opening=anchor+Displacement(anchor)-wound.inward*.10f;
-            fx=new WreckFx(root,game,opening,-wound.inward,cabin && Inside.Reached(wound));
-        }
-
-        // The same place has broken again, through its old brace.
-        internal void Forget(Vector3 anchor,bool eroded)
-        {
-            var old=HullWound.Failure(anchor,eroded,true,walls);
-            wounds.RemoveAll(w=>w.kind==old.kind && w.point==old.point);
         }
 
         // What a part looks like on a whole ship. Other crews' ships copy it.
@@ -571,8 +547,6 @@ namespace Heliopause
             wounds.Clear();
             doorBlows.Clear();
             blunt.Clear();
-            fx?.Dispose();
-            fx=null;
             Changed();
         }
 
@@ -596,12 +570,6 @@ namespace Heliopause
         internal void Pump(bool wait=false)
         {
             if(preload?.IsCompleted==true) Loaded();
-            fx?.Tick();
-            if(fx?.Finished==true)
-            {
-                fx.Dispose();
-                fx=null;
-            }
             bays?.Pump(wait);
             do
             {
@@ -883,15 +851,14 @@ namespace Heliopause
                 if(cut.paint!=null)
                 {
                     paint.AddRange(cut.paint);
-                    paint[0]=girder ? girder : girder=Paint("Bent frame",new Color(.17f,.20f,.095f),.62f,HullFinish.Place.Cabin);
+                    paint[0]=backing ? backing : backing=Paint("Panel backing",new Color(.17f,.20f,.095f),.62f,HullFinish.Place.Cabin);
                     paint[1]=cavity ? cavity : cavity=Paint("Behind the lining",new Color(.012f,.012f,.013f),.9f,HullFinish.Place.Cabin);
-                    paint[2]=strap ? strap : strap=Paint("Splice",new Color(.62f,.20f,.012f),.42f,HullFinish.Place.Cabin);
                 }
                 else
                 {
                     paint.Add(Primer);
                     paint.Add(sheet.leaf ? Batting : Hollow);
-                    if(sheet==loose) { paint.Add(Brace); paint.Add(Batting); }
+                    if(sheet==loose) { paint.Add(PatchPaint); paint.Add(Batting); }
                 }
                 sheet.renderer.sharedMaterials=paint.ToArray();
             }
@@ -929,7 +896,7 @@ namespace Heliopause
         Material Primer => primer ? primer : primer=Paint("Wreck primer",new Color(.17f,.20f,.095f),.62f,HullFinish.Place.Gear);
         // Behind the plates, with no gloss to mirror the sky.
         Material Hollow => dark ? dark : dark=Paint("Wreck cavity",new Color(.014f,.014f,.015f),.95f,HullFinish.Place.Cabin,HullFinish.Kind.Rubber);
-        Material Brace => brace ? brace : brace=Paint("Field brace",new Color(.62f,.20f,.012f),.42f,HullFinish.Place.Gear);
+        Material PatchPaint => patch ? patch : patch=Paint("Hull patch",new Color(.62f,.20f,.012f),.42f,HullFinish.Place.Gear);
         // Glass is white where it is crushed.
         Material Shards => shards ? shards : shards=HullFinish.Create("Broken glass",HullFinish.Kind.Rubber,HullFinish.Place.Cabin,
             new Color(.42f,.52f,.52f),new Color(.42f,.52f,.52f),0,.35f,0);
@@ -990,15 +957,13 @@ namespace Heliopause
             bays?.Dispose();
             wounds.Clear();
             doorBlows.Clear();
-            fx?.Dispose();
-            fx=null;
             Weather(0,default);
             foreach(var sheet in sheets) Restore(sheet);
             Drop(ref loose);
             Drop(ref trim);
             foreach(var paint in crumpled.Values) Object.Destroy(paint);
             crumpled.Clear();
-            foreach(var paint in new[]{ primer,dark,brace,girder,cavity,strap,batting,shards }) if(paint) Object.Destroy(paint);
+            foreach(var paint in new[]{ primer,dark,patch,backing,cavity,batting,shards }) if(paint) Object.Destroy(paint);
         }
     }
 }

@@ -45,7 +45,7 @@ namespace Heliopause
                 var row=new Rect(648,132+117*(int)a,492,106);
                 var add=new Rect(1054,row.y+47,72,44);
                 bool over=spend && game.Hands.On(add);
-                KitRow(row,false,over);
+                WindowRow(row,false,over);
                 SlotPlate(new Rect(662,row.y+23,60,60),false,false,false,true);
                 var sign=attributeSigns[(int)a];
                 for(int y=0;y<11;y++)

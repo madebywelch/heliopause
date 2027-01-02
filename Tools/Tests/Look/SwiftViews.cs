@@ -39,18 +39,11 @@ namespace Heliopause
                 if(state=="torn")
                 {
                     damage.Contact(new Vector3(2,.55f,0),Vector3.left,40,0);
-                    // A failed frame as well as a torn leaf exercises the real brace.
-                    typeof(HullDamage).GetProperty("Integrity").SetValue(damage,0f);
                 }
                 yield return PanelView(state+"-before");
                 yield return AtDoor();
-                Debug.Log($"LOOK {state} before F: {game.Prompt} / {game.Message}");
+                Debug.Log($"LOOK {state}: {game.Prompt} / {game.Message}");
                 Save(state+"-before-door");
-                yield return Tap(Key.F);
-                yield return Frames(8);
-                Debug.Log($"LOOK {state} after F: {game.Prompt} / {game.Message}, integrity {damage.Integrity}");
-                Save(state+"-after-door");
-                yield return PanelView(state+"-after");
             }
         }
 

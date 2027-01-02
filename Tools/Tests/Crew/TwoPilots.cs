@@ -577,7 +577,7 @@ namespace Heliopause
             "deck" => DeckPart(),
             "first" => FirstPart(),
             "freight" => FreightPart(),
-            "hold" => DeckPart(),
+            "hold" => HostHull==ShipType.Swift ? SwiftCrash() : DeckPart(),
             "homes" => HomesPart(),
             "regional" => RegionalPart(),
             "steps" => StepsPart(),

@@ -8,7 +8,7 @@ namespace Heliopause
 {
     // The same ship after one hit at each speed, on each part of the hull, from
     // outside, from the cabin and from the helm. HELIOPAUSE_LOOK_VIEWS holds
-    // "wreck" and any of its parts and speeds, such as wreck,belly,50,frame.
+    // "wreck" and any of its parts and speeds, such as wreck,belly,50,near.
     public static partial class LookViews
     {
         readonly struct Blow
@@ -33,7 +33,7 @@ namespace Heliopause
         static string Readout()
         {
             var hull=game.damage;
-            string text=$"Hull {hull.Integrity:0.#}% {(hull.FrameFailed?"DRIVE LOCKED":"flyable")}";
+            string text=$"Hull {hull.Integrity:0.#}%";
             foreach(var site in hull.SurveySites()) text+=$" | {site.Label} at {site.Point:F1}";
             return text;
         }
@@ -98,13 +98,6 @@ namespace Heliopause
                     yield return Frames(4);
                     string name=$"wreck-{hit.Name}-{speed:00}";
                     Debug.Log(FormattableString.Invariant($"LOOK {name} contact {struck:F1} ms, shown after {wait} frames, longest {worst:F1} ms | {Readout()}"));
-                    if(speed>=50 && Asked("braced"))
-                    {
-                        game.damage.Patch();
-                        yield return Frames(120);
-                        name+="-braced";
-                        Debug.Log($"LOOK {name} | {Readout()}");
-                    }
                     if(near) yield return Pair(name+"-near",hit.Near,hit.Point,46,Asked("readout"));
                     if(wide) yield return Pair(name+"-far",hit.Far,new(0,.6f,hit.Point.z*.6f),42,Asked("readout"));
                     if(Asked("rear"))
@@ -145,8 +138,7 @@ namespace Heliopause
                     yield return Frames(20);
                 }
             }
-            // Other ways to lose a hull: acid, a hard set-down on water and many
-            // small bumps that add up to a broken frame.
+            // Acid, water impact and repeated bumps.
             foreach(string way in new[]{ "worn","eaten","slap","bumps" })
             {
                 if(!Asked(way)) continue;
@@ -155,7 +147,7 @@ namespace Heliopause
                 if(way=="worn") game.damage.Corrode(45);
                 else if(way=="eaten") game.damage.Corrode(120);
                 else if(way=="slap") for(int i=0;i<3;i++) game.damage.Touchdown(26,Vector3.up,false,true);
-                else for(int i=0;i<60 && !game.damage.FrameFailed;i++)
+                else for(int i=0;i<60;i++)
                 {
                     float turn=i*2.4f;
                     game.damage.Contact(new Vector3(lit*(1.5f+Mathf.Sin(turn)),-1.25f,-2+3*Mathf.Cos(turn)),Vector3.up,8.5f,0);
@@ -176,8 +168,7 @@ namespace Heliopause
         }
 
         // A ship that rolled over its drives at speed: many hard contacts round
-        // both pods. Then the same wreck as another crew sees it, and a ship
-        // that broke again through its field brace.
+        // both pods. Then the same wreck as another crew sees it.
         static IEnumerator Tumble(float lit)
         {
             bool dray=game.Hull==ShipType.Dray;
@@ -223,16 +214,6 @@ namespace Heliopause
                 Debug.Log($"LOOK wreck-tumble-peer shown after {wait} frames");
                 yield return Round("wreck-tumble-peer",at);
             }
-
-            var flank=new Vector3(lit*4.34f,1.05f,-1.2f);
-            for(int i=0;i<2;i++)
-            {
-                hull.Contact(flank,Vector3.left*lit,50,0);
-                if(i==0) hull.Patch();
-            }
-            yield return Settle();
-            Debug.Log($"LOOK wreck-rebroken | {Readout()}");
-            yield return Pair("wreck-rebroken-near",new(lit*8.6f,1.7f,1.8f),flank,46,false);
         }
 
         static Vector3 KestrelEye() => KestrelHelm.Seat+KestrelHelm.Eye;

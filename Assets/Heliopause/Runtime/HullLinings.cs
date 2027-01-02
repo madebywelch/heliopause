@@ -16,14 +16,13 @@ namespace Heliopause
         // The deepest a lining goes in before the metal tears instead, how far
         // into the room things still follow it, and what a standing pilot needs.
         internal const float Most=.35f;
-        const float Follow=.8f, Stand=1.92f, Belt=.62f;
+        const float Follow=.8f, Stand=1.92f;
         readonly Vector3 at,inward;
         readonly float push,radius,seed;
-        readonly bool ring;
 
-        HullBuckle(Vector3 at,Vector3 inward,float push,float radius,float seed,bool ring)
+        HullBuckle(Vector3 at,Vector3 inward,float push,float radius,float seed)
         {
-            this.at=at; this.inward=inward; this.push=push; this.radius=radius; this.seed=seed; this.ring=ring;
+            this.at=at; this.inward=inward; this.push=push; this.radius=radius; this.seed=seed;
         }
 
         internal static HullBuckle[] Of(HullWound[] wounds,HullWalls walls)
@@ -36,13 +35,6 @@ namespace Heliopause
         static bool From(in HullWound w,HullWalls walls,out HullBuckle one)
         {
             one=default;
-            if(w.kind==HullWound.Kind.Frame)
-            {
-                // A broken frame leaves a ridge right round the room.
-                if(!walls.Ridges) return false;
-                one=new(w.point,Vector3.zero,.15f,Belt,w.seed,true);
-                return true;
-            }
             if(w.kind!=HullWound.Kind.Blow) return false;
             var way=walls.Inside(w.point)-w.point;
             float gap=Vector3.Dot(way,w.inward);
@@ -57,7 +49,7 @@ namespace Heliopause
             // Pierced, the metal gave way before it came in far.
             if(w.torn) push=Mathf.Min(push,.10f);
             push=Mathf.Lerp(push,Mathf.Min(push,Mathf.Max(.05f,room-Stand)),Mathf.Abs(w.inward.y)*1.5f);
-            one=new(lining,w.inward,push,Mathf.Clamp(.5f*w.radius,.7f,1.5f),w.seed,false);
+            one=new(lining,w.inward,push,Mathf.Clamp(.5f*w.radius,.7f,1.5f),w.seed);
             return true;
         }
 
@@ -67,16 +59,11 @@ namespace Heliopause
             return x*x*(3-2*x);
         }
 
-        internal bool Near(in Bounds b) => ring ? b.min.z<at.z+radius && b.max.z>at.z-radius : b.SqrDistance(at)<radius*radius+Follow*Follow;
+        internal bool Near(in Bounds b) => b.SqrDistance(at)<radius*radius+Follow*Follow;
 
         // The longest edge that still folds well here.
         internal float Edge(Vector3 a,Vector3 b)
         {
-            if(ring)
-            {
-                float dz=Mathf.Max(0,Mathf.Max(Mathf.Min(a.z,b.z)-at.z,at.z-Mathf.Max(a.z,b.z)));
-                return dz<radius ? .075f+.10f*dz/radius : float.PositiveInfinity;
-            }
             var ab=b-a;
             var d=a+ab*Mathf.Clamp01(Vector3.Dot(at-a,ab)/ab.sqrMagnitude)-at;
             float r=d.magnitude/Mathf.Max(radius,Follow);
@@ -85,16 +72,6 @@ namespace Heliopause
 
         Vector3 Shift(Vector3 p,HullWalls walls)
         {
-            if(ring)
-            {
-                float dz=p.z-at.z-.10f*Mathf.Sin(p.x*1.9f+p.y*1.3f+seed), r=Mathf.Abs(dz)/(.8f*radius);
-                if(r>=1) return Vector3.zero;
-                Vector3 side=walls.Inside(new(Mathf.Sign(p.x)*9,p.y,p.z)), low=walls.Inside(new(p.x,-9,p.z)), high=walls.Inside(new(p.x,9,p.z));
-                // From every face towards the middle, less the further off it is.
-                float across=1-Smooth(0,.4f,Mathf.Abs(side.x)-Mathf.Abs(p.x)), up=1-Smooth(0,.4f,p.y-low.y), down=1-Smooth(0,.4f,high.y-p.y);
-                float crease=(1-Smooth(0,1,r))*(.85f+.15f*HullWound.Fold(p*1.1f,seed));
-                return new Vector3(-Mathf.Sign(p.x)*across,up-.6f*down,0)*(push*crease);
-            }
             var d=p-at;
             float along=Vector3.Dot(d,inward), flat=(d-inward*along).magnitude/radius;
             if(flat>=1 || along>=Follow || along<=-1.2f) return Vector3.zero;

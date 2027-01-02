@@ -116,7 +116,7 @@ const short: Record<string, string> = {
   "foot.lash": "Lash",
   "foot.plant": "Case",
   "foot.pair": "Name",
-  "foot.kind": "Transfer",
+  "foot.kind": "Send",
   "ship.ahead": "Go",
   "ship.back": "Reverse",
   "ship.left": "Left",

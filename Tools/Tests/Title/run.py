@@ -118,7 +118,7 @@ def main():
     mode.add_argument("--player", type=Path)
     parser.add_argument("ships", nargs="*")
     args = parser.parse_args()
-    ships = args.ships or SHIPS
+    ships = args.ships or ("Swift",)
     if not set(ships).issubset(SHIPS) or len(set(ships)) != len(ships):
         parser.error("Select distinct ships from " + ", ".join(SHIPS))
     if args.build and args.ships:

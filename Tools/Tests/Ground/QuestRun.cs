@@ -113,6 +113,13 @@ namespace Heliopause
             flight.Tick(1);
             Require(!flight.Busy && pack.Holds(graphite.Item)==Stuff.Lumps && game.QuestDone(Quest.Graphite),"last graphite fits");
             pack.Clear();
+            Require(pack.Put(graphite.Item,Stuff.Lumps-1,0)==Stuff.Lumps-1,"one graphite space at autosave");
+            flight.CatchBlock(iron);
+            flight.CatchBlock(graphite);
+            flight.Settle();
+            Require(game.Answer.Contains("Ore lost") && pack.Holds(graphite.Item)==Stuff.Lumps &&
+                !game.QuestDone(Quest.Iron),"autosave reports loss after the last successful pickup");
+            pack.Clear();
             flight.CatchBlock(iron);
             flight.Settle();
             flight.Settle();

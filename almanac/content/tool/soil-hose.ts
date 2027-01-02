@@ -144,7 +144,7 @@ export default {
       // Runtime/Burial.cs (Funnel, Loosen, Slump, ComeFree), Avionics.cs.
       heading: "Free a buried ship",
       keywords: ["stuck underground", "dig out"],
-      body: "If the frame is broken, brace it at the door with F first. At the helm, press I if the engine is off and hold Space to pull free. Even when the whole ship is underground, soil falls back into the hole as the hull rises. Steady the ship as it swings free. To dig out instead, take the soil hose to the side door.",
+      body: "At the helm, press I if the engine is off and hold Space to pull free. Even when the whole ship is underground, soil falls back into the hole as the hull rises. Steady the ship as it swings free. To dig out instead, take the soil hose to the side door.",
       picture: {
         src: "/drawing-0468-recovery.webp",
         alt: "Hold Space with the engines running. As BURIED changes to BREAKING FREE, soil settles beneath the rising hull.",

@@ -78,7 +78,7 @@ namespace Heliopause
                     Record=ship,Type=type,Place=new Place(port.World,port.East,port.North,port.Deck),Pose=port.Pose,
                     Damage=new CrewDamage.Snapshot {
                         Revision=1,LostGear=ship.LostGear,Strikes=ship.Strikes??Array.Empty<HullDamage.StrikeRecord>(),
-                        Frames=ship.Frames??Array.Empty<HullDamage.FrameRecord>(),Scour=ship.Scour,
+                        Scour=ship.Scour,
                         Erosion=(byte)Mathf.RoundToInt(255*ship.Erosion),Ice=ship.Ice,Drift=CrewDamage.Snapshot.PackDrift(ship.Drift)
                     }
                 });

@@ -56,7 +56,7 @@ namespace Heliopause
             yield return Wait("owner restores circuits",()=>game.systems.IsOn("Cabin") &&
                 game.systems.IsOn("Heater") && !game.Bay.Isolated);
             // The galley drawer is a cutter's.
-            if(Hauls(game.ObservedHull)) { yield return Sync("circuits-restored"); yield break; }
+            if(game.ObservedHull!=ShipType.Kestrel) { yield return Sync("circuits-restored"); yield break; }
             var aisle=game.transform.position;
             var drawer=game.Interior.Root.Find("Pan41");
             var bounds=game.Interior.Envelope("Pan41");

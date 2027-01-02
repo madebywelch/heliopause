@@ -101,7 +101,7 @@ namespace Heliopause
                 }
             }
             if(!SpotVisible) return;
-            Instruments.KitFrame(spotCard);
+            Instruments.WindowFrame(spotCard);
             void Line(float y,string text,int size,Color ink,bool bold=false) =>
                 Text(new Rect(930,y,314,29),text,size,ink,bold:bold);
             Line(236,Fit(spot.Name,310,22,true),22,paper,true);

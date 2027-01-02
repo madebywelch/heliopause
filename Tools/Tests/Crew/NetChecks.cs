@@ -381,26 +381,37 @@ namespace Heliopause
 
         internal static void Terrain(Action<bool,string> check)
         {
-            var writer=CrewWire.Writer(4096);
-            var welcome=new CrewWelcome { Number=1,Dock=1,Seed=23,Berths=new Vector2Int[2],Ground=CrewGround.Survey() };
-            var saved=new JourneyRecord { Seed=welcome.Seed };
+            var survey=CrewGround.Survey();
             int prior=BinarySystem.GravityRevision;
-            using(var session=new CrewSession(null))
-            {
-                welcome.GravityRevision=1-prior;
-                CrewWelcome.Walk(writer.Write(),ref welcome);
-                var read=new CrewWire().Read(writer.Written.ToArray());
-                var guest=new CrewWelcome();
-                CrewWelcome.Walk(read,ref guest);
-                check(writer.Ok && read.Finished && guest.GravityRevision==1-prior &&
-                    session.UseGravity(guest.GravityRevision) && BinarySystem.GravityRevision==1-prior,
-                    "join adopts the host's gravity");
-                check(session.UseGravity(guest.GravityRevision) && !session.UseGravity(prior) &&
-                    BinarySystem.GravityRevision==1-prior,"reconnect keeps the running field or refuses");
-                saved.GravityRevision=prior;
-                check(!CrewSession.GuestFlight(guest,saved,out _),"a saved ship cannot resume under different gravity");
-            }
+            using(var session=new CrewSession(null)) JoinGravity(check,survey,session);
             check(BinarySystem.GravityRevision==prior,"leaving restores the previous gravity");
+            Welcome(check,survey);
+        }
+
+        // Disposing a session needs the engine, so the caller owns it.
+        static void JoinGravity(Action<bool,string> check,float[] survey,CrewSession session)
+        {
+            int prior=BinarySystem.GravityRevision;
+            var writer=CrewWire.Writer(4096);
+            var welcome=new CrewWelcome { Number=1,Dock=1,Seed=23,Berths=new Vector2Int[2],Ground=survey,GravityRevision=1-prior };
+            CrewWelcome.Walk(writer.Write(),ref welcome);
+            var read=new CrewWire().Read(writer.Written.ToArray());
+            var guest=new CrewWelcome();
+            CrewWelcome.Walk(read,ref guest);
+            check(writer.Ok && read.Finished && guest.GravityRevision==1-prior &&
+                session.UseGravity(guest.GravityRevision) && BinarySystem.GravityRevision==1-prior,
+                "join adopts the host's gravity");
+            check(session.UseGravity(guest.GravityRevision) && !session.UseGravity(prior) &&
+                BinarySystem.GravityRevision==1-prior,"reconnect keeps the running field or refuses");
+            var saved=new JourneyRecord { Seed=welcome.Seed,GravityRevision=prior };
+            check(!CrewSession.GuestFlight(guest,saved,out _),"a saved ship cannot resume under different gravity");
+        }
+
+        static void Welcome(Action<bool,string> check,float[] survey)
+        {
+            var writer=CrewWire.Writer(4096);
+            var welcome=new CrewWelcome { Number=1,Dock=1,Seed=23,Berths=new Vector2Int[2],Ground=survey };
+            var saved=new JourneyRecord { Seed=welcome.Seed };
             welcome.GravityRevision=BinarySystem.CurrentGravity+1;
             CrewWelcome.Walk(writer.Write(),ref welcome);
             check(!writer.Ok,"an unknown gravity revision cannot be announced");
@@ -485,7 +496,7 @@ namespace Heliopause
             foreach(CrewAsk what in Enum.GetValues(typeof(CrewAsk)))
             {
                 var ask=new CrewRequest { Number=9,Actor=2,Ship=1,What=what,Body=f,Eye=new(.1f,1.6f,-.05f),Slot=1,Open=true,Seen=3,
-                    Handling=FreightAction.Secure,Revision=4,Cargo=new Guid(1,2,3,4,5,6,7,8,9,10,11),Action=CrewAction.Board,Target=1 };
+                    Transfer=123,Stack=Stuff.Lump(Matter.Iron,.75f),Handling=FreightAction.Secure,Revision=4,Cargo=new Guid(1,2,3,4,5,6,7,8,9,10,11),Action=CrewAction.Board,Target=1 };
                 CrewRequest.Walk(w.Write(),ref ask);
                 request=unchecked(request*31+Hash(w.Written));
             }
@@ -531,7 +542,8 @@ namespace Heliopause
             // Frame 11 widens home numbers for seated pilots. These samples are standing.
             // Welcome 13 uses another padding bit for gravity. Zero keeps the same bytes.
             // Welcome 14 widens the quest pin to five bits. The sample has zero gravity revision.
-            const string golden="11:066ee86d 12:7cae99f7 14:4f3a3493 head:251fb4aa";
+            // Request 13 adds a numbered transfer of an exact stack.
+            const string golden="11:066ee86d 13:a1ffb75b 14:4f3a3493 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.
@@ -679,6 +691,50 @@ namespace Heliopause
             verify(host.Unfit==unfit+1 && host.Write(late,20,tag,-1).Length!=0,"a broken local frame is counted and never replaces a good one");
         }
 
+        internal static void HoldMoves()
+        {
+            var w=CrewWire.Writer(256);
+            var read=new CrewWire();
+            var iron=Stuff.Lump(Matter.Iron,.75f);
+            var move=new CrewRequest { Number=1, Actor=2, Ship=1, What=CrewAsk.Hold, Body=Parked(1),
+                Transfer=123, Stack=iron, Slot=4, Open=true, Revision=9 };
+            CrewRequest.Walk(w.Write(),ref move);
+            var got=new CrewRequest();
+            CrewRequest.Walk(read.Read(w.Written.ToArray()),ref got);
+            verify(w.Ok && read.Finished && got.Transfer==123 && got.Stack.Equals(iron),
+                $"ship hold request preserves grade in {w.Bytes} bytes");
+            var hold=new ItemStore(ItemStore.Ship) { Revision=9 };
+            hold.Slots[4]=iron;
+            verify(CrewMakers.Transfer(hold,got) && hold.Empty,"first visitor takes the iron");
+            got.Actor=3;
+            verify(!CrewMakers.Transfer(hold,got),"second visitor cannot take the same iron");
+            got.Open=false;
+            got.Revision=hold.Revision;
+            verify(CrewMakers.Transfer(hold,got) && hold.Slots[4].Equals(iron) && !CrewMakers.Transfer(hold,got),
+                "a repeated deposit leaves one stack with its original grade");
+            var saved=new JourneyRecord { Version=JourneyRecord.CrewShares };
+            saved.Stay.Present=true;
+            saved.Stay.PrinterSerial=123;
+            saved.Stay.PrinterOrder=new CrewMakers.Order { Number=123, Ship=1, Pocket=2, Hold=iron };
+            verify(saved.SchemaForOrders()==JourneyRecord.HoldOrders,"a disconnected deposit keeps its parcel");
+            var pack=new ItemStore(ItemStore.Pack) { Reserved=2 };
+            var refused=saved.Stay.PrinterOrder;
+            verify(CrewMakers.Deliver(pack,ref refused,false) && pack.Slots[2].Equals(iron) &&
+                !CrewMakers.Deliver(pack,ref refused,false),"a refused deposit is refunded once after reconnect");
+            pack.Clear();
+            pack.Reserved=2;
+            verify(CrewMakers.Deliver(pack,ref saved.Stay.PrinterOrder,true) && pack.Empty,
+                "an accepted deposit stays aboard after a lost reply");
+            pack.Reserved=2;
+            var pickup=new CrewMakers.Order { Number=124, Ship=1, Pocket=2, Hold=iron, Fetch=true };
+            verify(CrewMakers.Deliver(pack,ref pickup,true) && pack.Slots[2].Equals(iron) &&
+                !CrewMakers.Deliver(pack,ref pickup,true),"a delayed pickup arrives in its reserved pocket once");
+            saved.Stay.LastHold=123;
+            verify(saved.SchemaForOrders()==JourneyRecord.HoldOrders,"a settled pack remembers its transfer");
+            saved.Stay.LastHold=0;
+            verify(saved.SchemaForOrders()==JourneyRecord.PrinterOrders,"older printer saves keep their schema");
+        }
+
         static void Requests()
         {
             var w=CrewWire.Writer(256);
@@ -691,6 +747,7 @@ namespace Heliopause
             CrewRequest.Walk(read.Read(bytes),ref got);
             verify(w.Ok && read.Finished && got.Fixture=="Shower" && got.Open && got.Seen==0x41 && (got.Body.Feet-body.Feet).magnitude<.002f &&
                 bytes.Length<48,$"a request to use the shower takes {bytes.Length} bytes, body included");
+            HoldMoves();
             bool Refused(CrewRequest q) { CrewRequest.Walk(w.Write(),ref q); return !w.Ok; }
             var far=ask; far.Eye.x=.5f;
             var high=ask; high.Eye.y=2.4f;

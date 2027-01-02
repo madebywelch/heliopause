@@ -85,16 +85,20 @@ namespace Heliopause
     {
         // One row more under the grid beside the pack: what is near and can be reached
         // from here, the stock of the home while aboard and of the ship while at home.
-        internal const int Strip=3, StripStart=SlotCount+ItemStore.Locker;
-        const int ShipStacks=8;
+        internal const int Strip=3, StripStart=SlotCount+ItemStore.Ship+1;
         internal CrateShelf Racks { get; private set; }
         internal CrateShelf Yard { get; private set; }
         internal string YardName => Yard?.Site==null?"Ship":"Home";
         // How much of a stack is in the hand while it is dragged.
         internal int Amount { get; private set; }
         Expedition user;
-        // Where every stack stood when the pack was last open.
-        readonly CrateShelf hold=new(ItemStore.Ship,ShipStacks);
+        // An old save can have a completely full drawer plus ledger stock.
+        // Show the excess only until an ordinary place opens up.
+        readonly CrateShelf ownHold=new(ItemStore.Ship+1,ItemStore.Ship);
+        CrateShelf hold => guestShip>=0 ? Racks : ownHold;
+        int guestShip=-1;
+        internal int BesideSlots => Racks==hold ? Math.Max(ItemStore.Ship,hold.Last+1) :
+            Math.Max(Beside?.Slots.Length??0,Racks?.Count.Length??0);
 
         bool Aft(int slot,out CrateShelf shelf,out int i)
         {
@@ -114,14 +118,19 @@ namespace Heliopause
             return true;
         }
 
-        // The world keeps moving behind the pack. Recheck the drawer at release,
+        // The world keeps moving behind the pack. Recheck the ship at release,
         // before either the item slots or the building stock can change.
         bool CheckStores()
         {
+            if(Racks==hold && guestShip!=(user.Crew?.Visiting==true?user.Crew.Me.Aboard:-1))
+            {
+                Close(user);
+                return false;
+            }
             if(!user.Hull.UtilityRoom) return true;
             if(Racks is { Site:null })
             {
-                if(OnFoot(user) && !Carrying(user) && (Racks==hold && Printer==null ? user.AtStores : user.AtShipStock)) return true;
+                if(OnFoot(user) && !Carrying(user) && user.AtShipStock) return true;
             }
             else if(Yard is not { Site:null } || user.Crew?.Visiting!=true && Racks?.Site is HomeSite site && Reach(user,site)) return true;
             Close(user);
@@ -130,11 +139,20 @@ namespace Heliopause
 
         void OpenShip(Expedition game)
         {
-            // The printer draws from the stores, so they open there too.
-            bool drawer=game.AtStores || Printer!=null;
-            Beside=drawer?game.Stores:new ItemStore(0);
-            BesideName=drawer?"Ship stores":"Building crates";
-            Racks=drawer?hold:new CrateShelf(ShipStacks,ShipStacks);
+            if(game.Crew?.Visiting==true)
+            {
+                guestShip=game.Crew.Me.Aboard;
+                var makers=game.Crew.Get<CrewMakers>();
+                Beside=makers.OpenHold(guestShip);
+                Remote=makers.MoveHold;
+                BesideName=game.Crew.Pilot(guestShip).Hull.Name;
+                Racks=new CrateShelf(ItemStore.Ship+1,ItemStore.Ship);
+                LayCrates();
+                return;
+            }
+            Beside=game.Stores;
+            BesideName=game.Hull.Name;
+            Racks=hold;
             if(game.Home.NearestOwn(HomeLedger.Hose) is HomeSite near) Yard=new CrateShelf(Strip,Strip,near);
             LayCrates();
         }
@@ -154,18 +172,20 @@ namespace Heliopause
             return game.Home.ShipNear(game.FreightPeer,site.Anchor.World,e,n);
         }
 
-        int StockOf(CrateShelf shelf) => shelf.Site?.Stock ?? user.Home.Ledger.Stock(user.FreightPeer);
+        int StockOf(CrateShelf shelf) => shelf.Site?.Stock ?? user.Home.Ledger.Stock(guestShip>=0?guestShip:user.FreightPeer);
 
         internal void LayCrates()
         {
             if(user==null || Beside==null) return;
             if(Yard?.Site is HomeSite gone && user.Home.Ledger.Find(gone.Id)!=gone) Yard=null;
+            if(Racks==hold && hold.Count[ItemStore.Ship]>0 && Beside.Used<ItemStore.Ship)
+                hold.Count[ItemStore.Ship]=0;
             Racks?.Show(StockOf(Racks),Beside);
             Yard?.Show(StockOf(Yard),null);
         }
 
         internal bool Shown(int slot) => slot<SlotCount ? Store.Takes(slot,Tool.Kit) || !Store.Slots[slot].Empty : (slot>=StripStart?Yard!=null:
-            slot-SlotCount<Math.Max(Beside?.Slots.Length??0,Racks?.Count.Length??0));
+            slot-SlotCount<BesideSlots);
 
         // All that one pilot has within reach, in one line.
         internal string Sum
@@ -177,7 +197,13 @@ namespace Heliopause
             }
         }
 
-        void DropShelves() { Racks=Yard=null; Amount=0; }
+        void DropShelves()
+        {
+            if(guestShip>=0) Remote=null;
+            guestShip=-1;
+            Racks=Yard=null;
+            Amount=0;
+        }
 
         // The wheel, or L1 and R1, while something is carried.
         void Weigh(Hands k)
@@ -203,12 +229,18 @@ namespace Heliopause
             return $"{BesideName} {index+1}";
         }
 
+        // Stock left over from a build can include part of a crate. Count
+        // that space as occupied before accepting whole crates from the pack.
+        int HoldRoom => Math.Max(0,(ItemStore.Ship-Beside.Used)*CrateShelf.Stack-
+            (hold.Kg+Items.KitKg-1)/Items.KitKg);
+
         // Resolve redirects before showing the drop and again at release.
         // A crate represents ledger stock, not an item in the slot beneath it.
         bool Resolve(int from,ref int to,ref int n,out float delta,out bool swap)
         {
             delta=0;
             swap=false;
+            if(guestShip>=0 && from>=SlotCount && to>=SlotCount) return false;
             var source=At(from);
             if(Crated(from,out var shelf,out int c))
             {
@@ -217,6 +249,7 @@ namespace Heliopause
                     n=Math.Min(n,Math.Min(shelf.Whole(c),Store.Fits(Tool.Kit)));
                     if(!Store.Takes(to,Tool.Kit) || !At(to).Empty && (At(to).Item!=Tool.Kit || At(to).Count>=CrateShelf.Stack))
                         to=Store.Room(Tool.Kit,BeltSize);
+                    if(guestShip>=0 && to>=0) n=Math.Min(n,CrateShelf.Stack-At(to).Count);
                     delta=n*Items.KitKg;
                     return to>=0 && n>0;
                 }
@@ -235,8 +268,16 @@ namespace Heliopause
                     if(LockerSite==null || Yard==null) return false;
                     to=StripStart;
                 }
+                if(Racks==hold && to<StripStart) n=Math.Min(n,HoldRoom);
                 delta=-n*Items.KitKg;
-                return true;
+                return n>0;
+            }
+            // Swapping a pack kit into the underlying item store would bypass
+            // the builder ledger. Use a free pack slot as for a block transfer.
+            if(Racks==hold && from>=SlotCount && to<SlotCount && At(to).Item==Tool.Kit)
+            {
+                to=Store.Room(source.Item,BeltSize);
+                if(to<0) return false;
             }
             if(Crated(to,out var rack,out _))
             {
@@ -295,6 +336,8 @@ namespace Heliopause
                 if(from>=SlotCount || Beside?.Hangers>0) return null;
                 if(!onto) { if(LockerSite==null || Yard==null) return false; b=Yard; j=-1; }
                 else if(b==Racks && j<Beside.Slots.Length && !Beside.Slots[j].Empty) j=-1;
+                if(b==hold) n=Math.Min(n,HoldRoom);
+                if(n<=0) return false;
                 b.Expect(j);
                 return Order(b,-n,from);
             }
@@ -382,14 +425,14 @@ namespace Heliopause
             }
             if(item!=Tool.Kit || Beside.Hangers>0) return BesideRoom(item);
             var shelf=Racks??Yard;
-            if(shelf==null) return -1;
+            if(shelf==null || shelf==hold && HoldRoom==0) return -1;
             int j=Array.FindIndex(shelf.Count,c=>c is >0 and <CrateShelf.Stack);
             if(j<0) j=shelf==Racks?Array.FindIndex(shelf.Count,c=>c>0):0;
             if(j<0) j=Math.Max(0,BesideRoom(item)-SlotCount);
             return (shelf==Racks?SlotCount:StripStart)+j;
         }
 
-        bool CanSend(int slot)
+        internal bool CanSend(int slot)
         {
             if(Beside==null || At(slot).Empty || slot==Store.Reserved ||
                 user?.Crew?.Get<CrewHomes>() is { Building: not 0 } ||
@@ -399,21 +442,6 @@ namespace Heliopause
         }
 
         static bool SameKind(ItemStack a,ItemStack b) => a.Item==b.Item && a.Fitting==b.Fitting;
-
-        internal (bool stack,bool split,bool kind,bool all) Transfers(int slot)
-        {
-            if(!CanSend(slot)) return default;
-            bool kind=false,all=false;
-            int start=slot<SlotCount?0:slot<StripStart?SlotCount:StripStart;
-            int end=slot<SlotCount?SlotCount:slot<StripStart?StripStart:Total;
-            for(int i=start;i<end;i++)
-                if(i!=slot && CanSend(i))
-                {
-                    if(SameKind(At(slot),At(i))) kind=true;
-                    else all=true;
-                }
-            return (true,Single(slot) && Crates(slot)>1,kind,all);
-        }
 
         internal void TransferAcross(int slot,Transfer action)
         {
@@ -458,7 +486,7 @@ namespace Heliopause
                 int to=AcrossTarget(slot), fit=count;
                 if(!Resolve(slot,ref to,ref fit,out _,out _) || !Shift(slot,to,fit)) continue;
                 // Top off a partial stack, then send its remainder to a free slot.
-                if(fit<count && source.Item!=Tool.Kit)
+                if(fit<count && (source.Item!=Tool.Kit || guestShip>=0))
                 {
                     source.Charge=Math.Max(0,source.Charge-source.Charge*fit/source.Count);
                     source.Count-=(byte)fit;
@@ -474,6 +502,7 @@ namespace Heliopause
             if(Oven==null)
             {
                 if(slot>=SlotCount) user?.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack));
+                else if(Racks==hold) user?.CrewNotice("Ship hold full");
                 return;
             }
             if(slot>=SlotCount)

@@ -3176,8 +3176,7 @@ namespace Heliopause
                 if(ImpactField.Count<k) throw new InvalidOperationException("The ship did not reach the ground");
                 Debug.Log(FormattableString.Invariant($"PERF crash {k} active {game.Local.Active} speed {game.PilotSpeed:F0} hull {game.damage.Integrity:F0}% strokes {ImpactField.Count}"));
                 // Out again with nothing but Space, and the earth that comes down after her.
-                game.damage.Patch();
-                game.HelmAction("Engine");
+                if(!game.EngineOn) game.HelmAction("Engine");
                 yield return For(5);
                 Leg("pull "+k);
                 float held=0;

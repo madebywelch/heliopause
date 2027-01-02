@@ -58,10 +58,9 @@ namespace Heliopause
             var point=new Vector3(.3f,1,12);
             var impact=new HullDamage.StrikeRecord { Point=point, Normal=Vector3.back, Speed=37, Direct=true,
                 Slide=new Vector3(4.25f,-1.5f,0), Ground=3, Torn=true };
-            var broken=new HullDamage.FrameRecord { Point=point, Braced=true };
             var state=new CrewDamage.Snapshot
             {
-                Revision=11, LostGear=9, Strikes=new[]{impact}, Ice=0x60e1, Erosion=70, Frames=new[]{broken},
+                Revision=11, LostGear=9, Strikes=new[]{impact}, Ice=0x60e1, Erosion=70,
                 Holes=new[]{HullDamage.Hole(point,Vector3.back,HullDamage.Pane.Windscreen,false)},
                 LostLights=new[]{point},
                 Scour=new HullDamage.ScourRecord { Up=new Vector3(0,.8f,-.6f),Height=1.75f,Ground=2 }
@@ -78,13 +77,22 @@ namespace Heliopause
             var extra=new byte[wire.Length+1];
             wire.CopyTo(extra,0);
             Expect(Read(extra)==null,"trailing data");
+            // Older packets included a point and flags before the 17 bytes of scour.
+            var legacy=new byte[wire.Length+13];
+            Array.Copy(wire,legacy,wire.Length-17);
+            legacy[wire.Length-18]=1;
+            legacy[wire.Length-5]=2;
+            Array.Copy(wire,wire.Length-17,legacy,legacy.Length-17,17);
+            var old=Read(legacy);
+            Expect(old!=null && old.Scour.Equals(state.Scour) && old.Strikes[0].Equals(impact) &&
+                CrewDamage.Encode(old).Length==wire.Length,"legacy damage entries leave the next field aligned");
             var copy=Read(wire);
             Expect(copy is {Revision:11,LostGear:9,Ice:0x60e1} && copy.Strikes.Length==1 && copy.Strikes[0].Direct &&
-                copy.Strikes[0].Equals(impact) && copy.Frames.Length==1 && copy.Frames[0].Equals(broken) && copy.Erosion==70 &&
+                copy.Strikes[0].Equals(impact) && copy.Erosion==70 &&
                 copy.Scour.Equals(state.Scour) &&
                 copy.Holes[0].Pane==HullDamage.Pane.Windscreen && copy.Holes[0].Rate==21 &&
                 copy.Dark(new Bounds(point,Vector3.one)) && !copy.Dark(new Bounds(Vector3.zero,Vector3.one)),
-                "contacts, scrapes, broken frames, failed lights, scoured skin and punctures");
+                "contacts, scrapes, failed lights, scoured skin and punctures");
             Expect((copy.Snow.Sides-snow.Load.Sides).magnitude<.023f && Vector3.Dot(copy.Turned,snow.Turned)>.999f &&
                 copy.Snow.Seen(Quaternion.Euler(0,90,0)).w==copy.Snow.Sides.x,"turned wind and ship-relative snow");
             bool Finish(byte[] packet)

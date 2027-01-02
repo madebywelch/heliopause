@@ -69,7 +69,7 @@ namespace Heliopause
             if(!Free) return false;
             var eye=game.eyes.transform;
             var world=on ? on.TransformPoint(at) : at;
-            bool full=tools.Visible || game.Pack.Held!=Tool.None || game.Cells.Held!=null;
+            bool full=tools.Visible || game.Pack.Held!=Tool.None || game.Cells.Held!=null || game.Home?.Carried!=null;
             var next=full || eye.InverseTransformPoint(world).x<-.05f ? hands.Left() : hands.Right;
             if(!next.Grip.Wrist) return false;
             if(next!=arm)

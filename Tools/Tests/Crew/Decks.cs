@@ -30,7 +30,7 @@ namespace Heliopause
         // Away from the ship at its side door, with some drift along and up.
         static Vector3 Off(ShipType ship,float across,float up,float along) => new(ship.Entry.Out*across,up,along);
         // Inside, clear of the side door and of the draught through it.
-        static Vector3 Forward(ShipType ship) => Hauls(ship) ? new(1.3f,.06f,5.2f) : new(0,.06f,-2.8f);
+        static Vector3 Forward(ShipType ship) => ship==ShipType.Swift ? ship.Deck.Spawn : Hauls(ship) ? new(1.3f,.06f,5.2f) : new(0,.06f,-2.8f);
         // Aft of the engineering door, on the deck in front of it.
         static (Vector3 feet,Vector3 aim,Vector3 sill) Engineering(ShipType ship) => Hauls(ship) ?
             (new(0,.08f,6),new(.06f,1.3f,7.72f),new(.06f,.08f,7.72f)) :

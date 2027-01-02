@@ -117,8 +117,8 @@ namespace Heliopause
                 camera.fieldOfView=fov;
             }
 
-            var whole=new CrewDamage.Snapshot { Revision=1,Strikes=Array.Empty<HullDamage.StrikeRecord>(),Frames=Array.Empty<HullDamage.FrameRecord>() };
-            var limping=new CrewDamage.Snapshot { Revision=1,LostGear=1,Strikes=whole.Strikes,Frames=whole.Frames };
+            var whole=new CrewDamage.Snapshot { Revision=1,Strikes=Array.Empty<HullDamage.StrikeRecord>() };
+            var limping=new CrewDamage.Snapshot { Revision=1,LostGear=1,Strikes=whole.Strikes };
             var rootOf=typeof(CrewShip).GetField("root",BindingFlags.NonPublic|BindingFlags.Instance);
             var ships=new List<(CrewShip ship,Vector3 at,Quaternion turn,CrewDamage.Snapshot state)>();
             Throng crowd=null;

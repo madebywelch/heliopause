@@ -477,7 +477,7 @@ namespace Heliopause
                 2 => game.DriveReady && (game.Hovering || game.InOrbit),
                 3 => power,
                 4 => game.InOrbit && game.Path.OrbitSafe,
-                6 => game.damage.Integrity>0 && game.Bay?.Isolated!=true,
+                6 => !game.damage.Debris && game.Bay?.Isolated!=true,
                 7 => game.Limiter>0,
                 8 => game.Limiter<1,
                 9 => !game.GearBlocked,
@@ -1352,6 +1352,7 @@ namespace Heliopause
             var gearColor=gearRisk && game.Crew?.Visiting!=true && game.damage.GearLoad>1?Red:
                 gearRisk || game.damage.LegsIntact<4 || !game.GearDown && approach?Gold:White;
             bool engine=game.EngineOn;
+            bool offAtDial=Swift && !engine && !game.Starting && game.EngineSpool<=0;
             if(!Swift && game.pointer.AirFocused) Environment(p);
             else
             {
@@ -1413,7 +1414,8 @@ namespace Heliopause
                     // Keep the course visible when stopping distance takes the bottom line.
                     string mode=game.Boosting?"BOOST":game.Cruising?"CRUISE":$"LIM  {game.LimitText}";
                     if(game.Cruising && (approach || flying && rate< -limit || fastLevel)) mode=game.CruiseWay+mode;
-                    p.Text(Dial.x,-99,game.Starting?$"SPOOL  {game.EngineSpool*100:0}%":engine?mode:game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,132);
+                    // Wait for the warning row before drawing Swift’s steady off state.
+                    if(!offAtDial) p.Text(Dial.x,-99,game.Starting?$"SPOOL  {game.EngineSpool*100:0}%":engine?mode:game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,132);
 
                     p.Text(3,72,"PITCH",17,Muted);
                     p.Text(125,72,"BANK",17,Muted);
@@ -1467,10 +1469,9 @@ namespace Heliopause
             bool urgent=game.Warning.Enabled && (space || flying) && rate< -limit && clearance<=drop-rate*3;
             string cue;
             Color color=White;
-            if(game.damage.Integrity<=0)
+            if(game.damage.Debris)
             {
-                cue=game.damage.Debris?"DRIVE LOCKED   /   HULL LOST":
-                    "DRIVE LOCKED   /   "+(game.damage.FrameEroded?"FRAME ERODED":HullArea(game.damage.LossPoint)+" FRAME FAILED");
+                cue="DRIVE LOCKED   /   HULL LOST";
                 color=Red;
             }
             else if(game.Bay?.Isolated==true)
@@ -1539,6 +1540,7 @@ namespace Heliopause
                 cue=danger;
                 color=Red;
             }
+            else if(offAtDial) { cue=Prone?Lying:""; color=Gold; }
             else if(!engine) { cue=(Prone?Lying+"    /    ":"")+"ENGINE OFF"; color=Gold; }
             else if(game.Starting) cue="ENGINE STARTING";
             else if(engine && !space && !flying && !game.Local.Settling && game.TooHeavyToLift)
@@ -1613,6 +1615,9 @@ namespace Heliopause
             else if(game.Holding) cue="HOLDING POSITION";
             else cue=game.Local.Lifting?"LIFTING":"FREE FLIGHT";
             p.Bar(-235,-107,470,1.5f,Grid);
+            // A timed hazard or urgent descent can already carry the engine state.
+            if(offAtDial && !cue.EndsWith("ENGINE OFF",System.StringComparison.Ordinal))
+                p.Text(Dial.x,-99,"ENGINE OFF",19,Gold,true,132);
             // The legs can free a wreck with the engine off. Keep any higher priority warning beside the reading.
             if(game.Local.Embedded)
             {
@@ -1814,7 +1819,7 @@ namespace Heliopause
                 game.RefillingSuit ? $"SUIT {game.Air:0}%" : $"AIR {cabinAir:0}%";
             Color oxygen=game.OnSuit ? game.Air<25?Red:Gold : game.RefillingSuit?Cyan:cabinAir<85 && !game.OpenAir?Gold:White;
             p.Text(-6,37,air,18,oxygen,false,109);
-            if(damage.Integrity<=0) p.Text(113,37,"FRAME LOST",17,Red);
+            if(damage.Debris) p.Text(113,37,"HULL LOST",17,Red);
             else p.Text(113,37,$"HULL  {Mathf.CeilToInt(damage.Integrity)}%",17,damage.CanSeal?White:Gold);
             for(int i=0;i<Circuits.Length;i++)
             {

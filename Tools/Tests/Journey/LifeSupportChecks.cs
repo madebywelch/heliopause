@@ -28,7 +28,7 @@ namespace Heliopause
                 Expect(largest<3 && Mathf.Abs(gauge.Seconds(charge)-charge/rate)<1,
                     $"visor eases into load {load} and follows the countdown");
                 float percent=100*charge/tank;
-                float bar=100*Instruments.OxygenGauge.Width(percent)/76;
+                float bar=100*Instruments.OxygenGauge.Width(percent);
                 Expect(Mathf.Approximately(bar,percent) && Instruments.OxygenGauge.Reserve(percent)==$"{bar:0}%",
                     "oxygen bar and percent follow remaining charge through rate changes");
             }

@@ -9,6 +9,11 @@ namespace Heliopause
         {
             CheckContacts();
             CheckTrikeService();
+            CheckReceiveLimits();
+        }
+
+        static void CheckReceiveLimits()
+        {
             // Exercise the same monotonic timestamps as the socket worker
             // without sleeping, opening ports or depending on frame rate.
             var handshake=new Clock(100);

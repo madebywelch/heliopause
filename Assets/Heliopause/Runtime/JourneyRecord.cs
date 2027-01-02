@@ -28,7 +28,7 @@ namespace Heliopause
         public Vector3 FrameAnchor;
         public bool FrameEroded;
         public HullDamage.StrikeRecord[] Strikes;
-        // Missing from journeys before the frame showed where it broke.
+        // Reserved for older journeys. New saves write an empty array.
         public HullDamage.FrameRecord[] Frames;
         public float Erosion;
         public ushort Ice; // Older journeys start with a bare hull and drives.
@@ -65,10 +65,10 @@ namespace Heliopause
             target.Air=Air;
             target.Tanks=Tanks;
             target.LostGear=LostGear;
-            target.FrameAnchor=FrameAnchor;
-            target.FrameEroded=FrameEroded;
+            target.FrameAnchor=default;
+            target.FrameEroded=false;
             target.Strikes=Strikes;
-            target.Frames=Frames;
+            target.Frames=Array.Empty<HullDamage.FrameRecord>();
             target.Erosion=Erosion;
             target.Ice=Ice;
             target.Drift=Drift;
@@ -144,8 +144,9 @@ namespace Heliopause
         // 38: the next segment of a host ground journal.
         // 39: outstanding printer orders and their receipts.
         // 40: dropped stacks and their floor positions.
+        // 41: outstanding hold transfers and their receipts.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LockerOrders=34, WideHomes=35, MinedOre=36, GroundAwards=37, GroundTrail=38, PrinterOrders=39, DroppedItems=40, LatestSchema=DroppedItems, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LockerOrders=34, WideHomes=35, MinedOre=36, GroundAwards=37, GroundTrail=38, PrinterOrders=39, DroppedItems=40, HoldOrders=41, LatestSchema=HoldOrders, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -651,6 +652,7 @@ namespace Heliopause
                     !(Stay.Seam is >=0 and <1)) return -1;
                 schema=GroundTrail;
             }
+            if(Stay.LastHold<0 || Stay.LastHold>Stay.PrinterSerial) return -1;
             if(Stay.PrinterSerial!=0 || Stay.PrinterOrder.Number!=0 || Stay.PrinterReceipts?.Length>0)
             {
                 if(!Stay.Present || Stay.PrinterPilot is <0 or >65535 || Stay.PrinterSerial<0 || Stay.PrinterOrder.Number!=0 &&
@@ -658,12 +660,12 @@ namespace Heliopause
                 var pilots=new HashSet<int>();
                 foreach(var receipt in Stay.PrinterReceipts??Array.Empty<CrewMakers.Receipt>())
                     if(receipt.Pilot is <0 or >65535 || receipt.Number<=0 || !pilots.Add(receipt.Pilot)) return -1;
-                schema=PrinterOrders;
+                schema=Stay.PrinterOrder.Hold.Empty && Stay.LastHold==0?PrinterOrders:HoldOrders;
             }
             if(Piles is { Length:>0 })
             {
                 if(!DroppedPile.Valid(Piles)) return -1;
-                schema=DroppedItems;
+                schema=Math.Max(schema,DroppedItems);
             }
             schema=Math.Max(schema,CaseSchema(Pack));
             schema=Math.Max(schema,ShipCases(this));
@@ -1724,8 +1726,7 @@ namespace Heliopause
                 Speed>=.5f && float.IsFinite(Speed) && Slide.sqrMagnitude<100000 && Ground is >=0 and <=HullWound.Ground.Limit;
         }
 
-        // A place where the load-bearing frame gave way. It stays bent under
-        // its brace until a full service.
+        // Legacy save slots only. Keep their names and order for old journeys.
         [Serializable]
         internal struct FrameRecord
         {
@@ -1733,7 +1734,6 @@ namespace Heliopause
             public bool Eroded, Braced;
         }
         internal const int FrameLimit=4;
-        readonly List<FrameRecord> frames=new();
 
         // Reapply contacts rather than serializing modified vertex buffers.
         // A long scrape can produce many tiny overlapping dents.
@@ -1777,12 +1777,12 @@ namespace Heliopause
         internal void Capture(JourneyRecord state)
         {
             state.Integrity=Integrity;
-            state.FrameAnchor=FrameAnchor;
-            state.FrameEroded=FrameEroded;
+            state.FrameAnchor=default;
+            state.FrameEroded=false;
             state.LostGear=0;
             state.Pressure=Pressure;
             state.Strikes=strikes.ToArray();
-            state.Frames=frames.ToArray();
+            state.Frames=Array.Empty<FrameRecord>();
             state.Erosion=Erosion;
             state.Scour=Scour;
             state.Ice=Ice.Packed;
@@ -1809,19 +1809,8 @@ namespace Heliopause
                 foreach(var part in gear.Parts(i)) part.gameObject.SetActive(false);
             }
             gear.Refresh();
-            Integrity=state.Integrity; // Includes fatigue and atmospheric corrosion.
-            if(Integrity==0)
-            {
-                FrameEroded=state.FrameEroded;
-                FrameAnchor=state.FrameAnchor;
-                // Pre-0021 records retained the impacts but not the location
-                // of the final load. Use the last known bearing when present.
-                if(FrameAnchor==Vector3.zero && strikes.Count>0) FrameAnchor=strikes[^1].Point;
-                LossPoint=FrameAnchor;
-            }
-            if(state.Frames?.Length>0) frames.AddRange(state.Frames);
-            else if(Integrity==0) frames.Add(new FrameRecord { Point=FrameAnchor,Eroded=FrameEroded });
-            foreach(var frame in frames) Show(frame);
+            // Old zero-integrity hulls resume at their former field repair value.
+            Integrity=state.Integrity==0 ? 10 : state.Integrity;
         }
     }
 }

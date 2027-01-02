@@ -311,7 +311,7 @@ namespace Heliopause
             var route=game.Route;
             float top=Squall.AtmosphereTop;
             if(game.Warp>1) return ("TIME 30X",Gold);
-            if(!game.EngineOn) return ("ENGINE OFF",White);
+            if(!game.EngineOn) return (Swift?"":"ENGINE OFF",White);
             if(deep) return ($"NOSE DOWN AND THRUST TO RETURN TO {route.Origin}",White);
             if(falling) return (OceanWorld.HasAir(OceanWorld.World)?$"COMING DOWN   /   AIR FROM {top*.001f:0} KM":
                 "COMING DOWN   /   NO AIR",Gold);

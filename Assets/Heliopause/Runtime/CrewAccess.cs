@@ -113,7 +113,8 @@ namespace Heliopause
                 if(click)
                 {
                     if(!hand.Reaching) hand.Begin(contact);
-                    RequestControl(slot<0?CrewAsk.Wet:CrewAsk.Fitting,slot<0?0:slot,open);
+                    if(RequestControl(slot<0?CrewAsk.Wet:CrewAsk.Fitting,slot<0?0:slot,open) && slot>=0)
+                        game.joinery.GuestDrawer(slot,open);
                 }
                 return part;
             }

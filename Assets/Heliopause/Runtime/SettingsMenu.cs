@@ -14,7 +14,7 @@ namespace Heliopause
         static readonly Color backdrop=CabinLight.Alpha(CabinLight.Hull,.975f), rail=CabinLight.Rule, chosenRow=CabinLight.Focus;
 
         // One line of the page. Keys have a deed, headings only a title.
-        struct Row { internal Option option; internal int deed; internal string title, always; internal float height; internal bool layout, swap, restore, follows; internal bool Selectable => option!=null || deed>=0 || layout || swap || restore; }
+        struct Row { internal Option option; internal int deed; internal string title, always; internal Func<string> packKeys, packButtons; internal float height; internal bool layout, swap, restore, follows; internal bool Selectable => option!=null || deed>=0 || layout || swap || restore; }
 
         readonly List<Row> rows=new();
         string page=SettingsTable.Display, listed;
@@ -36,6 +36,7 @@ namespace Heliopause
         internal bool Capturing => waiting>=0 || typingName || caughtAt==Time.frameCount || shots && shots.Reviewing;
         internal bool Pending => before!=null;
         internal string SettingsPage => page;
+        internal int BindingRow(int deed) => rows.FindIndex(r=>r.deed==deed);
         internal Option Selected => foot<0 && row>=0 && row<rows.Count ? rows[row].option : null;
 
         static readonly (string title,string always)[] Fixed={
@@ -61,6 +62,23 @@ namespace Heliopause
             foreach(var option in SettingsTable.All)
                 if(option.Page==page) rows.Add(new Row{option=option,deed=-1,height=RowHeight});
             if(page==SettingsTable.Keys)
+            {
+                rows.Add(new Row{deed=-1,height=38,title="In the pack",packKeys=()=>"Keyboard and mouse",packButtons=()=>"Controller"});
+                string Key(string key) => KeyMap.Cap(KeyMap.Place.Foot,key);
+                char Pad(Btn button) => Hands.Sign(game.Settings.Physical(Ctx.Pack,button));
+                void PackLine(string title,Func<string> keys,Func<string> buttons) =>
+                    rows.Add(new Row{deed=-1,height=KeyRow,title=title,packKeys=keys,packButtons=buttons});
+                PackLine("Send stack",()=>$"{Key("T")} or {Key("LeftShift")} + {Hands.LeftClick}",()=>Pad(Btn.Triangle).ToString());
+                PackLine("Send half",()=>$"{Key("LeftShift")} + {Key("T")}",()=>Pad(Btn.R1).ToString());
+                PackLine("Send one",()=>$"{Key("LeftCtrl")} + {Key("T")}",()=>Pad(Btn.L1).ToString());
+                PackLine("Send all of this kind",()=>Key("G"),()=>Pad(Btn.L2).ToString());
+                PackLine("Send everything",()=>$"{Key("LeftShift")} + {Key("G")}",()=>Pad(Btn.R2).ToString());
+                PackLine("Drop stack",()=>$"{KeyMap.DropCap} or drag outside",()=>Pad(Btn.R3).ToString());
+                PackLine("Drop half",()=>$"{Key("LeftShift")} + {KeyMap.DropCap}",()=>$"{Pad(Btn.Square)} then {Pad(Btn.R2)} then {Pad(Btn.R3)}");
+                PackLine("Drop one",()=>$"{Key("LeftCtrl")} + {KeyMap.DropCap}",()=>$"{Pad(Btn.Square)} then {Pad(Btn.L2)} then {Pad(Btn.R3)}");
+                PackLine("Move stack",()=>"Drag",()=>$"{Pad(Btn.Square)} then {Pad(Btn.Square)}");
+                PackLine("Adjust while moving",()=>Hands.MouseWheel.ToString(),()=>$"{Pad(Btn.L1)} or {Pad(Btn.R1)}");
+
                 for(int i=0;i<KeyMap.Deeds.Length;i++)
                 {
                     var place=KeyMap.Deeds[i].Place;
@@ -71,9 +89,7 @@ namespace Heliopause
                         }});
                     rows.Add(new Row{deed=i,height=KeyRow});
                 }
-            // What stays as it is belongs here too, or nobody finds it.
-            if(page==SettingsTable.Keys)
-            {
+                // Fixed controls follow the editable keys.
                 rows.Add(new Row{deed=-1,height=38,title="Always the same"});
                 foreach(var (title,always) in Fixed) rows.Add(new Row{deed=-1,height=KeyRow,title=title,always=always});
                 rows.Add(new Row{deed=-1,height=38,title="Floating in space, with the keys from on foot"});
@@ -440,6 +456,13 @@ namespace Heliopause
                     else if(item.deed>=0) KeyLine(item.deed,r);
                     else if(item.layout) LayoutRow(r);
                     else if(item.swap || item.restore) ButtonRow(r,item.restore);
+                    else if(item.packKeys!=null)
+                    {
+                        var tint=item.title=="In the pack"?water:muted;
+                        Plain(12,r.y-1,item.title,15,tint,202,TextAnchor.MiddleLeft);
+                        Plain(214,r.y-1,item.packKeys(),14,tint,190,TextAnchor.MiddleCenter);
+                        Plain(406,r.y-1,item.packButtons(),14,tint,176,TextAnchor.MiddleCenter);
+                    }
                     else if(item.always!=null) FixedLine(item,r);
                     else Text(12,y+6,item.title,14,water,RowsWidth-24);
                 }

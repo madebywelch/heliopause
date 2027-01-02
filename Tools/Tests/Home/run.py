@@ -36,7 +36,7 @@ def run():
     logs = Path(tempfile.mkdtemp(prefix="HeliopauseHome.", dir=os.getenv("HELIOPAUSE_HOME_OUTPUT"))).resolve()
     print(f"Unity logs at {logs}", flush=True)
     log = logs / f"{check}.log"
-    env = dict(os.environ, HELIOPAUSE_SAVE_ROOT=str(logs / "profile"))
+    env = dict(os.environ, HELIOPAUSE_SHIP="Swift", HELIOPAUSE_SAVE_ROOT=str(logs / "profile"))
     if args.starts:
         env.update(HELIOPAUSE_SHIP="Swift", HELIOPAUSE_VARIED_LANDINGS="1")
         env.setdefault("OUT", str(logs))

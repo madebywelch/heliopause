@@ -18,8 +18,7 @@ namespace Heliopause
             }
         }
 
-        // Appearance history must never displace actionable faults. Frame
-        // failure and a pressure breach can occupy the very same panel.
+        // Appearance history must never displace actionable faults.
         readonly List<DamageSite> marks=new();
         readonly List<DamageSite> sites=new();
         void Mark(Vector3 point,string label,float radius)
@@ -41,15 +40,12 @@ namespace Heliopause
         public IReadOnlyList<DamageSite> SurveySites()
         {
             sites.Clear();
-            if(FrameFailed) sites.Add(new(FrameAnchor,FrameLabel,1.55f,true));
             foreach(var hole in openings) sites.Add(new(hole.Point+Carried(hole),hole.Fault,.96f,true));
             for(int i=0;i<broken.Length;i++)
                 if(broken[i]) sites.Add(new(gear.Socket(i),"Landing leg broken",.81f,true));
             if(game && game.VesselLights is { NeedsService:true } lights)
                 for(int i=0;i<lights.Count;i++)
                     if(lights.Broken(i)) sites.Add(new(lights.Center(i),lights.Label(i),.42f,true));
-            foreach(var frame in frames)
-                if(frame.Braced) sites.Add(new(frame.Point,"Frame braced",1.2f,false));
             if(game && game.steps && game.steps.OuterPlate is { } plate)
                 foreach(var hit in strikes)
                     if(hit.OuterDoor) sites.Add(new(hit.Point+plate.transform.localPosition,"Door dented",.48f,false));
@@ -168,7 +164,6 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(game) game.VesselLights?.Falter(FrameFailed && !FrameEroded && LocalHull ? FrameAnchor : null);
             if(later.Count>0) later.Dequeue()();
             if(!Surveying) return;
             if(!observer || Debris) { EndSurvey(); return; }
@@ -326,24 +321,19 @@ namespace Heliopause
             var critical=CabinLight.Flare;
             var (shop,repair,extra)=SurveyRepair(game);
             bool leaks=!hull.CanSeal;
-            int rows=(hull.CanPatch?1:0)+(leaks?1:0)+(repair!=null?1:0)+(extra!=null?1:0);
+            int rows=(leaks?1:0)+(repair!=null?1:0)+(extra!=null?1:0);
             float height=rows==0 ? 85 : 112+24*(rows-1);
             bool flowing=hull.LeakGain>0;
-            var accent=hull.CanPatch || flowing ? critical : shop || leaks ? amber : water;
+            var accent=flowing ? critical : shop || leaks ? amber : water;
             Fill(25,24,310,height,panel);
             Fill(25,24,3,height,accent);
-            Text(42,28,hull.FrameFailed?"FRAME FAILED    /    DRIVE LOCKED":"STRUCTURAL SURVEY",14,accent,284);
+            Text(42,28,"STRUCTURAL SURVEY",14,accent,284);
             Text(42,50,$"Hull  {hull.Integrity:0.#}%     Gear  {hull.LegsIntact}/4",17,frost,280);
             string pressure=leaks ? hull.LeakCount==1?"1 hole":$"{hull.LeakCount} holes" :
                 game.RampUnsealed ? "Stern open" : game.SideHatchOpen ? "Side door open" : "Sealed";
             if(leaks) pressure+=flowing?"   Air flowing":"   No flow";
             Text(42,77,$"{hull.Pressure:0.0} kPa      {pressure}",14,leaks?accent:muted,280);
             float rowY=102;
-            if(hull.CanPatch)
-            {
-                Text(42,rowY,"Frame brace    /    Side door",14,frost,285);
-                rowY+=24;
-            }
             if(leaks)
             {
                 Text(42,rowY,game.Foam.Filler.CanHint(),14,frost,285);
@@ -399,8 +389,6 @@ namespace Heliopause
                 if(shown==labels.Length) continue;
                 face.fontSize=14;
                 float width=face.CalcSize(new GUIContent(site.Label)).x+22;
-                // A frame failure often sits directly under a leak. Try the
-                // opposite side and neighboring rows before hiding its name.
                 for(int attempt=0;attempt<(site.Critical?6:1);attempt++)
                 {
                     bool right=(x<w/2)==(attempt%2==0);

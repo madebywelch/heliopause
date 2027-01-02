@@ -66,7 +66,10 @@ namespace Heliopause
             if(after.Length!=3) throw new InvalidOperationException($"Restored {after.Length} piles instead of 3");
             var a=before[0].Spot;
             var b=after[0].Spot;
-            Expect(b.Same(a) && after[0].Count==3,
+            // JsonUtility moved East by one double step (1.82e-12 m) at 15 km.
+            const double jsonMetres=2e-12;
+            Expect(b.World==a.World && Math.Abs(b.East-a.East)<=jsonMetres && Math.Abs(b.North-a.North)<=jsonMetres &&
+                b.Level==a.Level && b.Pose==a.Pose && after[0].Count==3,
                 $"grass count {after[0].Count} east {b.East-a.East:R} north {b.North-a.North:R} level {b.Level-a.Level:R} turn {Quaternion.Angle(a.Pose,b.Pose)}");
             Expect(after[1].Home==site.Id && after[1].Local==before[1].Local,
                 $"shelter {after[1].Home} offset {after[1].Local-before[1].Local:F6}");

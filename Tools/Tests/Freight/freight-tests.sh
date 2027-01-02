@@ -10,7 +10,7 @@ timeout=${UNITY_TIMEOUT:-600}
 [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || { echo "UNITY_TIMEOUT must be a positive integer." >&2; exit 2; }
 method=Heliopause.FreightChecks.Start
 case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
-    flight) : "${HELIOPAUSE_SHIP:=Kestrel}" ;;
+    flight) : "${HELIOPAUSE_SHIP:=Swift}" ;;
     doors|gear) ;;
     exits) method=Heliopause.ExitChecks.Start ;;
     left|ramp|vehicles)
@@ -47,7 +47,7 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}/${HELIOPAUSE_SHIP:-}" in
     sea/Swift) ships=(Swift) ;;
     exits/) ships=(Swift Kestrel Dray Turnstone) ;;
     */both|*/) ships=(Kestrel Dray) ;;
-    */Kestrel|*/Dray|helm/Swift|helm/Surveyor|solid/Surveyor|solid/Swift|solid/Turnstone|solid/Heron|exits/Swift|exits/Turnstone|exits/Heron|exits/Surveyor)
+    flight/Swift|*/Kestrel|*/Dray|helm/Swift|helm/Surveyor|solid/Surveyor|solid/Swift|solid/Turnstone|solid/Heron|exits/Swift|exits/Turnstone|exits/Heron|exits/Surveyor)
         ships=("$HELIOPAUSE_SHIP") ;;
     *) echo "Unsupported hull for ${HELIOPAUSE_FREIGHT_TEST:-flight}: $HELIOPAUSE_SHIP" >&2; exit 2 ;;
 esac

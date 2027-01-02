@@ -389,7 +389,6 @@ namespace Heliopause
                 OceanWorld.World=world;
                 var pose=Quaternion.Euler(0,heading,0);
                 game.damage.Service();
-                // A broken frame shuts the engine down for every flight after it.
                 if(!game.EngineOn) game.HelmAction("Engine");
                 for(int i=0;i<600 && !game.DriveReady;i++) flight(game.Hands,dt);
                 game.Local.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,height,pose*Vector3.forward*speed);
