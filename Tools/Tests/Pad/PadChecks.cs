@@ -1627,6 +1627,13 @@ namespace Heliopause
             yield return Aim(game.steps.HatchBounds.center);
             Require(game.Prompt.Contains("Open the side door") && game.Prompt.Contains("The air goes out"),"the hatch opens to space and says what it costs, "+game.Prompt);
             yield return Tap(Btn.Square);
+            // The cabin suit can trigger a warning. Once venting starts another tap would force the door.
+            yield return Until(() => game.Forewarned || game.Venting,5,"Square warns about the suit or starts venting");
+            if(game.Forewarned && !game.Venting)
+            {
+                Require(!game.HatchRequested && game.Message.Contains("again to open"),"the door waits for confirmation, "+game.Message);
+                yield return Tap(Btn.Square);
+            }
             yield return Until(() => game.Venting && !game.HatchRequested,5,"Square lets the air out before the hatch moves");
             Require(game.Hands.Say("Opening with air inside. Hold Ctrl to brace.").Contains($"Hold {Hands.Sign(Btn.Circle)} to brace"),"the hint names the button to brace with");
             yield return Tap(Btn.Circle);

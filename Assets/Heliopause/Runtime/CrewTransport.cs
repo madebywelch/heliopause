@@ -48,10 +48,9 @@ namespace Heliopause
     public sealed partial class CrewTransport : IDisposable
     {
         public const int MaxPayload=64*1024;
-        // Strangers wait in a pool of their own. A silent socket can only
-        // displace another stranger, never one of the crew. The pool has to hold
-        // everybody who joins in the same second, or friends displace friends.
-        internal const int MaxStrangers=320;
+        // Fit a whole returning crew. Leave overflow in the TCP listen
+        // queue until admission frees places, without evicting a greeting.
+        internal const int MaxStrangers=320, ListenBacklog=MaxStrangers;
         const int StrangerFrames=8, QueueFrames=128, QueueBytes=1024*1024;
         // What the system may hold for one peer. More would only hide from the
         // budget that a line is full. It still carries 160 KB/s across 200 ms.
@@ -298,7 +297,7 @@ namespace Heliopause
                 if(host)
                 {
                     socket.Bind(endpoint);
-                    socket.Listen(MaxStrangers);
+                    socket.Listen(ListenBacklog);
                     lock(gate)
                     {
                         if(disposed) return;
@@ -320,8 +319,14 @@ namespace Heliopause
                     // The address is free again at once for another session.
                     if(retiring && host) { socket.Close(); host=false; hosting=true; }
                     if(retiring && links.Count==0) return;
-                    for(int i=0;i<MaxStrangers && host && CanRead() && socket.Poll(0,SelectMode.SelectRead);i++)
+                    int places=MaxStrangers;
+                    for(int i=0;i<places && host && CanRead() && socket.Poll(0,SelectMode.SelectRead);i++)
                     {
+                        if(i==0)
+                        {
+                            places=Available(links);
+                            if(places==0) break;
+                        }
                         // A pending guest can close between Poll and Accept.
                         Socket guest=null;
                         try
@@ -329,7 +334,6 @@ namespace Heliopause
                             guest=socket.Accept();
                             if(next<int.MaxValue && IsPrivate((guest.RemoteEndPoint as IPEndPoint)?.Address))
                             {
-                                MakeRoom(links);
                                 guest.Blocking=false;
                                 guest.NoDelay=true;
                                 guest.SendBufferSize=SocketBytes;
@@ -378,21 +382,15 @@ namespace Heliopause
             }
         }
 
-        // The newest stranger is the likeliest pilot. Drop the oldest one.
-        void MakeRoom(List<Link> links)
+        // Only the worker adds links. Admit can free more places during this
+        // pass, but those callers can wait until the next one.
+        int Available(List<Link> links)
         {
-            int strangers=0;
-            Link oldest=null;
+            int places=MaxStrangers;
             lock(gate)
-            {
                 foreach(var link in links)
-                {
-                    if(link.Crew || link.Closing!=null) continue;
-                    strangers++;
-                    oldest??=link;
-                }
-                if(strangers>=MaxStrangers) oldest.Closing="Displaced before joining.";
-            }
+                    if(!link.Crew) places--;
+            return places;
         }
 
         // Backpressure belongs to each sender. One busy guest must not

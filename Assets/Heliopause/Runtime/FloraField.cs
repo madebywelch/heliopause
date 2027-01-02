@@ -492,6 +492,7 @@ namespace Heliopause
             Array.Clear(stems,0,stems.Length);
             Array.Clear(willowStumps,0,willowStumps.Length);
             Array.Clear(willowLogs,0,willowLogs.Length);
+            Array.Clear(cutsReady,0,cutsReady.Length);
             Array.Clear(rootedWillows,0,rootedWillows.Length);
             Array.Clear(seedlings,0,seedlings.Length);
             foreach(var layer in layers) layer.settled=layer.bare=0;
@@ -1337,7 +1338,7 @@ namespace Heliopause
                 // million vertices across the six local populations.
                 if(world==2 && lod==0 && line<LineCount && lines[line].Species is 0 or 1)
                 {
-                    batch.mesh=Pick(line*3,lines[line],lod,false,double.PositiveInfinity);
+                    batch.mesh=Pick(line*3,lines[line],lod,Part.Plant,double.PositiveInfinity);
                     if(!batch.mesh) return;
                 }
                 else batch.mesh=Build(line,lod);
@@ -1418,12 +1419,7 @@ namespace Heliopause
 
         internal bool CanCut(FloraTrunk tree) => !OnlyHullFellsTrees && !fallen.ContainsKey((world,seed,tree.x,tree.z));
 
-        Mesh LogMesh(int line)
-        {
-            if(world!=0) return stems[line];
-            if(!willowLogs[line]) willowLogs[line]=FloraGeometry.WillowLogCollider(lines[line]);
-            return willowLogs[line];
-        }
+        Mesh LogMesh(int line) => world==0 ? willowLogs[line] : stems[line];
 
         internal void Fell(FloraTrunk tree,Vector3 direction,float closing,float lever)
         {
@@ -1474,7 +1470,6 @@ namespace Heliopause
             stump.x=log.x;
             stump.z=log.z;
             stump.line=log.line;
-            if(!willowStumps[log.line]) willowStumps[log.line]=FloraGeometry.WillowStump(lines[log.line]).Finish();
             if(stump.shape.sharedMesh!=willowStumps[log.line]) stump.shape.sharedMesh=willowStumps[log.line];
             stump.transform.localScale=log.transform.localScale;
             stump.transform.SetLocalPositionAndRotation(root,rotation);
@@ -1510,6 +1505,8 @@ namespace Heliopause
             if(!upright && world==0)
                 separation=Mathf.Min(separation,Mathf.Min((foot-camera).sqrMagnitude,foot.sqrMagnitude));
             if(separation>52*52) { Retire(ref plant); return; }
+            // Every live trunk can be felled immediately, even by an impact.
+            if(world==0 && !cutsReady[plant.line]) return;
             if(plant.solid==0)
             {
                 if(!unused.TryPop(out plant.solid))

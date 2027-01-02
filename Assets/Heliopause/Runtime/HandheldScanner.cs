@@ -404,7 +404,7 @@ namespace Heliopause
         internal static Matter SurfaceOre(RaycastHit hit,double3 face,float3 inward,float3 sight,out float grade,out float3 way,out float? nearby)
         {
             bool rock=hit.collider.name=="Fractured basalt";
-            var tag=rock?hit.textureCoord:default;
+            var tag=rock?GroundBed.OreTag(hit):default;
             var ore=(Matter)Mathf.RoundToInt(tag.y);
             nearby=null;
             way=default;

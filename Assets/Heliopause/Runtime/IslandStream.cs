@@ -118,6 +118,7 @@ namespace Heliopause
             public bool stonesReady, stonesUploaded;
             public List<Vector3>[] stoneBeds;
             public int stonePaving;
+            public Dictionary<Vector2, RockFall> falls;
             public List<Vector3> footprint = new();
             public List<OreBlock> blocks = new();
             public readonly List<Vector2> lumps = new();    // Where each clod lies, in the order of their mesh

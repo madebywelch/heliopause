@@ -96,6 +96,13 @@ namespace Heliopause
         // Outcrops, seam blocks, loose stones and crags.
         internal static bool Stone(Collider ground) => Of(ground)==Make.Stone;
 
+        // Loose basalt has no UV0. Only tagged stone carries grade and ore.
+        internal static Vector2 OreTag(in RaycastHit hit)
+        {
+            var mesh=hit.collider is MeshCollider stone ? stone.sharedMesh : null;
+            return mesh && mesh.HasVertexAttribute(VertexAttribute.TexCoord0) ? hit.textureCoord : default;
+        }
+
         // From the climate alone, where no painted triangle is at hand.
         internal static GroundBed Of(in Habitat place) => new(place.Grass*place.Abundance(3),place.Bedrock,place.Soil,place.Moisture,
             Hearing.Snow(place),place.Rock-place.Bedrock,place.Grass,place.Sand);

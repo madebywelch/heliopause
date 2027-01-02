@@ -1,3 +1,12 @@
+0542
+- Pilots reconnecting together no longer push each other out of line
+- Pit walls hold broken rock, and the turf at the rim ends in clods
+- You can see daylight between Swift's legs and their shock struts
+- Fallen twigs stay clear of floors, pits and Swift's feet
+- Less work when you fell your first Tidewillow of each kind
+- Rocks fall into the hole as you dig away the soil beneath them
+- Loose quartz lies there as broken white pieces, not as boxes
+
 0541
 - Keep mined ore through saves, crew reconnects and furnace transfers
 - Swift's guide shows how to mine with friends and upgrade your tool

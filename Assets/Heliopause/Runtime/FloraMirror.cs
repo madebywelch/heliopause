@@ -67,6 +67,7 @@ namespace Heliopause
                             {
                                 if(world==0)
                                 {
+                                    if(!cutsReady[plant.Model]) continue;
                                     CutBatch(TreeSlots+slot).Add(Matrix4x4.TRS(inverse*p,inverse*fall.initial,scale),
                                         near?-weight:weight,plant.brush,life,near?casting:plain);
                                     batch=CutBatch(slot);

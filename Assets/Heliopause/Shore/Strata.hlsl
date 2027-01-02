@@ -61,6 +61,19 @@ float CutShare(float4 ground)
     return !Dug(ground) ? 0 : saturate(max(smoothstep(.01,.035,abs(ground.x)),ground.w));
 }
 
+// The turf ends in clods. Depth runs straight across each triangle, so a fixed
+// depth would draw the teeth of the mesh along the rim.
+float CutRim(float4 ground, float3 local)
+{
+    float share = CutShare(ground);
+    [branch] if (share>0 && ground.x>0 && ground.x<.10 && ground.w<1)
+    {
+        float ends = .012+.068*smoothstep(.25,.75,CrumbInside(local/.09).w);
+        share = max(smoothstep(ends-.006,ends+.014,ground.x),ground.w);
+    }
+    return share;
+}
+
 // Broken rock has flat faces. Take them from the triangle itself, since a
 // normal shared between vertices would round every edge. Near the eye the
 // beds and facets of FindCut break the rock, and the long edges of the mesh would
@@ -125,6 +138,11 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     const float3 sizes = float3(.075,.23,.61);
     float3 shares = float3(.10+.22*stony,.03+.25*stony,.16*stony*stony)+chips*float3(.52,.38,0);
     shares = saturate(shares+detail*float3(.32,.16,.04)+gravel*float3(.40,.54,.24));
+    // Stones lie in nests and in bands, with nearly clean soil between them.
+    // None of the large ones are left in the topsoil.
+    float nest = smoothstep(.38,.62,.6*middle.b+.4*broad.b);
+    float band = smoothstep(-.2,.8,sin(8*level+5*broad.g));
+    shares = saturate(shares*float3(lerp(.35,2.1,nest),lerp(.12,1.7,nest*band),lerp(.15,1,band)*smoothstep(.20,.60,depth)));
     // The loose layer ends in a ragged line on the bedrock.
     float solid = smoothstep(-.05,.05,depth-loose+.16*(middle.g-.5)+.10*(grain.g-.5))*(1-ground.w);
     [branch] if (solid<1)

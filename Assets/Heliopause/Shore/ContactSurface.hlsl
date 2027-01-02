@@ -34,6 +34,14 @@ float GroundLag(float since)
     return saturate(1-(_GroundClock.x-since)*_GroundClock.y);
 }
 
+// A negative grade below -1 marks falling basalt. Mirror RockFall
+// across the colour, normal and shadow passes.
+float RockLift(float4 ore)
+{
+    float t = max(0, _GroundClock.x + ore.x + 2);
+    return ore.x < -1 && ore.y == 0 ? max(0, -ore.z + t * (ore.w - 4.9*t)) : 0;
+}
+
 #include "GroundRings.hlsl"
 
 // A cave or excavation replaces whole squares, including uncut slopes.

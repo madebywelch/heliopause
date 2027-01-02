@@ -22,7 +22,8 @@ namespace Heliopause
     {
         internal static bool OriginalRocks() =>
             ColumnDrop(0,false,false)==0 && ColumnDrop(0,true,true)==0 && ColumnDrop(0,true,false)==.05f &&
-            Groundwork.OriginalStone(Matter.Copper) && Groundwork.OriginalStone(Matter.Graphite);
+            Groundwork.OriginalStone(Matter.Copper) && Groundwork.OriginalStone(Matter.Graphite) &&
+            Groundwork.OriginalStone(Matter.Quartz);
 
         sealed partial class Groundwork
         {

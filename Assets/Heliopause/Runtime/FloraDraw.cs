@@ -38,12 +38,7 @@ namespace Heliopause
         const int TreeSlots=LinesPerSpecies*3;
         readonly Batch[] cutWillows=new Batch[2*TreeSlots];
 
-        Batch CutBatch(int slot)
-        {
-            var batch=cutWillows[slot]??=new Batch(0,grazers);
-            if(!batch.mesh) batch.mesh=FloraGeometry.CutWillow(lines[slot%TreeSlots/3],slot%3,slot>=TreeSlots);
-            return batch;
-        }
+        Batch CutBatch(int slot) => cutWillows[slot]??=new Batch(0,grazers);
 
         struct Shoot
         {
@@ -498,7 +493,9 @@ namespace Heliopause
                     if(ranges[i].y==0) continue;
                     if(species==0 && i>=TreeSlots)
                     {
-                        var batch=field.CutBatch(i-TreeSlots);
+                        int slot=i-TreeSlots;
+                        if(!field.cutsReady[slot%TreeSlots/3]) continue;
+                        var batch=field.CutBatch(slot);
                         batch.Draw(i%3==2?field.farParams:field.nearParams,poses.AsArray(),weights.AsArray(),life.AsArray(),ranges[i].x,ranges[i].y);
                         continue;
                     }

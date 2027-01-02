@@ -80,7 +80,7 @@ namespace Heliopause
                     {
                         var ray=centre-eye+frame.up*(i*.35f*Mathf.Min(.6f,rock.size));
                         if(!Physics.Raycast(eye,ray,out var hit,nearest,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                            !GroundBed.Stone(hit.collider) || (Matter)Mathf.RoundToInt(hit.textureCoord.y)!=wanted || !Block(hit,out var face) ||
+                            !GroundBed.Stone(hit.collider) || (Matter)Mathf.RoundToInt(GroundBed.OreTag(hit).y)!=wanted || !Block(hit,out var face) ||
                             face.ore!=wanted || face.Gone || (hit.point-bed).sqrMagnitude>around*around) continue;
                         if(tool!=null && hit.distance<=GroundTool.Range && !tool.CanReturn(hit)) continue;
                         // The claw retracts as the player turns into a wall.
@@ -244,6 +244,23 @@ namespace Heliopause
             return .005f;
         }
 
+        // Only the picture trails the new solid floor. Remember the remaining
+        // travel when another bite reaches the same stone during its fall.
+        readonly struct RockFall
+        {
+            public readonly float depth, lift, since, speed;
+
+            public RockFall(float depth, RockFall prior, bool fresh)
+            {
+                this.depth = depth;
+                since = Time.time;
+                float t = since - prior.since;
+                float left = prior.lift - t * (prior.speed + 4.9f * t);
+                speed = left > 0 ? prior.speed + 9.8f * t : 0;
+                lift = fresh ? 0 : Mathf.Max(0, depth - prior.depth + Mathf.Max(0, left));
+            }
+        }
+
         // One tile on its way from the seed to the scene. All that takes time runs
         // on another thread, in buffers of its own and on copies of whatever the
         // flight can change meanwhile. The main thread hands the finished arrays to
@@ -295,6 +312,7 @@ namespace Heliopause
             bool[] pierced;
             int holes;
             bool undermined;
+            Dictionary<Vector2, RockFall> falls;
             readonly bool[] squares = new bool[Quads * Quads];
             readonly float[] tide = new float[Stride * Stride];
             float lowest, highest;
@@ -479,6 +497,7 @@ namespace Heliopause
             void Cut()
             {
                 if (fresh) Level();
+                falls?.Clear();
                 footprint.Clear();
                 fractures.Clear();
                 veneer.Clear();
@@ -539,7 +558,7 @@ namespace Heliopause
                         else
                         {
                             fall = GroundLedger.Top(Planet, east+x, north+z, seat) - seat;
-                            if (fall < -threshold) Move(k, fall, false);
+                            if (fall < -threshold) Land(k, fall, orePiece, false);
                         }
                         continue;
                     }
@@ -558,10 +577,28 @@ namespace Heliopause
                         continue;
                     }
                     if (fall > -.05f) continue;
-                    Move(k, fall, orePiece && fall < -Mined);
+                    Land(k, fall, orePiece, orePiece && fall < -Mined);
                 }
                 if (stream == null) return;
                 PackRocks();
+            }
+
+            // Both the five-support and centre-column rules move the solid
+            // mesh immediately. Only plain basalt trails it on screen.
+            void Land(int k, float fall, bool orePiece, bool gone)
+            {
+                Move(k, fall, gone);
+                if (orePiece || stream == null) return;
+                var seat = seats[k];
+                var key = new Vector2(seat.x, seat.z);
+                RockFall prior = default;
+                if (!fresh) cell.falls?.TryGetValue(key, out prior);
+                var motion = new RockFall(-fall, prior, fresh);
+                falls ??= new();
+                falls[key] = motion;
+                if (motion.lift > 0)
+                    fractures.Falling(seat.rock, k+1 < seats.Count ? seats[k+1].rock : fractures.Count,
+                        motion.since, motion.lift, motion.speed);
             }
 
             // A recessed iron joint must show daylight where the contact
@@ -571,11 +608,10 @@ namespace Heliopause
             readonly ShoreBuilder.Geometry display = new(streamed: true);
             CopperFaces copper, skinCopper;
 
-            // Older flights have no extra cuts. Keep their copper in the static mesh.
-            bool DetailedCopper(OreBlock block) =>
-                !block.rooted && block.ore == Matter.Copper && !LegacyRocks(Planet);
+            // Older flights have no extra cuts on copper. Keep it in the static mesh.
+            bool Chipped(OreBlock block) => !block.rooted && Reefs.Chips(block.ore, Planet);
 
-            // Copy the static part first. Leave loose copper for the variable
+            // Copy the static part first. Leave chipped stones for the variable
             // index range at the end, including on tiles with recessed iron.
             void StaticFaces(ShoreBuilder.Geometry target, bool skin)
             {
@@ -585,7 +621,7 @@ namespace Heliopause
                     var seat = seats[vein.from + i];
                     bool last = i + 1 == blocks.Count;
                     int face = last ? skinEnd : seats[vein.from + i + 1].face;
-                    if ((!skin || seat.face == face) && !DetailedCopper(blocks[i])) continue;
+                    if ((!skin || seat.face == face) && !Chipped(blocks[i])) continue;
                     target.CopyFaces(fractures, start, seat.rock, first, blocks[i].first * 3);
                     start = last ? fractures.Count : seats[vein.from + i + 1].rock;
                     first = last ? fractures.Corners : blocks[i + 1].first * 3;
@@ -599,14 +635,13 @@ namespace Heliopause
                 foreach (var (i, seed, turn) in reefs.copper)
                 {
                     var piece = blocks[i];
-                    if (piece.ore != Matter.Copper) continue;
-                    bool last = i + 1 == blocks.Count;
+                    if (!Chipped(piece)) continue;
                     int near = target.Corners;
-                    target.CopyFaces(fractures, seats[vein.from + i].rock, last ? fractures.Count : seats[vein.from + i + 1].rock,
-                        piece.first * 3, last ? fractures.Corners : blocks[i + 1].first * 3);
-                    int far = target.Corners;
                     uint replay = seed;
-                    Reefs.Loose(target, ref replay, piece, turn, 1, plain: true);
+                    Reefs.Loose(target, ref replay, piece, turn, 1);
+                    int far = target.Corners;
+                    replay = seed;
+                    Reefs.Loose(target, ref replay, piece, turn, 1, legacy: LegacyRocks(Planet), plain: true);
                     batch.Add(piece, near, far, target.Corners);
                 }
                 batch.Store(target);
@@ -619,7 +654,7 @@ namespace Heliopause
                 foreach (var block in blocks)
                 {
                     if (block.rooted && block.ore is Matter.Iron or Matter.Copper) replacesRock = true;
-                    if (DetailedCopper(block)) loose = true;
+                    if (Chipped(block)) loose = true;
                 }
                 if (replacesRock) StaticFaces(veneer, true);
                 if (loose)
@@ -635,6 +670,7 @@ namespace Heliopause
                 fractures.Clear();
                 veneer.Clear();
                 blocks.Clear();
+                falls?.Clear();
                 footprint.Clear();
             }
 
@@ -954,6 +990,7 @@ namespace Heliopause
                 }
                 cell.clearing = clearing;
                 cell.stonesReady = false;
+                (cell.falls, falls) = (falls, cell.falls);
                 (cell.blocks, blocks) = (blocks, cell.blocks);
                 (cell.footprint, footprint) = (Footprints(), cell.footprint);
                 cell.copper = copper;

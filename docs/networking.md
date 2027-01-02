@@ -148,7 +148,7 @@ decision through reconnect. A process restart loses that receipt.
 
 ## How a session runs
 
-**Door.** A guest sends its build, protocol number, name and secret. The host answers with a pilot number, the clock, the landing sites and 320 ground heights, or with a reason: Build, Protocol, Full, Name, Timeout or Replaced. Full means that the host's line, its time per frame or the ground has no room for one more. See `CrewLimits`. A single slow frame never counts as full, because friends who join together cause a few. The guest refuses ground that differs by more than 1 cm. 320 sockets at most can wait outside. One more displaces the oldest of them and never a member of the crew.
+**Door.** A guest sends its build, protocol number, name and secret. The host answers with a pilot number, the clock, the landing sites and 320 ground heights, or with a reason: Build, Protocol, Full, Name, Timeout or Replaced. Full means that the host's line, its time per frame or the ground has no room for one more. See `CrewLimits`. A single slow frame never counts as full, because friends who join together cause a few. The guest refuses ground that differs by more than 1 cm. The worker holds up to 320 pending sockets until admission or closure. Further callers wait in the TCP listen queue so a new arrival cannot evict a greeting queued for the game. The host requests a backlog of 320. The OS can cap it lower, so callers may still need to redial.
 
 **Pilot number.** Every message calls a pilot by number. It is public and lasts for the session. A connection has its own private number that only `CrewTransport` and the code that calls it can see. The guest makes a secret for each host address and sends it only in the greeting. A returning secret gets its number and pack back, and replaces its old connection at once. On an unencrypted network the host, and anyone recording traffic, can still read that secret.
 
@@ -249,7 +249,7 @@ Build 0529 with hp-5yh65. These are code limits and calculated shares. The colum
 
 | Place and limit | Guest 101 | Guest 301 | What happens at the boundary |
 | --- | --- | --- | --- |
-| CrewTransport pending calls, 64 raised to 320 | Fits a simultaneous wave | Fits | Next caller displaces oldest unadmitted socket. OS backlog may be smaller. Handshake gets 5 s, greeting gets 15 s. After acceptance the host allows 60 s for the guest to load and send cargo and a first pose. |
+| CrewTransport pending calls, 64 raised to 320 | Fits a simultaneous wave | Fits | Next caller waits in the TCP listen queue. OS backlog may be smaller. Handshake gets 5 s, greeting gets 15 s. After acceptance the host allows 60 s for the guest to load and send cargo and a first pose. |
 | CrewLimits upload, default 12,500,000 B/s, floor 12,000 per guest | Needs 1,212,000 total | Needs 3,612,000 total | Below the floor a new call gets Full. Each link tops out at 64,000 B/s. |
 | CrewLimits.Learn and Admits, 4 ms with pilot, 12 ms without | Same threshold | Same threshold | Full at threshold, held seats can resume. At 60 Hz the estimate rises at most 1/120 ms per update. Sustained overload can precede refusal by seconds. |
 | CrewDoor and CrewRoster, 16-bit pilot, deck, party and dock references | Fits | Fits | New identities consume numbers for the session. After 65,535 the welcome cannot encode a new number. Ship type uses a byte independently. |

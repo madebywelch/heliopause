@@ -21,7 +21,7 @@ namespace Heliopause
         sealed class TreeLitter
         {
             public double x,z;
-            public float ground,born;
+            public float ground,born,reach;
             public Scrap[] scraps;
             public int prepared;
         }
@@ -53,9 +53,13 @@ namespace Heliopause
         {
             if(float.IsPositiveInfinity(radius)) { ClearTreeLitter(); return; }
             staleLitter.Clear();
-            double reach=radius+6;
             foreach(var (site,bed) in treeLitter)
-                if((bed.x-x)*(bed.x-x)+(bed.z-z)*(bed.z-z)<reach*reach) staleLitter.Add(site);
+            {
+                // Ground edits publish the larger of their two half extents.
+                double reach=radius+bed.reach;
+                if(Math.Abs(bed.x-x)<=reach && Math.Abs(ImpactField.Wrap(world,bed.z-z))<=reach)
+                    staleLitter.Add(site);
+            }
             foreach(var site in staleLitter) treeLitter.Remove(site);
             litterPending=true;
         }
@@ -82,13 +86,24 @@ namespace Heliopause
                     double tx=i*(double)TreeSide+tree.root.x,tz=j*(double)TreeSide+tree.root.z;
                     if((tx-x)*(tx-x)+(tz-z)*(tz-z)>LitterAhead*LitterAhead) continue;
                     var site=(i*layer.rows+tree.site%layer.rows,j*layer.rows+tree.site/layer.rows);
-                    if(treeLitter.ContainsKey(site)) continue;
+                    if(treeLitter.ContainsKey(site) || Fallen(patch,layer,tree.site)) continue;
                     if(treesLeft==0) { litterPending=true; return; }
                     treesLeft--;
                     treeLitter.Add(site,new TreeLitter { x=tx,z=tz,ground=tree.ground,
-                        scraps=Shed(in tree,tx,tz) });
+                        reach=3.75f*tree.scale+1.75f, scraps=Shed(in tree,tx,tz) });
                 }
             }
+        }
+
+        // The open square can still contain intact turf. Check every quarter
+        // metre survey cell under the handful, including across a square edge.
+        bool DugUnder(double e,double n,float room)
+        {
+            if(!GroundLedger.Opened(world,e,n,room)) return false;
+            for(double x=Math.Floor((e-room)*4);x<=Math.Floor((e+room)*4);x++)
+            for(double z=Math.Floor((n-room)*4);z<=Math.Floor((n+room)*4);z++)
+                if(GroundLedger.Disturbed((x+.5)*.25,(z+.5)*.25)) return true;
+            return false;
         }
 
         // Thickest at the trunk, thinning out to the edge of the crown. A young
@@ -109,14 +124,17 @@ namespace Heliopause
                 float reach=size*(limb?1.3f+1.2f*u:.45f+3.3f*u);
                 var at=new Vector3(reach*Mathf.Cos(angle),0,reach*Mathf.Sin(angle));
                 double e=x+at.x,n=z+at.z;
-                float room=limb?.9f:.6f;
-                if(Scoured(e,n) || !CachedFloor(e,n,out float y,out var normal) || y<.15f || normal.y<.8f || InRiver(e,n,y) ||
-                    OverlapsRock(e,n,.35f) || LandingSite.Clear(world,e,n,room) || Homes.KeepClear(world,e,n,room) ||
+                float scale=(limb?.75f+.35f*k:.7f+.5f*k)*Mathf.Lerp(1,.75f,u);
+                // Include the offset of each twig or blade from the handful's centre.
+                float room=(limb?.9f:1.2f)*scale;
+                if(DugUnder(e,n,room) || Struck(e,n) || !CachedFloor(e,n,out float y,out var normal) || y<.15f || normal.y<.8f ||
+                    InRiver(e,n,y) || OverlapsRock(e,n,.35f) || LandingSite.Clear(world,e,n,room) ||
+                    Homes.Occupied(world,e,n,room) || Homes.KeepClear(world,e,n,room) ||
                     LavaTubes.Around(world,e,n,room+2).active) continue;
                 at.y=y;
                 scrapWork.Add(new Scrap {
                     at=at,turn=Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.AngleAxis(yaw,Vector3.up),
-                    scale=(limb?.75f+.35f*k:.7f+.5f*k)*Mathf.Lerp(1,.75f,u),
+                    scale=scale,
                     mesh=first+(limb?FloraGeometry.LitterForms-1:(int)(pick*(FloraGeometry.LitterForms-1)))
                 });
             }
@@ -155,6 +173,12 @@ namespace Heliopause
             }
             SurveyLitter(east+camera.x,north+camera.z);
             waitingForLitter=litterPending;
+            // LandingSite reserves the starting berth. Later landings can move
+            // over an already prepared bed. Fade under Swift and its folding steps.
+            float clearance=game.Hull==ShipType.Swift && !game.InOrbit
+                ? (game.Hovering?Blend(2,4,game.Local.Clearance):0) : 1;
+            var toe=clearance<1?game.steps.RampTip:Vector3.zero;
+            var half=ShipType.Swift.Size*.5f;
             foreach(var bed in treeLitter.Values)
             {
                 if(bed.prepared<bed.scraps.Length && !PrepareLitter(bed))
@@ -173,7 +197,16 @@ namespace Heliopause
                     // Narrowed by the shader, so it neither pops nor dithers.
                     float weight=arrival*(1-Blend(.6f*LitterRange,LitterRange,(p-camera).magnitude));
                     if(weight<.02f) continue;
-                    litterBatches[scrap.mesh].Add(Matrix4x4.TRS(inv*p,inv*scrap.turn,Vector3.one*scrap.scale),weight,Vector2.zero,Vector4.zero,farParams);
+                    var deck=inv*p;
+                    if(clearance<1)
+                    {
+                        float hull=Mathf.Max(Mathf.Abs(deck.x)-half.x,Mathf.Abs(deck.z)-half.z);
+                        float steps=Mathf.Max(Mathf.Abs(deck.x-toe.x)-.6f,Mathf.Abs(deck.z-toe.z)-.85f);
+                        float gap=Mathf.Min(hull,steps);
+                        weight*=Mathf.Max(clearance,Blend(1.5f,2,gap));
+                        if(weight<.02f) continue;
+                    }
+                    litterBatches[scrap.mesh].Add(Matrix4x4.TRS(deck,inv*scrap.turn,Vector3.one*scrap.scale),weight,Vector2.zero,Vector4.zero,farParams);
                 }
             }
             foreach(var batch in litterBatches) batch?.Flush(farParams);

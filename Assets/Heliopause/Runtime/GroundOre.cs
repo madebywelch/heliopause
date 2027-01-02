@@ -113,7 +113,7 @@ namespace Heliopause
             }
             if(faces.Count==0) return Matter.Air;
             bool cap=GroundBed.Stone(hit.collider);
-            var block=cap?(Matter)Mathf.RoundToInt(hit.textureCoord.y):Matter.Air;
+            var block=cap?(Matter)Mathf.RoundToInt(GroundBed.OreTag(hit).y):Matter.Air;
             if(cap && block<Matter.Quartz) return Matter.Air;
             var inward=(float3)(game.Rotation*-hit.normal);
             probe=point+inward*.055f;

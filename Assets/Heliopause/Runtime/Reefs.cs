@@ -330,9 +330,12 @@ namespace Heliopause
                 Settle(before,after);
             }
 
-            // Replay only the five original cuts at the settled centre. The
-            // private seed never advances the stream used to place another stone.
+            // Loose stones whose visible faces change with distance. Replay their
+            // cuts at the settled centre. The private seed never advances the
+            // stream used to place another stone.
             internal readonly List<(int block, uint seed, Quaternion turn)> copper = new();
+
+            internal static bool Chips(Matter ore,int planet) => ore==Matter.Quartz || ore==Matter.Copper && !LegacyRocks(planet);
 
             internal static void Loose(ShoreBuilder.Geometry mesh, ref uint seed, OreBlock piece, Quaternion turn, float flat, bool legacy = false, bool plain = false)
             {
@@ -358,8 +361,9 @@ namespace Heliopause
                 float offset=legacy?Range(-.05f,.28f):Range(-.08f,.12f);
                 var centre=new Vector3(x,ground+flat*size*offset,z);
                 owner.OreSeat(centre,0,mineral,grade,size);
-                if(!legacy && !taken && mineral==Matter.Copper) copper.Add((owner.blocks.Count-1,state,turn));
-                Loose(owner.fractures,ref state,owner.blocks[^1],turn,flat,legacy:legacy);
+                if(!taken && Chips(mineral,owner.Planet)) copper.Add((owner.blocks.Count-1,state,turn));
+                // Quartz keeps its plain solid on every land. Only the eye sees the chips.
+                Loose(owner.fractures,ref state,owner.blocks[^1],turn,flat,legacy:legacy,plain:mineral==Matter.Quartz);
                 if(size>.2f) owner.footprint.Add(new Vector3(x,size,z));
             }
 

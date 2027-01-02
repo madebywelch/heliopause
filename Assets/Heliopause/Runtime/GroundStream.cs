@@ -51,7 +51,7 @@ namespace Heliopause
         }
 
         internal static bool Iron(RaycastHit hit) => GroundBed.Stone(hit.collider) &&
-            (Matter)Mathf.RoundToInt(hit.textureCoord.y)==Matter.Iron;
+            (Matter)Mathf.RoundToInt(GroundBed.OreTag(hit).y)==Matter.Iron;
 
         readonly Expedition game;
         readonly GroundStream own;      // Null for the own one

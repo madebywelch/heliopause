@@ -519,13 +519,13 @@ def leg_fittings(nm, P, B, Q, m, d, tops):
     if kit.SLACK[0] > .003: return
     side = d.cross(Z).normalized(); up = side.cross((B - P).normalized()); arm, bar = Bit("Legs", .002, 1, "Leg " + nm), Bit("Legs", .002, 1, "Strut " + nm); g, ft = Bit("Legs", 0), Bit("Legs", 0, 1, "Foot " + nm)
     at = lambda t, e, k: P.lerp(B, t) + side * e * ((.150 - .050 * t) / 2 * .94 - .001) + up * k * (.185 - .065 * t) * .27
-    for t0, t1 in ((.15, .46), (.58, .72)):                           # each face of the forging is a pocket between raised flanges
-        for e in (1, -1):
-            for k in (1, -1): arm.beam(at(t0, e, k), at(t1, e, k), .014, .014, "teal2", up)
-            for t in (t0, t1): arm.beam(at(t, e, -1), at(t, e, 1), .014, .014, "teal2", side)
+    for e in (1, -1):                                                 # each face of the lower arm is a pocket between raised flanges
+        for k in (1, -1): arm.beam(at(.82, e, k), at(.93, e, k), .014, .014, "teal2", up)
+        for t in (.82, .93): arm.beam(at(t, e, -1), at(t, e, 1), .014, .014, "teal2", side)
     ax = (m - Q).normalized(); a, c = Q + ax * .095, m - ax * .045          # a rigid pipe from the port under the bracket to the gland, held by two bands
-    bar.tube([a + side * .040, a + side * .064, c + side * .064, c + side * .040], .008, "bright", 12, 0)
-    for o in (a, c): bar.cyl(o - ax * .014, o + ax * .014, .060, "dark2", 28); bar.cyl(o + side * .054, o + side * .076, .013, "bright", 6)
+    v = ax.cross(side); v = v if v.dot(B - P) < 0 else -v          # on the face toward the arm, out of the gaps of the fork
+    bar.tube([a + v * .028, a + v * .046, c + v * .046, c + v * .028], .007, "bright", 12, 0)
+    for o in (a, c): bar.cyl(o - ax * .014, o + ax * .014, .041, "dark2", 28); bar.cyl(o + v * .038, o + v * .056, .011, "bright", 6)
     for q, top, u, v in ((P, tops[0], .122, .094), (Q, tops[1], .062, .062)):
         for i in (u, -u):
             for j in (v, -v): o = V((q.x, q.y, top)) + d * i + side * j; g.cyl(o - Z * .009, o - Z * .021, .012 if q is P else .009, "bright", 6)

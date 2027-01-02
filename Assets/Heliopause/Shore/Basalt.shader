@@ -54,10 +54,10 @@ Shader "Heliopause/Wet Basalt"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection, _LightPosition;
 
-            float4 Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR, float4 ground : TEXCOORD2, float4 broken : TEXCOORD3) : SV_POSITION
+            float4 Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR, float4 ore : TEXCOORD0, float4 ground : TEXCOORD2, float4 broken : TEXCOORD3) : SV_POSITION
             {
                 float lag = Dug(ground) ? 0 : GroundLag(broken.w);
-                position.y += broken.z*lag;
+                position.y += broken.z*lag + RockLift(ore);
                 normal -= float3(broken.x,0,broken.y)*(lag*normal.y);
                 float3 p = ContactSurface(position.xyz,weather,ground);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
@@ -98,11 +98,11 @@ Shader "Heliopause/Wet Basalt"
                 float2 depth : TEXCOORD3; // below the untouched surface, dug
             };
 
-            Vertex Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR, float4 ground : TEXCOORD2, float4 broken : TEXCOORD3)
+            Vertex Vert(float4 position : POSITION, float3 normal : NORMAL, float4 weather : COLOR, float4 ore : TEXCOORD0, float4 ground : TEXCOORD2, float4 broken : TEXCOORD3)
             {
                 Vertex o;
                 float lag = Dug(ground) ? 0 : GroundLag(broken.w);
-                position.y += broken.z*lag;
+                position.y += broken.z*lag + RockLift(ore);
                 o.pos = ContactSurface(position.xyz,weather,ground);
                 o.depth = float2(CutDepth(ground),Dug(ground));
                 o.positionCS = TransformWorldToHClip(o.pos);

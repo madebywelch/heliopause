@@ -50,6 +50,7 @@ public static partial class ShoreBuilder
                 corners[i] = new Corner { point = vertices[i], weather = weather[i], tag = tags[i] };
                 low = Vector3.Min(low, vertices[i]);
                 high = Vector3.Max(high, vertices[i]);
+                if (tags[i].x < -1) high.y = Max(high.y, vertices[i].y - tags[i].z);
             }
             for (int i = 0; i < indices.Count; i += 3)
             {
@@ -118,6 +119,13 @@ public static partial class ShoreBuilder
             for (int i = first; i < limit; i++) indices.Add(source.indices[i] + offset);
         }
 
+        // Plain basalt has no grade or band direction. Keep the material
+        // number zero for aim and collision. See RockLift in ContactSurface.
+        internal void Falling(int from, int to, float since, float lift, float speed)
+        {
+            for (int i = from; i < to; i++) tags[i] = new Vector4(-2 - since, 0, -lift, -speed);
+        }
+
         // Carry a piece along with the ground, or fold it up below.
         public void Move(int from, int to, float shift, bool gone)
         {
@@ -153,6 +161,7 @@ public static partial class ShoreBuilder
             float shade, float grade, int ore, Vector3 across, Geometry skin, float swell = .085f, bool rooted = false, bool thumbed = false, bool loose = false, bool plain = false)
         {
             bool rubble = loose && ore == (int)Heliopause.Matter.Copper;
+            bool chipped = loose && !plain && ore is (int)Heliopause.Matter.Copper or (int)Heliopause.Matter.Quartz;
             Extra = 0;
             float Lean(ref uint s, float most) => most * (2 * Heliopause.Strata.Draw(ref s) - 1);
             float x1 = Lean(ref state, .42f), z1 = Lean(ref state, .42f), taper = .05f + .38f * Heliopause.Strata.Draw(ref state), skew = Lean(ref state, .3f);
@@ -208,7 +217,7 @@ public static partial class ShoreBuilder
                 Cut(n, support * (1 - wear * (.55f + .45f * Heliopause.Strata.Draw(ref state))));
             }
 
-            if (rubble && !plain)
+            if (chipped)
             {
                 // Five cuts leave most of the joint block. Strike a ring of leaning
                 // flakes off it, so that no side and no long edge of it survives.
@@ -245,7 +254,7 @@ public static partial class ShoreBuilder
                     // Dust and shadow gather at the foot of a block.
                     // Wear down projecting corners of loose stones without extra
                     // cuts, which would spend the tile budget on fewer stones.
-                    var q = loose && (!rubble || plain) ? p / Max(1, .85f * p.magnitude) : p;
+                    var q = loose && !chipped ? p / Max(1, .85f * p.magnitude) : p;
                     Add(centre + a * q.x + b * q.y + c * q.z, shade * (.80f + .20f * p.y), 0);
                     sum += vertices[^1];
                     tags[^1] = tag;

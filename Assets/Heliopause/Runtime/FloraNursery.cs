@@ -10,7 +10,12 @@ namespace Heliopause
     // kind, and wait unseen until its meshes are here.
     public sealed partial class FloraField
     {
-        readonly Task<FloraGeometry>[] seedlings=new Task<FloraGeometry>[(LineCount+LinesPerSpecies)*3];
+        enum Part { Plant, Trunk, LogCollider, StumpCollider, Log, Stump }
+        const int Trunks=LineCount*3, LogColliders=Trunks+LinesPerSpecies;
+        const int StumpColliders=LogColliders+LinesPerSpecies, Cuts=StumpColliders+LinesPerSpecies;
+        const int CutPieces=2+2*3; // Two colliders and three detail levels for each part.
+        readonly Task<FloraGeometry>[] seedlings=new Task<FloraGeometry>[Cuts+2*TreeSlots];
+        readonly bool[] cutsReady=new bool[LinesPerSpecies];
         int waiting;
         bool waitingForHunts;
 
@@ -31,35 +36,76 @@ namespace Heliopause
                     var batch=batches[line*3+lod];
                     if(!batch.mesh)
                     {
-                        if(line<LineCount) batch.mesh=Pick(line*3+lod,lines[line],lod,false,until);
+                        if(line<LineCount) batch.mesh=Pick(line*3+lod,lines[line],lod,Part.Plant,until);
                         else if(Time.realtimeSinceStartupAsDouble<until) batch.mesh=Build(line,lod);
                         if(batch.mesh) batch.mesh.UploadMeshData(false);
                     }
                     if(batch.mesh) ready++; else waiting++;
                 }
                 if(line>=stems.Length) continue;
-                if(!stems[line]) stems[line]=Pick((LineCount+line)*3,lines[line],0,true,until);
+                if(!stems[line]) stems[line]=Pick(Trunks+line,lines[line],0,Part.Trunk,until);
                 if(stems[line]) ready++; else waiting++;
+                if(world==0)
+                {
+                    int pieces=cutsReady[line] ? CutPieces : RaiseCuts(line,until);
+                    cutsReady[line]=pieces==CutPieces;
+                    ready+=pieces;
+                    waiting+=CutPieces-pieces;
+                }
             }
             int planted=0, bare=0;
             foreach(var layer in layers) { planted+=layer.settled; bare+=layer.bare; }
             Raised=(ready+planted,ready+waiting+planted+bare);
         }
 
+        // Prepare both faces at every detail level before the first fall.
+        // A saved or replicated fall can need them as soon as the patch opens.
+        int RaiseCuts(int line,double until)
+        {
+            if(!willowLogs[line])
+                willowLogs[line]=Pick(LogColliders+line,lines[line],0,Part.LogCollider,until);
+            if(!willowStumps[line])
+                willowStumps[line]=Pick(StumpColliders+line,lines[line],0,Part.StumpCollider,until);
+            int ready=(willowLogs[line] ? 1 : 0)+(willowStumps[line] ? 1 : 0);
+            for(int offset=0;offset<=TreeSlots;offset+=TreeSlots)
+            for(int lod=0;lod<3;lod++)
+            {
+                int slot=offset+line*3+lod;
+                var batch=CutBatch(slot);
+                if(!batch.mesh)
+                {
+                    batch.mesh=Pick(Cuts+slot,lines[line],lod,offset==0 ? Part.Log : Part.Stump,until);
+                    if(batch.mesh) batch.mesh.UploadMeshData(false);
+                }
+                if(batch.mesh) ready++;
+            }
+            return ready;
+        }
+
         bool Equipped(Patch patch)
         {
             foreach(ref readonly var plant in patch.plants[..patch.count])
+            {
+                if(world==0 && plant.Model<LinesPerSpecies && !cutsReady[plant.Model]) return false;
                 for(int lod=0;lod<3;lod++)
                     if(!batches[plant.Model*3+lod].mesh) return false;
+            }
             return true;
         }
 
-        Mesh Pick(int slot,FloraLineage lineage,int lod,bool trunk,double until)
+        Mesh Pick(int slot,FloraLineage lineage,int lod,Part part,double until)
         {
             var task=seedlings[slot];
             if(task==null)
             {
-                seedlings[slot]=Task.Run(()=>trunk ? FloraGeometry.GrowTrunk(lineage) : FloraGeometry.Grow(lineage,lod));
+                seedlings[slot]=Task.Run(()=>part switch
+                {
+                    Part.Trunk => FloraGeometry.GrowTrunk(lineage),
+                    Part.LogCollider => FloraGeometry.WillowLogCollider(lineage),
+                    Part.StumpCollider => FloraGeometry.WillowStump(lineage),
+                    Part.Log or Part.Stump => FloraGeometry.CutWillow(lineage,lod,part==Part.Stump),
+                    _ => FloraGeometry.Grow(lineage,lod)
+                });
                 return null;
             }
             if(!task.IsCompleted || Time.realtimeSinceStartupAsDouble>=until) return null;

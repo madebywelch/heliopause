@@ -153,10 +153,10 @@
                 o.cover = poured ? half4(0,0,0,1) : cover;
                 o.ground = ground;
                 // Dug ground has no ore channel and would get another one in its place.
-                o.ore = Dug(ground) ? 0 : ore;
+                o.ore = Dug(ground) || ore.x < -1 ? 0 : ore;
                 o.near = 0;
                 float lag = Dug(ground) ? 0 : GroundLag(broken.w);
-                position.y += broken.z*lag;
+                position.y += broken.z*lag + RockLift(ore);
                 o.pos = ContactVertex(position.xyz,weather,ground);
                 float3 world = o.pos.xyz;
                 o.positionCS = TransformWorldToHClip(world);
@@ -197,7 +197,10 @@
                 float dist = distance(_WorldSpaceCameraPos, p);
                 float2 broken = Broken(i.ground,i.weather);
                 // Cut faces carry their own soil and rock. No grass grows there.
-                float cutShare = CutShare(i.ground);
+                float3 local = TransformWorldToObject(p);
+                float2 seaUV = TransformWorldToObjectDir(p,false).xz;
+                float2 fixedXZ = seaUV+_WaveOffset.zw;
+                float cutShare = CutRim(i.ground,float3(fixedXZ.x,local.y,fixedXZ.y));
                 float3 face = TransformWorldToObjectDir(normalize(cross(ddy(p),ddx(p))));
                 // Blend the maps by the round normal. By the flat faces of a cut
                 // they would change at every edge of the mesh.
@@ -207,8 +210,6 @@
                 w *= w;
                 w /= dot(w, float3(1,1,1));
 
-                float3 local = TransformWorldToObject(p);
-                float2 seaUV = TransformWorldToObjectDir(p,false).xz;
                 float island = step(.5,i.weather.b);
                 float cliff = 1-smoothstep(.52,.87,n.y);
                 // The floating origin moves. Neighbouring cells sample one continuous
@@ -217,7 +218,7 @@
                 {
                     ClipContact(seaUV,local.y+CutDepth(i.ground),dist,broken.y);
                     ClipHull(p);
-                    local.xz = seaUV + _WaveOffset.zw;
+                    local.xz = fixedXZ;
                 }
                 else
                 {

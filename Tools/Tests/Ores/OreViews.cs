@@ -326,7 +326,7 @@ namespace Heliopause
                         var from=new Vector3(a,-1,b);
                         if(!Physics.Raycast(game.damage.transform.TransformPoint(from),Vector3.down,out var hit,30) || hit.collider.name!="Fractured basalt") continue;
                         under++;
-                        if(hit.textureCoord.y<3.5f) country++;
+                        if(GroundBed.OreTag(hit).y<3.5f) country++;
                         var p=game.Rotation*hit.point;
                         OceanWorld.TryFloor(x+p.x,z+p.z,out float floor);
                         tall=Mathf.Max(tall,p.y+game.Local.Position.y-floor);
@@ -366,7 +366,7 @@ namespace Heliopause
             {
                 float a=i*2.39996f, r=(back>4?.42f:.17f)*Mathf.Sqrt(i);
                 var from=heart+new Vector3(Mathf.Cos(a)*r,.6f,Mathf.Sin(a)*r)+toward*5;
-                if(!Physics.Raycast(from,-toward,out var hit,9) || hit.collider.name!="Fractured basalt" || hit.textureCoord.y<3.5f) continue;
+                if(!Physics.Raycast(from,-toward,out var hit,9) || hit.collider.name!="Fractured basalt" || GroundBed.OreTag(hit).y<3.5f) continue;
                 float score=r-2*Vector3.Dot(hit.normal,toward)-1.5f*Mathf.Min(1,hit.point.y-Ground(hit.point+Vector3.up*.01f-toward*.0f).y+.5f);
                 if(score>=nearest) continue;
                 nearest=score;

@@ -350,6 +350,7 @@ namespace Heliopause
 
         internal void Restore(JourneyRecord state)
         {
+            ClearTreeLitter();
             RestoreDamage(state.PlantDamage);
             spentBanks.Clear();
             foreach(long donor in state.SpentThimbleBanks??Array.Empty<long>())

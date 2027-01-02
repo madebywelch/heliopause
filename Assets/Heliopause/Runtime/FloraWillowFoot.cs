@@ -30,12 +30,12 @@ namespace Heliopause
         const float CutT = 12f/63;
         enum WillowPart { Whole, Stump, Log }
 
-        internal static Mesh CutWillow(FloraLineage line, int lod, bool stump)
+        internal static FloraGeometry CutWillow(FloraLineage line, int lod, bool stump)
         {
             var tree = new FloraGeometry(line,lod) { name = stump ? "Willow stump" : "Willow log" };
             tree.Tree(stump ? WillowPart.Stump : WillowPart.Log);
             if (!stump) tree.Canopy(tree.Pick(100,145,190)*.01f);
-            return tree.Finish();
+            return tree;
         }
 
         // The listener takes bounds from the same rings without making a Unity mesh.
@@ -47,11 +47,11 @@ namespace Heliopause
             return tree;
         }
 
-        internal static Mesh WillowLogCollider(FloraLineage line)
+        internal static FloraGeometry WillowLogCollider(FloraLineage line)
         {
             var tree = new FloraGeometry(line,0,collision:true) { name = "Willow log collider" };
             tree.WillowBole(20,21,WillowPart.Log);
-            return tree.Finish();
+            return tree;
         }
 
         // The stem of Core with the same centreline and rings, more of them at the

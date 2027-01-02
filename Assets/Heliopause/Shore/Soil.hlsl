@@ -97,7 +97,7 @@ float2 CellKey(float3 cell)
 // every stone, since none strays further than .87 from the middle of its own.
 struct Buried
 {
-    float3 lift;    // Out of the middle of the stone, steeper towards its rim
+    float3 lift;    // Out of the broken face of the stone
     float3 tone;
     float stone;
     float shade;    // Soil in the shelter of a stone
@@ -118,29 +118,36 @@ void BuriedStones(inout Buried o, float3 at, float spacing, float cover, float f
         if (h.w>cover) continue;
         float4 k = Scatter(key+71.7);
         float3 d = p-cell-.5-.5*(h.xyz-.5);
-        float radius = lerp(.20,.62,k.x*k.x)*smoothstep(0,.35,1-h.w/cover);
-        // Flattened along one axis and worn off on two sides.
+        // Few large ones among many small.
+        float radius = max(.001,lerp(.16,.62,k.x*k.x*k.x)*smoothstep(0,.35,1-h.w/cover));
+        // The corners are worn to a ball of 1/.85 radii. The shadow ends at
+        // 1.35 radii, plus the grain of the soil.
+        float reach = 1.75*radius;
+        if (dot(d,d)>reach*reach) continue;
+        // Three pairs of broken faces, askew, so the wall cuts out uneven corners.
         float3 axis = normalize(k.yzw-.498), worn = normalize(h.yzx-.497);
-        d += axis*(dot(d,axis)*(.25+.6*h.x));
-        float size = length(d), flank = dot(d,worn);
+        float3 flank = float3(dot(d,axis)*(1.15+.7*h.x),dot(d,worn),dot(d,cross(axis,worn))*(.9+.4*k.y));
+        float3 off = abs(flank);
+        float size = length(d), block = max(off.x,max(off.y,off.z));
         // The rim is as sharp and as rough on a boulder as on a pebble.
-        float metres = max(.001,radius*spacing), rough = soil*min(1,.05/metres);
-        float rim = clamp((.005+1.5*footprint)/metres,.02,.16);
-        float r = max(size,1.32*abs(flank))/max(.001,radius)+.16*rough;
+        float metres = radius*spacing, rough = soil*min(1,.05/metres);
+        float r = max(.85*size,block)/radius+.24*rough;
         if (r>=1.35) continue;
         float3 away = d/max(1e-4,size);
         if (r<nearest)
         {
             nearest = r;
-            float body = seen*(1-smoothstep(1-rim,1,r+.22*rough));
-            away = normalize(lerp(away,worn*sign(flank),.6*smoothstep(.9,1.05,1.32*abs(flank)/max(1e-4,size))));
-            float dome = sqrt(saturate(1-.9*r*r));
-            o.lift = lerp(o.lift,away*(r/max(.4,dome)),body);
-            float3 mineral = lerp(float3(.66,.68,.72),float3(1.24,1.15,1.02),k.z);
-            o.tone = lerp(o.tone,mineral*(.66+.56*k.y)*(.62+.38*dome)*(1+.22*r*away.y),body);
+            float rim = clamp((.005+1.5*footprint)/metres,.02,.16);
+            float3 face = off.x>=block ? axis*sign(flank.x) : off.y>=block ? worn*sign(flank.y) : away;
+            // Soil lies on what looks up and creeps over the rim.
+            float body = seen*(1-smoothstep(1-rim,1,r+.30*rough))*(1-.7*smoothstep(.35,.85,away.y*r+.9*soil));
+            o.lift = lerp(o.lift,lerp(away*r,face,.7),body);
+            float3 mineral = lerp(float3(.62,.66,.72),float3(1.34,1.14,.90),k.z);
+            o.tone = lerp(o.tone,mineral*(.42+.95*k.w*k.w)*(1+.20*face.y),body);
             o.stone = lerp(o.stone,1,body);
         }
-        o.shade *= 1-.34*seen*smoothstep(1.35,.95,r)*saturate(.35-.65*away.y);
+        // A dark line where the stone hangs over the soil below it.
+        o.shade *= 1-.55*seen*smoothstep(1.35,1,r)*saturate(.30-.70*away.y);
     }
 }
 
