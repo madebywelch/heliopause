@@ -6,10 +6,19 @@ namespace Heliopause
     {
         bool awaitingPoint;
 
-        string PointNotice(Quest quest)
+        void DrawExperience()
         {
-            if(game.FreePoints<=0 || quest is not (Quest.Iron or Quest.Steel)) return "";
-            return game.FreePoints==1?"1 point":$"{game.FreePoints} points";
+            if(game.ExperienceLeft<=0 || game.Exterior || game.Pack.Open || TitleView.Covers) return;
+            if(Event.current.type==EventType.Repaint) game.PaintedExperience();
+            float y=questCard.width>0?questCard.yMax+6:HelmGauge?137:36;
+            var line=new Rect(36,y,342,game.LevelUp?76:42);
+            KitCard(line,game.LevelUp?Brass:Lip);
+            if(game.LevelUp)
+            {
+                Text(52,y+3,$"Level {game.Attributes.Level}    +1 point in Attributes",21,Brass,310);
+                y+=32;
+            }
+            Text(52,y+6,game.ExperienceLine,16,Ivory,310);
         }
 
         void AttributeReply() => awaitingPoint=false;
@@ -40,14 +49,20 @@ namespace Heliopause
         {
             int free=game.FreePoints;
             Text(648,84,free==1?"1 free point":$"{free} free points",21,free>0?Brass:Ivory,200);
-            Plain(856,89,awaitingPoint?"Waiting for host":free>0?"Spending is permanent":"First iron and First steel earn points",
-                15,SteelText,346,TextAnchor.MiddleRight);
+            var pilot=game.Attributes;
+            int floor=Rewards.Threshold(pilot.Level), next=Rewards.Threshold(pilot.Level+1);
+            bool full=pilot.Level==5*PilotProgress.Max;
+            string level=full?$"Level {pilot.Level}":$"Level {pilot.Level}    {pilot.XP-floor} / {next-floor} XP";
+            Plain(856,86,awaitingPoint?"Waiting for host":level,16,Ivory,346,TextAnchor.MiddleRight);
+            Fill(648,120,554,4,Lip);
+            Fill(648,120,full?554:554f*(pilot.XP-floor)/(next-floor),4,Brass);
+
             ExplainedAttribute=null;
 
             void Row(PilotAttribute a,string benefit,string unit,float factor=1)
             {
                 int points=game.Rank(a);
-                bool spend=free>0 && points<2 && !awaitingPoint && kit.Dragging<0;
+                bool spend=free>0 && points<PilotProgress.Max && !awaitingPoint && kit.Dragging<0;
                 var row=AttributeLine(a);
                 var add=PointButton(a);
                 bool over=kit.Dragging<0 && game.Hands.On(row);
@@ -63,12 +78,13 @@ namespace Heliopause
                 if(over)
                 {
                     ExplainedAttribute=a;
-                    string Value(bool next) => $"{game.AttributeValue(a,next)*factor:0.#}"+unit;
+                    string Value(bool next) => $"{game.AttributeValue(a,next)*factor:0.##}"+unit;
                     KitCard(new Rect(648,340,554,116),Lip);
-                    Text(666,351,a.ToString(),18,Ivory,510);
+                    Text(666,351,a.ToString(),18,Ivory,250);
+                    if(spend) Plain(928,351,"Spending is permanent",15,SteelText,250,TextAnchor.MiddleRight);
                     Text(666,382,benefit,16,SteelText,510);
                     Text(666,414,"Now   "+Value(false),16,Ivory,235);
-                    Text(928,414,points<2?"Next   "+Value(true):"Maximum",16,water,250);
+                    Text(928,414,points<PilotProgress.Max?"Next   "+Value(true):"Maximum",16,water,250);
                 }
                 if(!spend) return;
                 string key=game.Hands.OnPad && game.Hands.On(add)?Hands.Sign(game.Settings.Physical(Ctx.Pack,Btn.Cross))+"  ":"";

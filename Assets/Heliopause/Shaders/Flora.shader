@@ -71,10 +71,12 @@ Shader "Heliopause/Flora"
         float4 _FloraFlights[4];
         float4 _OilSeep;
 
-        float OilDamage(float3 root)
+        float OilDamage(float3 root, float hue)
         {
             float2 at = float2(dot(root,_FloraEast.xyz),dot(root,_FloraNorth.xyz));
-            return _OilSeep.w*(1-smoothstep(3.2,4.9,length(at-_OilSeep.xy)));
+            // The same two stable bands that vary leaf colour break up the
+            // fringe by up to 32 cm without another noise sample.
+            return saturate((5.95-length(at-_OilSeep.xy)+1.8*hue)*.4);
         }
         float4 _FloraSoleL, _FloraSoleR, _FloraKneeL, _FloraKneeR;
         float4 _FloraSweepL, _FloraSweepR, _FloraToeL, _FloraToeR;
@@ -961,8 +963,9 @@ Shader "Heliopause/Flora"
             return true;
         }
 
-        float3 Bend(Bud v, Harm harm, out float fade, out float hue, out float3 tilt, out int spoil)
+        float3 Bend(Bud v, Harm harm, out float fade, out float hue, out float oil, out float3 tilt, out int spoil)
         {
+            oil = 0;
             float3 root = TransformObjectToWorld(float3(0,0,0));
             float3 p = TransformObjectToWorld(v.pos);
             float2 ground = float2(dot(root,_FloraEast.xyz) + _FloraEast.w,
@@ -1066,7 +1069,10 @@ Shader "Heliopause/Flora"
             }
             // The dry apron stays barren even after the well runs dry.
             if (_OilSeep.w>0 && tree==0)
-                p = lerp(p,root,smoothstep(.45,.98,OilDamage(root)));
+            {
+                oil = OilDamage(root,hue);
+                p = lerp(p,root,smoothstep(0,1,oil));
+            }
             return p;
         }
 
@@ -1282,9 +1288,9 @@ Shader "Heliopause/Flora"
                 Harm harm;
                 o.condition = Unfurl(v,harm);
                 bool thin = Thin(v);
-                float hue;
+                float hue, oil;
                 float3 tilt;
-                o.p = Bend(v,harm,o.uv.z,hue,tilt,o.spoil);
+                o.p = Bend(v,harm,o.uv.z,hue,oil,tilt,o.spoil);
                 if (thin) o.uv.z = 1;
                 o.normal = BentNormal(v.normal,tilt);
                 o.uv.xy = v.blade.xy;
@@ -1301,7 +1307,11 @@ Shader "Heliopause/Flora"
                 o.seed = hue*23.87+v.joint.z*3.73;
                 o.tint = half4(SRGBToLinear(v.color.rgb),v.color.a);
                 if (_OilSeep.w>0)
-                    o.tint.rgb = lerp(o.tint.rgb,half3(.14,.066,.021),saturate(2.5*OilDamage(TransformObjectToWorld(float3(0,0,0)))));
+                {
+                    // Yellowing leaves give way to dull, dry stubble.
+                    half3 straw = lerp(half3(.30,.245,.056),half3(.115,.084,.043),oil);
+                    o.tint.rgb = lerp(o.tint.rgb,straw,saturate(1.65*oil));
+                }
                 // Each root's yaw is a fixed random pair. Neighbours differ in
                 // vigour and in how much they lean towards yellow.
                 float3 face = TransformObjectToWorldDir(float3(1,0,0));
@@ -1724,10 +1734,10 @@ Shader "Heliopause/Flora"
             Unfurl(v,harm);
             bool thin = Thin(v);
             Depth o;
-            float hue;
+            float hue, oil;
             float3 tilt;
             o.uv = float4(v.blade.xy,0,v.color.a);
-            o.p = Bend(v,harm,o.uv.z,hue,tilt,o.spoil);
+            o.p = Bend(v,harm,o.uv.z,hue,oil,tilt,o.spoil);
             if (thin) o.uv.z = 1;
             o.blade = v.crown.w;
             o.positionCS = TransformWorldToHClip(o.p);
@@ -1757,10 +1767,10 @@ Shader "Heliopause/Flora"
                 Unfurl(v,harm);
                 bool thin = Thin(v);
                 Depth o;
-                float hue;
+                float hue, oil;
                 float3 tilt;
                 o.uv = float4(v.blade.xy,0,v.color.a);
-                float3 p = Bend(v,harm,o.uv.z,hue,tilt,o.spoil);
+                float3 p = Bend(v,harm,o.uv.z,hue,oil,tilt,o.spoil);
                 if (thin) o.uv.z = 1;
                 o.blade = v.crown.w;
                 o.p = p;

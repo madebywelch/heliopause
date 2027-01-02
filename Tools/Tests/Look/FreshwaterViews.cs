@@ -83,9 +83,30 @@ namespace Heliopause
                 float d=2*v-1;
                 float drop=Max(0,-d), run=Max(0,d);
                 float y=cap-9*drop*drop-1.6f*run*run;
-                float z=rim-2.8f*drop+5*run;
+                float z=rim-1.28f*drop+5*run;
                 return (new Vector3(x,y,z),Vector4.zero);
             });
+
+            // Two resistant beds project downstream. Each catches the prior
+            // jet partway back from its rim, leaving room for the water to fan out.
+            const float pitch=2.05f;
+            const float flight=Freshwater.ThrowDistance-2*pitch;
+            float Height(int step)=>7-step*(7f/3);
+            float Width(int step)=>halfSpill+step*1.15f;
+            float Rim(int step,float x)=>Lip(x)-pitch*step;
+            for(int step=1;step<=2;step++)
+            {
+                rock.Grid(128,32,(u,v)=>{
+                    float x=16*u-8;
+                    float edge=SmoothStep(0,1,(Abs(x)-Width(step)+.3f)/1.25f);
+                    float split=.12f*Sin(4*x+step)+.06f*Cos(11*x);
+                    float face=Max(0,1-2*v);
+                    float back=Max(0,2*v-1);
+                    float y=Height(step)-.32f+split+edge*(.62f+.31f*Sin(3*x))-4*face;
+                    float z=Rim(step,x)+split+.14f*Sin(5*x+v*9)-.16f*face+2.65f*back;
+                    return (new Vector3(x,y,z),Vector4.zero);
+                });
+            }
 
             // Use the same metre-scale triplanar stone and worn edges as CragField.
             var style=new MaterialPropertyBlock();
@@ -136,15 +157,15 @@ namespace Heliopause
             }
             for(int side=-1;side<=1;side+=2)
             {
-                Shoulder(side,side<0?0:1,2.75f,-1,-3,side<0?10.6f:9.5f,11);
+                Shoulder(side,side<0?0:1,3.65f,0,-3,side<0?10.6f:9.5f,11);
                 Shoulder(side,side<0?3:4,8,-2,-3,8.6f,10);
-                Shoulder(side,CragShapes.FirstBlock+rng.Next(CragShapes.Blocks),2.78f,-3,-2,4.9f,5);
-                Shoulder(side,CragShapes.FirstBlock+rng.Next(CragShapes.Blocks),2.19f,-.8f,3.5f,8.3f,4.7f);
+                Shoulder(side,CragShapes.FirstBlock+rng.Next(CragShapes.Blocks),4.9f,-4,-2,4.9f,5);
+                Shoulder(side,CragShapes.FirstBlock+rng.Next(CragShapes.Blocks),2.53f,.35f,3.5f,8.3f,4.7f);
                 Boulder(side*3.55f,2,1.65f,.3f);
                 for(int i=0;i<38;i++)
                 {
                     float z=-4-Unit()*20;
-                    Boulder(side*(4+Unit()*10),z,.26f+1.9f*Unit(),0);
+                    Boulder(side*((z>-8?5.6f:4)+Unit()*10),z,.26f+1.9f*Unit(),0);
                 }
                 for(int i=0;i<26;i++)
                 {
@@ -174,22 +195,42 @@ namespace Heliopause
             Sheet(false);
             Sheet(true);
             water.Publish(root,"Stream and pool",3000);
-            fall.Grid(96,64,(u,v)=>{
-                float across=2*u-1;
-                float start=across*halfSpill;
-                float x=start+v*(.48f*across+.035f*Sin(53*u));
-                float z=Lip(start)-Freshwater.ThrowDistance*v+v*.10f*Sin(33*u);
-                return (new Vector3(x,7-7.4f*v*v,z),new Vector4(1,.54f,across,v));
-            });
-            fall.Publish(root,"Free jet",3001);
-            for(int i=0;i<640;i++)
+            for(int step=0;step<3;step++)
             {
-                var p=new Vector3(5*Unit()-2.5f,.04f,-6.2f-Unit());
-                float phase=Unit();
-                spray.Grid(1,1,(u,v)=>(p,new Vector4(i<48?4:3,phase,2*u-1,2*v-1)));
+                float top=Height(step), bottom=Height(step+1);
+                float width=Width(step), landing=width+.35f;
+                fall.Grid(96,28,(u,v)=>{
+                    float across=2*u-1;
+                    float x=across*Lerp(width,landing,v);
+                    float z=Rim(step,x)-flight*v+.07f*Sin(41*u)*v*(1-v);
+                    float y=Lerp(top,bottom,v*v);
+                    return (new Vector3(x,y,z),new Vector4(1,.54f,across,v));
+                });
+                if(step<2)
+                {
+                    fall.Grid(96,12,(u,v)=>{
+                        float across=2*u-1;
+                        float x=across*Lerp(landing,Width(step+1),v);
+                        float z=Rim(step,x)-Lerp(flight,pitch,v);
+                        float y=bottom+.09f*Sin(PI*v)*(1+.4f*Sin(33*u));
+                        return (new Vector3(x,y,z),new Vector4(2,.32f,across,(v-1)*.32f));
+                    });
+                }
+                int count=step==2?320:160;
+                for(int i=0;i<count;i++)
+                {
+                    float x=(2*Unit()-1)*landing;
+                    var p=new Vector3(x,bottom+.04f,Rim(step,x)-flight-.25f*Unit());
+                    float phase=Unit();
+                    spray.Grid(1,1,(u,v)=>(p,new Vector4(i<count/12?4:3,phase,2*u-1,2*v-1)));
+                }
             }
+            fall.Publish(root,"Staircase falls",3001);
             spray.Publish(root,"Mist and spray",3002);
         }
+
+        [LookView("staircase-falls")]
+        static IEnumerator StaircaseFalls(Vector3 spot,Vector3 light) => FreshwaterSquare(false,poolOnly:true);
 
         [LookView("freshwater")]
         static IEnumerator FreshwaterView(Vector3 spot,Vector3 light) => FreshwaterSquare(false);
@@ -380,7 +421,7 @@ namespace Heliopause
             Debug.Log($"LOOK fall air Low {Screen.width}x{Screen.height} GPU median {Median(1):F3} ms without {Median(0):F3} ms n={samples[1].Count}");
         }
 
-        static IEnumerator FreshwaterSquare(bool timing,bool soundOnly=false,bool fallAir=false,bool live=false)
+        static IEnumerator FreshwaterSquare(bool timing,bool soundOnly=false,bool fallAir=false,bool live=false,bool poolOnly=false)
         {
             if(ReliefMap.Revision!=3) throw new InvalidOperationException("Freshwater preview requires land 3");
             using var shapes=new CragShapes();
@@ -429,6 +470,11 @@ namespace Heliopause
                 if(live) { yield return ReachLanding(root.transform); yield break; }
                 var eye=P(-5,1.65f,-21);
                 var aim=P(0,3,-3);
+                if(poolOnly)
+                {
+                    yield return Still("staircase-falls",eye,aim,up,43);
+                    yield break;
+                }
                 if(fallAir)
                 {
                     game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye,up));

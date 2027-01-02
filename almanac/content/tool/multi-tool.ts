@@ -23,7 +23,7 @@ export default {
   since: "0279",
   // Runtime/Hands.cs (CanResume), GroundHand.cs (lastChip), HomeBoard.cs (HoldBar).
   // Runtime/HandsTools.cs (Function), Items.cs.
-  changed: "0536",
+  changed: "0547",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary: "The claw digs, scans and magnifies. The Builder sits beside it on your belt.",
   action:
@@ -61,7 +61,8 @@ export default {
       // Runtime/GroundJudge.cs, HomeLedger.cs (Undercuts), HandheldScanner.cs (SurfaceOre).
       heading: "Find and cut iron",
       keywords: ["earth canister full", "loose ore"],
-      body: "Use Look for a closer view or Scan to read the ore name and grade. Hold the right mouse button or L2 for either. Read the distance from the spot you’re aiming at. “Down” means the ore lies below it. “In” means dig into the face. Switch to Dig and hold the left mouse button or R2 on the same spot. Scan again after a cut to check how much ground is left. At “Too close. Step back to dig”, back away until the beam catches the rock. At “Something stands here”, aim farther from the floor or machine. Read the ore name on the claw. The gold bar fills for each lump. After the first tenth of a second, you can release for up to a quarter of a second and resume on the same spot. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
+      // Runtime/Latch.cs (ScanPress).
+      body: "Use Look for a closer view or Scan to read the ore name and grade. Hold the right mouse button or L2 for either. In Scan you can also hold the left mouse button or R2 on bare rock. Read the distance from the spot you’re aiming at. “Down” means the ore lies below it. “In” means dig into the face. Switch to Dig and hold the left mouse button or R2 on the same spot. Scan again after a cut to check how much ground is left. At “Too close. Step back to dig”, back away until the beam catches the rock. At “Something stands here”, aim farther from the floor or machine. Read the ore name on the claw. The gold bar fills for each lump. After the first tenth of a second, you can release for up to a quarter of a second and resume on the same spot. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
       picture: {
         src: "/0533-iron.webp",
         alt: "A blue beam catches a red rock. The claw reads Iron above a partly filled gold bar.",

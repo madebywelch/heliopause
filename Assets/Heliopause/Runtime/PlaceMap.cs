@@ -121,7 +121,7 @@ namespace Heliopause
             questHome=null;
             if(!game.Poor || game.QuestsHidden || game.QuestDone(game.QuestPin) || residence[world]==null) return;
             var machine=game.QuestPin switch {
-                Quest.Furnace or Quest.Power or Quest.Steel or Quest.Canister or Quest.Seat or Quest.Lamp or Quest.Copper=>HomeKind.Furnace,
+                Quest.Furnace or Quest.Power or Quest.Steel or Quest.Canister or Quest.Seat or Quest.Lamp or Quest.Copper or Quest.Linger or Quest.SuitWorkshop=>HomeKind.Furnace,
                 Quest.Oil=>HomeKind.OilTank,
                 Quest.Vacuum=>HomeKind.Printer,
                 _=>HomeKind.None
@@ -150,7 +150,7 @@ namespace Heliopause
             if(!game.Standing(out _,out double lat,out double lon)) return;
             // Pack pickups run CheckPack before Mined. If the quest still
             // wants this ore, it landed in a box. Keep both guides active.
-            if(game.QuestPin is (Quest.Iron or Quest.Graphite) && game.PinnedOre()==ore) return;
+            if(game.QuestPin is (Quest.Iron or Quest.Graphite or Quest.Linger or Quest.SuitWorkshop) && game.PinnedOre()==ore) return;
             var sweep=game.avionics.Minerals;
             bool nearby=false;
             if(Guidance(world) is Landmark mark && mark.Kind==PlaceKind.Ore &&
@@ -171,9 +171,9 @@ namespace Heliopause
 
             // The lamp trip has two stops. Lead to the other surveyed ore
             // while it is still needed, then let Home take over.
-            if(!nearby || world!=0 || game.QuestPin!=Quest.Lamp || Guidance(world)!=null) return;
+            if(!nearby || world!=0 || game.QuestPin is not (Quest.Lamp or Quest.Linger or Quest.SuitWorkshop) || Guidance(world)!=null) return;
             var next=game.PinnedOre();
-            if(next==ore || next is not (Matter.Quartz or Matter.Copper)) return;
+            if(next==ore || next==Matter.Air) return;
             for(int i=0;i<SurfacePinCount(world);i++)
             {
                 var pin=pins[world][i];

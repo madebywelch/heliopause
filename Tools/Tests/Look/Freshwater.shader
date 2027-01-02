@@ -77,7 +77,7 @@ Shader "Hidden/Heliopause/Freshwater"
                 float fast=kind>.5 ? 1 : saturate(-23-p.z);
                 float2 q=p.xz+float2(0,t*lerp(.08,1.48,fast));
                 float a=Grain(q*4), b=Grain((q+float2(.32*t,0))*11);
-                float slope=2*7.4/5.2*max(0,flight);
+                float slope=2*(7.0/3.0)/1.1*max(0,flight);
                 float3 n=normalize(float3(a-.5,lerp(8,2.8,fast),b-.5)+float3(0,0,-2.8*slope));
                 float3 ray=reflect(-v,n);
                 float f=.04+.87*pow(1-saturate(dot(n,v)),4);
@@ -85,8 +85,8 @@ Shader "Hidden/Heliopause/Freshwater"
                 float depth=max(0,i.data.y);
                 float3 body=lerp(float3(.079,.25,.185),float3(.013,.074,.084),saturate(depth*.44));
                 float3 c=lerp(body,sky,f)+pow(saturate(dot(ray,sun)),260)*_MainLightColor.rgb;
-                float impact=length((p.xz+float2(0,6.5))*float2(.56,1));
-                float froth=1-smoothstep(1.2,3.8,impact);
+                float impact=length((p.xz+float2(0,6.5))*float2(.27,1));
+                float froth=kind<.5 ? 1-smoothstep(1.2,3.8,impact) : 0;
                 froth+=fast*(.16+.54*smoothstep(6,10,p.z)*(1-smoothstep(12,17,p.z))+.38*(1-saturate(depth*2)));
                 float foam=smoothstep(.86,1.34,froth*.88+.53*a+.46*b);
                 c=lerp(c,white,foam);
@@ -105,8 +105,13 @@ Shader "Hidden/Heliopause/Freshwater"
                     c=lerp(c,sheet,aeration);
                     alpha=lerp(alpha,.76+.22*bubbles,aeration);
                     alpha*=1-smoothstep(.88,1,abs(i.data.z))*smoothstep(-.35,0,flight);
-                    // Hide the jet's 40 cm overlap below the pool surface.
-                    alpha*=smoothstep(0,.12,p.y);
+                    // Broken white water fans across each shallow shelf.
+                    if(kind>1.5)
+                    {
+                        float wash=smoothstep(.18,.76,.5*(a+b)-flight);
+                        c=lerp(c,white*.74,wash);
+                        alpha*=1-smoothstep(.88,1,abs(i.data.z))*(1-smoothstep(-.35,0,flight));
+                    }
                 }
                 return half4(c,alpha);
             }

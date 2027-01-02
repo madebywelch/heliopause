@@ -19,7 +19,10 @@ namespace Heliopause
         [LookView("visor-windows")]
         static IEnumerator VisorWindows(Vector3 spot,Vector3 light) => PackViews(true);
 
-        static IEnumerator PackViews(bool windows)
+        [LookView("storage-windows")]
+        static IEnumerator StorageWindows(Vector3 spot,Vector3 light) => PackViews(true,true);
+
+        static IEnumerator PackViews(bool windows,bool storage=false)
         {
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
@@ -48,16 +51,26 @@ namespace Heliopause
             if(windows)
             {
                 game.Goods.Restore(new JourneyRecord { Learned=new[]{(int)Tool.Steel,(int)Tool.Glass,(int)Tool.Wire} });
+                var pages=storage?new[]{"locker","furnace","hold","printer-storage"}:
+                    new[]{"attributes","craft","locker","furnace","printer","map"};
+                if(storage)
+                {
+                    if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Storage pictures need Swift");
+                    game.Stores.Add(Tool.Cartridge,4);
+                }
                 foreach(var (width,height) in new[]{(1280,720),(1920,1080),(2560,1080)})
                 {
+                    if(storage && height!=1080) continue;
                     Resize(width,height);
                     yield return Frames(12);
-                    foreach(string name in new[]{"attributes","craft","locker","furnace","printer","map"})
+                    foreach(string name in pages)
                     {
                         InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(12,12) });
                         InputSystem.Update();
                         if(name=="map") game.Map.Show(game);
                         else if(name=="printer") pack.Unlock(game,game.Goods);
+                        else if(name=="printer-storage") { pack.Unlock(game,game.Goods); pack.SwitchPrinter(game); }
+                        else if(name=="hold") { Call(pack,"Show",game); Call(pack,"OpenShip",game); }
                         else if(name is "locker" or "furnace") pack.Unlock(game,site,(ushort)(name=="locker"?1:2));
                         else
                         {

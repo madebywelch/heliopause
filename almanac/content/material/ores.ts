@@ -18,7 +18,7 @@ export default {
   name: "Ores",
   since: "0070",
   // Runtime/Items.cs (Field monocular), Substance.cs (Print.Name).
-  changed: "0541",
+  changed: "0544",
   related: [
     "cellarer",
     "soil-hose",
@@ -141,17 +141,27 @@ export default {
     {
       // Shore/Shards.cs and Outcrop.hlsl.
       heading: "Loose copper",
-      body: "Look for green crust in the cracks of broken brown rock and flecks of blue along the edges. Follow the smaller pieces uphill to the outcrop.",
+      body: "Look for green crust and flecks of blue on the chipped faces of loose Copper. Follow the pieces uphill to the outcrop.",
       picture: {
-        src: "/0528-copper.webp",
-        alt: "Green crust lines the cracks between blocks of copper ore.",
+        src: "/0544-copper.webp",
+        alt: "A loose copper stone with bright green and blue patches on its broken faces.",
       },
     },
     {
+      // Runtime/Reefs.cs, Groundwork.cs and Shore/Shards.cs.
+      heading: "Loose quartz",
+      body: "Look for broken white stones below a Quartz reef. Follow them uphill to the white blades of the outcrop.",
+      picture: {
+        src: "/0542-quartz.webp",
+        alt: "Loose white quartz with chipped edges lies on dark soil below the reef.",
+      },
+    },
+    {
+      // Runtime/Latch.cs (ScanPress), GroundJudge.cs, GroundOre.cs.
       // Runtime/ColonyCellarer.cs (Spoil, Chimney) and HandheldScanner.cs (ReadOre).
       // Runtime/Strata.cs (Lens, Regional), HandheldScanner.cs (SurfaceOre).
       heading: "On foot",
-      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. With the multi-tool, hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, point right to Scan and release. Hold the right mouse button or L2 over bare rock to read the ore and its grade. Press once if Closer look is set to “Click once”. ALTERED means ore may lie below. “0.6 m down” or “0.6 m in” means the ore is still covered by that much ground. Dig there until it shows. Scan again after each cut. The scan skips ground you’ve already dug away.\nIn Vesper’s terrain preview, “Nearby” can pick up exposed iron, graphite, quartz or copper within 2 m of your aim on undisturbed ground. Sweep across the rock until the distance from your aim shrinks and “Nearby” disappears with the ore name still showing. Switch to Dig and aim at that spot.",
+      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. With the multi-tool, hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, point right to Scan and release. Hold the left mouse button or R2 over bare rock to read the ore and its grade. You can also use the right mouse button or L2. ALTERED means ore may lie below. “0.6 m down” or “0.6 m in” means the ore is still covered by that much ground. Dig there until it shows. Scan again after each cut. The scan skips ground you’ve already dug away.\nIn Vesper’s terrain preview, “Nearby” can pick up exposed iron, graphite, quartz or copper within 2 m of your aim on undisturbed ground. Sweep across the rock until the distance from your aim shrinks and “Nearby” disappears with the ore name still showing. Switch to Dig and aim at that spot.",
       picture: {
         src: "/ores-line.webp",
         alt: "A line of rust-stained rocks sticks out of the snow, the top of a gold vein.",
@@ -180,7 +190,7 @@ export default {
     {
       // GroundOre.cs (TargetEdge, FollowOre), GroundHand.cs (heldDig), Groundwork.cs (LooseOre).
       heading: "Out of the rock",
-      body: "In Dig, hold the left mouse button or R2 on exposed ore. If the scanner reads “Copper” through soil, keep digging at the same spot. Keep holding as the hole opens. At Swift’s quest marks the beam can catch exposed ore along the rim beside your aim. If you dig under a loose stone, it falls to the floor of the pit. Aim at the stone to collect it. At the edge of a scanned graphite deposit, aim at the exposed dark rock. If the tool says “Too close”, step back. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge into the claw. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
+      body: "In Dig, hold the left mouse button or R2 on exposed ore. If the scanner reads “Copper” through soil, keep digging at the same spot. Keep holding as the hole opens. The beam tries the rock you aim at first. At Swift’s quest marks it can then catch exposed ore along the rim. If you dig under a loose stone, it falls to the floor of the pit. Aim at the stone to collect it. At the edge of a scanned graphite deposit, aim at the exposed dark rock. If the tool says “Too close”, step back. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge into the claw. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
       picture: {
         src: "/hose-iron.webp",
         alt: "Red and grey chips fly from the bands of an iron deposit into the soil hose.",
@@ -192,7 +202,7 @@ export default {
       // Runtime/Instruments.cs positions pickup messages above walking actions and the belt.
       // Runtime/CrewSession.cs (Visiting), OreBox.cs (Near, Tick, NoRoom, Settle), CrewGear.cs (RestoreOre, Stow).
       keywords: ["ore pickups", "box full", "belt", "Ore lost", "guest"],
-      body: "Look near the bottom centre for the ore name and weight, even when the belt folds away. The kilograms add up while you keep sending the same ore to the same place. The message clears after three seconds. Carrying over 60 kg slows you down.\nVisiting a friend’s Swift? Ore goes into your own pack, even beside an ore box. Make room before you dig. “Ore lost. Free a slot in your pack.” means that lump is gone.\nFlying your own ship? Even as a guest, set your own ore box within 10 m of the rock. Watch “→ Pack” change to “→ ore box”. At “Box full”, set down another box or make room in your pack.\nOre still flying to your pack counts when you quit. If you lose the connection as a guest, check your pack when you rejoin. Spare ore goes to your ship stores. If those are full, clear space there for the rest.",
+      body: "Look near the bottom centre for the ore name and weight, even when the belt folds away. The kilograms add up while you keep sending the same ore to the same place. The message clears after three seconds. Carrying over 60 kg slows you down.\nVisiting a friend’s Swift? Ore goes into your own pack, even beside an ore box. A full pack can still take a lump that fits a stack you’ve started. At “Already mined. Try another rock”, a crewmate got there first. “Ore lost. Free a slot in your pack.” means that lump is gone.\nFlying your own ship? Even as a guest, set your own ore box within 10 m of the rock. Watch “→ Pack” change to “→ ore box”. At “Box full”, set down another box or make room in your pack.\nOre still flying to your pack counts when you quit. If you lose the connection as a guest, check your pack when you rejoin. Spare ore goes to your ship stores. If those are full, clear space there for the rest.",
       picture: {
         src: "/tool-box-ground.webp",
         alt: "Two open ore boxes stand in the grass. Green and brown lumps fill the one on the left.",

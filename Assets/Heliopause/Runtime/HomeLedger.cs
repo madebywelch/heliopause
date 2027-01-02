@@ -850,6 +850,11 @@ namespace Heliopause
                 Heliopause.Homes.Stand(site);
                 CheckWorkshop(site);
             }
+            if(edit.Action==HomeAction.Bundle) Reward?.Invoke(edit.Peer,Experience.Build,(int)HomeKind.FieldFloor);
+            if(edit.Action==HomeAction.Place) Reward?.Invoke(edit.Peer,Experience.Build,(int)edit.Kind);
+            if(edit.Action==HomeAction.Set && edit.Run!=null)
+                foreach(var wish in edit.Run)
+                    if(wish.Seen==HomeKind.None) Reward?.Invoke(edit.Peer,Experience.Build,(int)wish.Kind);
             if(edit.Action==HomeAction.Cable && site.Has(HomeKind.Furnace)) CheckPower(site);
             if(edit.Action==HomeAction.SetState) site.ThermalPlan();
             // A shelter opens with the charge that it was folded with.

@@ -328,13 +328,13 @@ namespace Heliopause
                 var slip=new Vector2(Vector2.Dot(back,right),Vector2.Dot(back,new(-right.y,right.x)));
                 var aside=game.Rotation*sole.Way*Mathf.Max(Depth,goal);
                 land.dents.Set(mark,x0,z0,new(aside.x,aside.z),yaw,front,rear,slip,kilograms);
-                if(arrives) land.Arrive(sole,ground,bed,up,even,shock);
+                if(arrives) land.Arrive(sole,ground,bed,up,even,shock,soilOnly);
                 return Depth;
             }
         }
 
         // The moment a heavy part meets the ground.
-        void Arrive(in Sole sole,in RaycastHit ground,in GroundBed bed,Vector3 up,float depth,float shock)
+        void Arrive(in Sole sole,in RaycastHit ground,in GroundBed bed,Vector3 up,float depth,float shock,bool swift)
         {
             var side=sole.Rotation*new Vector3(sole.Half.x,0,0);
             var ahead=sole.Rotation*new Vector3(0,0,sole.Half.y);
@@ -342,9 +342,13 @@ namespace Heliopause
             if((middle-game.eyes.transform.position).sqrMagnitude>70*70) return;
             var wash=game.weather.exhaust;
             float strength=Mathf.Clamp01(.35f+6*depth+shock);
-            if(sole.Lip || shock>0) wash.Squeeze(game,middle-side,middle+side,ahead.normalized,up,bed,strength);
+            // Even a soft landing presses loose ground out from under Swift.
+            // Use the shoe's own contact plane, including on another pilot's ship.
+            bool sheet=swift && bed.Surface!=GroundBed.Kind.Snow;
+            if(sheet) wash.TouchdownDust(game,sole.Position,ground.normal,bed,strength);
+            if(sole.Lip || shock>0) wash.Squeeze(game,middle-side,middle+side,ahead.normalized,up,bed,strength,sheet);
             if(sole.Lip) game.sounds.Thud(middle,bed,strength);
-            else if(shock>0) wash.Squeeze(game,sole.Position-ahead+side,sole.Position-ahead-side,-ahead.normalized,up,bed,strength);
+            else if(shock>0) wash.Squeeze(game,sole.Position-ahead+side,sole.Position-ahead-side,-ahead.normalized,up,bed,strength,sheet);
         }
 
         // A ring of dents, drawn with the prints and the wheel tracks.

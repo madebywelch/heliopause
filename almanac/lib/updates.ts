@@ -2,6 +2,16 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0547": ["getting-started", "/0547-orbit.webp"],
+  "0546": ["vesper", "/0518-basalt.webp"],
+  "0545": ["first-flight", "/0478-locker.webp"],
+  "0544": ["ores", "/0544-copper.webp"],
+  "0543": ["first-flight", "/0543-drop.webp"],
+  "0542": ["ores", "/0542-quartz.webp"],
+  "0541": ["ferndiver", "/ferndiver-tail.webp"],
+  "0540": ["furnace", "/0529-furnace.webp"],
+  "0539": ["getting-started", "/0486-socket.webp"],
+  "0538": ["multi-tool", "/0533-iron.webp"],
   "0535": ["getting-started", "/0486-socket.webp"],
   "0534": ["first-flight", "/0470-door.webp"],
   "0533": ["multi-tool", "/0533-iron.webp"],

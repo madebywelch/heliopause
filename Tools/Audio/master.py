@@ -16,7 +16,8 @@ A list names the slot of every variant, for a family picked from one pool.
 Each clip takes the loudness of its synthesised stand-in, if Build/Audio/Standins
 has one, so replacing a sound does not upset the mix. A recipe can set it with
 loudDb, so the takes of one cue match, and let a one-shot run out with decay,
-the seconds in which it falls to a third.
+the seconds in which it falls to a third. An ffmpeg filter in the recipe shapes
+the tone after the edit, so a mix Robert chose by ear is repeated exactly.
 Clips over five seconds are stored as Vorbis, shorter ones as 16-bit PCM.
 """
 import json
@@ -122,6 +123,8 @@ def filtered(x, clip):
         x = lowcut(x, clip["lowCut"])
     if "highCut" in clip:
         x = highcut(x, clip["highCut"])
+    if "filter" in clip:
+        x = toned(x, clip["filter"])
     return x
 
 
@@ -130,6 +133,13 @@ def fade_edges(x):
     ramp = np.sin(np.linspace(0, np.pi / 2, n))[:, None] ** 2
     x[:n] *= ramp
     x[-n:] *= ramp[::-1]
+
+
+def toned(x, chain):
+    """Run the recipe's ffmpeg filter, keeping the length of the edit."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ac", str(x.shape[1]), "-ar", str(RATE), "-i", "-",
+                          "-af", chain, "-f", "f32le", "-"], input=x.astype("<f4").tobytes(), check=True, capture_output=True).stdout
+    return np.frombuffer(raw, "<f4").reshape(-1, x.shape[1]).astype(np.float64)[:len(x)]
 
 
 def levelled(x, target, ceiling):

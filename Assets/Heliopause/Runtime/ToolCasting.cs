@@ -264,7 +264,7 @@ namespace Heliopause
             }
 
             // What all of them have in common: one battery fits any.
-            void Battery()
+            void Battery(int shell=Pale)
             {
                 // The shoe on the handle, and the pack that slides on from the front.
                 Loft(Alloy,new(0,-63,0),Vertical,Round(outline,true,new Vector3[]{new(-21,-28,9),new(21,-28,9),new(21,27,9),new(-21,27,9)}),true,
@@ -272,7 +272,7 @@ namespace Heliopause
                 Vector3[] plan={new(-33,-46,11),new(33,-46,11),new(33,34,13),new(-33,34,13)};
                 Loft(Rubber,new(0,-72,0),Vertical,Round(outline,true,plan),true,new(-6,-32),new(-1,-32,4),new(0,-17,1),new(0,-15.5f,.8f),new(-2,-15.5f));
                 Loft(Rubber,new(0,-72,0),Vertical,Round(outline,true,plan),false,new(-2,-16),new(-2,-13));
-                Loft(Pale,new(0,-72,0),Vertical,Round(outline,true,plan),true,new(-2,-14),new(0,-14,.8f),new(0,0,4),new(-7,0));
+                Loft(shell,new(0,-72,0),Vertical,Round(outline,true,plan),true,new(-2,-14),new(0,-14,.8f),new(0,0,4),new(-7,0));
                 // The latch is pressed to draw it off.
                 Loft(AmberSeal,new(0,-79,46),Quaternion.identity,Round(outline,true,new Vector3[]{new(-13,-4,3),new(13,-4,3),new(13,4,3),new(-13,4,3)}),true,
                     new(0,-3),new(0,3,1.2f),new(-2,3));

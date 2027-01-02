@@ -46,6 +46,7 @@ namespace Heliopause
     internal struct MakerRecord
     {
         public int Ore; // Smelt.SaveKey, zero when idle.
+        public int Operator;
         public float Done, Grade;
         // Parts of a bar in the bath by material, and of a lump in the hopper by ore.
         public float[] Bath, Left;
@@ -58,6 +59,7 @@ namespace Heliopause
         // The most it takes. With less it melts as much slower, and below Least hardly at all.
         internal const float KW=20, Least=1;
         internal const int Half=ItemStore.Locker/2;
+        internal int Operator; // Last pilot to supply the input tray.
         internal MakerState State=new() { Kind=MakerState.Furnace };
         // There was no room for the last bars.
         internal bool Full { get; private set; }
@@ -223,6 +225,10 @@ namespace Heliopause
         internal int WirePercent => State.WirePercent;
         // Round down so a nearly full bath never promises a finished Wire.
         void UpdateWire() => State.WirePercent=(byte)Math.Clamp((int)(bath[(int)Substance.Wire]*100),0,99);
+        // Include the fractional bar and the charge already removed from the tray.
+        internal float InProcess(Substance bar) => bath[(int)bar]+
+            (State.Recipe!=0 && Row(State).Makes==bar?Row(State).Output(grade):0);
+        internal float Additive(Matter ore) => Left(ore);
         internal int Pending(Substance bar) => State.Recipe!=0 && Row(State).Makes==bar?Ready:0;
         bool Fits(ItemStore store)
         {
@@ -259,6 +265,7 @@ namespace Heliopause
                 for(int i=0;i<bars;i++)
                     if(store.Add(Stuff.Item(Row(State).Makes),Half) && ledger!=null && Row(State).Makes==Substance.Steel)
                         ledger.Workshop|=1<<(int)Quest.Steel;
+                if(bars>0) ledger?.Reward?.Invoke(Operator,Experience.Smelt,(int)Row(State).Makes);
                 seen=store.Revision;
                 State.Recipe=0;
                 State.Done=0;
@@ -329,7 +336,7 @@ namespace Heliopause
 
         internal bool HasContents => State.Recipe!=0 || Array.Exists(left,x=>x>0) || Array.Exists(bath,x=>x>0);
 
-        internal MakerRecord Capture() => new() { Ore=State.Recipe==0?0:Row(State).SaveKey, Done=State.Done, Grade=grade, Bath=(float[])bath.Clone(), Left=(float[])left.Clone() };
+        internal MakerRecord Capture() => new() { Operator=Operator, Ore=State.Recipe==0?0:Row(State).SaveKey, Done=State.Done, Grade=grade, Bath=(float[])bath.Clone(), Left=(float[])left.Clone() };
         internal void Restore(in MakerRecord saved)
         {
             int recipe=Smelt.SavedRow(saved.Ore);
@@ -338,6 +345,7 @@ namespace Heliopause
                 !(saved.Done is >=0 and <=1) || !(saved.Grade is >=0 and <=Stuff.Richest)) return;
             foreach(float part in saved.Bath) if(!(part is >=0 and <1.01f)) return;
             foreach(float part in saved.Left) if(!(part is >=0 and <1.01f)) return;
+            Operator=Math.Max(0,saved.Operator);
             State.Recipe=(byte)recipe;
             State.Done=State.Recipe==0?0:saved.Done;
             State.Running=State.Recipe!=0 && saved.Done<1;
@@ -479,6 +487,7 @@ namespace Heliopause
                 if(f.Kind==HomeKind.Printer) feed=true;
                 else if(f.Kind==HomeKind.Furnace && site.Lockers.TryGetValue(f.Id,out var store) && Of(site,f.Id) is var oven && oven.Busy(store,live))
                     demand+=live?Furnace.KW:oven.SleepingKW;
+            if(feed) site.QuestLedger?.CheckSuitPrinter(site);
             if(!feed || !site.Power.PanelsPowered) seconds=0;
             double share=demand>0?flow/demand:0;
             foreach(var f in site.Fittings.Values)

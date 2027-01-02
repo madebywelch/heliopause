@@ -121,7 +121,7 @@ namespace Heliopause
             new("Sleep",Flow.Log,Writer.Host,9,(c,g)=>new CrewSleep(c,g)),
             new("Foldray",Flow.Log,Writer.Host,4,(c,g)=>new CrewFoldray(c,g)),
             new("Satellites",Flow.Log,Writer.Host,7,(c,g)=>new CrewSatellites(c,g),needsScene:true),
-            new("Attributes",Flow.Log,Writer.Host,1,(c,g)=>new CrewAttributes(c,g)),
+            new("Attributes",Flow.Log,Writer.Host,2,(c,g)=>new CrewAttributes(c,g)),
             new("PrinterOrders",Flow.Log,Writer.Owner,2,(c,g)=>new CrewPrinterOrders(c,g)),
             new("Piles",Flow.Log,Writer.Host,1,(c,g)=>new CrewPiles(c,g))
         };

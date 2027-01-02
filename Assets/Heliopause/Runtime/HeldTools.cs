@@ -250,6 +250,16 @@ namespace Heliopause
                 return new Panel(t,game.avionics.Typeface,ink);
             }
             display=Face(Tool.Detector,ScreenCenter,"Field receiver");
+            // Just the lower rim and the gripping fingers. The receiver shares
+            // the tool's lifetime, including stowing it and switching hands.
+            var spill=Child(display.Mount,"Receiver light");
+            spill.localPosition=new(0,-.043f,-.038f);
+            var light=spill.gameObject.AddComponent<Light>();
+            light.type=LightType.Point;
+            light.color=Cyan.gamma;
+            light.range=.16f;
+            light.intensity=.009f;
+            light.shadows=LightShadows.None;
             oil=Face(Tool.Canister,OilCan.Glass.position,"Oil sight glass");
             oil.Mount.localRotation=OilCan.Glass.rotation;
             can=new OilCan(this,items[(int)Tool.Canister]);
@@ -1064,6 +1074,9 @@ namespace Heliopause
             p.Present();
         }
 
+        static readonly string SweepRange=$"{HandheldScanner.Range:0} m";
+        static readonly string SweepLabel="SWEEP "+SweepRange;
+
         void Draw(HandheldScanner scan)
         {
             var p=display;
@@ -1086,8 +1099,9 @@ namespace Heliopause
             static Vector2 Axis(float angle) => new(Sin(angle*Deg2Rad),Cos(angle*Deg2Rad));
             p.Bar(-83,31,166,.49f,Grid);
             p.Text(-82,35,scan.Aiming?"FIELD ID":"LIFE SCAN",8,Cyan);
-            p.Text(-12,35,scan.Count==1?"1 FIX":$"{scan.Count} FIXES",7.8f,White,false,51);
-            p.Text(57,35,"64 m",7.8f,White,false,26);
+            p.Text(-12,35,scan.Count==1?"1 FIX":$"{scan.Count} FIXES",7.8f,White,false,scan.Aiming?34:51);
+            if(scan.Aiming) p.Text(26,35,SweepLabel,7.8f,White,false,57);
+            else p.Text(57,35,SweepRange,7.8f,White,false,26);
             p.Circle(center,radius,.7f,Grid);
             p.Circle(center,radius*.5f,.48f,Grid);
             for(int i=0;i<24;i++)

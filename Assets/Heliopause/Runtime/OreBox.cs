@@ -496,6 +496,7 @@ namespace Heliopause
                 }
                 int n=Unload(Home.Ledger,store,box,out var rest);
                 if(n==0) { Notify("The furnace tray is full."); return; }
+                Furnaces.Of(homeView.Site,homeFitting).Operator=FreightPeer;
                 // Centre of the input tray in MakerFurnace, just above its floor.
                 var fitting=homeView.Site.Fittings[homeFitting];
                 var tray=homeView.Root.TransformPoint(fitting.Position+fitting.Rotation*new Vector3(-.285f,.84f,.405f));

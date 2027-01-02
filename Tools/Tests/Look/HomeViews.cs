@@ -441,7 +441,9 @@ namespace Heliopause
             if(only=="home-attributes") { yield return PackAttributes(); yield break; }
             if(only=="home-first-iron") { yield return FirstIronViews(); yield break; }
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
+            if(only=="home-suit-supply") { yield return SuitSupplyCards(); yield break; }
             if(only=="home-ridge") { yield return Ridge(); yield break; }
+            if(only=="home-round") { yield return HomeRound(); yield break; }
             if(only=="home-swift-landing") { yield return SwiftLanding(); yield break; }
             if(only=="home-way-back") { yield return WayBack(); yield break; }
             if(only=="home-greenhouse") { yield return Glasshouse(); yield break; }
@@ -467,7 +469,7 @@ namespace Heliopause
             if(only is "home-blade" or "home-blade-grass") yield return BladePad();
             if(only.Contains("home-thermometer"))
             {
-                if(Wanted("home-thermometer")) yield return Thermometer(true);
+                if(only=="home-thermometer-round" || Wanted("home-thermometer")) yield return Thermometer(true);
                 if(Wanted("home-thermometer-off")) yield return Thermometer(false);
                 yield break;
             }
@@ -958,6 +960,126 @@ namespace Heliopause
         }
 
         // The card and the window with each set of signs, at the smallest size we promise to read.
+        // Exercise the live cards with the room and fittings from PrinterOrder.
+        static IEnumerator SuitSupplyCards()
+        {
+            Clear();
+            Ledger.Provision(0,50000);
+            place(new Vector3(18,0,4),0);
+            HomeSite site=null;
+            Room(ref site,Find(3,3,2.2f),0,2,0,1,new Dictionary<ushort,HomeKind> {
+                [K(0,0,0,2)]=HomeKind.Door, [K(0,1,0,1)]=HomeKind.Window });
+            Fit(site,HomeKind.Lamp,new Vector3(1.5f,2.75f,1.5f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Furnace,new Vector3(4.7f,0,3.95f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
+            Fill(site,9);
+            yield return Settle(120);
+            StartQuestViews();
+            game.Wear(Outfit.Clothes);
+            Stand(World(site,new Vector3(2,.05f,.3f)));
+            yield return Settle(40);
+            yield return Aim(World(site,new Vector3(4.5f,.82f,3.8f)));
+            var pack=game.Pack.Store;
+            pack.Take(Tool.Kit);
+            game.Stores.Clear();
+            site.Find(HomeKind.Furnace,out var fire);
+            var tray=site.Lockers[fire.Id];
+            var row=Heliopause.Print.Table[Expedition.LargePrinterRow-1];
+            var total=row.Price+Heliopause.Print.Table[Heliopause.Print.Row(Tool.FieldSuit)-1].Price;
+            var old=new JourneyRecord { Learned=new[]{(int)Tool.Lamp},PinnedQuest=(int)Quest.Lamp };
+            game.BeginQuests(old);
+            Require(game.QuestPin==Quest.Lamp && game.QuestDone(Quest.Lamp),"old lamp leaves choices unpinned");
+            game.QuestPin=Quest.Linger;
+            QuestPlan Plan() => game.QuestText((int)game.QuestPin,site);
+            IEnumerator Pair(string label)
+            {
+                foreach(int h in new[]{720,1080})
+                {
+                    resizeBoard(h*16/9,h);
+                    yield return frames(18);
+                    keepsake($"suit-{label}-{h}");
+                }
+            }
+            game.OpenQuests();
+            yield return Pair("01-air");
+            game.CloseQuests();
+            Require(Plan().Gather==Matter.Graphite,"largest shortage first");
+            yield return Pair("02-graphite");
+            game.Stores.Put(Tool.Carbon,total.Carbon,-1);
+            pack.Add(Stuff.Lump(Matter.Graphite,.6f),8);
+            Require(Plan().Gather==Matter.Iron,"carbon in hold and shared graphite additive");
+            yield return Pair("03-iron");
+            tray.Put(Tool.Steel,total.Steel,Furnace.Half);
+            Require(Plan().Gather==Matter.Copper,"finished steel at home");
+            yield return Pair("04-copper");
+            game.Stores.Put(Tool.Wire,total.Wire,-1);
+            Require(Plan().Gather==Matter.Quartz,"wire in hold");
+            yield return Pair("05-quartz");
+            pack.Add(Stuff.Lump(Matter.Quartz,0),8);
+            Require(Plan().Gather==Matter.Quartz,"poor quartz counts by yield");
+            pack.Put(Tool.Glass,total.Glass-1,9);
+            yield return frames(45);
+            CheckFinish(Quest.Linger);
+            game.QuestPin=Quest.SuitWorkshop;
+            game.OpenQuests();
+            yield return Pair("06-workshop");
+            game.CloseQuests();
+            Require(Plan().Output && Plan().OvenId==fire.Id,"collect steel before printing");
+            yield return Pair("07-bars");
+            tray.Clear();
+            pack.Put(Tool.Steel,total.Steel,10);
+            Require(Plan().Checked(0) && Plan().Machine==HomeKind.Printer,"printer supplied");
+            yield return Pair("08-print");
+            Require(game.Goods.Begin(Expedition.LargePrinterRow-1),"print aboard Swift");
+            yield return Pair("09-printing");
+            game.Goods.Restore(new JourneyRecord { Printing=row.ProductId, Printed=1 });
+            Require(Plan().Checked(1) && !Plan().Checked(2),"take finished case");
+            yield return Pair("10-take");
+            Require(game.Goods.Take(),"case collected");
+            int slot=Plan().Slot;
+            if(Plan().Stage==QuestStage.Belt)
+            {
+                yield return Pair("11-belt");
+                game.Pack.Unlock(game,printer:null);
+                game.Pack.Use(game,slot);
+                game.Pack.Close(game);
+                slot=Plan().Slot;
+            }
+            Require(Plan().Stage==QuestStage.Select,"belt slot marked");
+            yield return Pair("12-select");
+            game.Pack.Use(game,slot);
+            yield return frames(15);
+            Require(Plan().Stage==QuestStage.Place,"placement");
+            yield return Pair("13-place");
+            game.Pack.Stow();
+            pack.Clear();
+            Fill(site,0);
+            yield return frames(45);
+            Ledger.Creative=true;
+            Fit(site,HomeKind.Printer,new Vector3(3,0,3.9f),180,HomeMount.Floor);
+            Ledger.Creative=false;
+            yield return frames(100);
+            Require(Plan().Checked(3) && !game.QuestDone(Quest.SuitWorkshop),"cold printer waits");
+            yield return Pair("14-power");
+            Fill(site,9);
+            yield return frames(160);
+            CheckFinish(Quest.SuitWorkshop);
+            var save=new JourneyRecord();
+            game.CaptureQuests(save);
+            Ledger.Workshop=0;
+            game.BeginQuests(save);
+            CheckFinish(Quest.Linger);
+            CheckFinish(Quest.SuitWorkshop);
+            Ledger.Workshop=0;
+            game.BeginQuests(old);
+            game.QuestPin=CrewWelcome.StartingQuest(Quest.SuitWorkshop);
+            game.HearWorkshop(save.WorkshopQuests,true);
+            Require(game.QuestPin==Quest.SuitWorkshop && !game.QuestDone(Quest.Linger),"guest gets shared printer but own haul");
+            CheckFinish(Quest.SuitWorkshop);
+            Require(game.QuestText((int)Quest.Linger,site).Gather!=Matter.Air,"placed printer leaves only suit supplies");
+            Clear();
+        }
+
         static IEnumerator QuestKeys()
         {
             // The stocked printer workshop already earns Iron through Power.

@@ -22,8 +22,9 @@ from trike_geometry import (  # noqa: E402
 DEST = trike.DEST.with_name("Home.bytes")
 # HomeParts.cs names these finishes in this order.
 rubber, alloy, enamel, orange, steel, dark, liner, tread, cloth, lining, glow, glass, screen, cells = range(14)
+post_orange = 17  # After the procedural sand, peat and rime finishes.
 trike.colors = (0x24282a, 0x86857f, 0xcfc4ac, 0xd9702c, 0xb4bcbe, 0x1a1f22, 0xb6ae9d, 0x4c5050, 0xcdbf9e, 0xb5a27c,
-                0xffd9a0, 0x9fc4cf, 0x0c1518, 0x20262c)
+                0xffd9a0, 0x9fc4cf, 0x0c1518, 0x20262c, 0xb87f4c, 0x2b211a, 0xe6eef2, 0xff9028)
 sides = (-1, 1)
 front = -forward
 CELL, HIGH, DEEP = 3000, 2750, 110
@@ -902,10 +903,10 @@ def power_post():
     block(alloy, (-104, 104), (810, 1068), (24, 46), 22, 5)
     block(dark, (-24, 24), (846, 1022), (40, 50), 20, 2)
     for y in (878, 934, 990):
-        block(orange if y == 934 else steel, (52, 84), (y - 4, y + 4), (44, 49), 3, 1)
+        block(post_orange, (52, 84), (y - 4, y + 4), (44, 49), 3, 1)
     # Holster for the plug, with a lip under its collar.
     block(dark, (-84, 84), (602, 806), (24, 50), 30, 6)
-    ring(steel, 0, 712, 128, 128, 63, 18, (40, 62), 4)
+    ring(post_orange, 0, 712, 128, 128, 63, 18, (40, 62), 4)
     # Where the cable leaves, under a rubber boot.
     spin(steel, (0, 505, 18), forward, [(0, 62), (16, 62), (22, 54), (32, 50)], n // 2 * 2)
     spin(rubber, (0, 505, 44), forward, [(0, 46), (10, 48), (32, 34), (46, 25)], n // 2 * 2)
@@ -925,7 +926,7 @@ def lever():
     """The post's lever, about its pivot. Level is off."""
     n = (18, 10, 6)[level]
     rod(steel, (0, 0, -20), (0, 0, 150), 11, 2, n)
-    spin(orange, (0, 0, 128), forward, [(0, 14), (6, 24), (44, 28), (58, 24), (64, 10)], n)
+    spin(post_orange, (0, 0, 128), forward, [(0, 14), (6, 24), (44, 28), (58, 24), (64, 10)], n)
     rod(steel, (-22, 0, 0), (22, 0, 0), 16, 3, n)
 
 

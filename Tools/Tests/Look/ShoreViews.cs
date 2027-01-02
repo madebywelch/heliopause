@@ -131,6 +131,7 @@ namespace Heliopause
             string shore=Only switch
             {
                 "shore-cove" or "shore-sand" or "shore-wrack" => "shore/0/cove/bay.wrack/day",
+                "shore-slabs" => "shore/0/boulders/slabs/day",
                 "shore-before" => "shore/0/oldbay/bay.wrack/day",
                 _ => Only
             };
@@ -166,6 +167,7 @@ namespace Heliopause
                     var clock=Stopwatch.StartNew();
                     bool found=Seek(home.East,home.North,place switch
                     {
+                        "boulders" => (x,z)=>OceanWorld.Height(x,z)<0 && Fall(x,z,8).magnitude<.16f && !Enclosed(x,z),
                         "rocks" => (x,z)=>Fall(x,z,4).magnitude>.34f && SeaFloor(x,z)>-3,
                         "pond" => (x,z)=>Enclosed(x,z),
                         "reeds" => (x,z)=>Fall(x,z,6).magnitude<.09f && Habitat.Sample(x,z,-.2f,Vector3.up).Grass>.4f,
@@ -269,6 +271,32 @@ namespace Heliopause
                     while(edge<14 && SeaFloor(ex+n.x*edge,ez+n.y*edge)>0) edge+=.1f;
                     (x,z)=(ex+n.x*(edge-back),ez+n.y*(edge-back));
                     if(edge<14 && !OceanWorld.OverlapsRock(x,z,1.4f)) break;
+                }
+                if(view=="slabs")
+                {
+                    // Stand inland of a broad rock with clear ground behind it.
+                    for(int i=0;i<90;i++) { game.weather.Simulate(game,1f/30); yield return Frames(1); }
+                    var rocks=new Vector3[2048];
+                    int count=OceanWorld.RockSurvey(s.East,s.North,48,rocks);
+                    float best=0;
+                    for(int j=0;j<count;j++)
+                    {
+                        var r=rocks[j];
+                        double ex=s.East+r.x, ez=s.North+r.y;
+                        float floor=SeaFloor(ex,ez);
+                        if(floor<-.2f || floor>1.2f || r.z<.9f) continue;
+                        float range=2.2f*r.z+1.15f;
+                        double px=ex-n.x*range, pz=ez-n.y*range;
+                        float score=r.z-.012f*r.magnitude;
+                        if(score<=best || OceanWorld.OverlapsRock(px,pz,.55f) || SeaFloor(px,pz)<0) continue;
+                        best=score;
+                        (x,z)=(px,pz);
+                        across=1;
+                        along=.18f;
+                        pitch=Mathf.Atan2(floor+.48f*r.z-SeaFloor(px,pz)-up,range)*Mathf.Rad2Deg;
+                        fov=48;
+                    }
+                    if(best==0) throw new InvalidOperationException("No exposed shore boulder in sight");
                 }
                 // The ship is the origin of the water grid. Keep it aside, out of sight.
                 ShoreEast=s.East-n.x*(back+46)-t.x*38;

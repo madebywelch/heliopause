@@ -220,6 +220,30 @@ namespace Heliopause
             }
         }
 
+        static IEnumerator SwiftPassage(bool forward)
+        {
+            var exit=game.Hull.Deck.HelmExit;
+            var door=game.Bay.Door;
+            // Rising with the door open can already put the pilot in the porch.
+            if((game.AirRoom==ShipAir.Room.Cabin)!=forward)
+            {
+                if(!door.Open) door.Toggle();
+                yield return Until(()=>door.Aperture==1,5,"Swift helm doorway clears");
+                if(forward) yield return Walk(0,0);
+            }
+            if(forward) yield return Walk(exit.x,exit.z);
+            else yield return Walk(0,0);
+        }
+
+        static IEnumerator SwiftOutside()
+        {
+            yield return Walk(1.05f,0);
+            if(!game.HatchRequested) yield return Hatch();
+            var tip=game.steps.RampTip;
+            yield return Walk(tip.x+1.5f,tip.z);
+            yield return Until(()=>game.Outside && game.Feet.Grounded,3,"down Swift's steps onto solid ground");
+        }
+
         static IEnumerator TakeHelm()
         {
             if(game.Hull==ShipType.Dray)
@@ -232,6 +256,7 @@ namespace Heliopause
                 }
                 yield return Walk(.05f,12.95f);
             }
+            else if(game.Hull==ShipType.Swift) yield return SwiftPassage(true);
             else yield return Walk(0,7.75f);
             yield return Aim(KestrelHelm.Seat+Vector3.up*.7f);
             Require(game.Prompt.Contains("Take the helm"),"helm in reach");
@@ -346,6 +371,13 @@ namespace Heliopause
             Require(cabin.Water.Valid && cabin.IsOn(outlet) && cabin.Water.Black==water.Black &&
                 cabin.Water.Fresh<water.Fresh && cabin.Water.Grey>water.Grey,
                 $"{outlet} draws fresh water into the grey tank");
+            if(game.Hull==ShipType.Swift)
+            {
+                Require(cabin.ServiceWater() && cabin.Water.Valid && cabin.Water.Fresh==WaterState.FreshCapacity &&
+                    !cabin.IsOn(outlet) && cabin.Water.Grey==0 && cabin.Water.Black==0 && game.Freight.Credits==credits,
+                    "depot services Swift tanks without altering the balance");
+                yield break;
+            }
             var screen=game.avionics.transform.Find("MFD 2");
             var eye=game.eyes.transform.position;
             void Select(float x,float y) =>
@@ -510,7 +542,16 @@ namespace Heliopause
 
         static IEnumerator Fly(int destination)
         {
-            yield return CheckLaunchInterlock();
+            bool swift=game.Hull==ShipType.Swift;
+            if(swift)
+            {
+                Require(game.SealDoors(),"seal Swift from the helm");
+                yield return Until(()=>game.DoorsLocked && !game.DoorOpen && !game.OnSuit,30,"Swift sealed and breathing cabin air");
+                if(!game.EngineOn) yield return Tap(Key.I);
+                game.SetLimiter(1);
+                yield return Until(()=>game.Hovering && game.Local.Clearance>6,30,"lift off with the case",Key.Space);
+            }
+            else yield return CheckLaunchInterlock();
             yield return FlightViews();
             if(game.GearDown) yield return Tap(Key.L);
             yield return ReachOrbit(destination);
@@ -529,16 +570,26 @@ namespace Heliopause
             Require(FreightRoute.Nearest(destination,ref east,ref north),"dry landing on arrival");
             yield return Land(east,north);
             Require(game.DoorsLocked && !game.DoorOpen,"doors stay sealed and locked through warp and touchdown");
-            var eye=game.eyes.transform.position;
-            var seal=game.avionics.transform.Find("MFD 2").TransformPoint(.156f,-.125f,0);
-            game.avionics.PointAt(eye,(seal-eye).normalized,true,false);
-            Require(!game.DoorsLocked && !game.DoorOpen,"Habitat unlocks landed doors without opening them");
-            game.avionics.PointAt(eye,(seal-eye).normalized,true,false);
-            Require(game.DoorsLocked && !game.DoorOpen,"Habitat locks the ship again");
+            if(swift)
+            {
+                game.UnlockDoors();
+                Require(!game.DoorsLocked && !game.DoorOpen,"unlock Swift after touchdown");
+                Require(game.SealDoors() && game.DoorsLocked,"lock Swift again");
+            }
+            else
+            {
+                var eye=game.eyes.transform.position;
+                var seal=game.avionics.transform.Find("MFD 2").TransformPoint(.156f,-.125f,0);
+                game.avionics.PointAt(eye,(seal-eye).normalized,true,false);
+                Require(!game.DoorsLocked && !game.DoorOpen,"Habitat unlocks landed doors without opening them");
+                game.avionics.PointAt(eye,(seal-eye).normalized,true,false);
+                Require(game.DoorsLocked && !game.DoorOpen,"Habitat locks the ship again");
+            }
             yield return Tap(Key.I);
             yield return LeaveHelm();
             game.UnlockDoors();
             Require(game.DoorsLocked,"leaving the helm prevents remote unlocking");
+            if(swift) yield return SwiftPassage(false);
         }
 
         // Stage a short final approach to the actual pin, then wait
@@ -655,6 +706,7 @@ namespace Heliopause
             Require(!game.Paused && !game.AtTitle && AudioListener.volume==0 && game.Model,"silent new session");
             // Suit, bottle and hose are only used where nobody can breathe.
             FoulAir.Set(game,true);
+            const int destination=1;
             bool dray=requested==ShipType.Dray;
             if(requested==ShipType.Swift)
             {
@@ -666,13 +718,39 @@ namespace Heliopause
                 yield return Supplies();
                 yield return CheckCameraResponse();
                 yield return CheckSlots();
+                yield return RaiseScanner();
+                yield return TakeHelm();
+                CheckSwiftGlass();
+                yield return SurfacePins(destination);
+                yield return Plot(destination);
+                yield return SwiftPassage(false);
+                yield return SwiftOutside();
+                yield return CheckDetector();
+                yield return MapOnFoot();
+                yield return BuyStock();
                 int wallet=game.Freight.Credits;
                 Require(game.Freight.Box(game.FreightPeer),"take a printed box");
                 yield return null;
+                var box=game.Freight[0];
+                string id=box.Id;
+                yield return Walk(1.05f,0);
+                Require(!game.Outside && game.Tools.Carrying,"carry the case up Swift's steps");
                 yield return OnDeck(0,true);
-                Require(game.Mass.CargoKg==game.Freight[0].Kilograms,"one case secured in Swift");
+                var rest=box.Rest;
+                Require(game.Mass.CargoKg==box.Kilograms && game.Route.DestinationSet && game.Route.TargetWorld==destination,
+                    "one case secured in Swift with the course unchanged");
+                Require(!game.SealDoors() && game.DoorOpen && !game.DoorsLocked,"remote seal requires a seated pilot");
+                yield return TakeHelm();
+                yield return Fly(destination);
+                Require(game.Freight.Count==1 && game.Freight[0].Id==id && game.Freight[0].Rest==rest &&
+                    game.Freight.SecuredCount==1 && game.Mass.CargoKg==box.Kilograms && game.Freight.Credits==wallet,
+                    "Swift lands with the same secured case and balance");
+                yield return Walk(1.05f,0);
+                yield return Hatch();
                 yield return OnDeck(0,false);
-                Require(game.Freight.Credits==wallet,"handling the case leaves the wallet alone");
+                yield return SwiftOutside();
+                Require(game.Freight.CarriedBy(game.FreightPeer)?.Id==id && game.Freight[0].Own && game.Tools.Carrying &&
+                    game.Mass.CargoKg==0 && game.Freight.Credits==wallet,"unload the same ore box on Ochre");
                 Complete();
                 yield break;
             }
@@ -693,7 +771,6 @@ namespace Heliopause
                 Complete();
                 yield break;
             }
-            const int destination=1;
             var ledger=game.Freight;
             Require(ledger.Count==0 && FreightDepot.Attending(game) && game.systems.CanServiceWater,
                 "SITE services work with an empty hold");

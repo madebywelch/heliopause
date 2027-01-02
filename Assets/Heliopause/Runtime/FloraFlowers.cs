@@ -122,6 +122,33 @@ namespace Heliopause
 
     public sealed partial class FloraField
     {
+        // Use the wettest wild meadow flower in a draining hollow. Keeping
+        // the outer two metres clear on every side leaves at least four metres
+        // between spikes even when the next patch has not grown yet.
+        void SelectIvory(Patch patch)
+        {
+            var plants=patch.plants[..patch.count];
+            int best=-1;
+            float wet=.80f;
+            for(int i=0;i<plants.Length;i++)
+            {
+                ref readonly var p=ref plants[i];
+                if(!p.bloom || p.transplanted || p.water<wet ||
+                    p.root.x<2 || p.root.z<2 || p.root.x>GrassSide-2 || p.root.z>GrassSide-2) continue;
+                if(best>=0 && p.water==wet && p.lineageSite>=plants[best].lineageSite) continue;
+                best=i;
+                wet=p.water;
+            }
+            if(best<0) return;
+            ref var flower=ref plants[best];
+            double e=patch.x*(double)GrassSide+flower.root.x,n=patch.z*(double)GrassSide+flower.root.z;
+            if(!Channel(e,n,flower.ground,out _) && !ChannelBank(e,n,flower.ground,flower.rotation*Vector3.up)) return;
+            // Keep the nectar ledger, dawn refill and dusk visitors on the same
+            // root. Flowers passes its model to the pollinator landing lookup.
+            flower.ivory=true;
+            approaching[flower.Model]=true;
+        }
+
         internal const int MaxDrinks=8192;
         internal readonly Dictionary<(uint,int,int,int),Change> drinks=new();
 

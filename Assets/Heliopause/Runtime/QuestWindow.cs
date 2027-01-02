@@ -225,6 +225,7 @@ namespace Heliopause
                 Quest.Power=>HomeKind.PowerPost,
                 Quest.Oil=>HomeKind.OilTank,
                 Quest.Seat=>HomeKind.Chair,
+                Quest.SuitWorkshop=>HomeKind.Printer,
                 Quest.Steel when large=>HomeKind.Furnace,
                 _=>HomeKind.None
             };
@@ -246,7 +247,7 @@ namespace Heliopause
             {
                 Quest.Iron=>Stuff.Item(Matter.Iron), Quest.Graphite=>Stuff.Item(Matter.Graphite),
                 Quest.Room=>Tool.Kit, Quest.Steel=>Tool.Steel, Quest.Canister=>Tool.Canister,
-                Quest.Vacuum=>Tool.FieldSuit, Quest.Lamp=>Tool.Lamp, Quest.Copper=>Tool.Box, Quest.Ridge or Quest.Breath=>Tool.CabinSuit, _=>Tool.Builder
+                Quest.Vacuum or Quest.Linger=>Tool.FieldSuit, Quest.Lamp=>Tool.Lamp, Quest.Copper=>Tool.Box, Quest.Ridge or Quest.Breath=>Tool.CabinSuit, _=>Tool.Builder
             },RowIcon(box));
         }
 
@@ -566,7 +567,7 @@ namespace Heliopause
             KitCard(new Rect(664,544,566,98),Lip);
             QuestSign(687,570,done);
             string summary=!done?plan.Current:game.CrewQuest(preview) && preview!=Quest.Copper?"Your crew has done this.":
-                NoticeLine(Completion(preview,plan.Result,PointNotice(preview),false));
+                NoticeLine(plan.Result);
             float next=553+QuestLines(new Rect(710,553,505,0),summary,17,done?water:Brass);
             QuestLines(new Rect(710,next+3,505,0),plan.Next,14,SteelText);
             if(IngredientPlan is Quest prior)
@@ -600,16 +601,11 @@ namespace Heliopause
             replyFrame=Time.frameCount;
             game.DismissPickup(quest);
             bool more=quest==Quest.Lamp && System.Array.Exists(QuestBits.Order,q=>QuestBits.Optional(q) && !game.QuestDone(q));
-            return NoticeLine(Completion(quest,plan.Result,PointNotice(quest),more));
+            return NoticeLine(Completion(plan.Result,more));
         }
 
-        internal static string Completion(Quest quest,string result,string points,bool more)
-        {
-            if(more) return "Lamp ready. More in the quest list.";
-            if(points.Length==0) return result;
-            if(quest==Quest.Steel) result="Steel ready.";
-            return $"{result} {points} in Attributes.";
-        }
+        internal static string Completion(string result,bool more) =>
+            more?"Lamp ready. More in the quest list.":result;
 
         void QuestFinished(Quest quest)
         {
@@ -877,7 +873,7 @@ namespace Heliopause
                 visorQuest=quest;
                 visorPad=pad;
                 visorPlan=game.QuestText((int)quest,site);
-                furniturePoint=visorPlan.Stage==QuestStage.Place && visorPlan.Machine is HomeKind.Table or HomeKind.Chair or HomeKind.OilTank && site!=null
+                furniturePoint=visorPlan.Stage==QuestStage.Place && visorPlan.Machine is HomeKind.Table or HomeKind.Chair or HomeKind.OilTank or HomeKind.Printer && site!=null
                     ?FurniturePoint(site,visorPlan.Machine):null;
                 refreshQuest=Time.unscaledTime+.2f;
             }
@@ -912,7 +908,7 @@ namespace Heliopause
             else if(!done && plan.Gather!=Matter.Air) KitImage(Stuff.Item(plan.Gather),RowIcon(icon));
             else if(!done && plan.Stage is QuestStage.Craft or QuestStage.Belt or QuestStage.Select or QuestStage.Place)
                 KitImage(ItemStack.Case(plan.Machine),RowIcon(icon));
-            else if(!done && plan.Machine==HomeKind.Printer)
+            else if(!done && plan.Machine==HomeKind.Printer && quest!=Quest.SuitWorkshop)
                 KitImage(QuestPrint(quest),RowIcon(icon));
             else QuestImage(quest,icon,bare:true);
             PaintVisorRow(visorStep,x+69,y+48,Ivory);
@@ -993,7 +989,7 @@ namespace Heliopause
                 placeTags.Add(mark.caption);
                 return true;
             }
-            bool board=(game.Outside || visorQuest==Quest.Lamp || orbit) && visorPlan.Helm;
+            bool board=(game.Outside || visorQuest is Quest.Lamp or Quest.Linger or Quest.SuitWorkshop || orbit) && visorPlan.Helm;
             bool seated=orbit && (game.Seat==Expedition.Station.Berth || visorPlan.Door);
             if(questCard.width==0 || !(visorPlan.Door || bunk || board) || game.QuestDone(visorQuest) ||
                 (game.InOrbit && !orbit) || game.Crew.Visiting || game.Hull!=ShipType.Swift ||
@@ -1076,6 +1072,7 @@ namespace Heliopause
             if(!CanShowPin() || !Inventory.OnFoot(game) || game.Map.Guidance(OceanWorld.World)!=null) return;
             var kind=visorPlan.Machine;
             Vector3 point;
+            bool shipPrinter=kind==HomeKind.Printer && visorQuest!=Quest.Vacuum && visorPlan.OvenId==0 && visorPlan.Stage==QuestStage.None;
             if(kind==HomeKind.Printer && visorQuest==Quest.Vacuum)
             {
                 if(game.InOrbit || visorSite==null || game.Home.Of(visorSite) is not { Awake:true } home ||
@@ -1083,7 +1080,7 @@ namespace Heliopause
                     game.AtPrinter(visorSite,printer.Id)) return;
                 point=home.Root.TransformPoint(printer.Position+Vector3.up*.9f);
             }
-            else if(kind==HomeKind.Printer)
+            else if(shipPrinter)
             {
                 if(game.Crew.Visiting || game.Hull!=ShipType.Swift || game.AtPrinter() ||
                     !MakerPlaces.Of(game.Hull,out var pose)) return;
@@ -1109,7 +1106,7 @@ namespace Heliopause
                     game.Home.Of(visorSite) is not { Awake:true } view || !view.Root) return;
                 point=view.Root.TransformPoint(furniturePoint.Value);
             }
-            var mark=DrawPin(w,h,scale,point,kind==HomeKind.Printer && visorQuest!=Quest.Vacuum?"Printer":HomeShape.Name(kind),Brass);
+            var mark=DrawPin(w,h,scale,point,shipPrinter?"Printer":HomeShape.Name(kind),Brass);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }
@@ -1404,8 +1401,16 @@ namespace Heliopause
             if(visorPlan.OvenId!=0)
             {
                 ushort id=visorPlan.OvenId;
-                if(!site.Fittings.TryGetValue(id,out var oven) || oven.Kind!=HomeKind.Furnace ||
-                    game.AtFurnace(out var aimed,out var fit) && aimed==view && fit.Id==id) return;
+                if(!site.Fittings.TryGetValue(id,out var oven)) return;
+                if(oven.Kind!=HomeKind.Furnace)
+                {
+                    var point=view.Root.TransformPoint(oven.Position);
+                    var pin=DrawPin(w,h,scale,point,HomeShape.Name(oven.Kind),Brass);
+                    placeTags.Add(pin.icon);
+                    placeTags.Add(pin.caption);
+                    return;
+                }
+                if(game.AtFurnace(out var aimed,out var fit) && aimed==view && fit.Id==id) return;
                 entrance=FurnaceEntrance(view,oven.Position,out at,out name,out fitting);
                 // The mark at the corner only leads around it.
                 use=!entrance?"furnace":name=="Door around corner"?null:"door";

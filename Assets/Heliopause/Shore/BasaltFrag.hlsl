@@ -134,6 +134,35 @@
             }
             #endif
 
+            // Two sets of steep joints. The horizontal frequencies complete whole
+            // turns across the 4 km origin wrap. Prefer the set cutting across
+            // the face so a nearly parallel joint cannot blacken a whole slab.
+            float ShoreSlabs(float3 local, float3 face, float4 split, float2 grit,
+                             float footprint, float exposure, inout float3 perturb)
+            {
+                float2 across = float2(dot(local.xz,float2(.8,.6)),dot(local.xz,float2(-.6,.8)));
+                float2 plane = across + local.y*float2(-.32,.23);
+                float2 runs = plane*float2(1.75,1.5);
+                // Broad kinks follow the mineral grain, chips break the edges.
+                runs += .48*(split.ra-.5)+.024*grit;
+                float2 gap = abs(frac(runs+.5)-.5)/float2(1.75,1.5);
+                float2 alignment = abs(float2(dot(face.xz,float2(.8,.6)),dot(face.xz,float2(-.6,.8))));
+                float2 strength = 1-smoothstep(.58,.86,alignment);
+                float2 width = .010+.023*split.ag;
+                float2 core = strength*(1-smoothstep(.003,width+footprint,gap))*width/(width+footprint);
+                float2 lip = strength*(1-smoothstep(.0,width*2.6+footprint,gap));
+                float cut = max(core.x,core.y), hollow = max(lip.x,lip.y);
+
+                // Mikkelsen's surface gradient turns the two sides of the recess
+                // towards opposite light directions. Only the cavity loses light.
+                float depth = .024*cut+.036*hollow;
+                float3 dx = ddx(local), dy = ddy(local);
+                float3 r1 = cross(dy,face), r2 = cross(face,dx);
+                float det = dot(dx,r1);
+                perturb += exposure*sign(det)*(ddx(depth)*r1+ddy(depth)*r2)/max(abs(det),1e-9);
+                return 1-exposure*(.68*cut+.24*hollow);
+            }
+
             // Every grain is a small mirror, laid down at its own angle.
             void SandMirrors(inout OreSkin crystal, float lamina, float pool, float4 speck, float near, float3 n)
             {
@@ -726,7 +755,15 @@
                     float phase = 22*tide.shoreDistance + 46*tide.fine.x + 5*block.r + 1.4*split.g;
                     float wave = sin(phase) + .32*sin(2*phase+.6);
                     perturb.xz += .135*ribs*wave*n.xz/max(.05,length(n.xz));
-                    shore.sand *= lerp(1,float3(2.52,2.12,1.52)*(1+.055*ribs*wave),strandSand);
+                    // Pale gold on Vesper's upper beach, fading to tan in the wash.
+                    shore.sand *= lerp(1,float3(3.60,3.30,2.48)*(1+.055*ribs*wave),strandSand);
+                }
+                float slabTone = 1;
+                [branch] if (_WorldVariant==0 && rock && island>.5 && !lump && i.ore.y<.5 && cutShare<=0 && dist<32)
+                {
+                    float exposure = (1-smoothstep(2,5,local.y))*smoothstep(-.2,.12,local.y)
+                                   * (1-smoothstep(12,32,dist))*(1-beach)*(1-pool);
+                    slabTone = ShoreSlabs(local,face,split,grit,footprint,exposure,perturb);
                 }
                 n = normalize(lerp(n + perturb*(.80-.48*distant),float3(water.x,1,water.y),pool));
                 // A sheet of water fills the grain it runs over. It creeps over
@@ -896,6 +933,7 @@
                 float3 basalt = lerp(float3(.092,.099,.104),float3(.235,.198,.154),oxidation);
                 albedo = lerp(albedo*(1-.38*bank*smoothstep(.015,.14,-proud)),basalt*shade*(.70+.57*cavities),hard);
                 gloss = lerp(gloss,.26,hard);
+                albedo *= slabTone;
                 albedo = lerp(albedo,BeachSand[(int)_WorldVariant]*float3(1.05,1.25,.85)*(.6+.8*rockTone),.85*silt);
                 albedo = lerp(albedo,shore.sand,beach*(1-.55*turned));
                 float crust = beach*tide.crust*smoothstep(.30,.62,.55*shore.gravel+.45*gritBand.r+.35*(.4-split.b));

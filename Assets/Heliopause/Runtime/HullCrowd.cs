@@ -105,6 +105,7 @@ namespace Heliopause
             solid=new Material(Resources.Load<Shader>("HullCrowd")) {name="Hull crowd",hideFlags=HideFlags.HideAndDontSave};
             glass=new Material(Shader.Find("Heliopause/Pressure glass")) {name="Hull crowd glass",hideFlags=HideFlags.HideAndDontSave};
             glass.EnableKeyword("_HULL_CROWD");
+            SwiftPaint.Crown(glass);
             solid.SetVector("_Engines",Type.Exhaust);
             levels=new Level[plan.levels.Length-First];
             blocks=new MaterialPropertyBlock[3*levels.Length];

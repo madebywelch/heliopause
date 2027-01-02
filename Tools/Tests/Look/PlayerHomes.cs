@@ -201,6 +201,16 @@ namespace Heliopause
             Fill(site,powered?9:0);
             Stand(World(site,new Vector3(0,.05f,0)));
             yield return Settle(90);
+            if(only=="home-thermometer-round")
+            {
+                foreach(string time in new[]{"day","night"})
+                {
+                    yield return ScreenLight(time);
+                    yield return shot("thermometer-"+time,World(site,new Vector3(.75f,1.7f,-.96f)),World(site,at),42);
+                }
+                Clear();
+                yield break;
+            }
             Require(site.Power.PanelsPowered==powered,"thermometer follows the lighting circuit");
             game.enabled=false;
             site.Air.Of(K(0,0)).Celsius=20;
@@ -315,8 +325,32 @@ namespace Heliopause
             face(126,10);
             yield return Settle(45);
             var pack=game.Pack;
-            pack.Store.Add(Stuff.Lump(Matter.Iron,.75f),8);
-            game.BeginQuests(new JourneyRecord { PersonalQuests=PilotProgress.Iron, WorkshopQuests=PilotProgress.Steel, SplitQuests=true });
+            var test=new PilotProgress();
+            Require(!test.Award((Experience)255,0) && !test.Earn(1<<30) &&
+                !test.Award(Experience.Ore,(int)Matter.Soil) && test.XP==0,"unknown rewards and soil pay nothing");
+            foreach(int total in new[]{6,9,10})
+                Require(test.Award(Experience.Ore,(int)Matter.Iron) && test.XP==total,"repeat mining falls off");
+            test.Earn(PilotProgress.Iron);
+            test=JsonUtility.FromJson<PilotProgress>(JsonUtility.ToJson(test));
+            Require(!test.Award(Experience.Ore,(int)Matter.Iron) && !test.Earn(PilotProgress.Iron) &&
+                test.XP==50 && test.Free==1,"no duplicate XP after reload");
+            var guest=JsonUtility.FromJson<PilotProgress>("{\"Paid\":33,\"Running\":1}");
+            Require(guest.Valid,"legacy guest record accepted");
+            guest.Upgrade(guest.Paid);
+            Require(guest.Valid && guest.Value(PilotAttribute.Running)>=6.6f && guest.Free==1,"legacy guest keeps speed and unspent point");
+            var old=JsonUtility.FromJson<JourneyRecord>("{\"PersonalQuests\":1,\"Attributes\":{\"Paid\":1,\"Strength\":1}}");
+            game.BeginQuests(old);
+            Require(game.Attributes.Valid && game.AttributeValue(PilotAttribute.Strength)==90 && game.FreePoints==0,
+                "legacy journey keeps strength");
+            game.BeginQuests(null);
+            resizeBoard(1920,1080);
+            yield return frames(12);
+            var lump=Stuff.Lump(Matter.Iron,.75f);
+            Require(pack.Store.Add(lump,8),"first iron goes to pack");
+            game.Collected(lump.Item,null,false);
+            yield return frames(6);
+            Require(game.Attributes.XP==46 && game.LevelUp && game.FreePoints==1,"ore and quest earn level one");
+            keepsake("first-iron-level");
             var hud=game.GetComponent<Instruments>();
             Require(Instruments.AttributeLine(PilotAttribute.Reach).yMax-Instruments.AttributeLine(PilotAttribute.Strength).yMin<=574/3f,
                 "five attribute lines fit one third of the former height");
@@ -355,6 +389,11 @@ namespace Heliopause
             yield return Pages("outside");
             place(new Vector3(18,0,4),135);
             yield return Settle(60);
+            game.Collected(lump.Item,null,false);
+            yield return frames(4);
+            keepsake("mining-xp");
+            game.BeginQuests(new JourneyRecord { PersonalQuests=PilotProgress.Iron, WorkshopQuests=PilotProgress.Steel,
+                SplitQuests=true, Attributes=new PilotProgress { Paid=PilotProgress.Iron|PilotProgress.Steel } });
             resizeBoard(1280,720);
             yield return frames(12);
             yield return Tap(Key.Tab);

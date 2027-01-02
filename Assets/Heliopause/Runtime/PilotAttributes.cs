@@ -7,23 +7,11 @@ namespace Heliopause
     // Keep the receipts, not a second mutable balance. A replayed quest can
     // never replenish a spent point, even if both firsts arrive in one frame.
     [Serializable]
-    internal struct PilotProgress
+    internal partial struct PilotProgress
     {
         internal const int Iron=1<<(int)Quest.Iron, Steel=1<<(int)Quest.Steel;
         public int Paid, Strength, Running, Fortitude, Breathing, Reach;
         internal readonly int Spent => Strength+Running+Fortitude+Breathing+Reach;
-        internal readonly int Free => ((Paid&Iron)!=0?1:0)+((Paid&Steel)!=0?1:0)-Spent;
-
-        internal readonly bool Valid => (Paid&~(Iron|Steel))==0 && (uint)Strength<=2 && (uint)Running<=2 &&
-            (uint)Fortitude<=2 && (uint)Breathing<=2 && (uint)Reach<=2 && Free>=0;
-
-        internal bool Earn(int quests)
-        {
-            int before=Paid;
-            Paid|=quests&(Iron|Steel);
-            return before!=Paid;
-        }
-
         internal readonly int Rank(PilotAttribute a) => a switch
         {
             PilotAttribute.Strength=>Strength,
@@ -36,7 +24,7 @@ namespace Heliopause
 
         internal bool Spend(PilotAttribute a,int expectedSpent)
         {
-            if(Spent!=expectedSpent || Free<=0 || Rank(a)>=2) return false;
+            if(Spent!=expectedSpent || Free<=0 || Rank(a)>=PilotProgress.Max) return false;
             switch(a)
             {
                 case PilotAttribute.Strength: Strength++; break;
@@ -51,11 +39,11 @@ namespace Heliopause
 
         internal readonly float Value(PilotAttribute a,bool next=false)
         {
-            int rank=Math.Min(2,Rank(a)+(next?1:0));
+            int rank=Math.Min(Max,Rank(a)+(next?1:0));
             return a switch
             {
-                PilotAttribute.Strength=>Burden.Free+30*rank,
-                PilotAttribute.Running=>rank switch { 1=>6.6f, 2=>7.2f, _=>Footing.GroundSprint },
+                PilotAttribute.Strength=>Burden.Free+15*rank,
+                PilotAttribute.Running=>Footing.GroundSprint+.3f*rank,
                 PilotAttribute.Fortitude=>PilotEffects.SlowAt(rank),
                 PilotAttribute.Breathing=>PilotEffects.FieldSeconds(rank),
                 PilotAttribute.Reach=>PilotEffects.CellReach(rank),
@@ -83,20 +71,24 @@ namespace Heliopause
 
         internal bool SpendPoint(PilotAttribute a)
         {
-            if(FreePoints<=0 || a>PilotAttribute.Reach || Rank(a)>=2 || Lost) return false;
+            if(FreePoints<=0 || a>PilotAttribute.Reach || Rank(a)>=PilotProgress.Max || Lost) return false;
             if(Crew is { Active:true, IsHost:false })
                 return Crew.Get<CrewAttributes>().Request(a,progress.Spent);
             if(!progress.Spend(a,progress.Spent)) return false;
+            ExperienceLeft=0;
             if(Crew is { Active:true }) Crew.FreightChanged();
             else Journey.Save(this,true);
             AttributesChanged?.Invoke();
             return true;
         }
 
-        internal void ConfirmAttributes(PilotProgress confirmed)
+        internal void ConfirmAttributes(PilotProgress confirmed,Experience source,bool live)
         {
+            var before=progress;
             progress=confirmed;
-            personalQuests|=confirmed.Paid&PilotProgress.Iron;
+            if(confirmed.Spent>before.Spent) ExperienceLeft=0;
+            personalQuests|=confirmed.Paid&QuestBits.Personal;
+            if(live && progress.XP>before.XP) { ShowExperience(before,source); return; }
             AttributesChanged?.Invoke();
         }
     }

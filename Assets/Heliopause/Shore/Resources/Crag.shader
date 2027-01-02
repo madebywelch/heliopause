@@ -61,6 +61,8 @@ Shader "Heliopause/Crag"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
 
+            #include "../../Shaders/FloraLace.hlsl"
+
             struct Vertex
             {
                 float4 clip : SV_POSITION;
@@ -170,6 +172,9 @@ Shader "Heliopause/Crag"
                 float ledge = step(17.5,i.look.w), rolled = step(13.5,i.look.w)-ledge;
                 moss *= 1-rolled*lerp(.5,1,1-smoothstep(.4,.9,above));
                 float3 green = lerp(float3(.040,.066,.013),float3(.115,.150,.030),saturate(.45+1.2*(mid.g-.5)+.8*(fine.g-.5)+.3*up))*lerp(1,grain,.35);
+                float lace = smoothstep(.85,1,moss)*smoothstep(.35,.85,up)*smoothstep(.24,.62,wetness)
+                           * smoothstep(1.02,1.35,damp)*(1-smoothstep(6,14,dist));
+                MossLace(q.xz,max(length(dx),length(dy))/.55,lace,face,n,green);
                 rock = lerp(rock,green,.92*moss);
                 // Rain drains down the face and leaves it dark.
                 float streak = smoothstep(.50,.66,SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,float3(q.x*.23,q.y*.018,q.z*.23)).g)*(1-smoothstep(.2,.6,up));

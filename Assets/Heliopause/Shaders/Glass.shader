@@ -1,5 +1,10 @@
 Shader "Heliopause/Pressure glass"
 {
+    Properties
+    {
+        // Share of the sky that the coated top of the windshield mirrors to an eye outside.
+        _Crown ("Sky in the windshield",Range(0,1))=0
+    }
     SubShader
     {
         Tags { "Queue"="Transparent-10" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
@@ -22,11 +27,13 @@ Shader "Heliopause/Pressure glass"
             #include "../Shore/ShipVolume.hlsl"
             TEXTURECUBE(_CabinRadiance); SAMPLER(sampler_CabinRadiance);
             float4 _CabinMin, _CabinMax, _CabinProbe;
-            struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; float3 pane : TEXCOORD2; };
+            struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; float3 pane : TEXCOORD2; float crown : TEXCOORD3; };
             float _Flight, _Mist;
             TEXTURE2D(_PaneRain); SAMPLER(sampler_PaneRain);
             float4 _Faults[12];
-            float _FaultCount, _PaneWet;
+            float _FaultCount, _PaneWet, _Crown;
+            // From the brow of the nose up over the pilot's head. The side windows end at 2.66 m.
+            float Crown(float3 p,float3 n) { return p.z>2.72 ? smoothstep(.22,.62,normalize(n).y) : 0; }
             float4 _SnowCoat; // w: flakes melting on the pane
             #ifdef _HULL_CROWD
             Varyings Vert(float3 p : POSITION, float3 n : NORMAL, float4 tag : TEXCOORD0, uint id : SV_InstanceID)
@@ -34,6 +41,7 @@ Shader "Heliopause/Pressure glass"
                 HullStand at = HullPose(tag,id);
                 Varyings o;
                 o.pane = 0;
+                o.crown = Crown(p,n);
                 o.world = HullWorld(at,p);
                 o.pos = TransformWorldToHClip(o.world);
                 o.normal = HullTurn(at.turn,n);
@@ -44,6 +52,7 @@ Shader "Heliopause/Pressure glass"
             {
                 Varyings o;
                 o.pane = pane;
+                o.crown = Crown(p,n);
                 o.world = TransformObjectToWorld(p);
                 o.pos = TransformWorldToHClip(o.world);
                 o.normal = TransformObjectToWorldNormal(n);
@@ -83,17 +92,21 @@ Shader "Heliopause/Pressure glass"
                 float coverage=edge*saturate(r*r/(aa*aa));
                 return float3(q/max(r,aa),1)*coverage;
             }
-            half3 Reflection(float3 p, float3 reflected, float film)
+            bool EyeInside()
+            {
+                return _KestrelWeather>.5 ? HullDistance(_WorldSpaceCameraPos)<0 :
+                    all(abs(_WorldSpaceCameraPos-float3(0,1.13,-1.1)) < float3(1.9,1.2,5.0));
+            }
+            // How much of the sky a reflected ray meets, none in space.
+            float SkyShare(float3 reflected) { return smoothstep(-.22,.16,SeaAxis(reflected).y)*(1-_Flight); }
+            half3 Reflection(float3 p, float3 reflected, float film, bool inside)
             {
                 // The inner laminate faces the cabin. The outer face sees
                 // the same banked sky and cloud column as the water below.
-                bool inside=_KestrelWeather>.5 ? HullDistance(_WorldSpaceCameraPos)<0 :
-                    all(abs(_WorldSpaceCameraPos-float3(0,1.13,-1.1)) < float3(1.9,1.2,5.0));
                 half3 light=0;
                 if(!inside)
                 {
-                    float3 r=SeaAxis(reflected);
-                    light=MarineSky(r,.08+film*.17)*smoothstep(-.22,.16,r.y)*(1-_Flight);
+                    light=MarineSky(SeaAxis(reflected),.08+film*.17)*SkyShare(reflected);
                 }
                 else if(_CabinProbe.w>0)
                 {
@@ -117,7 +130,8 @@ Shader "Heliopause/Pressure glass"
                 float3 gradient=float3(n.x*(1-side),n.y,n.x*side);
                 float3 reflected=reflect(ray,normalize(normal+gradient*.13));
                 float f = pow(1-saturate(abs(dot(ray,normal))),5);
-                half3 specular=Reflection(i.world,reflected,saturate(n.z));
+                bool inside=EyeInside();
+                half3 specular=Reflection(i.world,reflected,saturate(n.z),inside);
                 half3 sky = SampleSceneColor(saturate(screen + n.xy*.0065));
                 // A small sky highlight stays inside the curved lens. Shift
                 // it with the eye and tame it when the surroundings go dark.
@@ -188,7 +202,10 @@ Shader "Heliopause/Pressure glass"
                 float wet = smoothstep(-.035,.05,depth)*saturate(dot(_WaterPlane.xyz,_WaterPlane.xyz));
                 float alpha=lerp(saturate(.018+n.z*.63+fracture),1,_Mist);
                 // Schlick reflectance for laminated glass (n ~ 1.5).
-                float fresnel=(.04+.96*f)*(1-wet)*(1-fracture);
+                float mirror=.04+.96*f;
+                // Only the outer face, and only where there is sky to show. The pilot's view stays as clear as before.
+                if(!inside && dot(ray,normal)<0) mirror=max(mirror,_Crown*i.crown*SkyShare(reflected));
+                float fresnel=mirror*(1-wet)*(1-fracture);
                 float transmitted=alpha*(1-fresnel);
                 float opacity=transmitted+fresnel;
                 half3 pane=(lerp(glass,mist,_Mist)*transmitted+specular*fresnel)/opacity;

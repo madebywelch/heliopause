@@ -11,7 +11,9 @@ namespace Heliopause
     // repens), so the lowest petals carry the lowest rank and go first.
     internal static partial class Knotbloom
     {
-        internal const int Forms=4;
+        // Keep the original distribution for all ordinary and lifted roots.
+        internal const int OrdinaryForms=4, Ivory=OrdinaryForms, Forms=OrdinaryForms;
+        internal static bool HasIvory => Forms>Ivory;
         // Same as Burial of low plants in FloraField. The soil lies this high in the mesh.
         internal const float Soil=.032f;
         const int Budget=300;

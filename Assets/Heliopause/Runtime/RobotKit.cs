@@ -183,7 +183,7 @@ namespace Heliopause
             coats=new[]
             {
                 Make("rubber",Kind.Rubber,0x343230,.62f,0,.8f), Make("iron",Kind.Paint,0x3b4042,.52f,0,.6f), Make("steel casting",Kind.Metal,0x5d6263,.46f,0,.7f),
-                Make("ochre",Kind.Paint,0xc48724,.44f,.12f,.6f), Make("dull ochre",Kind.Paint,0xa37224,.50f,.04f,.6f), Make("orange",Kind.Paint,0xd0591a,.42f,.16f,.35f),
+                Make("ochre",Kind.Paint,0xc48724,.44f,.12f,.6f), Make("cream",Kind.Paint,0xeadcbd,.44f,.12f,.6f), Make("orange",Kind.Paint,0xd0591a,.42f,.16f,.35f),
                 Make("bright steel",Kind.Metal,0xb4b2aa,.28f,0,.3f), Make("window",Kind.Glaze,0x07090b,.14f,.6f,.1f), Make("copper",Kind.Metal,0xa4592c,.32f,0,.3f),
                 Make("scoured steel",Kind.Metal,0x807d76,.36f,0,.5f), Make("ceramic",Kind.Paint,0xb9a68c,.60f,0,.4f), null, null,
                 Make("zinc",Kind.Metal,0x85867f,.42f,0,.6f), Make("tread plate",Kind.Metal,0x7d7b74,.42f,0,.55f)

@@ -13,8 +13,12 @@ namespace Heliopause
         // How far the picture reaches aft and in all, and the height of the axis over her floor, as in bake.py.
         const float Aft=5, Length=9.5f, Axis=.75f;
 
+        // The sky traces the curve across the top of her windshield, seen from outside.
+        internal static void Crown(Material glass) => glass.SetFloat("_Crown",.5f);
+
         internal static void Apply(KestrelModel level)
         {
+            if(level.Finish("K / silica laminate") is Material glass) Crown(glass);
             // Studs three centimetres apart, paler on top where boots rub.
             if(level.Finish("Entry Swift floor / linoleum") is Material floor)
             {

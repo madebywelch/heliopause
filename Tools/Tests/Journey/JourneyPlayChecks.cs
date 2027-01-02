@@ -104,6 +104,7 @@ namespace Heliopause
                         Journey.Credits==755,"new process found Swift and her wallet");
                     game.OpenTitle();
                     JourneyRunner.Tick=ReadSwift;
+                    Journey.ComeAshore();
                     game.ContinueJourney();
                     return;
                 }
@@ -147,9 +148,29 @@ namespace Heliopause
             {
                 Require(!game.AtTitle && game.Hull==ShipType.Swift && string.IsNullOrEmpty(game.JourneyError),
                     "Continue enters Swift");
+                var saved=new JourneyStore(DirectoryPath).Latest;
+                Require(saved.Now.Present && saved.Now.Lies==FlightRecord.Rest.Flying &&
+                    game.FreightLanded && !game.EngineOn && OceanWorld.World==saved.Port.World &&
+                    Math.Abs(game.Latitude*OceanWorld.Radius-saved.Port.East)<.01 &&
+                    Math.Abs(game.SurfaceAngle*OceanWorld.Radius-saved.Port.North)<.01,
+                    "recovery from flight returns Swift to the last dry landing");
                 Require(game.Manifest.Count==1 && game.Manifest[0]?.Stage==FreightStage.Secured &&
-                    game.Manifest.Credits==755 && new JourneyStore(DirectoryPath).Latest.Ice==0x52e6,
+                    game.Manifest.Credits==755 && saved.Ice==0x52e6,
                     "the case, balance and frost survive a restart");
+                var damage=game.damage;
+                var restored=new JourneyRecord();
+                damage.Capture(restored);
+                Require(damage.LegsIntact==3 && !damage.LegIntact(0) && damage.Integrity<100 &&
+                    Mathf.Abs(damage.Integrity-saved.Integrity)<.01f &&
+                    Array.Exists(restored.Strikes,hit=>hit.Torn && hit.Patched) &&
+                    damage.LeakCount==1 && damage.StrongestLeak.Hatch,
+                    "the patched window stays sealed alongside a broken leg and a leaking hatch");
+                SealLeaks(damage);
+                CheckSwiftLeg(game);
+                Require(damage.CanSeal && damage.LeakRate==0,"patching the hatch seals the cabin");
+                damage.Service();
+                Require(damage.LegsIntact==4 && damage.Integrity==100 && damage.SurveySites().Count==0,
+                    "service restores Swift's gear and hull");
                 Debug.Log("PASS journey resumed");
                 JourneyRunner.Exit(0);
             }
@@ -401,6 +422,13 @@ namespace Heliopause
             game.RestoreJourney(home,home.Now);
         }
 
+        static void CheckSwiftLeg(Expedition game)
+        {
+            var sites=game.damage.SurveySites();
+            Require(sites.Count>0 && sites[0].Critical && sites[0].Label=="Landing leg broken" &&
+                sites[0].Point==game.Hull.Legs[0].Socket,"the broken leg marks Swift's fore port socket");
+        }
+
         static void Write(Expedition game)
         {
             Require(!Journey.Available && Journey.Summary=="","no previous journey on first boot");
@@ -420,7 +448,28 @@ namespace Heliopause
                 box.Turn=Quaternion.identity;
                 Require(game.Manifest.Restore(new[]{box},755),"one ore box on Swift's deck");
                 Journey.Save(game);
-                Require(Journey.SaveError==null && Journey.Credits==755,"Swift saved for the next process");
+                game.Local.ManualEntry(.031,.02,10000,Vector3.forward*300);
+                var damage=game.damage;
+                damage.Contact(LandingGear.Feet[0],Vector3.up,8,2);
+                CheckSwiftLeg(game);
+                Require(damage.skin.Plating.Glazed(new Vector3(1.75f,1.45f,2.05f),Vector3.left,out var glass),
+                    "strike reaches Swift's starboard helm window");
+                damage.Contact(glass,Vector3.left,14,0);
+                Require(damage.LeakCount==1 && damage.StrongestLeak.Pane==HullDamage.Pane.Observation,
+                    "a punctured helm window vents Swift");
+                float wear=damage.Integrity;
+                SealLeaks(damage);
+                damage.Restitch();
+                Require(damage.CanSeal && damage.LeakRate==0 && damage.Integrity==wear && damage.LegsIntact==3,
+                    "foam seals the window and leaves hull wear and strut loss");
+                damage.RackHatch();
+                Require(damage.LeakCount==1 && damage.StrongestLeak.Hatch,"a later strike opens the hatch gasket");
+                Journey.Save(game);
+                var flight=new JourneyStore(DirectoryPath).Latest;
+                Require(Journey.SaveError==null && Journey.Credits==755 && flight.Now.Present &&
+                    flight.Now.Lies==FlightRecord.Rest.Flying && flight.Port.World==initial.Port.World &&
+                    Math.Abs(flight.Port.East-initial.Port.East)<.01 && Math.Abs(flight.Port.North-initial.Port.North)<.01,
+                    "Swift saved in flight with her last dry port");
                 return;
             }
             CheckBoardingSave(game);

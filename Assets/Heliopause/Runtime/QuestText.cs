@@ -133,7 +133,7 @@ namespace Heliopause
             if(quest==(int)Quest.Ridge) return (Map.QuestHome(OceanWorld.World),false,0,null,null);
             site??=Pack.LockerSite??Home.Carried??Home.NearestOwn(120);
             // Out at the seam, price the post and count ore at the workshop we left.
-            bool away=site==null && (quest==(int)Quest.Vacuum || quest==(int)Quest.Furnace || quest==(int)Quest.Canister || quest==(int)Quest.Seat || quest==(int)Quest.Power || quest==(int)Quest.Steel || quest==(int)Quest.Lamp || quest==(int)Quest.Copper || quest==(int)Quest.Oil);
+            bool away=site==null && (quest==(int)Quest.Furnace || quest==(int)Quest.Canister || quest==(int)Quest.Seat || quest==(int)Quest.Power || quest==(int)Quest.Steel || quest==(int)Quest.Lamp || quest==(int)Quest.Copper || quest==(int)Quest.Oil || (Quest)quest is Quest.Vacuum or Quest.Linger or Quest.SuitWorkshop);
             if(away) site=quest==(int)QuestPin && !QuestsHidden?
                 Map.QuestHome(OceanWorld.World)??Workshop(OceanWorld.World):Workshop(OceanWorld.World);
             ItemStore tray=null;
@@ -412,8 +412,11 @@ namespace Heliopause
             bool canSteel=printCan && steelBars<can.Steel;
             bool tankSteel=!fetchSteel && !paid && steelBars<tank.Steel;
 
+            var supply=idQuest is Quest.Linger or Quest.SuitWorkshop?SuitStores(site):default;
             var wanted=done?Matter.Air:idQuest switch
             {
+                Quest.Linger=>supply.Shortage(),
+                Quest.SuitWorkshop when !supply.Printer=>supply.Shortage(printerOnly:true),
                 Quest.Lamp=>LampOre(),
                 Quest.Canister when canLack.Kg>0=>SteelOre(),
                 Quest.Oil when canSteel || Count(Tool.Canister)>0 && full && tankSteel=>SteelOre(),
@@ -745,7 +748,7 @@ namespace Heliopause
                 QuestStep Flight(string text,bool markHelm=false) => new(text,helm:markHelm,gather:ore);
                 float distance=PulseDistance(ore,Latitude,SurfaceAngle,out var course);
                 bool walk=false;
-                bool guided=(Quest)quest is Quest.Graphite or Quest.Lamp or Quest.Copper or Quest.Canister or Quest.Oil;
+                bool guided=(Quest)quest is Quest.Graphite or Quest.Lamp or Quest.Copper or Quest.Canister or Quest.Oil or Quest.Linger or Quest.SuitWorkshop;
                 if(guided && Map.Guidance(OceanWorld.World) is { Kind:PlaceKind.Ore } pin && pin.Name==Crafting.Plain(ore))
                 {
                     course=Course(this,Latitude,SurfaceAngle,pin.Latitude,pin.Longitude);
@@ -1034,8 +1037,142 @@ namespace Heliopause
                 return new($"{use}   Set the {item} down on {surface}.",stage:QuestStage.Stow);
             }
             string questName=QuestBits.Name(idQuest);
+            QuestStep? SecureLoad()
+            {
+                if(home || Crew?.Visiting==true) return null;
+                for(int i=0;i<Manifest.Capacity;i++)
+                {
+                    if(Manifest[i] is not { Stage:FreightStage.Carried or FreightStage.Ground } job ||
+                        !SupplyBox(job,site) || job.Filled==0) continue;
+                    if(job.Stage==FreightStage.Carried)
+                        return new QuestStep("Hang the ore box in Swift’s slings.",stage:QuestStage.HangBox,slot:job.Slot);
+                    if(!BoxAtHome(job,site)) return Outside?
+                        new QuestStep("Pick up the ore box.",stage:QuestStage.PickBox,slot:job.Slot):LeaveShip();
+                }
+                return null;
+            }
+            QuestStep GatherSupply()
+            {
+                if(wanted==Matter.Iron && Outside && (AtOre(wanted) || home))
+                {
+                    if(!Pack.Store.Owns(Tool.Mover) && Stores.Owns(Tool.Grip))
+                        return new("Take the multi-tool from Swift’s hold.",door:true);
+                    return DigIron();
+                }
+                return AtOre(wanted)?new QuestStep(Mine(wanted),gather:wanted):SecureLoad()??FlightStep(wanted);
+            }
+            QuestStep Stored(ushort source,string item)
+            {
+                var kind=site.Fittings[source].Kind;
+                return new($"Take {item} from the {HomeShape.Name(kind).ToLowerInvariant()}.",kind,ovenId:source,output:true);
+            }
             switch(idQuest)
             {
+                case Quest.Linger:
+                {
+                    bool gathered=wanted==Matter.Air;
+                    string why=$"Outside in orbit on full air, about {TimeOutside(Outfit.Field)} in a field suit or {TimeOutside(Outfit.Cabin)} in a cabin suit.";
+                    QuestStep haul=!room?Building():away || !Outside && !Settled?SecureLoad()??ReturnHome():
+                        Outside && Home.Into(site,transform.position).sqrMagnitude>120*120?
+                        $"Walk back to {Map.HomeLabel(site)}.":"Bring the supplies home.";
+                    return new(done,questName,why,Array.Empty<QuestCost[]>(),
+                        gathered?"":$"Find {Crafting.Plain(wanted)} for the field suit",
+                        "Supplies home. A workshop for suits is in Quests.","",
+                        (gathered,gathered?"Gather ore for the printer and field suit.":GatherSupply()),
+                        (false,gathered && !done?haul:"Bring the supplies home."));
+                }
+                case Quest.SuitWorkshop:
+                {
+                    const HomeKind large=HomeKind.Printer;
+                    bool installed=Has(large);
+                    int slot=CaseSlot(large);
+                    bool taken=installed || slot>=0 || supply.HoldCase || supply.CaseSource!=0;
+                    bool printing=Goods.Own.Recipe==LargePrinterRow;
+                    int blocks=Home.Ledger.Stock(FreightPeer)+HomeLedger.Carried(Pack.Store);
+                    var price=Print.Table[LargePrinterRow-1].Price;
+                    var due=price.Beyond(HomeLedger.Bars(Pack.Store,Stores)+new HomeCost(blocks));
+                    bool supplied=supply.Printer || due.Kg==0;
+                    QuestStep Load(Matter ore)
+                    {
+                        var item=Stuff.Item(ore);
+                        string name=Crafting.Plain(ore);
+                        if(InTray(item)>0) return Melt("Wait for the furnace.");
+                        if(Count(item)>0) return Oven($"Put 1 {name} in the furnace.",item);
+                        if(Stores.Holds(item)>0) return new($"Take {name} from Swift’s hold.",door:Outside);
+                        foreach(var pair in site.Lockers)
+                            if(pair.Value.Holds(item)>0) return Stored(pair.Key,name);
+                        for(int i=0;i<Manifest.Capacity;i++)
+                        {
+                            if(Manifest[i] is not Shipment job || !SupplyBox(job,site) ||
+                                !Array.Exists(job.Lumps,l=>l.Item==item)) continue;
+                            if(job.Stage==FreightStage.Slung) return job.Leaving?"Wait for the box to come down.":
+                                new QuestStep("Let down the ore box.",stage:QuestStage.LowerBox,slot:job.Slot);
+                            return job.Stage==FreightStage.Carried?Oven("Tip the ore box into the furnace."):
+                                new QuestStep("Pick up the ore box.",stage:QuestStage.PickBox,slot:job.Slot);
+                        }
+                        return Melt("Wait for the furnace.");
+                    }
+                    QuestStep PreparePrinter()
+                    {
+                        if(wanted!=Matter.Air) return GatherSupply();
+                        if(due.Blocks>0)
+                        {
+                            if(Crew is { Active:true, IsHost:false }) return $"Ask the host for {due.Blocks} more blocks.";
+                            return FreightDepot.Attending(this)?new("Buy blocks in Map > Ship > Review purchase.",helm:true):
+                                new($"Short {due.Blocks} blocks. Land within {CourierManifest.Reach} m of SITE.",helm:true);
+                        }
+                        if(!room) return Building();
+                        if(away) return SecureLoad()??ReturnHome(forHeat:true);
+                        var bar=due.Steel>0?Tool.Steel:due.Glass>0?Tool.Glass:Tool.Wire;
+                        foreach(var pair in site.Lockers)
+                            if(pair.Value.Holds(bar)>0) return onSite?Stored(pair.Key,Items.Of(bar).Name):ReturnHome();
+                        if(tray==null || !powered || oven?.State.Starved==true) return Heat();
+                        if(oven?.Full==true) return onSite?Collect("Make room in Bars out."):ReturnHome();
+                        if(oven?.State.Recipe>0 && Stuff.Item(Furnace.Row(oven.State).Makes)==bar)
+                            return onSite?Melt($"Wait for {Items.Of(bar).Name}."):ReturnHome();
+                        var rock=bar==Tool.Glass?Matter.Quartz:bar==Tool.Wire?Matter.Copper:
+                            supply.Iron>0?Matter.Iron:Matter.Meteorite;
+                        if(bar==Tool.Steel && InTray(Stuff.Item(rock))>0 && oven!=null && oven.Lacks(tray,Smelt.Row(rock)-1)>=0)
+                            rock=Matter.Graphite;
+                        // Swift's hold is open aboard. Collect the input before leaving.
+                        if(!onSite && (!Missing(rock) || Stores.Holds(Stuff.Item(rock))==0)) return ReturnHome();
+                        return Load(rock);
+                    }
+                    QuestStep PrintLarge()
+                    {
+                        if(Goods.Guest) return "Return to your own Swift to print.";
+                        if(printing && Goods.Own.Starved) return new("Give Swift’s printer power.",large);
+                        if(printing && Goods.Own.Finished && Build.CaseSlot<0) return "Free a pack slot for the large printer.";
+                        string text=printing?Goods.Own.Finished?"Take the large printer.":"Wait for the large printer.":
+                            Goods.Own.Recipe!=0?"Finish the other print aboard Swift.":"Print the large printer aboard Swift.";
+                        return new(text,large);
+                    }
+                    QuestStep PlaceLarge()
+                    {
+                        if(slot<0 && supply.HoldCase) return new("Take the large printer from Swift’s hold.",door:Outside);
+                        if(!room) return Building();
+                        if(!onSite) return ReturnHome();
+                        if(slot<0 && supply.CaseSource!=0) return Stored(supply.CaseSource,"the large printer");
+                        return FitStep(large,slot);
+                    }
+                    QuestStep PowerLarge()
+                    {
+                        if(!onSite) return ReturnHome(forHeat:true);
+                        if(!socket && !powered) return FitStep(HomeKind.PowerPost,postSlot);
+                        if(!powered) return Connect();
+                        site.Find(large,out var machine);
+                        return new("Check power at the large printer.",large,ovenId:machine.Id);
+                    }
+                    return new(done,questName,"Power a large printer to make a field suit.",Array.Empty<QuestCost[]>(),
+                        wanted==Matter.Air?"":$"Find {Crafting.Plain(wanted)} for the large printer",
+                        "The large printer has power.","",
+                        (supplied,done || supplied?"Gather materials for the large printer.":PreparePrinter()),
+                        (taken || printing && Goods.Own.Finished,done || taken || !supplied || printing && Goods.Own.Finished?
+                            "Print the large printer aboard Swift.":PrintLarge()),
+                        (taken,!done && !taken && printing && Goods.Own.Finished?PrintLarge():"Take the large printer."),
+                        (installed,done || installed || !taken?"Place the large printer at home.":PlaceLarge()),
+                        (false,done || !installed?"Power the large printer.":PowerLarge()));
+                }
                 case Quest.Orbit:
                 {
                     bool above=AboveVesper, stable=CoastingPath;

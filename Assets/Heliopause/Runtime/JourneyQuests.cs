@@ -18,8 +18,8 @@ namespace Heliopause
         internal static bool Available(Quest quest) => quest switch
         {
             Quest.Ridge=>true,
-            Quest.Linger=>false,
-            Quest.SuitWorkshop=>false,
+            Quest.Linger=>true,
+            Quest.SuitWorkshop=>true,
             Quest.Vacuum=>true,
             Quest.Orbit=>true,
             Quest.Nose=>false,
@@ -102,6 +102,10 @@ namespace Heliopause
         internal void BeginQuests(JourneyRecord saved)
         {
             questsKept=false;
+            ExperienceLeft=0;
+            LevelUp=false;
+            Home.Ledger.Reward=Reward;
+            wasLanded=false;
             lumenWalk=saved?.LumenWalk==true;
             lumenSearch=default;
             QuestPin=saved!=null && QuestBits.Available((Quest)saved.PinnedQuest)?(Quest)saved.PinnedQuest:Quest.Iron;
@@ -130,7 +134,7 @@ namespace Heliopause
             {
                 // The first host reply may precede restoration of the visiting ship.
                 progress=Crew.Get<CrewAttributes>()?.Confirmed??default;
-                personalQuests|=progress.Paid&PilotProgress.Iron;
+                personalQuests|=progress.Paid&QuestBits.Personal;
             }
             else
             {
@@ -193,6 +197,7 @@ namespace Heliopause
         void AnnounceQuests()
         {
             TrackHomeLanding();
+            CheckSuitHaul();
             if(!QuestDone(Quest.Ridge) && AtRidge() && LookingBack())
                 personalQuests|=1<<(int)Quest.Ridge;
             TrackLumen();
@@ -202,8 +207,14 @@ namespace Heliopause
                 personalQuests|=1<<(int)Quest.Vacuum;
             if(Goods.Own.Finished && Goods.Own.Recipe==Print.Row(Tool.Canister))
                 personalQuests|=QuestBits.Canister;
-            if(Crew is not { Active:true, IsHost:false } && progress.Earn(CompletedQuests))
-                AttributesChanged?.Invoke();
+            if(Crew is { Active:true, IsHost:false })
+                Crew.Get<CrewAttributes>().Report(personalQuests&QuestBits.Personal);
+            else
+            {
+                CheckLanding();
+                var before=progress;
+                if(progress.Earn(CompletedQuests)) ShowExperience(before,Experience.Quest);
+            }
             int added=CompletedQuests & ~announcedQuests;
             if(Lost && !questsKept)
             {
@@ -275,10 +286,22 @@ namespace Heliopause
             Workshop|=1<<(int)Quest.Room;
         }
 
+        internal void CheckSuitPrinter(HomeSite site)
+        {
+            if((Workshop & 1<<(int)Quest.SuitWorkshop)!=0 || !site.Power.PanelsPowered || HomeField.Cold(site)) return;
+            foreach(var printer in site.Printers.Values)
+                if(!printer.State.Starved)
+                {
+                    Workshop|=1<<(int)Quest.SuitWorkshop;
+                    return;
+                }
+        }
+
         internal void CheckWorkshop(HomeSite site,bool restoring=false)
         {
             site.QuestLedger=this;
             CheckRoom(site);
+            CheckSuitPrinter(site);
             bool table=false,chair=false;
             foreach(var fitting in site.Fittings.Values)
             {

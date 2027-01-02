@@ -26,7 +26,10 @@ namespace Heliopause
                     Verify(game.QuestText((int)quest).Machine!=HomeKind.Printer,$"{quest} needs steel before the printer");
             }
             yield return Sync("first");
-            // Only the guest gets ore and earns the first iron point.
+            // The same host award as a successful terrain decision.
+            if(IsHost) crew.Get<CrewAttributes>().Award(guest,Experience.Ore,(int)Matter.Iron);
+            yield return Wait("only the miner gets ore XP",()=>game.Attributes.XP==(IsHost?0:6));
+            yield return Sync("ore-xp");
             if(!IsHost) game.Pack.Store.Add(Stuff.Lump(Matter.Iron,1f),Inventory.BeltSize);
             yield return Wait("guest iron received",()=>crew.Get<CrewGear>().For(guest).FirstIron);
             if(!IsHost) yield return Wait("guest advances to Room",()=>game.QuestPin==Quest.Room);
@@ -34,6 +37,9 @@ namespace Heliopause
             Verify(game.QuestDone(Quest.Iron)==!IsHost && game.QuestPin==Quest.Room,
                 $"after guest iron, pin {game.QuestPin}, personal iron {game.QuestDone(Quest.Iron)}");
             yield return Wait("only the miner earns a point",()=>game.FreePoints==(IsHost?0:1));
+            if(!IsHost) Verify(game.Attributes.XP==46 && game.SpendPoint(PilotAttribute.Strength),"spend the first level");
+            yield return Wait("guest strength confirmed",()=>IsHost?crew.Get<CrewAttributes>().For(guest).Strength==1:
+                game.FreePoints==0 && game.AttributeValue(PilotAttribute.Strength)==75);
             var aboard=game.transform.position;
             if(IsHost)
             {
@@ -101,7 +107,9 @@ namespace Heliopause
             yield return FirstPin("power",Quest.Power,Quest.Steel);
             if(IsHost) Furnaces.Of(site,id).Run(tray,1,false,false,Land);
             yield return FirstPin("steel",Quest.Steel,Quest.Lamp);
-            yield return Wait("steel in the tray and one shared point",()=>tray.Holds(Tool.Steel)>0 && game.FreePoints==(IsHost?1:2));
+            yield return Wait("steel in the tray and shared quest XP",()=>tray.Holds(Tool.Steel)>0 &&
+                (game.Attributes.Paid&PilotProgress.Steel)!=0);
+            var earned=game.Attributes;
             const int left=137;
             if(IsHost) Land.Provision(host,left);
             yield return Sync("save-steel");
@@ -120,7 +128,8 @@ namespace Heliopause
             yield return Wait("the blocks are what they were",()=>Land.Stock(host)==left);
             Verify(LandingSite.Host.Finds.Length==3 && Strata.BaySchist,"on the same land");
             yield return FirstPin("rejoin",Quest.Steel,Quest.Lamp);
-            Verify(game.FreePoints==(IsHost?1:2),"no points lost or repeated");
+            yield return Wait("points survive reconnect",()=>game.Attributes.XP==earned.XP &&
+                game.Attributes.Spent==earned.Spent && game.FreePoints==earned.Free);
             if(!IsHost) game.Pack.Store.Add(Stuff.Lump(Matter.Graphite,1f),Inventory.BeltSize);
             yield return Wait("guest collects personal graphite",()=>crew.Get<CrewGear>().For(guest).FirstGraphite);
             Verify(game.QuestPin==Quest.Lamp && game.QuestDone(Quest.Graphite),"later graphite keeps the lamp pinned");

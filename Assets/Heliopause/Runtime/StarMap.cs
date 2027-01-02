@@ -66,8 +66,8 @@ namespace Heliopause
         public Rect WorldLabel(int world)=>Pixels(plot.Tag(world));
         internal Rect PlacesButton=>Pixels(placesButton);
         internal Rect WorldPathButton=>Pixels(worldPath);
-        public Rect WaypointButton=>Pixels(SpotVisible?spotAction:set);
-        public Rect JumpButton=>Pixels(SpotVisible?spotAction:jump);
+        public Rect WaypointButton=>Pixels(SpotVisible?SpotAction(spotCard):set);
+        public Rect JumpButton=>Pixels(SpotVisible?SpotAction(spotCard):jump);
         public Rect Services=>FreightOpen?repairButton:freight;
         public Rect ServicesButton=>Pixels(Services);
         static readonly Rect restock=new(920,650,300,44);
@@ -981,7 +981,7 @@ namespace Heliopause
                 }
             }
             Instruments.WindowFrame(new Rect(Left-10,730,1272-Left,60),bottom:true);
-            int under=Naming || Inspecting && inspector.Contains(pointer)?-1:RowAtPointer();
+            int under=Naming?-1:RowAtPointer();
             bool pad=game.Hands.OnPad;
             char Sign(Btn b)=>Hands.Sign(game.Settings.Physical(Ctx.Map,b));
             string back=HasChoice || Inspecting || plot.CanBack?"Back":"Close";

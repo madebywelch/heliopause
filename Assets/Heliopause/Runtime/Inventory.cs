@@ -416,6 +416,7 @@ namespace Heliopause
             var item=a.Slots[i].Item;
             if(a!=b && Remote!=null) return Remote(from,to,count);
             if(!Items.Move(a,i,a.Revision,b,j,b.Revision,count)) return false;
+            if(a!=b && b==Beside && Oven!=null && Stuff.IsOre(item)) Oven.Operator=user.FreightPeer;
             if(item==Tool.Cartridge) transferEnd=0;
             if(!Bound(equipped)) equipped=Tool.None;
             CountStored();
@@ -582,32 +583,41 @@ namespace Heliopause
         internal int PageWidth => Width;
         internal Rect PageRect(float w,float h) => new((w-PageWidth)*.5f,(h-Height)*.5f,PageWidth,Height);
         internal Rect RightPane => new(628,0,PageWidth-628,Height);
+        const int StoragePitch=92, StorageSide=84;
+        int StorageTop => Printer!=null || Racks!=null?122:60;
+        static int GridBottom(int top,int slots) => top+StoragePitch*((slots+5)/6-1)+StorageSide;
+        internal int StorageHeight => Beside==null || Oven!=null?Height:
+            GridBottom(StorageTop,BesideSlots)+(Yard!=null?18+StorageSide:0)+20;
         internal float PageScale => Instruments.WindowScale;
 
-        public static Rect SlotRect(int slot,float w,float h) => SlotRect(slot,w,h,false,Width);
-        internal static Rect SlotRect(int slot,float w,float h,bool oven,int width)
+        public static Rect SlotRect(int slot,float w,float h) => SlotRect(slot,w,h,false,Width,60,ItemStore.Locker);
+        static Rect SlotRect(int slot,float w,float h,bool oven,int width,int topRow,int slots)
         {
             if(slot<0 || slot>=Total) return default;
             float x=(w-width)*.5f, y=(h-Height)*.5f;
             const float pitch=96/1.35f, side=88/1.35f;
-            const float gridLeft=925-(5*pitch+side)/2;
-            if(slot>=StripStart) return new Rect(x+gridLeft+pitch*(3+slot-StripStart),y+555,side,side);
+            if(slot>=StripStart) return new Rect(x+653+StoragePitch*(3+slot-StripStart),y+GridBottom(topRow,slots)+18,StorageSide,StorageSide);
             if(slot>=SlotCount)
             {
                 int index=slot-SlotCount;
                 if(oven)
                 {
                     int top=index<Furnace.Half?122:374;
-                    return new Rect(x+653+92*(index%6),y+top+92*(index%Furnace.Half/6),84,84);
+                    return new Rect(x+653+StoragePitch*(index%6),y+top+StoragePitch*(index%Furnace.Half/6),StorageSide,StorageSide);
                 }
-                return new Rect(x+gridLeft+pitch*(index%6),y+145+pitch*(index/6),side,side);
+                return new Rect(x+653+StoragePitch*(index%6),y+topRow+StoragePitch*(index/6),StorageSide,StorageSide);
             }
             return new Rect(x+24+pitch*(slot%BeltSize),y+(slot<BeltSize?374:122+pitch*(slot/BeltSize-1)),side,side);
         }
 
+        internal Rect PageSlot(int slot) => SlotRect(slot,PageWidth,Height,Oven!=null,PageWidth,StorageTop,slot>=StripStart?BesideSlots:0);
         internal Rect ScreenSlot(int slot) => ScreenSlot(slot,PageScale);
-        Rect ScreenSlot(int slot,float scale) =>
-            SlotRect(slot,Screen.width/scale,Instruments.WindowHeight/scale,Oven!=null,PageWidth);
+        Rect ScreenSlot(int slot,float scale)
+        {
+            var rect=PageSlot(slot);
+            rect.position+=new Vector2(Screen.width/scale-PageWidth,Instruments.WindowHeight/scale-Height)*.5f;
+            return rect;
+        }
 
         int HeldSlot => equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:equipped==Tool.Lamp?LampSlot:equipped==Tool.Canister?CanisterSlot:equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped);
         internal bool CanDropHeld => Held!=Tool.None && Held==equipped && Function!=Tool.Builder && HeldSlot>=0;
@@ -619,7 +629,9 @@ namespace Heliopause
                 float scale=PageScale;
                 var center=new Vector2(Screen.width,Instruments.WindowHeight)*(.5f/scale);
                 var delta=Pointer-center;
-                return Mathf.Abs(delta.x)>PageWidth*.5f+8/scale || Mathf.Abs(delta.y)>Height*.5f+8/scale;
+                float margin=8/scale;
+                if(Mathf.Abs(delta.x)>PageWidth*.5f+margin || Mathf.Abs(delta.y)>Height*.5f+margin) return true;
+                return Beside!=null && delta.x+PageWidth*.5f>612+margin && delta.y+Height*.5f>StorageHeight+margin;
             }
         }
 
@@ -1179,6 +1191,7 @@ namespace Heliopause
                 visorHand=hand;
                 beltUntil=Time.unscaledTime+3;
             }
+            if(kit.ScannerEquipped && kit.Scanner.Aiming) toolKeys=null;
             float inset=VisorInset(w);
             using var type=Printed();
             if(held!=Inventory.Tool.None)
@@ -1225,7 +1238,7 @@ namespace Heliopause
 
         void InventorySlot(Inventory kit,int i)
         {
-            var r=Inventory.SlotRect(i,kit.PageWidth,Inventory.Height,kit.Oven!=null,kit.PageWidth);
+            var r=kit.PageSlot(i);
             KitSlot(kit,i,r,false);
         }
 
@@ -1244,6 +1257,7 @@ namespace Heliopause
             bool selected=visor?held:kit.Selected==i && !ghost;
             float x=r.x,y=r.y,size=r.width/84;
             if(visor) VisorSlot(r,held);
+            else if(i>=Inventory.SlotCount && (empty || ghost) && !over && !selected) Well(r,Finish.Vacant);
             else SlotPlate(r,over,selected,held,empty||ghost);
             if(belt) Text(x+1,y-4,BeltKeys[i],13,selected||held?Brass:SteelText,16,true);
             if(empty || ghost)
@@ -1443,7 +1457,9 @@ namespace Heliopause
             bool two=kit.Beside!=null;
             UpdatePackQuest();
             DrawPackPanel(kit);
-            WindowFrame(kit.RightPane,clipped:true);
+            var pane=kit.RightPane;
+            pane.height=kit.StorageHeight;
+            WindowFrame(pane,clipped:true);
             if(kit.Recipes) DrawPrinter(kit.Printer);
             for(int i=0;i<(two?Inventory.Total:Inventory.SlotCount);i++) if(kit.Shown(i)) InventorySlot(kit,i);
 
@@ -1464,7 +1480,7 @@ namespace Heliopause
             {
                 void Mark(int slot,string label)
                 {
-                    var r=Inventory.SlotRect(slot,Inventory.Width,Inventory.Height,false,Inventory.Width);
+                    var r=kit.PageSlot(slot);
                     Plate(new Rect(r.x+3,r.yMax-25,r.width-6,22),Graphite);
                     Text(r.x,r.yMax-26,label,11,Brass,r.width,true);
                 }
@@ -1606,7 +1622,7 @@ namespace Heliopause
             if(kit.Dragging<0 && slot>=0 && packPlan.Stage is not (QuestStage.Select or QuestStage.Belt) &&
                 (made || quote.Why==HomeRefusal.None && !pending))
             {
-                var r=Inventory.SlotRect(slot,kit.PageWidth,Inventory.Height);
+                var r=kit.PageSlot(slot);
                 if(!made && slot<Inventory.BeltSize)
                 {
                     KitImage(ItemStack.Case(kind),new Rect(r.x+6,r.y+10,r.width-12,r.height-16));
@@ -1784,10 +1800,19 @@ namespace Heliopause
 
         void DrawBeside(Inventory kit)
         {
-            Text(648,99,kit.BesideName,20,Ivory,247);
-            if(kit.Beside.Hangers>0) Text(896,102,"Hangers 1 to "+kit.Beside.Hangers,15,Brass,194);
-            if(kit.Beside.Slots.Length>0) Text(1094,102,$"{kit.Beside.Used+(kit.Racks?.Used??0)} / {kit.BesideSlots}",15,SteelText,93,true);
-            if(kit.Yard!=null) Text(648,574,kit.YardName+" blocks",17,SteelText,260);
+            var first=kit.PageSlot(Inventory.SlotCount);
+            float x=first.x,y=first.y-43;
+            float nameWidth=Mathf.Min(380,Measured(kit.BesideName,19)+6);
+            Text(x,y,kit.BesideName,19,Ivory,nameWidth);
+            if(kit.Beside.Slots.Length>0)
+                Text(x+nameWidth+12,y+3,$"{kit.Beside.Used+(kit.Racks?.Used??0)} / {kit.BesideSlots}",15,SteelText,100);
+            if(kit.Beside.Hangers>0) Text(x+338,y+3,"Hangers 1 to "+kit.Beside.Hangers,15,Brass,154);
+            if(kit.Yard!=null)
+            {
+                var blocks=kit.PageSlot(Inventory.StripStart);
+                Fill(x,blocks.y-10,kit.PageSlot(Inventory.StripStart+Inventory.Strip-1).xMax-x,1,Lip);
+                Text(x,blocks.center.y-16,kit.YardName+" blocks",17,SteelText,blocks.x-x-12);
+            }
         }
 
         void Paragraph(Rect r,string text,int size,Color color)

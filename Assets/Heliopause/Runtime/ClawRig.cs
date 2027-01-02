@@ -153,16 +153,19 @@ namespace Heliopause
             (Mesh mesh,Material[] finish) upgrade;
             // Every mode looks different with each fitting.
             internal static int Look(ClawMode mode,ClawFit fit) => (int)mode+4*(int)fit;
-            internal readonly (Mesh mesh,Material[] finish) Body, Collar, Blade, BrightCollar, AmberBlade, Link, Lamps, Grate, Eye, Halo, Hose, Soil;
+            internal readonly (Mesh mesh,Material[] finish) Body, FinnedBody, Seams, Collar, Blade, BrightCollar, AmberBlade, Link, Lamps, Grate, Eye, Halo, Hose, Soil;
+            internal Material[] Finishes => finishes;
             internal Material Lit => finishes[Shine];
             internal Material Edge => finishes[Steel];
             internal Material Dark => finishes[Lens];
             internal Material Search => finishes[Casting.Teal];
             internal Material Rim => finishes[AmberSeal];
+            internal Material Busy => finishes[Casting.Seam];
+            internal Material Idle => finishes[Casting.Resting];
 
             internal ClawStock(Material[] common)
             {
-                finishes=new Material[common.Length+3];
+                finishes=new Material[common.Length+4];
                 common.CopyTo(finishes,0);
                 T Own<T>(T thing,string name) where T:Object { thing.name=name; made.Add(thing); return thing; }
                 finishes[Casting.Earth]=Own(new Material(Resources.Load<Shader>("PackedSoil")),"Earth in the multi-tool");
@@ -172,7 +175,21 @@ namespace Heliopause
                 var teal=finishes[Casting.Teal]=Own(new Material(common[Shine]),"Search light");
                 teal.SetColor("_BaseColor",new Color(.35f,.9f,.85f));
                 teal.SetColor("_EmissionColor",new Color(.16f,.9f,.8f)*5);
-                Body=Cast("Body",cast.ClawBody);
+                // White glaze over a darker body. Its wear is painted by Tools/ToolView/Ceramic.cs.
+                var glaze=finishes[Casting.Ceramic]=Own(new Material(common[Pale]),"Glazed shell");
+                glaze.SetColor("_BaseColor",new Color32(0xee,0xe8,0xda,255));
+                glaze.SetFloat("_Metallic",0);
+                glaze.SetFloat("_Smoothness",.72f);
+                glaze.SetTexture("_BaseMap",Resources.Load<Texture2D>("MultiToolShell"));
+                var busy=finishes[Casting.Seam]=Own(new Material(common[Shine]),"Working light");
+                busy.SetColor("_BaseColor",new Color(.30f,.80f,1));
+                busy.SetColor("_EmissionColor",new Color(.10f,.62f,1)*4);
+                // The same line at rest: clear blue plastic without light.
+                var idle=finishes[Casting.Resting]=Own(new Material(common[Blue]),"Working light at rest");
+                idle.SetColor("_BaseColor",new Color32(0x2c,0x66,0x7c,255));
+                Body=Cast("Body",()=>cast.ClawBody(false));
+                FinnedBody=Cast("Finned body",()=>cast.ClawBody(true));
+                Seams=Cast("Working lights",()=>cast.Seams(Casting.Seam));
                 Collar=Cast("Collar",()=>cast.Collar(false));
                 BrightCollar=Cast("Bright collar",()=>cast.Collar(true));
                 Blade=Cast("Blade",()=>cast.Blade(false));
@@ -289,7 +306,7 @@ namespace Heliopause
             readonly Transform eye;
             readonly Transform[] noseParts;
             readonly Matrix4x4[] nosePose;
-            readonly MeshRenderer lamps, grate, halo, hose, earth;
+            readonly MeshRenderer body, seams, lamps, grate, halo, hose, earth;
             readonly Light glow;
             readonly Mesh soil;
             readonly Vector3[] full, cut;
@@ -322,7 +339,8 @@ namespace Heliopause
                     draw.shadowCastingMode=ShadowCastingMode.Off;
                     return draw;
                 }
-                Part("Body",stock.Body);
+                body=Part("Body",stock.Body);
+                seams=Part("Working lights",stock.Seams);
                 if(batch)
                 {
                     nosePose=new Matrix4x4[13];
@@ -362,6 +380,8 @@ namespace Heliopause
                 Mouth=new GameObject("Mouth").transform;
                 foreach(var place in new[]{Screen,Mouth}) place.SetParent(root,false);
                 Set(Screen,Casting.Letters);
+                // The readings were laid out for a wide screen. Their corners fit the round glass.
+                Screen.localScale=Vector3.one*.64f;
                 Mouth.localPosition=new Vector3(0,.122f,.185f);
                 Rest(ClawMode.Dig);
                 Fill(0);
@@ -408,6 +428,7 @@ namespace Heliopause
                     Dress(noseParts[0],upgraded?stock.BrightCollar:stock.Collar);
                     for(int i=1;i<=6;i++) Dress(noseParts[i],upgraded?stock.AmberBlade:stock.Blade);
                 }
+                if(upgraded!=Upgraded) Dress(body.transform,upgraded?stock.FinnedBody:stock.Body);
                 fit=next;
                 if(hotEdge) DressEdges();
                 Rest(Mode);
@@ -457,6 +478,16 @@ namespace Heliopause
                 glow.color=extracting || mode==ClawMode.Scan?new Color(.16f,.9f,.8f):new Color(1,.42f,.08f);
                 glow.intensity=.025f*Clamp01(reach/22);
                 halo.sharedMaterial=extracting || mode==ClawMode.Scan?stock.Search:stock.Rim;
+                cutting=extracting;
+                Light();
+            }
+
+            // The lines in the shell light while the beam or the stream is at work.
+            bool cutting;
+            void Light()
+            {
+                var wanted=cutting || pressure>0?stock.Busy:stock.Idle;
+                if(seams.sharedMaterial!=wanted) seams.sharedMaterial=wanted;
             }
 
             internal Vector3 Extract(float catchPiece)
@@ -488,6 +519,7 @@ namespace Heliopause
             {
                 int direction=work==GroundTool.Work.Take?1:work==GroundTool.Work.Give?-1:0;
                 pressure=MoveTowards(pressure,Abs(direction),dt*7);
+                Light();
                 Fill(Max(load,.85f*pressure));
                 if(direction==0 && pressure==0 && !pulsing) return;
                 travel=Repeat(travel+direction*dt*2,10);

@@ -96,7 +96,7 @@ Shader "Heliopause/Hull surface"
             #if defined(UNITY_INSTANCING_ENABLED)
             // Homes draw all copies of a part at once, in every finish it has.
             // The mesh numbers the finish and HomeParts writes the table.
-            float4 _HomeFinish[68], _HomePaint[4];
+            float4 _HomeFinish[72], _HomePaint[4];
             float _HomeEvening; // From 0 to 1, how much brighter low sun makes a lit room look from outside.
             static float4 homeColor, homeTint, homeGrain, homeDirt;
             static float3 homeGlow;

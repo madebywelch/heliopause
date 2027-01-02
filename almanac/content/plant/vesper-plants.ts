@@ -1,11 +1,11 @@
 // FloraLineage.cs (names, habitats), FloraGeometry.cs (heights, measured by the view vesper-plants),
-// Habitat.cs (glades), PlantLine.cs (cold), FloraShy.cs and Tremor.cs (Brook Lantern Mats, step 3.4 m, run 6 m), Forage.cs (grazing), GroundHand.cs (felling).
+// Habitat.cs (glades), PlantLine.cs (cold), FloraShy.cs and Tremor.cs (Brook Lantern Mats, step 3.4 m, run 6 m), Forage.cs (grazing), GroundHand.cs (felling), FloraNursery.cs (stumps).
 // Runtime/FaunaThimbleback.cs, FloraBacksilver.cs, FloraTreading.cs.
 export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0536",
+  changed: "0547",
   related: [
     "vesper",
     "swift",
@@ -86,7 +86,7 @@ export default {
     {
       // Runtime/FloraGeometry.cs (WillowLimbs, Tidewillow), FloraWillowFoot.cs, FloraField.cs (RootedWillow).
       heading: "Tidewillow",
-      body: "Green, yellow and brown fronds hang from the tips of the boughs. Deep cracks run down the bark. Your boots rise as you step over the spreading roots. Low dead branches bend at sharp angles and end in splinters.",
+      body: "The broad crown narrows at the top. Green, yellow and brown fronds hang from the tips of the boughs. Deep cracks run down the bark. Your boots rise as you step over the spreading roots. Low dead branches bend at sharp angles and end in splinters.",
       picture: {
         src: "/0516-fronds.webp",
         alt: "Long green fronds hang almost to the ground from the spreading boughs of a Tidewillow.",
@@ -112,7 +112,7 @@ export default {
     {
       // Runtime/GroundHand.cs (Look, CutTree), FloraField.cs (CrackPending), FloraLife.cs (TreeGaps).
       heading: "Fell a Tidewillow",
-      body: "Choose Dig on the multi-tool and aim at the trunk from within 3 m. At “Fell this tree”, hold the left mouse button for a second and a half. The trunk cracks once as the tree falls away from you. When you return to an older Vesper journey, look for the log where it fell. Plants grow faster in the gap. Grass returns before ferns.",
+      body: "Choose Dig on the multi-tool and aim at the trunk from within 3 m. At “Fell this tree”, hold the left mouse button for a second and a half. The trunk cracks once as the tree falls away from you. The stump still blocks your path. Dig out the ground under it to clear the way. When you return to an older Vesper journey, look for the log where it fell. Plants grow faster in the gap. Grass returns before ferns.",
       picture: {
         src: "/0526-roots.webp",
         alt: "Deep cracks in the bark follow the trunk down onto thick roots that spread through the grass.",

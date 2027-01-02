@@ -40,17 +40,36 @@ namespace Heliopause
             airborne=false;
         }
 
-        static readonly Rect spotCard=new(910,219,354,362);
-        static readonly Rect spotAction=new(930,457,314,46);
-        static readonly Rect spotName=new(930,515,152,44),spotClear=new(1092,515,152,44);
+        // Use the current projection for drawing, pointer hits and controller targets.
+        Rect spotCard
+        {
+            get
+            {
+                const float width=354,height=362,gap=54,inset=16;
+                var area=plot.Area;
+                float right=area.xMax-inset-width;
+                if(!plot.ProjectSurface(spot.Latitude,spot.Longitude,out var p))
+                    return new Rect(right,area.center.y-height/2,width,height);
+
+                float left=placesOpen?Board.xMax+inset:area.xMin+inset;
+                float x=p.x+gap<=right?Mathf.Max(left,p.x+gap):p.x-gap-width;
+                float y=Mathf.Clamp(p.y-height/2,area.yMin+inset,area.yMax-inset-height);
+                return new Rect(x,y,width,height);
+            }
+        }
+        static Rect SpotAction(Rect box)=>new(box.x+20,box.y+238,314,46);
+        static Rect SpotName(Rect box)=>new(box.x+20,box.y+296,152,44);
+        static Rect SpotClear(Rect box)=>new(box.x+182,box.y+296,152,44);
 
         bool SpotTarget(Expedition game) => FollowingSpot && game.Route.DestinationSet && game.Route.TargetWorld==spotWorld;
 
         bool SpotInput(Expedition game,bool click,bool right)
         {
-            if(!SpotVisible || !spotCard.Contains(pointer) || !click && !right) return false;
+            if(!SpotVisible || !click && !right) return false;
+            var frame=spotCard;
+            if(!frame.Contains(pointer)) return false;
             if(!click) return true;
-            if(spotClear.Contains(pointer))
+            if(SpotClear(frame).Contains(pointer))
             {
                 if(AtHelm(game) && SpotTarget(game))
                 {
@@ -60,7 +79,7 @@ namespace Heliopause
                 ForgetSpot();
                 game.SwitchSound(false);
             }
-            else if(spotName.Contains(pointer))
+            else if(SpotName(frame).Contains(pointer))
             {
                 int world=spotWorld;
                 var place=spot;
@@ -70,7 +89,7 @@ namespace Heliopause
                 if(index<0) Say($"{OceanWorld.Name(world)} already holds {SurfacePinLimit} places.");
                 else Name(game,world,index,fresh,true);
             }
-            else if(spotAction.Contains(pointer))
+            else if(SpotAction(frame).Contains(pointer))
             {
                 if(!AtHelm(game)) temporary[spotWorld]=spot;
                 else if(SpotTarget(game))
@@ -89,10 +108,17 @@ namespace Heliopause
 
         void DrawSpot(Expedition game)
         {
+            var frame=SpotVisible?spotCard:default;
             if(plot.ProjectSurface(spot.Latitude,spot.Longitude,out var p))
             {
-                if(SpotVisible && p.x+28<spotCard.x && p.y>spotCard.y && p.y<spotCard.yMax)
-                    Fill(new Rect(p.x+20,p.y,spotCard.x-p.x-20,1),gold);
+                if(SpotVisible)
+                {
+                    bool right=frame.x>p.x;
+                    float edge=right?frame.x:frame.xMax;
+                    float y=Mathf.Clamp(p.y,frame.y+16,frame.yMax-16);
+                    Fill(new Rect(right?p.x+20:edge,p.y,Mathf.Abs(edge-p.x)-20,1),gold);
+                    if(y!=p.y) Fill(new Rect(edge,Mathf.Min(y,p.y),1,Mathf.Abs(y-p.y)),gold);
+                }
                 Ring(p,gold);
                 if(spot.Kind!=PlaceKind.Home)
                 {
@@ -101,17 +127,17 @@ namespace Heliopause
                 }
             }
             if(!SpotVisible) return;
-            Instruments.WindowFrame(spotCard);
+            Instruments.WindowFrame(frame);
             void Line(float y,string text,int size,Color ink,bool bold=false) =>
-                Text(new Rect(930,y,314,29),text,size,ink,bold:bold);
-            Line(236,Fit(spot.Name,310,22,true),22,paper,true);
-            Line(267,OceanWorld.Name(spotWorld)+"    /    "+Coordinates(spot.Latitude,spot.Longitude),15,muted);
-            Fill(new Rect(930,304,314,1),rule);
+                Text(new Rect(frame.x+20,frame.y+y,314,29),text,size,ink,bold:bold);
+            Line(17,Fit(spot.Name,310,22,true),22,paper,true);
+            Line(48,OceanWorld.Name(spotWorld)+"    /    "+Coordinates(spot.Latitude,spot.Longitude),15,muted);
+            Fill(new Rect(frame.x+20,frame.y+85,314,1),rule);
             var day=WorldClimate.DayAt(spotWorld,spot.Latitude,spot.Longitude,0,BinarySystem.Time);
-            Line(314,day.Sunlit?"Day":"Night",18,aqua,true);
+            Line(95,day.Sunlit?"Day":"Night",18,aqua,true);
             var (next,seconds)=day.Sunlit?("Sunset",day.Sunset):("Sunrise",day.Sunrise);
             long minutes=(long)Math.Ceiling(seconds/60);
-            Text(new Rect(1000,314,244,29),$"{next} in {minutes/60} h {minutes%60} min",15,paper,TextAnchor.MiddleRight);
+            Text(new Rect(frame.x+90,frame.y+95,244,29),$"{next} in {minutes/60} h {minutes%60} min",15,paper,TextAnchor.MiddleRight);
             bool helm=AtHelm(game),target=SpotTarget(game);
             bool busy=game.Route.Active || game.Route.Assisting;
             bool local=spotWorld==OceanWorld.World && !game.Route.InTransitSpace;
@@ -130,18 +156,18 @@ namespace Heliopause
             else if(busy) hint=game.pointer.Hint(game,true);
             if(near || low)
             {
-                Line(357,near?"Fly directly to the marker.":"Follow the surface marker.",16,paper);
-                Line(383,near?"Inside direct flight range.":"Set course from orbit.",15,muted);
+                Line(138,near?"Fly directly to the marker.":"Follow the surface marker.",16,paper);
+                Line(164,near?"Inside direct flight range.":"Set course from orbit.",15,muted);
             }
             else
             {
-                Line(357,"Arrive in orbit short of the spot.",16,paper);
-                Line(383,"Fly down from there.",16,muted);
+                Line(138,"Arrive in orbit short of the spot.",16,paper);
+                Line(164,"Fly down from there.",16,muted);
             }
-            Line(419,Fit(hint,314,15,false),15,gold);
-            Button(spotAction,action,enabled,true);
-            Button(spotName,spot.Kind==PlaceKind.Home?"Name home":"Name place");
-            Button(spotClear,helm && target?"Drop course":FollowingSpot?"Stop following":"Clear spot",
+            Line(200,Fit(hint,314,15,false),15,gold);
+            Button(SpotAction(frame),action,enabled,true);
+            Button(SpotName(frame),spot.Kind==PlaceKind.Home?"Name home":"Name place");
+            Button(SpotClear(frame),helm && target?"Drop course":FollowingSpot?"Stop following":"Clear spot",
                 !helm || !target || CanDrop(game));
         }
     }

@@ -52,7 +52,7 @@ export default {
   ],
   since: "0008",
   // Runtime/Expedition.cs (ReachFor, Use.Parked), CrewParked.cs (AtParkedDoor), OutsideAir.cs.
-  changed: "0539",
+  changed: "0547",
   related: [
     "swift",
     "soil-press",
@@ -229,7 +229,7 @@ export default {
       heading: "Check your pack and belt",
       // Runtime/Burden.cs (Groan).
       keywords: ["low air warning", "inventory", "stack weight", "quick access", "walking pace"],
-      body: "When your load first slows you down, a message shows your weight and pace. Press Tab on foot to see your pack above the eight belt slots. Watch the top of the screen for warnings such as low air, even with the pack, printer, map or Almanac open. Below 100% pace, the pack shows your full-speed weight limit and what to set down, place or store. Click a stack to see its weight below the belt. Drag a tool to the belt or select it and choose Move to belt. Close the pack with Tab or Esc, then press the matching number key to equip it.",
+      body: "When your load first slows you down, a message shows your weight and pace. Press Tab on foot to see your pack above the eight belt slots. Watch the top of the screen for warnings such as low air, even with the pack, printer, map or Almanac open. Below 100% pace, the pack shows your full-speed weight limit and what to set down, place or store. Click a stack to see its weight below the belt. To see how much more you could carry, choose Attributes and hover over Strength. Compare “Now” with “Next” before spending a point. Drag a tool to the belt or select it and choose Move to belt. Close the pack with Tab or Esc, then press the matching number key to equip it.",
       picture: {
         src: "/0417-pack.webp",
         alt: "The multi-tool in belt slot 1 weighs 9.7 kg. The pack shows 100% pace.",
@@ -282,12 +282,23 @@ export default {
       },
     },
     {
-      // Runtime/Inventory.cs (slot layout and Send stack), Expedition.cs (HandReach), HomeBoard.cs (HomeReach), ShipCargo.cs (Aim).
+      // Runtime/Inventory.cs (AtShipStock, OpenStock, Send stack), Expedition.cs (HandReach), HomeBoard.cs (HomeReach), ShipCargo.cs (Aim).
       heading: "Move a stack between pack and locker",
-      body: "No prompt at a machine or cargo case? Step within 2 m and aim at it.\nOpen a locker, ship storage or a furnace. Your pack stays on the left. The slots on the right match it in size. Point at a stack and Shift-click or press T or Triangle to send it across. These shortcuts also work at a friend’s locker.\nSend one with Ctrl+T or L1. Shift+T or R1 sends half, rounded down. G or L2 sends every stack of that kind. Shift+G or R2 sends everything.\nTo drop a stack on the ground, point at it and press Q or R3. Shift+Q drops half and Ctrl+Q drops one. You can also drag the stack outside the pack and release it. Turn the wheel while dragging to change the amount.\nOn a controller, lift with Square. Choose half with R2 or one with L2, or adjust with L1 and R1. Press R3 to drop that amount or Square to place it in another slot.",
+      keywords: ["Swift’s hold", "ship storage"],
+      body: "On foot inside Swift, press Tab or D-pad up. Your pack opens on the left and Swift’s hold on the right. This also works just outside your own ship’s door after landing.\nNo prompt at a machine or cargo case? Step within 2 m and aim at it.\nOpen the locker or furnace. Point at a stack and Shift-click or press T or Triangle to send it across. These shortcuts also work at a friend’s locker.\nSend one with Ctrl+T or L1. Shift+T or R1 sends half, rounded down. G or L2 sends every stack of that kind. Shift+G or R2 sends everything.",
       picture: {
         src: "/0478-locker.webp",
         alt: "The locker shows nine steel bars. Shift+T sends four of them.",
+      },
+    },
+    {
+      // Inventory.cs (ReadPad, DropAmount), DroppedItems.cs (CanUsePiles, TryDrop, TakePile), CrewPiles.cs (Finish), KeyMap.cs.
+      heading: "Drop a stack for a friend",
+      keywords: ["drop items", "drop half", "share items", "pick up a stack"],
+      body: "Stand on clear ground and open your pack. Point at a stack and press Q to drop it. Shift+Q drops half and Ctrl+Q drops one. You can also drag the stack outside the pack. Turn the wheel to change the amount before you let go.\nOn a controller, press R3 for the stack. For part of it, lift with Square. Choose one with L2 or half with R2, or adjust with L1 and R1. Press R3 to drop it or Square to place it in another slot.\nWith your pack closed, Q drops what you’re holding. With the Builder out, Q opens parts instead. If there’s no clear floor, the item stays in your pack.\nYou or a nearby crewmate can aim at the pile and tap E or Square at “Take”. Look for “Picked up” and the amount. At “Pack full”, make room and try again. In solo play the pile stays where you left it when you save.",
+      picture: {
+        src: "/0543-drop.webp",
+        alt: "The prompt over a dropped tool on Swift’s floor reads “E Take Multi-tool ×1”.",
       },
     },
     {
@@ -385,7 +396,10 @@ export default {
               src: "/0392-compare.webp",
               alt: "The table lists Ochre, Vesper, Lumen and Rime across the top, with gravity and day length in rows below.",
             }
-          : undefined,
+          : {
+              src: "/0417-map.webp",
+              alt: "The map shows Swift above the sunlit side of Vesper.",
+            },
     },
     {
       // Runtime/Almanac.cs (Input, Back) and AlmanacAsk.cs (Ask, PollAnswer).
@@ -418,7 +432,7 @@ export default {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
       heading: "Pin a quest to your visor",
       keywords: ["Quests", "F5", "quest costs", "hide from visor", "pickup messages"],
-      body: "From First iron through A light to carry, your visor moves to the next unfinished quest in the list. The hint stays in view while you aim the scanner. “Oil canister”, “Oil at home” and “Table and chair” are optional. Taking the Hand lamp reveals “Copper by air” and “How high can I land?”. Both are optional.\nOpen Quests from Pause even during a graphics check. You can also press F5 or choose More > Quests on a controller. Under “What it takes”, a tick marks each finished step. Your visor shows the first unchecked step.\nSelect First steel and compare its cost with the numbers under Have. While you’re away on the same planet, Have includes ore in your furnace at home. If you’ve already built the furnace, the quest points you back to the workshop. Press Tab or R1 to open “Power the furnace”.\nSelect a quest marked Later or Optional, then choose Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from crafting the furnace to placing it on the floor. Choose Hide from visor to pause automatic tracking. Your journey remembers which quest you pinned and whether to show it.\nSelect a quest marked Done to review the steps under “What it takes”. You can still see the costs and Have counts, but there’s no shortage warning for materials you’ve used.\nIf you pick up ore while Quests or Attributes is open, close the window to see how much went into your pack or a box.",
+      body: "From First iron through A light to carry, your visor moves to the next unfinished quest in the list. At Swift’s helm the card hides while you point. Press Circle to bring it back. “Oil canister”, “Oil at home” and “Table and chair” are optional. Taking the Hand lamp reveals “Copper by air” and “How high can I land?”. Both are optional.\nOpen Quests from Pause even during a graphics check. You can also press F5 or choose More > Quests on a controller. Under “What it takes”, a tick marks each finished step. Your visor shows the first unchecked step.\nSelect First steel and compare its cost with the numbers under Have. While you’re away on the same planet, Have includes ore in your furnace at home. If you’ve already built the furnace, the quest points you back to the workshop. Press Tab or R1 to open “Power the furnace”.\nSelect a quest marked Later or Optional, then choose Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from crafting the furnace to placing it on the floor. Choose Hide from visor to pause automatic tracking. Your journey remembers which quest you pinned and whether to show it.\nSelect a quest marked Done to review the steps under “What it takes”. You can still see the costs and Have counts, but there’s no shortage warning for materials you’ve used.\nFriends can join and move ore while you read Quests or the Almanac. If you pick up ore while Quests or Attributes is open, close the window to see how much went into your pack or a box.",
       picture: {
         src: "/0456-quests.webp",
         alt: "Five quests have ticks. A gold diamond marks First steel as the current quest.",
@@ -428,18 +442,18 @@ export default {
       // Inventory.cs (DrawPackTabs), AttributeWindow.cs (DrawAttributes), PilotAttributes.cs (Spend, Value).
       heading: "Spend a pilot point or keep it",
       keywords: ["Attributes", "Strength", "Running", "Fortitude", "Breathing", "Reach"],
-      body: "Open your pack with Tab or D-pad up. If you see storage, choose Attributes. A plus on your belt means you have a point to spend. Each point in Strength lets you carry another 30 kg at full pace.\nRunning speeds up outdoor sprints. Fortitude delays slowing down in heat or cold. Breathing stretches your suit air. Reach lets you handle fuel cells from farther away.\nYou can put both points into one attribute or split them. Spending is permanent. Click +1 beside the attribute or select it with Cross. Close your pack to save the point for later.",
+      body: "Open your pack with Tab or D-pad up. If you see storage, choose Attributes. A plus on your belt means you have a point to spend. Each point in Strength lets you carry another 15 kg at full pace.\nRunning speeds up outdoor sprints. Fortitude delays slowing down in heat or cold. Breathing stretches your suit air. Reach lets you handle fuel cells from farther away.\nYou can spend up to four points on each attribute. Spending is permanent. Click +1 beside the attribute or select it with Cross. Close your pack to save the point for later.",
       picture: {
         src: "/pack-attributes.webp",
-        alt: "One free point in the pack. The +1 beside Strength raises the full walking pace limit from 60 to 90 kg.",
+        alt: "One free point in the pack. The +1 beside Strength raises the full walking pace limit from 60 to 75 kg.",
       },
     },
     {
-      // JourneyQuests.cs (QuestBits, CheckPack, AnnounceQuests, CheckWorkshop), PilotAttributes.cs (PilotProgress.Earn).
+      // JourneyQuests.cs (QuestBits, CheckPack, AnnounceQuests, CheckWorkshop), PilotExperience.cs (PilotProgress.Earn).
       // CrewGear.cs (FirstIron, FirstGraphite), CrewSession.cs (JoiningQuest), CrewDoor.cs (StartingQuest).
       heading: "Which quests count for the crew?",
       keywords: ["quest progress", "shared workshop", "pilot points"],
-      body: "New to a friend’s Swift journey? If the host is following an unfinished quest from “Your first building” through “Oil at home”, you join that step. Returning pilots keep their own pin.\nIf you’re on “First iron” when another Swift pilot finds their first Iron, your visor moves to “Your first building”. On “Find graphite”, their first Graphite moves you to “Power the furnace”. To finish either quest yourself, select it in Quests and choose “Pin to visor”.\nFirst iron and First steel each earn your pilot one point, once per journey. Collect Iron, Graphite and the Hand lamp yourself. “Oil canister” counts when your own printer finishes or you get a canister in your pack.\nThe crew shares “Your first building”, “A furnace at home”, “Power the furnace” and “First steel”. Tip copper from an Ore box into the furnace to complete “Copper by air” for everyone. One pilot can also complete “Oil at home” for everyone by pouring oil into the tank. For “Table and chair”, place both in the same building.",
+      body: "New to a friend’s Swift journey? If the host is following an unfinished quest from “Your first building” through “Oil at home”, you join that step. Returning pilots keep their own pin.\nIf you’re on “First iron” when another Swift pilot finds their first Iron, your visor moves to “Your first building”. On “Find graphite”, their first Graphite moves you to “Power the furnace”. To finish either quest yourself, select it in Quests and choose “Pin to visor”.\nQuests earn the most XP. Mining ore, smelting, building, making something new and landing somewhere new also earn XP. Repeats pay less, then stop. Each level gives you one point to spend in Attributes. Collect Iron, Graphite and the Hand lamp yourself. “Oil canister” counts when your own printer finishes or you get a canister in your pack.\nThe crew shares “Your first building”, “A furnace at home”, “Power the furnace” and “First steel”. Tip copper from an Ore box into the furnace to complete “Copper by air” for everyone. One pilot can also complete “Oil at home” for everyone by pouring oil into the tank. For “Table and chair”, place both in the same building.",
       picture: photos.hearth,
     },
     {
@@ -484,9 +498,10 @@ export default {
     },
     {
       // Runtime/CrewHomes.cs (ServerWorld, Socket), CrewServer.cs (Awake, Listen), CrewMenu.cs.
+      // CrewServer.cs (OpenServer, RunServer), GroundJournal.cs.
       heading: "Start a local crew server",
       keywords: ["Join a session"],
-      body: "Start the game with -batchmode -nographics -crew-server for a fresh world that lasts until you stop the server. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. Keep building outlines clear of tree trunks and nearby homes. At a finished home door, hold E and release over “Auto-close on”. On this server, builder robots can finish home frames. They cannot lay pads, build greenhouses or take ship orders.",
+      body: "Start the game with -batchmode -nographics -crew-server for a fresh session. To keep dug pits between restarts, add -crew-ground followed by a writable file path. Use the same path each time. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. Keep building outlines clear of tree trunks and nearby homes. At a finished home door, hold E and release over “Auto-close on”. On this server, builder robots can finish home frames. They cannot lay pads, build greenhouses or take ship orders.",
       picture: photos.weld,
     },
     {
@@ -522,7 +537,7 @@ export default {
       // Runtime/CrewStay.cs, CrewParty.cs (Invite, Accept, Board) and CrewMenu.cs (CrewRow).
       heading: "Form a party with another guest",
       keywords: ["guest pilots", "F2", "crew invitation", "boarding"],
-      body: "A private flight needs a host, but guests can form a party without the host’s ship. Press F2 and choose Invite beside a solo pilot. When they choose Accept, the Flight crew list shows you as Party leader. To ride together, land within 250 m of each other. Leave your ship empty of passengers and choose Board beside the other pilot.",
+      body: "A private flight needs a host, but guests can form a party without the host’s ship. Press F2. After you, invitations and party members, the nearest pilots appear first. Reopen the list to refresh distances. Choose Invite beside a solo pilot. When they choose Accept, the Flight crew list shows you as Party leader. To ride together, land within 250 m of each other. Leave your ship empty of passengers and choose Board beside the other pilot.",
       picture: {
         src: "/kestrel-salon.webp",
         alt: "A long cream sofa wraps around a low table in Kestrel’s passenger lounge.",
@@ -572,8 +587,9 @@ export default {
     },
     {
       // Runtime/ShipAir.cs (Step, Condition), CabinSystems.cs (Thermostat).
+      // Dressing.cs (Swoon, Rouse), HomeField.cs (Refuge), OpenDoor.cs (ColdRecovery).
       heading: "A cold cabin",
-      body: "Heater keeps closed rooms at 21 °C and cools them on a hot world. Ventilation brings air and pressure. If AIR + H2O says HEATING OFF, switch Heater back on. Even with Ventilation running, a sealed cabin drifts towards the outside temperature without heat. On Rime it can be freezing in a quarter of an hour. An open door or a hole makes it much faster, even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam.",
+      body: "If you pass out outside, you can wake at home if a room is safe for your outfit. If you wake aboard a friend’s airless Swift, you put on a suit from your own closet or pack first. Back aboard a cold Swift, follow the message. If it names a suit, aim at it by the bunk and press E or Square. Otherwise shut the open door or window and check Reactor and Heating to the left of the helm.\nHeater keeps closed rooms at 21 °C and cools them on a hot world. Ventilation brings air and pressure. If AIR + H2O says HEATING OFF, switch Heater back on. Even with Ventilation running, a sealed cabin drifts towards the outside temperature without heat. On Rime it can be freezing in a quarter of an hour. An open door or a hole makes it much faster, even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam.",
       picture: {
         src: "/cabin.webp",
         alt: "The dark cabin suit with orange armbands hangs from Swift’s rail.",
@@ -601,10 +617,10 @@ export default {
       },
     },
     {
-      // Runtime/SessionDisplay.cs (LifeDisplay), Expedition.cs (Air), PilotEffects.cs (AirTime).
+      // Runtime/SessionDisplay.cs (LifeDisplay, OxygenTint), Expedition.cs (Air), PilotEffects.cs (AirTime).
       heading: "How long will my oxygen last?",
       keywords: ["oxygen reserve", "air use", "suit heating", "refilling suit"],
-      body: "At the lower left of your visor, Oxygen shows the percentage left in your suit. The time marked ~ adjusts gradually as air use changes. When air runs low, it switches straight to the current rate.\nHeating, cooling, weather and water pressure can all use extra air. The top row names the biggest cause and shows the total increase. Compare Outside with In suit to see what the suit is doing. Return to a breathable cabin and shut the door. Look for “Refilling suit”.",
+      body: "At the lower left of your visor, Oxygen shows the percentage left in your suit. The time marked ~ adjusts gradually as air use changes. When air runs low, it switches straight to the current rate. Below 10% on suit air, the whole panel changes colour.\nHeating, cooling, weather and water pressure can all use extra air. The top row names the biggest cause and shows the total increase. Compare Outside with In suit to see what the suit is doing. Return to a breathable cabin and shut the door. Look for “Refilling suit”.",
       picture: {
         src: "/0499-air.webp",
         alt: "With 44% oxygen left, the suit estimates 2 minutes 8 seconds. Suit heating leads the extra air use of 106%.",
@@ -620,9 +636,9 @@ export default {
       },
     },
     {
-      // Runtime/Items.cs (Bottle), Inventory.cs (Reserve), Expedition.cs (Pack.Draw).
+      // Runtime/Items.cs (Bottle), Inventory.cs (Reserve, RefillSuit), Hands.cs (Act.Refill), Expedition.cs (Pack.Draw).
       heading: "Spare air",
-      body: "Carry the blue-banded bottle in your pack. A full bottle holds 10 minutes of air. When your suit runs dry it draws from the bottle automatically. Return to the cabin and close the door to refill both.",
+      body: "Carry the blue-banded bottle in your pack. A full bottle holds 10 minutes of air. To top up before your suit runs dry, choose More → Refill the suit from a bottle on the controller. The bottle can stay in your pack even with a full belt. At empty, the suit draws from the bottle automatically. Return to the cabin and close the door to refill both.",
       picture: {
         src: "/spare-air.webp",
         alt: "A bottle with a blue band and an oxygen gauge reading 600 seconds.",

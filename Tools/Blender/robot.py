@@ -20,11 +20,11 @@ HERE = Path(__file__).resolve().parent
 DEST = HERE.parents[1] / "Assets/Heliopause/Models/Resources/Robot.bytes"
 X, Y, Z = V((1, 0, 0)), V((0, 1, 0)), V((0, 0, 1))
 
-FINISH = ("gum", "iron", "alloy", "ochre", "ochre2", "hot", "steel", "ink", "copper", "cast", "ceramic", "ring", "lamp", "galv", "grip")
-LOOK = dict(gum="1b1b1c", iron="2c3033", alloy="565b5c", ochre="a87d1f", ochre2="8a6820", hot="c05414", steel="b4b2aa", ink="0a0d10",
+FINISH = ("gum", "iron", "alloy", "ochre", "cream", "hot", "steel", "ink", "copper", "cast", "ceramic", "ring", "lamp", "galv", "grip")
+LOOK = dict(gum="1b1b1c", iron="2c3033", alloy="565b5c", ochre="a87d1f", cream="eadcbd", hot="c05414", steel="b4b2aa", ink="0a0d10",
             copper="a4592c", cast="807d76", ceramic="b9a68c", ring="fff0d8", lamp="ffe6c0", galv="85867f", grip="7d7b74")
 SLACK = (0, .003, .008, .018)               # How far a surface may stray at each level of detail, metres
-FOLD = dict(copper="alloy", ceramic="alloy", ochre2="ochre", cast="alloy", steel="alloy", ink="gum", iron="gum", hot="ochre")
+FOLD = dict(copper="alloy", ceramic="alloy", cast="alloy", steel="alloy", ink="gum", iron="gum", hot="ochre")
 
 # Running gear: height of the axle and radius to the running face
 TX, TW = .365, .185
@@ -342,7 +342,7 @@ def hull():
     b.prism([(-.52, .15), (-.57, .22), (-.57, .325), (.575, .325), (.575, .20), (.50, .13)], "x", -.243, .243, "iron")
     b.used = (.35, 0, .1, .45)
     b.prism(rounded([(-.58, .312), (-.58, .353), (.555, .353), (.58, .312)], .009), "x", -.26, .26, "ochre")
-    b.span(-.245, .245, .535, .625, .35, .427, "ochre")
+    b.span(-.245, .245, .535, .625, .35, .427, "cream")
     b.lathe(TURRET, Z, [(0, -.12), (.17, -.12), (.17, -.098), (.145, -.075), (.145, -.006), (0, -.006)], "ochre", 36)
     for s in (-1, 1):
         # Short cheeks outside the moving shoes, hung from the ends of the spine.
@@ -424,7 +424,7 @@ def blade():
     back = [(y - .013, z) for y, z in reversed(prof)]
     b.used = worn
     for x0, x1 in ((-.49, -.1655), (-.1625, .1625), (.1655, .49)):
-        b.prism(prof + back, "x", x0, x1, "ochre", .002)
+        b.prism(prof + back, "x", x0, x1, "cream", .002)
     b.used = (1, 0, 0, .1)
     b.prism([(.786, .003), (.800, .003), (.776, .058), (.764, .055)], "x", -.495, .495, "cast", .0015)
     d.bolts([(x, .779, .036) for x in np.linspace(-.44, .44, 9)], V((0, .92, .38)).normalized(), .009, "cast", .007)
@@ -467,7 +467,7 @@ def turret():
     d.lathe(V((0, 0, .021)), Z, [(.106, 0), (.1155, .001), (.1165, .013), (.1155, .026), (.106, .027)], "ring", 44)
     b.lathe(V((0, 0, .046)), Z, [(0, 0), (.119, 0), (.119, .010), (.108, .020), (.100, .045), (0, .045)], "ochre", 40)
     for s in (-1, 1):
-        b.prism(rounded([(-.075, .085), (.075, .085), (.062, .175), (.035, .222), (-.035, .222), (-.062, .175)], .03), "x", s * .062, s * .088, "ochre", .0025)
+        b.prism(rounded([(-.075, .085), (.075, .085), (.062, .175), (.035, .222), (-.035, .222), (-.062, .175)], .03), "x", s * .062, s * .088, "cream", .0025)
         d.bolts([(s * .088, y, .108) for y in (-.05, .05)], X * s, .007, "steel", .005)
     barrel(b, (0, 0, SHOULDER), .115, .054, "alloy")
     # The reel of welding wire with its guard
@@ -491,7 +491,7 @@ def guide(end, half, height):
     b.used = (.18, 0, .15, .25)
     for side in (-1, 1):
         x = side * half
-        b.span(x, x + side * .009, .030, end, -height, height, "ochre")
+        b.span(x, x + side * .009, .030, end, -height, height, "cream")
         for y in (.076, end - .016):
             b.span(-half, half, y - .014, y + .014, side * (height - .009), side * height, "iron")
             b.bolts([(x + side * .009, y, z) for z in (-height * .66, height * .66)], X * side, .005, "steel", .004)
@@ -509,9 +509,9 @@ def elbow():
     """Origin at the elbow axle. The fork stays outside the motor caps."""
     b = Part(.002)
     b.span(-.032, .032, -.39, -.058, -.022, .022, "steel")
-    b.box((0, -.066, 0), (.158, .024, .046), "ochre")
+    b.box((0, -.066, 0), (.158, .024, .046), "cream")
     for s in (-1, 1):
-        b.prism(rounded([(-.078, -.022), (.010, -.032), (.032, 0), (.010, .032), (-.078, .022)], .012, 2), "x", s * .070, s * .081, "ochre")
+        b.prism(rounded([(-.078, -.022), (.010, -.032), (.032, 0), (.010, .032), (-.078, .022)], .012, 2), "x", s * .070, s * .081, "cream")
         b.cyl((s * .062, 0, 0), (s * .085, 0, 0), .016, "steel", 16)
     return b
 
@@ -538,11 +538,11 @@ def wrist():
     b, d = Part(.002), Part(.0015)
     g = ROLL - L2
     b.used = d.used = (.18, 0, .1, .15)
-    b.lathe(V((0, g, 0)), Y, [(0, 0), (.037, 0), (.037, .012), (.031, .018), (.031, -g - .092), (.035, -g - .086), (.035, -g - .070), (0, -g - .070)], "ochre", 24)
+    b.lathe(V((0, g, 0)), Y, [(0, 0), (.037, 0), (.037, .012), (.031, .018), (.031, -g - .092), (.035, -g - .086), (.035, -g - .070), (0, -g - .070)], "cream", 24)
     d.lathe(V((0, g + .012, 0)), Y, [(.031, 0), (.0385, .003), (.0385, .009), (.031, .012)], "hot", 24, True)
-    b.box((0, -.062, 0), (.146, .026, .050), "ochre")
+    b.box((0, -.062, 0), (.146, .026, .050), "cream")
     for s in (-1, 1):
-        b.prism(rounded([(-.075, -.025), (.010, -.029), (.028, 0), (.010, .029), (-.075, .025)], .010, 2), "x", s * .060, s * .073, "ochre", .002)
+        b.prism(rounded([(-.075, -.025), (.010, -.029), (.028, 0), (.010, .029), (-.075, .025)], .010, 2), "x", s * .060, s * .073, "cream", .002)
         d.lathe(V((s * .072, 0, 0)), X * s, [(.021, 0), (.021, .006), (.014, .010), (0, .010)], "steel", 14)
     return [b, d]
 
@@ -576,7 +576,7 @@ def pads():
     b.used = d.used = (.6, 0, .1, .1)
     b.box((0, .086, 0), (.254, .015, .046), "iron")
     b.box((0, .0865, 0), (.046, .0152, .254), "iron")
-    b.box((0, .080, 0), (.096, .016, .096), "ochre")
+    b.box((0, .080, 0), (.096, .016, .096), "cream")
     for x, z in ((-.106, 0), (.106, 0), (0, -.106), (0, .106)):
         d.lathe(V((x, .092, z)), Y, [(.026, 0), (.031, .005), (.031, .024), (.027, .028), (.022, .028), (.022, FACE - .092)], "alloy", 16)
         d.lathe(V((x, .100, z)), Y, [(.030, 0), (.0332, .001), (.0332, .008), (.030, .009)], "copper", 16)

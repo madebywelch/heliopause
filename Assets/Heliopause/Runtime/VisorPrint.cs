@@ -154,7 +154,7 @@ namespace Heliopause
 
         // Nine-slice each finish once. The upper wall shades the well, the lower
         // lip catches light and a short stroke at the corner locates an empty slot.
-        enum Finish { Empty, Loaded, Held, Selected, Hover, Running, Count }
+        enum Finish { Empty, Vacant, Loaded, Held, Selected, Hover, Running, Count }
         static readonly GUIStyle[] wells=new GUIStyle[(int)Finish.Count];
 
         static GUIStyle BakeWell(Finish state)
@@ -163,6 +163,7 @@ namespace Heliopause
             Color fill=state switch
             {
                 Finish.Empty=>Graphite,
+                Finish.Vacant=>Color.Lerp(Graphite,Color.black,.55f),
                 Finish.Selected=>CabinLight.Selected,
                 Finish.Hover or Finish.Running=>Burnished,
                 _=>CabinLight.Raised

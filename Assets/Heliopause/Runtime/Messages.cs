@@ -54,7 +54,11 @@ namespace Heliopause
 
         internal void Collected(Tool item,string box,bool full)
         {
-            if(Stuff.IsOre(item)) Map.Mined(this,Stuff.Ore(item));
+            if(Stuff.IsOre(item))
+            {
+                Map.Mined(this,Stuff.Ore(item));
+                Reward(FreightPeer,Experience.Ore,(int)Stuff.Ore(item));
+            }
             int count=remaining>0 && pickup==item && destination==box?lumps+1:1;
             string where=box==null?"Pack":"ore box";
             Notify(PickupNotice(item,count,where,full));

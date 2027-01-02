@@ -174,7 +174,8 @@ namespace Heliopause
             faces.Capacity = litter ? 640 : stems>0 ? 3*stems*(collision ? 84 : Pick(4214,482,240)) :
                 capacity*(collision ? 6 : lod==2 || lod==1 && (species==0 || species==3) ? 3 : 5);
             colors.Capacity = uv.Capacity = joints.Capacity = tissue.Capacity = crown.Capacity = capacity;
-            bark = ochre ? new Color32(98,68,56,0) : new Color32(79,74,66,0);
+            bark = Willow ? new Color32(153,133,107,0) :
+                ochre ? new Color32(98,68,56,0) : new Color32(79,74,66,0);
             pollen = ochre ? new Color32(164,136,84,255) : new Color32(196,92,44,255);
             if (lineage.World == 2)
             {
@@ -503,7 +504,7 @@ namespace Heliopause
         // the margins into a cup, negative roll lets the lobes fall away.
         void Blade(Shoot path, Vector3 side, float width, float roll, float twist,
             Color baseColor, Color tip, float bend, int steps, bool ridge, Vector3 joint = default,
-            bool veins = false, Vector3 attachment = default, int pairs = 0, int? bud = null)
+            bool veins = false, Vector3 attachment = default, int pairs = 0, int? bud = null, float amber = 0)
         {
             float blade = pairs+.06f+.88f*Repeat(.618034f*(bud ?? blades++),1);
             width *= lineage.Width;
@@ -525,6 +526,8 @@ namespace Heliopause
                 float t = (float)j / steps;
                 int row = points.Count;
                 Color tone = Color.Lerp(baseColor,tip,.28f * t + .72f * Sqrt(t));
+                if (amber > 0)
+                    tone = Color.Lerp(tone,new Color32(194,138,44,255),amber*InverseLerp(.46f,1,t));
                 tone.a = 1;
                 Vector3 center = path.At(t);
                 if (j == steps)
@@ -774,12 +777,15 @@ namespace Heliopause
                 // The low boughs of LowerForks come first, so count on from them.
                 var leafy = Leafy(i+2);
                 // A lopsided leader, so that yaw turns the top of the tree as well.
-                Curtain(branch,hinge,heading,i,1,sections,radius,leafy,i == count-1 ? Flag : (i+variant)%4);
+                // Lower boughs predate the leader. Use their place on the
+                // trunk as age so the same buds turn gold at every detail.
+                float age = InverseLerp(.70f,.38f,t);
+                Curtain(branch,hinge,heading,i,1,sections,radius,leafy,age,i == count-1 ? Flag : (i+variant)%4);
                 if (i%3 == 2 || i == count-1) continue;
                 float attach = .35f+.24f*k-.19f*taper, b = heading + (i%2==0 ? 1.22f : -1.37f)*lineage.Curl;
                 var fork = new Shoot(branch.Join(attach,sections),Ray(b)*(.66f*reach)+up*(.37f-.97f*k),
                     up*.24f-direction*.12f);
-                Curtain(fork,hinge.Fork(attach),b,i+count,.78f,sections,radius*.43f,leafy,(i+variant+2)%4);
+                Curtain(fork,hinge.Fork(attach),b,i+count,.78f,sections,radius*.43f,leafy,age,(i+variant+2)%4);
             }
             LowerForks(trunkSteps,sections);
         }
@@ -829,7 +835,7 @@ namespace Heliopause
                 // A leader leaves outwards and then turns up, a bough arches over.
                 var bow = Ray(a)*(.16f*rise)+up*(.42f-.19f*rise);
                 var bough = new Shoot(Axis.Join(t,trunkSteps),Ray(a)*(reach*lineage.Spread)+up*rise,bow);
-                Curtain(bough,new Bough(Sample(i+631)),a,i+26,size,sections,.072f+.016f*rise,Leafy(i),i == 0 ? 3 : Flag,low:true);
+                Curtain(bough,new Bough(Sample(i+631)),a,i+26,size,sections,.072f+.016f*rise,Leafy(i),1,i == 0 ? 3 : Flag,low:true);
             }
 
             void Stub(int i, float t, float a, float reach)
@@ -917,7 +923,7 @@ namespace Heliopause
         }
 
         void Curtain(Shoot path, Bough branch, float a, int id, float size, int sections, float radius,
-            (float from, float to) leafy, int habit, bool low = false)
+            (float from, float to) leafy, float age, int habit, bool low = false)
         {
             var form = WillowHabits[habit];
             float hand = (id&1) == 0 ? 1 : -1;
@@ -967,7 +973,8 @@ namespace Heliopause
                     (up*((.28f+.27f*s)*(.35f+1.3f*m)*form.arch) + Ray(b+.53f)*.19f + Ray(b+PI*.5f)*(.84f*n-.42f))*scale);
                 Blade(frond,Ray(b+PI*.5f),Pick(158,196,430)*.001f*scale,-.27f,1.74f*k-.91f,
                     shade,light*(.80f+.30f*k),.17f*scale,Pick(9,3,2),lod==0,branch.At(t),
-                    pairs:Pick(11+(int)(13*n),5+(int)(7*n),5),bud:id*25+i);
+                    pairs:Pick(11+(int)(13*n),5+(int)(7*n),5),bud:id*25+i,
+                    amber:tip ? 0 : age*InverseLerp(.22f,.89f,k-.26f*s));
             }
             // The drapes hang in two loose groups around the pair that all detail
             // levels share. Each curls, winds and divides its own way, so the leaflets
@@ -987,7 +994,8 @@ namespace Heliopause
                     (Ray(b+.56f)*.19f + Ray(b+PI*.5f)*(.40f*n-.20f))*(size*lineage.Curl));
                 float wind = (i%2==0 ? 1 : -1)*(1.13f+1.40f*n);
                 Blade(drape,Ray(b+PI*.5f),Pick(58,105,340)*.001f*size,0,wind,shade,light,
-                    size*.19f,Pick(9,2,1),false,branch.At(t),pairs:Pick(16+(int)(8*m),1,1),bud:id*25+20+i);
+                    size*.19f,Pick(9,2,1),false,branch.At(t),pairs:Pick(16+(int)(8*m),1,1),bud:id*25+20+i,
+                    amber:age*InverseLerp(.14f,.78f,k));
             }
         }
 

@@ -64,7 +64,7 @@ namespace Heliopause
             }
             return name switch
             {
-                "vesper-bay" or "vesper-water" or "vesper-water-cost" => 3,
+                "vesper-bay" or "vesper-water" or "vesper-water-cost" or "staircase-falls" => 3,
                 _ when RecordedUplands(name) => 1,
                 "home-blade" or "home-blade-grass" or "home-strip-grade" or "home-edge-grade" or
                 "home-grade-pairs" or "ridge-flight" => 1,

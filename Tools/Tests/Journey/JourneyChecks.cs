@@ -180,11 +180,16 @@ namespace Heliopause
             var host=data.Attributes;
             Require(host.Free==0 && host.Value(strength)==60 && host.Value(running)==6 &&
                 !host.Spend(strength,0),"old pilot starts at base");
-            Require(!host.Earn(QuestBits.Oil) && !host.Earn(1<<(int)Quest.Lamp) && host.Earn(PilotProgress.Steel) &&
-                !host.Earn(PilotProgress.Steel) && host.Free==1 && host.Earn(PilotProgress.Iron) &&
-                host.Free==2,"steel first, repeated and hidden quests pay once without announcements");
+            Require(!host.Award((Experience)255,1) && !host.Award(Experience.Ore,(int)Matter.Soil) &&
+                !host.Earn(1<<30) && host.XP==0,"unknown source, dirt and unknown quest pay nothing");
+            Require(host.Award(Experience.Ore,(int)Matter.Iron) && host.XP==6 &&
+                host.Award(Experience.Ore,(int)Matter.Iron) && host.XP==9 &&
+                host.Award(Experience.Ore,(int)Matter.Iron) && host.XP==10 &&
+                !host.Award(Experience.Ore,(int)Matter.Iron),"ore falls to zero");
+            Require(host.Earn(PilotProgress.Steel) && !host.Earn(PilotProgress.Steel) && host.Free==1 &&
+                host.Earn(PilotProgress.Iron) && host.XP==90,"quest credit once, overflow kept");
             guest.Earn(PilotProgress.Iron|PilotProgress.Steel);
-            Require(host.Value(strength,true)==90 && guest.Value(running,true)==6.6f &&
+            Require(host.Value(strength,true)==75 && guest.Value(running,true)==6.3f &&
                 host.Spend(strength,0) && guest.Spend(running,0) && !guest.Spend(strength,0) &&
                 !guest.Spend((PilotAttribute)255,1),"two independent choices reject stale and unknown requests");
             data.Attributes=host;
@@ -197,12 +202,15 @@ namespace Heliopause
             var saved=new JourneyStore(root).Latest;
             host=saved.Attributes;
             guest=saved.Stay.GuestAttributes[0];
-            Require(!host.Earn(saved.PersonalQuests|saved.WorkshopQuests) && host.Free==1 && guest.Free==1 &&
-                host.Value(strength)==90 && guest.Value(strength)==60 && guest.Value(running)==6.6f &&
-                host.Value(running)==6,"reload retains receipts, ranks and unspent points per pilot");
-            Require(host.Spend(strength,1) && guest.Spend(running,1) && !host.Spend(running,2) &&
-                host.Value(strength,true)==120 && guest.Value(running,true)==7.2f &&
-                host.Value(strength)==120 && guest.Value(running)==7.2f,"two ranks cap values and previews");
+            Require(!host.Earn(saved.PersonalQuests|saved.WorkshopQuests) && host.Free==0 && guest.Free==0 &&
+                !host.Award(Experience.Ore,(int)Matter.Iron) && host.XP==90 && guest.XP==80 &&
+                host.Value(strength)==75 && guest.Value(strength)==60 && guest.Value(running)==6.3f &&
+                host.Value(running)==6,"reload retains receipts, spent points and limits per pilot");
+            var old=new PilotProgress { Paid=PilotProgress.Iron|PilotProgress.Steel, Strength=2 };
+            Require(old.Valid,"pre-XP record accepted");
+            old.Upgrade(old.Paid);
+            Require(old.Valid && old.Strength==4 && old.Value(strength,true)==120 &&
+                old.Value(strength)==120 && old.Free==0 && !old.Spend(strength,4),"legacy maximum survives");
             var load=new Burden(240);
             Require(load.Pace==.5f && Mathf.RoundToInt(100*load.PaceAt(90))==59 &&
                 Mathf.RoundToInt(100*load.PaceAt(120))==69 && new Burden(90).PaceAt(90)==1 &&

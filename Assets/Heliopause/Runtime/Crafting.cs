@@ -388,6 +388,7 @@ namespace Heliopause
             }
             if(game.Crew?.Active==true && !game.Crew.IsHost) { if(game.Crew.Get<CrewHomes>().Fetch(site,machine,slot,own)) game.SwitchSound(true); return; }
             if(!Items.Move(tray,slot,tray.Revision,pack,own,pack.Revision)) return;
+            game.Reward(game.FreightPeer,Experience.Craft,row.ProductId);
             game.Pack.Recount();
             game.Home.Touch();
             game.CrewNotice(row.Name+" taken",2);
@@ -537,6 +538,7 @@ namespace Heliopause
                 {
                     own.Done=1;
                     own.Running=own.Starved=false;
+                    game.Reward(game.FreightPeer,Experience.Craft,row.ProductId);
                     if(!Guest && !game.AtPrinter()) game.CrewNotice((row.Makes==Tool.Grip?"Multi-tool upgrade":row.Name)+" ready at printer",5);
                 }
             }

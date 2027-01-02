@@ -60,11 +60,12 @@ namespace Heliopause
             public FloraEcology ecology;
             public FloraHarm harm;
             public int line, site;
-            public bool bloom;
+            public bool bloom,ivory;
             public byte drawn,shrub;
             // Keep the original lineage for understory ecology and tread.
             public readonly int Model => shrub!=0 ? FirstKeepnut+shrub-1 :
-                bloom ? KnotFirst+(int)(lineageSite%Knotbloom.Forms) : line;
+                ivory ? KnotFirst+Knotbloom.Ivory :
+                bloom ? KnotFirst+(int)(lineageSite%Knotbloom.OrdinaryForms) : line;
             // See FloraShy.cs. The moments are seconds of the shared clock.
             public bool shy,meltOnly,frozen,bank;
             // See FloraCover.cs. How much of it soil hides, and whether that lasts.
@@ -1387,6 +1388,7 @@ namespace Heliopause
                 if(only<0) approaching[specimen.Model]=true;
             }
             if(census!=null || patch.count==0 || only>=0) return;
+            if(patch.flowers && Knotbloom.HasIvory) SelectIvory(patch);
             if(cushion)
             {
                 var start=WorldClimate.DayAt(2,(x+layer.side*.5)/Radius,(z+layer.side*.5)/Radius,0,0);

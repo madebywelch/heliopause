@@ -490,16 +490,24 @@ public sealed class EngineWash : MonoBehaviour
         dust.Submit(game.Rotation);
     }
 
+    static float Wetness(Expedition game,GroundBed bed) =>
+        bed.Surface==GroundBed.Kind.Snow ? 0 : Mathf.Clamp01(Mathf.InverseLerp(.45f,.95f,bed.Dark)+4*game.weather.Airflow.Rain);
+
+    internal void TouchdownDust(Expedition game,Vector3 foot,Vector3 normal,GroundBed bed,float strength)
+    {
+        if(isActiveAndEnabled) dust.Sheet(game,foot,normal,strength,(1-bed.Hard)*(1-Wetness(game,bed)));
+    }
+
     // What a heavy edge from a to b drives out of the ground as it comes down.
     // Dry grains and powder snow hang in the air, wet ground throws drops.
-    internal void Squeeze(Expedition game,Vector3 a,Vector3 b,Vector3 ahead,Vector3 up,GroundBed bed,float strength)
+    internal void Squeeze(Expedition game,Vector3 a,Vector3 b,Vector3 ahead,Vector3 up,GroundBed bed,float strength,bool dropsOnly=false)
     {
         if(!isActiveAndEnabled || strength<=0) return;
         float Sample() => (float)random.NextDouble();
         bool snow=bed.Surface==GroundBed.Kind.Snow;
-        float wet=snow ? 0 : Mathf.Clamp01(Mathf.InverseLerp(.45f,.95f,bed.Dark)+4*game.weather.Airflow.Rain);
+        float wet=Wetness(game,bed);
         float loose=1-bed.Hard;
-        int puffs=Mathf.RoundToInt((3+9*strength*loose)*(1-wet));
+        int puffs=dropsOnly ? 0 : Mathf.RoundToInt((3+9*strength*loose)*(1-wet));
         for(int i=0;i<puffs;i++)
         {
             float t=(i+Sample())/puffs;

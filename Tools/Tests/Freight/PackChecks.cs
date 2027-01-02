@@ -105,7 +105,13 @@ namespace Heliopause
             Require(bag.Held==Tool.Grip && game.Tools.Current==Tool.Grip,"7 draws the multi-tool");
             yield return Tap(Key.Digit7);
 
-            // Fly the rest of the scanner and monocular checks with a pre-0279 belt.
+            // The pre-0279 belt checks also assume a full field suit. Swift starts in clothes.
+            if(game.Hull==ShipType.Swift)
+            {
+                game.Wear(Outfit.Field);
+                game.FillSuit(Outfits.Of(Outfit.Field).Tank);
+                Require(game.Air==100 && bag.Reserve==600,"field suit starts full with a separate spare bottle");
+            }
             var old=new JourneyRecord();
             bag.Capture(old);
             old.Pack[1]=ItemStack.Of(Tool.Monocular);

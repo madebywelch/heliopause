@@ -364,6 +364,50 @@ namespace Heliopause
             Check(!feet.AtWindow && feet.Grounded && body.position.y<1,"release drops back on bunk");
         }
 
+        // The sky in the top of her windshield from outside, at several strengths from the same spot, none of it from the seat.
+        [LookView("windshield-sky")]
+        static IEnumerator WindshieldSky(Vector3 spot,Vector3 light)
+        {
+            if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Swift required");
+            var ship=game.Model.transform;
+            var panes=new System.Collections.Generic.HashSet<Material>();
+            foreach(var part in ship.GetComponentsInChildren<MeshRenderer>(true))
+                if(part.sharedMaterial && part.sharedMaterial.shader.name=="Heliopause/Pressure glass") panes.Add(part.sharedMaterial);
+            if(panes.Count==0) throw new InvalidOperationException("No pane found");
+            float shipped=0;
+            foreach(var pane in panes) shipped=Mathf.Max(shipped,pane.GetFloat("_Crown"));
+            Debug.Log($"LOOK windshield {panes.Count} panes, shipped at {shipped}");
+            // Ships of friends draw the same glass with a variant of their own.
+            foreach(var pane in panes)
+            {
+                var crowd=new Material(pane);
+                crowd.EnableKeyword("_HULL_CROWD");
+                UnityEditor.ShaderUtil.CompilePass(crowd,0,true);
+                Expect(!UnityEditor.ShaderUtil.ShaderHasError(crowd.shader),"the glass compiles for friends' ships");
+                UnityEngine.Object.Destroy(crowd);
+                break;
+            }
+            void Set(float crown) { foreach(var pane in panes) pane.SetFloat("_Crown",crown); }
+            Vector3 At(float x,float y,float z) => ship.TransformPoint(new(x,y-1,z));
+            foreach(var (side,x,z) in new[]{("bow-port",-3.9f,6.2f),("bow",0,7.5f)})
+                foreach(float crown in new[]{0,.35f,.5f,.7f})
+                {
+                    Set(crown);
+                    yield return Photograph($"windshield-{side}-{100*crown:0}",At(x,1.72f,z),At(0,1.35f,.35f*z),68,true);
+                }
+            Set(shipped);
+            yield return Photograph("windshield-leg",At(-3.9f,1.72f,-6.6f),At(0,1.35f,-2.31f),68,true);
+            SitMinute(Expedition.Station.Helm);
+            yield return Frames(60);
+            var eye=game.eyes.transform.position;
+            foreach(float crown in new[]{0,shipped})
+            {
+                Set(crown);
+                yield return Photograph($"windshield-seat-{100*crown:0}",eye,eye+ship.TransformDirection(new(0,.35f,1)),75);
+            }
+            Set(shipped);
+        }
+
         // The Swift that landed on the site, from the cameras of her drawing. Eyes and targets are metres in the
         // drawing's frame, with Y counted from level ground. "swift" takes them all.
         static IEnumerator Van()

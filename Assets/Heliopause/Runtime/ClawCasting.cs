@@ -17,8 +17,6 @@ namespace Heliopause
             // Finishes that only this tool has, behind the common ones.
             internal const int Earth=13, Pane=14, Teal=15;
             internal static readonly Vector3 Bore=new(0,122,0);
-            static readonly Vector3 Swivel=new(0,136,-52);
-            static readonly Quaternion Faced=Quaternion.Euler(12,20,0);
             // The pins of the blades, the rods that pull them and the collar the rods hang on.
             const float Hinge=35, HingeZ=140, Pull=36, Ride=46;
             // Where a rod takes hold of its blade, seen from the pin.
@@ -57,9 +55,6 @@ namespace Heliopause
             internal static Pose EyeAt(float reach) => Placed(Bore+Vector3.forward*(106+reach),Quaternion.identity);
             internal static Pose Throat => Placed(Bore,Quaternion.identity);
 
-            // Where the letters lie on the glass.
-            internal static Pose Letters => Placed(Swivel+Faced*(new Vector3(0,136,-70.7f)-Swivel),Faced);
-
             internal void Put(Pose at,Action draw)
             {
                 int from=vertices.Count;
@@ -71,7 +66,8 @@ namespace Heliopause
             internal void ClawFigure(ClawMode mode,ClawFit fit=ClawFit.Original)
             {
                 var (open,reach)=At(mode);
-                ClawBody();
+                ClawBody(fit==ClawFit.Upgraded);
+                Seams(Resting);
                 Jaws(open*Spread(mode,fit),fit==ClawFit.Upgraded);
                 Put(Throat,()=>Lamps(mode==ClawMode.Dig?Shine:Lens));
                 if(mode==ClawMode.Dig) Put(Throat,Grate);
@@ -84,44 +80,23 @@ namespace Heliopause
                 for(int i=0;i<6;i++) { Put(BladeAt(i,open),()=>Blade(upgraded)); Put(RodAt(i,open),Link); }
             }
 
-            // What the printer makes for the upgrade: the new jaws, standing on their collar.
-            internal void ClawUpgrade() =>
-                Put(new Pose(default,Quaternion.Euler(-90,0,0)),()=>Jaws(At(ClawMode.Dig).open*Spread(ClawMode.Dig,ClawFit.Upgraded),true));
-
-            internal void ClawBody()
+            // What the printer makes for the upgrade: the new jaws, standing on their collar, and
+            // the finned side plate on its back beside them.
+            internal void ClawUpgrade()
             {
-                Body(Rubber,new(0,0,0),34,43,112,14,4,Vertical);
-                // Below the little finger, which would sink into a higher collar.
-                Body(Alloy,new(0,-58.5f,0),37,47,4,13,1.6f,Vertical);
-                Body(Alloy,new(0,55,0),40,50,12,15,3,Vertical);
-                Body(AmberSeal,new(0,60,0),39,49,3,14,1,Vertical);
-                Battery();
-                Trigger(true);
-                Neck(5,82);
+                Put(new Pose(default,Quaternion.Euler(-90,0,0)),()=>Jaws(At(ClawMode.Dig).open*Spread(ClawMode.Dig,ClawFit.Upgraded),true));
+                PrintedPlate();
+            }
 
-                Shells(new Vector3[]{new(-34,100,13),new(-17,82,16),new(42,82,14),new(66,95,12),new(66,149,12),new(48,161,16),new(-20,161,18),new(-34,150,13)},38,9);
-                for(int s=-1;s<=1;s+=2)
-                {
-                    var side=Quaternion.Euler(0,s*90,0);
-                    foreach(var (z,y) in new[]{(-20f,99f),(56f,101f),(56f,145f),(-20f,146f)}) Sunk(new(s*37.8f,y,z),side);
-                }
-                // A window on the way of the earth. The earth itself is a part that moves.
-                Loft(Alloy,Window,Side,Round(outline,true,Plan(25,13,12)),true,new(3,34),new(4,40.5f,1.4f),new(1.4f,41,.8f),new(0,38.4f));
-                Loft(Rubber,Window,Side,Round(outline,true,Plan(25,13,12)),true,new(0,34),new(0,38.2f));
-                Loft(Pane,Window,Side,Round(outline,true,Plan(25,13,12)),true,new(.4f,39.2f),new(.4f,40,.4f));
-                // The motor breathes on the other side, above the way of the hose.
-                for(int i=0;i<5;i++) Body(Rubber,new(38,142,8+i*8),1.6f,16,3.6f,.7f,.5f,Quaternion.Euler(14,0,0));
+            internal void ClawBody(bool finned)
+            {
+                ShellBody(finned);
+                Front();
+            }
 
-                // Where the hose is plugged in: a cam coupling, turned back and down.
-                var plug=Quaternion.LookRotation(Plug);
-                Turned(Alloy,PlugRoot,plug,new(22,-6),new(22,12,1.6f),new(18,14),new(18,24));
-                Turned(Steel,PlugRoot,plug,new(17,20),new(20.6f,20,1),new(20.6f,34,1.4f),new(14,35),new(14,28),new(0,28));
-                Turned(AmberSeal,PlugRoot,plug,new(20,25),new(21.6f,25,.6f),new(21.6f,28,.6f),new(20,28));
-
-                // The readout looks at the face of its owner, on an arm of its own.
-                Body(Alloy,new(0,132,-40),30,40,22,9,3);
-                Put(Placed(Swivel-Faced*(Swivel+Vector3.forward*14),Faced),Readout);
-
+            // Everything that stands on the ring of the shell.
+            void Front()
+            {
                 // The throat, and on its rim the ears that hold the pins of the blades.
                 Turned(Alloy,Bore,Ahead,new(30,60),new(46,61,1.6f),new(46,72,1.6f),new(41,74),new(41,80));
                 for(int i=0;i<6;i++) Screw(Bore+Quaternion.Euler(0,0,60*i+30)*new Vector3(0,40,73),Ahead,5);
@@ -132,12 +107,7 @@ namespace Heliopause
                     Put(new Pose(Bore*.001f,Sixth(i)),()=>{ for(int s=-1;s<=1;s+=2) Body(Alloy,new Vector3(s*14.6f,Hinge-.5f,HingeZ-4.5f),4,9,13,2,1); });
             }
 
-            static readonly Vector3 Window=new(0,122,19);
             static Vector3[] Plan(float w,float h,float r) => new Vector3[]{new(-w,-h,r),new(w,-h,r),new(w,h,r),new(-w,h,r)};
-
-            // What lies behind the window. ClawRig cuts it off at the level of the load.
-            internal const float Bed=.110f, Heap=.024f;
-            internal void Soil() => Loft(Earth,Window,Side,Round(outline,true,Plan(24.6f,12,11)),true,new(0,38),new(0,38.9f));
 
             // One blade as it lies closed above the axis, from its pin.
             internal void Blade(bool upgraded)
@@ -192,8 +162,6 @@ namespace Heliopause
                 Dome(Lens,default,Ahead,20.6f,2,4.5f,6);
             }
             internal void Halo(int mat) => Turned(mat,default,Ahead,new(25,7),new(24.6f,9,.8f),new(21.4f,9,.8f),new(21,6));
-
-            static readonly Vector3 Plug=new Vector3(.8f,-.25f,-.55f).normalized, PlugRoot=new(30,116,12);
 
             // Steel wire in rubber, from the coupling to an end in the frame of the grip.
             // It leaves the coupling straight for the length of lead and comes to the end from before.

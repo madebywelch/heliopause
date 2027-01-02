@@ -149,6 +149,69 @@ namespace Heliopause
             }
         }
 
+        [LookView("claw-screens")]
+        static IEnumerator ClawScreens(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Resize(1920,1080);
+            game.Pack.Reset();
+            Helmet(false);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            var (flat,yaw)=ClawLight();
+            Place(spot-flat*Vector3.forward*5,yaw);
+            yield return Frames(60);
+            yield return TakeMultiTool();
+            yield return Screens("day",yaw);
+
+            for(int t=0;t<400000;t+=120)
+                if(SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+t).Direction.y<-.28f)
+                {
+                    BinarySystem.Advance(t);
+                    break;
+                }
+            yield return Frames(90);
+            yield return Screens("night",yaw+45);
+
+            // Cut an open shaft and stand on its floor, as in the mining run.
+            for(int t=0;t<400000;t+=120)
+                if(SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+t).Direction.y>.3f)
+                {
+                    BinarySystem.Advance(t);
+                    break;
+                }
+            GroundWrecks.game=game;
+            double x=game.Latitude*OceanWorld.Radius+38,z=game.SurfaceAngle*OceanWorld.Radius-30;
+            float turf=OceanWorld.IntactHeight(x,z);
+            for(int i=0;i<5;i++) GroundWrecks.Dig(x,turf-i,z,2f);
+            for(int i=0;i<900;i++) { yield return null; if(i>30 && DugGround.Idle) break; }
+            Stand(Quaternion.Inverse(game.Rotation)*new Vector3((float)(x-game.Latitude*OceanWorld.Radius),
+                (float)(turf-5-game.Local.Position.y),(float)(z-game.SurfaceAngle*OceanWorld.Radius)),0,0);
+            yield return Frames(90);
+            yield return Screens("pit",0);
+
+            IEnumerator Screens(string scene,float heading)
+            {
+                foreach(var mode in new[]{Mode.Scan,Mode.Look,Mode.Dig})
+                {
+                    SetMode(mode);
+                    Face(heading,mode==Mode.Dig?35:12);
+                    yield return Frames(60);
+                    if(mode==Mode.Dig)
+                    {
+                        Squeeze(MouseButton.Left);
+                        Press();
+                        yield return Frames(24);
+                    }
+                    Save("claw-"+scene+"-"+mode.ToString().ToLowerInvariant());
+                    Squeeze(null);
+                    Press();
+                    yield return Frames(10);
+                }
+            }
+        }
+
         [LookView("claw-hand")]
         static IEnumerator ClawHand(Vector3 spot,Vector3 light)
         {

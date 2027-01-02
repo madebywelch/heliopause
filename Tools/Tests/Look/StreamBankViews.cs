@@ -53,7 +53,12 @@ namespace Heliopause
         }
 
         [LookView("stream-bank")]
-        static IEnumerator StreamBank(Vector3 spot,Vector3 light)
+        static IEnumerator StreamBank(Vector3 spot,Vector3 light) => ShowStreamBank(false);
+
+        [LookView("vesper-moss")]
+        static IEnumerator VesperMoss(Vector3 spot,Vector3 light) => ShowStreamBank(true);
+
+        static IEnumerator ShowStreamBank(bool lace)
         {
             deadline+=1800;
             const string flag="HELIOPAUSE_VARIED_LANDINGS";
@@ -90,6 +95,16 @@ namespace Heliopause
                             Place(ledge.east+front.x*aim,ledge.north+front.z*aim,ledge.ground+.4f),up,62);
                         Debug.Log($"LOOK bank {label} rocks {string.Join(" ",Crags.Drawn)} triangles {Crags.Triangles}");
                     }
+                    if(lace)
+                    {
+                        var eye=Place(ledge.east+front.x*2.8f+along.x,ledge.north+front.z*2.8f+along.z,ledge.ground+2.15f);
+                        var aim=Place(ledge.east+front.x*.55f,ledge.north+front.z*.55f,ledge.ground+.95f);
+                        Shader.SetGlobalFloat("_HideMossLace",1);
+                        yield return Still("vesper-moss-before",eye,aim,up,52);
+                        Shader.SetGlobalFloat("_HideMossLace",0);
+                        yield return Still("vesper-moss-after",eye,aim,up,52);
+                        yield break;
+                    }
                     yield return Look("after",5,3,1.6f,1);
                     yield return Look("after-along",2.5f,-9,1.7f,1);
                     yield return Look("after-wide",13,8,2.4f,0);
@@ -103,6 +118,7 @@ namespace Heliopause
             }
             finally
             {
+                if(lace) Shader.SetGlobalFloat("_HideMossLace",0);
                 CragRule.Trial=null;
                 Environment.SetEnvironmentVariable(flag,previous);
                 HideShip(false);

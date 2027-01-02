@@ -86,6 +86,18 @@ namespace Heliopause
 
         const string NewsTitle="What is new";
         float arrowY;
+        AudioSource menuTap;
+
+        // Confirm an accepted press while the world is paused, independent of music.
+        // CellLatch1, low-pass at 550 Hz, 3 ms in and 6 ms out, -34 LUFS.
+        void PrepareMenuTap()
+        {
+            menuTap=gameObject.AddComponent<AudioSource>();
+            menuTap.playOnAwake=false;
+            menuTap.spatialBlend=0;
+            menuTap.ignoreListenerPause=menuTap.bypassListenerEffects=true;
+            menuTap.clip=Resources.Load<AudioClip>("Flight/MenuTap");
+        }
 
         // All rows share a centre line with their chevron and input sign.
         bool SessionItem(float x,float y,string title,bool primary=false,string detail=null)
@@ -114,6 +126,7 @@ namespace Heliopause
             }
             if(detail!=null) TitleDetail(end,y-13,detail,muted,x+530-end,16);
             bool click=hands.Push(r);
+            if(click && menuTap.clip) menuTap.PlayOneShot(menuTap.clip);
             if(!titleNews && (click || on && hands.Directional && Event.current.type==EventType.Repaint)) titleReturn=title;
             return click;
         }
@@ -206,6 +219,7 @@ namespace Heliopause
 
         void Menu(float x,float h)
         {
+            if(!menuTap) PrepareMenuTap();
             bool saved=Journey.Available;
             float top=h*.315f;
             if(titleNews)

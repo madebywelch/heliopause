@@ -9,7 +9,7 @@ namespace Heliopause
     public static partial class RutChecks
     {
         // Ground of one kind under all four shoes. The clearings of a new journey come first.
-        static bool SeekShoes(int world,Kind kind,out LandingSite site)
+        internal static bool SeekShoes(int world,Kind kind,out LandingSite site)
         {
             OceanWorld.World=world;
             bool Under(double x,double z)

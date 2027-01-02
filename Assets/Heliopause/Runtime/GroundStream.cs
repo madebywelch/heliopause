@@ -35,7 +35,8 @@ namespace Heliopause
             internal Vector3 ground, bend, position;
             internal float age, life, size, seed, swirl;
             internal int stuff;
-            internal bool back;
+            internal bool back, pulled, falling;
+            internal float shed;
             internal bool runs;         // Down a bank, from ground to bend
         }
 
@@ -65,7 +66,7 @@ namespace Heliopause
         readonly Material[] stuffs=new Material[Batches];
         readonly ParticleSystem.Particle[] drawn=new ParticleSystem.Particle[Puffs];
         int count, clouds;
-        float dusty, fly, click, work, gulp, chipped=float.NegativeInfinity;
+        float dusty, fly, click, work, gulp, handful, chipped=float.NegativeInfinity;
         float4 due, mix=new(1,0,0,0);
         // What the canister holds, so that it pours what it took.
         float4 load=new(1,0,0,0);
@@ -250,7 +251,7 @@ namespace Heliopause
             Ready();
             work=Mathf.MoveTowards(work,busy?1:0,dt*(busy?4:3));
             if(busy) Feed(hose,dt);
-            else { due=0; dusty=fly=gulp=0; plop=false; }
+            else { due=0; dusty=fly=gulp=handful=0; plop=false; }
             if(runs) Run(tool,dt);
             Fly(hose.Mouth,hose.Way,dt);
             Drift(dt);
@@ -264,7 +265,7 @@ namespace Heliopause
         internal void Clear()
         {
             count=clouds=0;
-            work=dusty=fly=gulp=0;
+            work=dusty=fly=gulp=handful=0;
             due=0;
             plop=false;
             if(haze) haze.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -341,6 +342,45 @@ namespace Heliopause
             }
         }
 
+        // One patch tears loose together. The smaller pieces start on its
+        // edges and some lose the pull as they clear the lip.
+        void Scoop(Vector3 at,Vector3 normal,Vector3 side,Vector3 over,float wide,float range,float dt)
+        {
+            float soft=math.csum(mix.xyz);
+            if(soft<.05f) { handful=0; return; }
+            handful-=dt*soft;
+            while(handful<=0)
+            {
+                float pick=Random.value*soft;
+                int kind=pick<mix.x?Loam:pick<mix.x+mix.y?Sand:Clay;
+                bool wet=kind==Clay;
+                float scale=.8f+.3f*wide;
+                float delay=Random.Range(.038f,.095f)*(wet?1.65f:1)/scale;
+                var patch=Random.insideUnitCircle;
+                var start=at+(side*patch.x+over*patch.y)*(.44f*wide);
+                float size=Random.Range(.065f,.135f)*scale*(wet?1.32f:kind==Sand?.52f:1);
+                float swing=Random.Range(-1f,1f);
+                float reach=Mathf.Min(.6f,range*.32f);
+                var bend=start+(normal*Random.Range(.55f,1.1f)+side*swing+over*Random.Range(-.45f,.45f))*reach;
+                float life=(.21f+.06f*range)*Random.Range(.86f,1.14f)*(wet?1.27f:1);
+                int pieces=wet?5:kind==Sand?24:14;
+                for(int n=0;n<pieces && count<Most;n++)
+                {
+                    float seed=Random.value;
+                    var offset=n==0?Vector3.zero:Any()*size*(wet?.46f:.85f);
+                    var from=start+offset;
+                    bool shed=n>2 && Random.value<(wet?.12f:.38f);
+                    grains[count++]=new Grain {
+                        position=from, ground=from, bend=bend+offset*1.6f, pulled=true,
+                        age=-handful/soft-dt, life=life*(1+.09f*seed), seed=seed, stuff=kind,
+                        size=size*(n==0?1:n<=2?.55f:.1f+.22f*seed),
+                        swirl=swing, shed=shed?Random.Range(.12f,.32f):0
+                    };
+                }
+                handful+=delay;
+            }
+        }
+
         void Feed(in Source hose,float dt)
         {
             var (doing,mouth)=(hose.Doing,hose.Mouth);
@@ -366,6 +406,13 @@ namespace Heliopause
             // At six metres keep the interval below a chip length even in
             // the fast middle of the curve, within the thousand grain budget.
             if(iron) rates.w=1200;
+            bool take=doing==GroundTool.Work.Take && !iron;
+            if(take)
+            {
+                Scoop(at,normal,side,over,wide,range,dt);
+                rates.xyz=due.xyz=float3.zero;
+            }
+            else handful=0;
             due+=dt*rates;
             // Clay sticks together, and tears off a handful at a time.
             gulp-=dt;
@@ -459,20 +506,41 @@ namespace Heliopause
             var side=Vector3.Cross(way,Vector3.up).normalized;
             bool clip=count>0 && !OceanWorld.HasAir(OceanWorld.World);
             if(clip && !paths.IsCreated) paths=new(Most,Allocator.Persistent);
-            Vector3 Control(in Grain g) => mouth+way*.46f+side*(g.swirl*.065f);
+            Vector3 Control(in Grain g) => g.pulled
+                ? Vector3.Lerp(mouth,g.ground,.32f)+side*(g.swirl*.18f)
+                : mouth+way*.46f+side*(g.swirl*.065f);
             static float Progress(in Grain g)
             {
                 float t=g.age/g.life;
+                if(g.pulled) return t*(.55f+.45f*t*t);
                 return g.runs?t*(.4f+.6f*t):g.back?1-t*(1.22f-.22f*t):t*(.52f+.48f*t);
             }
+            float gravity=(float)BinarySystem.GravityAt(OceanWorld.World,game.Local.Position.y);
             for(int i=0;i<count;i++)
             {
                 ref var g=ref grains[i];
+                if(g.falling)
+                {
+                    // Once free, bend holds velocity. Keep the same obstruction
+                    // checks as the parent clod on airless ground.
+                    var end=g.position+g.bend*dt+Vector3.down*(.5f*gravity*dt*dt);
+                    g.bend.y-=gravity*dt;
+                    if(clip) paths[i]=new Path { from=g.position,to=end };
+                    g.position=end;
+                    continue;
+                }
                 float t=Progress(g), u=1-t;
                 var p=g.runs?Vector3.Lerp(g.ground,g.bend,t):
                     g.ground*(u*u*u)+g.bend*(3*u*u*t)+Control(g)*(3*u*t*t)+mouth*(t*t*t);
                 if(clip) paths[i]=new Path { from=g.position,to=p };
                 g.position=p;
+                if(g.shed>0 && g.age>=g.life*g.shed)
+                {
+                    g.falling=true;
+                    g.bend=(p-g.ground)*.8f+Any()*.52f;
+                    g.age=0;
+                    g.life=Mathf.Min(1.6f,Mathf.Sqrt(1.5f/Mathf.Max(.1f,gravity)));
+                }
             }
             if(clip)
                 new Clip { field=game.weather.exhaust.Regolith.Obstacles(game),paths=paths,count=count }.Run();
@@ -481,6 +549,16 @@ namespace Heliopause
                 ref var g=ref grains[i];
                 if(clip && paths[i].stopped) { g.life=0; continue; }
                 var p=g.position;
+                if(g.pulled)
+                {
+                    float phase=g.age/g.life;
+                    float tumble=g.age*(g.stuff==Clay?310:750)*(.65f+g.seed);
+                    var turn=Quaternion.Euler(g.seed*900+tumble,g.seed*521+tumble*.4f,tumble*g.swirl);
+                    var shapePulled=new Vector3(1.35f-.5f*g.seed,.7f+.45f*g.seed,1);
+                    float fade=Mathf.SmoothStep(0,1,(1-phase)/(g.falling?.35f:.18f));
+                    Pose(g.stuff,Matrix4x4.TRS(p,turn,shapePulled*(g.size*fade)));
+                    continue;
+                }
                 if(g.runs)
                 {
                     Pose(Sand,Matrix4x4.TRS(p,Quaternion.Euler(g.seed*900+g.age*900,g.seed*521,g.age*700*g.swirl),Vector3.one*(g.size*Mathf.Min(1,4*(1-g.age/g.life)))));

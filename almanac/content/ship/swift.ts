@@ -12,7 +12,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0537",
+  changed: "0547",
   related: [
     "vesper",
     "ochre",
@@ -154,9 +154,10 @@ export default {
     },
     {
       // Runtime/FloraShy.cs (InsideSwift, Mouths, Opening), HandheldScanner.cs, DoorEarth.cs.
+      // Expedition.cs (BelowFloor, OfferGroundPickup).
       heading: "When Swift is half buried",
       keywords: ["plant lids", "buried hatch", "Brook Lantern Mat"],
-      body: "Open the side door and loose earth can tumble into the cabin. Brook Lantern Mat lids stay outside on Vesper. To find a hidden plant, aim the life detector at a lid in the grass beyond the door.",
+      body: "Open the side door and loose earth can tumble into the cabin. If the sill is below ground, select Dig on the multi-tool and cut a path up the bank. You can stand in the cut without being pulled back aboard.\nBrook Lantern Mat lids stay outside on Vesper. To find a hidden plant, aim the life detector at a lid in the grass beyond the door.",
       picture: {
         src: "/0381-hatch.webp",
         alt: "As Swift’s door slides open, soil blocks the lower half of the doorway. Grass is visible above it.",
@@ -204,9 +205,9 @@ export default {
       },
     },
     {
-      // Tools/Blender/swift/ship.py (stern_bell), hullwork.py (stern_pocket, stern_cowl).
+      // Shore/EngineWash.cs (SeatMainLight). Tools/Blender/swift/ship.py (stern_bell), hullwork.py (stern_pocket, stern_cowl).
       heading: "The main engine",
-      body: "Walk around to Swift’s stern. The main engine sits deep inside an oval frame. Four ribs hold the engine bell in place. Look between them for the curved pipes that feed coolant into a ring around the bell.",
+      body: "Walk around to Swift’s stern. The main engine sits deep inside an oval frame. Four ribs hold the engine bell in place. Look between them for the curved pipes that feed coolant into a ring around the bell. Under power, the inside of the bell glows. Cut the engines and it goes dark.",
       picture: {
         src: "/0503-coast.webp",
         alt: "Four curved pipes meet a metal ring around Swift’s dark engine bell between two orange lights.",

@@ -217,6 +217,25 @@ namespace Heliopause
             }
         }
 
+        static void CheckSwiftGlass()
+        {
+            using var decoy=new Decoy();
+            var eye=game.eyes.transform.position;
+            var floor=new Ray(eye,new Vector3(.3f,-1,0).normalized);
+            decoy.Stand(floor,20);
+            Require(Scan(floor).State==HandheldScanner.Verdict.Blocked,"Swift deck blocks the scanner");
+            // Find a clear line through the windscreen above the terrain.
+            for(int pitch=5;pitch<=35;pitch+=5)
+            for(int yaw=-25;yaw<=25;yaw+=5)
+            {
+                var ray=new Ray(eye,Quaternion.Euler(-pitch,yaw,0)*Vector3.forward);
+                if(!game.Lookout.Look(ray,300).Clear || Scan(ray).State!=HandheldScanner.Verdict.None) continue;
+                CheckReach(ray,decoy);
+                return;
+            }
+            Require(false,"a clear view through Swift's windscreen");
+        }
+
         static void CheckOpenHatch()
         {
             using var decoy=new Decoy();
@@ -309,8 +328,13 @@ namespace Heliopause
         static IEnumerator CheckDetector()
         {
             CheckTree();
-            yield return Walk(0,5.88f);
-            yield return Aim(new Vector3(2.11f,1.43f,5.88f));
+            bool swift=game.Hull==ShipType.Swift;
+            if(swift) yield return Aim(game.eyes.transform.position+new Vector3(5,1,0));
+            else
+            {
+                yield return Walk(0,5.88f);
+                yield return Aim(new Vector3(2.11f,1.43f,5.88f));
+            }
             var pack=game.Pack;
             var scanner=pack.Scanner;
             bool Clear() => !scanner.Aiming && scanner.Name==null && scanner.Detail==null && scanner.Distance==0 &&
@@ -352,9 +376,19 @@ namespace Heliopause
                 }
                 Hold(true);
                 yield return new WaitForSeconds(.6f);
+                if(swift)
+                {
+                    // Outside Swift there is no cultivated fern. Read a nearby animal
+                    // and refresh the display before the next fauna update.
+                    using var decoy=new Decoy();
+                    decoy.Stand(new Ray(eye.position,eye.forward),3);
+                    scanner.Tick(game,LifeDetector.SweepSeconds);
+                    game.Tools.Tick(0);
+                }
                 var screen=game.Tools.Screen;
                 var view=game.eyes.WorldToViewportPoint(screen.position);
-                Require(scanner.Aiming && scanner.Name=="Atrium fern" && scanner.Detail=="Cultivated" &&
+                Require(scanner.Aiming && (swift ? scanner.Name=="REEDHART" && scanner.Animal.HasValue :
+                    scanner.Name=="Atrium fern" && scanner.Detail=="Cultivated") &&
                     game.eyes.fieldOfView<29 && screen.gameObject.activeInHierarchy &&
                     view.x is >0 and <1 && view.y is >0 and <1 && view.z>game.eyes.nearClipPlane &&
                     screen.GetComponent<MeshFilter>().sharedMesh.vertexCount>50 && game.Tools.Reading==scanner.Name,

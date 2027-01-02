@@ -6,7 +6,7 @@ export default {
   keywords: ["shipping", "hauling", "tie down", "cargo straps"],
   order: 10,
   since: "0008",
-  changed: "0507",
+  changed: "0543",
   summary: "Ship services show your load, repair bill and building supplies.",
   action:
     "At the helm, press M and choose Ship. For more crates, follow the bearing to SITE, your first landing spot.",
@@ -88,7 +88,7 @@ export default {
     {
       // Runtime/FreightCase.cs, LeftBehind.cs, CrewSession.cs (Visiting), OreBox.cs (OfferOre, HandleBox, TipBox), HandsTools.cs, CrewHomes.cs (ServeTip).
       heading: "Carry an ore box",
-      body: "The open box has a black grip across the top. Anyone in the crew can carry it. Tap E or Square to pick it up. A lit Hand lamp on your belt hangs from the box’s left rail as you carry it. Away from Swift, look for the spot near your feet. Tap again to set the box on dry ground or clear deck. At a tripod drill, look for Set under chute.\nWith ore in the box, follow SLINGS to the side opposite Swift’s door. Aim low and tap E or Square at “Hang it in the slings”.\nVisiting a friend’s Swift? You can carry a box, but you can’t fill it or tip it into the furnace. Your ore goes into your pack. Free a slot before you dig or you’ll lose any ore that won’t fit.\nWith your own ship, you can fill your own box even as a guest. Stow the Builder. Aim at your box on deck or on the ground. It needs room for more ore. Hold E or Square, point at “Put your ore in” with the mouse or right stick and release. Check how many kilograms went in. Any excess stays in your pack. As a guest, you must pick up the box to tip it. Carry it to the furnace. When “Tip in” appears, tap E or Square.",
+      body: "The open box has a black grip across the top. Anyone in the crew can carry it. Tap E or Square to pick it up. A lit Hand lamp on your belt hangs from the box’s left rail as you carry it. Away from Swift, look for the spot near your feet. Tap again to set the box on dry ground or clear deck. At a tripod drill, look for Set under chute.\nWith ore in the box, follow SLINGS to the side opposite Swift’s door. Aim low and tap E or Square at “Hang it in the slings”.\nVisiting a friend’s Swift? You can carry a box, but you can’t fill it or tip it into the furnace. Your ore goes into your pack. Leave room in a matching stack or free a slot before you dig. You’ll lose ore that won’t fit.\nWith your own ship, you can fill your own box even as a guest. Stow the Builder. Aim at your box on deck or on the ground. It needs room for more ore. Hold E or Square, point at “Put your ore in” with the mouse or right stick and release. Check how many kilograms went in. Any excess stays in your pack. As a guest, you must pick up the box to tip it. Carry it to the furnace. When “Tip in” appears, tap E or Square.",
       picture: {
         src: "/tool-box-ground.webp",
         alt: "Two open ore boxes in the grass. Green and brown lumps fill the one on the left.",
@@ -125,7 +125,7 @@ export default {
     {
       // Runtime/Expedition.cs (HandReach), Freight.cs (FreightReach), LoadSlings.cs (Aim).
       heading: "Load Swift",
-      body: "With a case in hand, follow SLINGS to the loading side of the hull. Move within 2 m and aim at the sling. When you see “Hang it in the slings”, press E. Aim at a hanging box and tap E to let it down. If other boxes are waiting below, hold E and choose Take in boxes. The plate outside the side door loads or unloads the whole set. If the helm reads INSUFFICIENT LIFT, the ship is too heavy to hover. Check the mass on the Ship page and unload before takeoff.",
+      body: "With a case in hand, follow SLINGS to the loading side of the hull. Move within 2 m and aim at the sling. When you see “Hang it in the slings”, press E. Aim at a hanging box and tap E or Square to let it down. If Swift waits, step aside to clear the landing spot. If other boxes are waiting below, hold E and choose Take in boxes. The plate outside the side door loads or unloads the whole set. If the helm reads INSUFFICIENT LIFT, the ship is too heavy to hover. Check the mass on the Ship page and unload before takeoff.",
       picture: {
         src: "/swift.webp",
         alt: "Swift parked with the side door accessible for loading.",

@@ -24,6 +24,9 @@ LEGACY_LOOPS = {"Cabin", "Coast", "Drive", "Leak", "Storm", "WarpLoop",
                 "Resources/Flight/DroverLoad", "Resources/Flight/DroverTyreDeck",
                 "Resources/Flight/DroverTyreRock", "Resources/Flight/DroverTyreSoil"}
 
+# Two deliberate clicks, rendered by quest_effects.py without a recipe.
+PHRASES = {"Resources/Ship/QuestDone"}
+
 
 def name_for(clip, number):
     numbered = clip.get("variants", 1) > 1 and (number or not clip.get("unnumberedFirst"))
@@ -205,7 +208,7 @@ def inspect(x, rate, name, clip=None, *, describe=False):
         if loop:
             issues.update(seam(y, rate))
         elif not music and not voice:
-            issues.update(event(y, rate, clip.get("phrase")))
+            issues.update(event(y, rate, clip.get("phrase") or name in PHRASES))
     issues.update(content(x, rate, voice, music, clip.get("prompt") if describe else None))
     return issues
 

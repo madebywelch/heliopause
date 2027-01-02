@@ -31,7 +31,7 @@ namespace Heliopause
             int used=store.Used, slots=store.Slots.Length;
             if(ovenSpace.used!=used || ovenSpace.slots!=slots)
                 ovenSpace=(used,slots,$"{used} / {slots}");
-            Text(x+wide-100,19,ovenSpace.text,15,SteelText,100,true);
+            Text(x+Measured(kit.BesideName,25)+18,19,ovenSpace.text,15,SteelText,100);
             Fill(x,68,wide,1,Lip);
             Text(x,79,"Ore in",19,Ivory,100);
             Text(x,334,"Bars out",19,Ivory,100);
@@ -144,8 +144,8 @@ namespace Heliopause
             var kit=game.Pack;
             int target=packPlan.Machine==HomeKind.Printer && (home
                 ?game.QuestPin==Quest.Vacuum && packPlan.PrinterId==kit.Locker && prints.Contains(Print.Row(Tool.FieldSuit)-1)
-                :game.QuestPin!=Quest.Vacuum)?
-                Print.Row(QuestPrint(game.QuestPin))-1:-1;
+                :game.QuestPin!=Quest.Vacuum && packPlan.OvenId==0 && packPlan.Stage==QuestStage.None)?
+                (game.QuestPin==Quest.SuitWorkshop?Expedition.LargePrinterRow:Print.Row(QuestPrint(game.QuestPin)))-1:-1;
             if(target>=0)
             {
                 prints.Remove(target);
@@ -281,8 +281,9 @@ namespace Heliopause
                 row.Fitting==HomeKind.Lamp?"Lights a room using home power. Select it on the belt to place it.":
                 row.Fitting==HomeKind.Printer?"Place on a finished floor. Needs power to print suits and equipment.":row.Makes==Tool.Cartridge?about.Purpose+" Comes empty.":about.Purpose;
 
-            bool matching=goods.Yard==null && !state.Starved && game.QuestPin is (Quest.Canister or Quest.Lamp or Quest.Oil or Quest.Copper) &&
-                row.Makes==QuestPrint(game.QuestPin);
+            bool matching=goods.Yard==null && !state.Starved && (game.QuestPin==Quest.SuitWorkshop?
+                row.Fitting==HomeKind.Printer:game.QuestPin is (Quest.Canister or Quest.Lamp or Quest.Oil or Quest.Copper) &&
+                row.Makes==QuestPrint(game.QuestPin));
             if(!matching || !MachineQuest(HomeKind.Printer,null,new Rect(648,531,492,100)))
                 Paragraph(new Rect(648,531,492,100),purpose,17,SteelText);
             if(!busy)

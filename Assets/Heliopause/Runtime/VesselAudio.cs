@@ -31,7 +31,7 @@ namespace Heliopause
         Takes patLifts, packHits;
         TripodVoices tripod;
         AudioClip sedgeLift, sedgeSet, sedgePress;
-        AudioClip rampDown, rampUp, stairsOut, stairsIn, flushing;
+        AudioClip questDone, rampDown, rampUp, stairsOut, stairsIn, flushing;
         AudioSource stairs, handling, pack, bowl;
         float lastStair=1, flushed;
         int stairMotion;
@@ -209,6 +209,7 @@ namespace Heliopause
             lockerClose=new Takes("Ship/LockerClose",3);
             stow=new Takes("Ship/CargoSet",3);
             clamp=new Takes("Ship/CargoLatch",3);
+            questDone=Resources.Load<AudioClip>("Ship/QuestDone");
             locks=new Takes("Ship/RampLock",3);
             latches=new Takes("Ship/GearLatch",3);
             thuds=new Takes("Ship/RampThud",3);
@@ -377,7 +378,8 @@ namespace Heliopause
             packContact=Time.unscaledTime;
             pack.Strike(hit,.65f*game.Settings.cues*Others);
         }
-        internal void QuestTap() => Handle(clamp.Next(),.32f*Answer);
+        // Two rising clicks, the second a quarter second after the first.
+        internal void QuestTap() => Handle(questDone,.32f*Answer);
         internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next());
 
         internal void TripodHinge(Pose site,bool opening) =>

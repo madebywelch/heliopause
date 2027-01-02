@@ -97,6 +97,7 @@ namespace Heliopause
             }
             pack.Slots[recipe.Slot]=ItemStack.Case(edit.Kind);
             pack.Revision++;
+            Reward?.Invoke(edit.Peer,Experience.Craft,256+(int)edit.Kind);
             if(home!=null && home.Stock!=recipe.Home)
             {
                 home.Revision++;

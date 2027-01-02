@@ -76,7 +76,7 @@ namespace Heliopause
             {
                 Quest.Iron=>Matter.Iron,
                 Quest.Graphite=>Matter.Graphite,
-                Quest.Lamp or Quest.Copper or Quest.Canister or Quest.Oil=>QuestOre(QuestPin),
+                Quest.Lamp or Quest.Copper or Quest.Canister or Quest.Oil or Quest.Linger or Quest.SuitWorkshop=>QuestOre(QuestPin),
                 _=>Matter.Air
             };
         }

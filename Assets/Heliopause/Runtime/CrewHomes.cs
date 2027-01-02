@@ -1980,6 +1980,7 @@ namespace Heliopause
                 site.Lockers.TryGetValue(locker,out var store) && world.Reaches(source,site,oven.Position))
             {
                 receipt=Deposit(Ledger,store,box,pilot,number);
+                if(receipt.Accepted) Furnaces.Of(site,locker).Operator=source;
                 if(receipt.Accepted) game?.Home.Touch();
                 Send(Contents(site,locker,store),source);
             }
@@ -2108,7 +2109,12 @@ namespace Heliopause
             bool catchingUp=site!=null && !world.Ready(site);
             bool open=site!=null && !catchingUp && site.Lockers.TryGetValue(locker,out store) && site.Fittings.TryGetValue(locker,out var thing) &&
                 world.Reaches(source,site,thing.Position);
-            bool accepted=open && (!put || !Benches.State(site,locker).Running) && Exchange(store,seen,slot,count,put,ref stack);
+            var bench=open?Benches.State(site,locker):default;
+            bool accepted=open && (!put || !bench.Running) && Exchange(store,seen,slot,count,put,ref stack);
+            if(accepted && put && site.Fittings[locker].Kind==HomeKind.Furnace && Stuff.IsOre(store.Slots[slot].Item))
+                Furnaces.Of(site,locker).Operator=source;
+            if(accepted && !put && bench.Finished && Print.Table[bench.Recipe-1].Thing.Item==stack.Item)
+                crew.Get<CrewAttributes>().Award(source,Experience.Craft,Print.Table[bench.Recipe-1].ProductId);
             receipt.Accepted=accepted;
             if(accepted && !put) receipt.Withdrawal=stack;
             Ledger.LockerReceipts[pilot]=receipt;

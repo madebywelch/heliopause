@@ -11,7 +11,7 @@ export default {
   keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
   order: 2,
   since: "0008",
-  changed: "0537",
+  changed: "0546",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -93,8 +93,9 @@ export default {
     },
     {
       // Runtime/ReliefMap.cs (DefaultTerrain), LandingSite.cs (PreviewTerrain), IslandStream.cs (DrawStones, ScatterStones).
+      // Runtime/StoneLanding.cs (Land).
       heading: "Loose basalt in the terrain preview",
-      body: "Beyond the landing clearing, look for loose basalt on gentle slopes. Hollowheath and Ribbon Sedge grow around the stones. Animals step around them and rest on clear ground. Dig away the soil underneath and the stones fall. Rust-red bands across grey rock mark iron.",
+      body: "Beyond the landing clearing, look for loose basalt on gentle slopes. Hollowheath and Ribbon Sedge grow around the stones. Animals step around them and rest on clear ground. Dig away the soil underneath and the stones fall. The bigger the stone, the heavier the thud when it lands. Rust-red bands across grey rock mark iron.",
       picture: {
         src: "/0518-basalt.webp",
         alt: "Small dark stones lie in loose groups on open ground below larger mossy boulders.",

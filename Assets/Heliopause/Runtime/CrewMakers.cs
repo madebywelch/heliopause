@@ -79,6 +79,12 @@ namespace Heliopause
             if(!(next.PackKg>=0 && next.PackKg<=100000 && next.StoreKg>=0 && next.StoreKg<=100000)) return Verdict.Malformed;
             if(source==crew.LocalPeer) return Verdict.Ignored;
             records[source]=next;
+            if(crew.IsHost && next.State.Finished && Print.Aboard(next.State.Recipe))
+            {
+                var attributes=crew.Get<CrewAttributes>();
+                attributes.Award(source,Experience.Craft,Print.Table[next.State.Recipe-1].ProductId);
+                if(next.State.Recipe==Print.Row(Inventory.Tool.Canister)) attributes.Earn(source,QuestBits.Canister);
+            }
             return Verdict.Applied;
         }
 

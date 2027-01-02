@@ -399,7 +399,8 @@ namespace Heliopause
             int hot=near==aimed && !editing?Target(out _):-1;
             var power=site.Power;
             Line=power.Sentence(site.Cable.Lever,site.Cable.Plugged);
-            string charge=power.Reserves.Count>0 && power.Batteries.Count==0 && power.Cells.Count==0?$"Shelter  {power.Stored:0.00} kWh":power.Capacity>0?$"Battery  {power.Percent}%":"No battery";
+            bool gauge=power.Batteries.Count>0 || power.Cells.Count>0;
+            string charge=gauge?$"{power.Percent}%":power.Reserves.Count>0?$"Shelter  {power.Stored:0.00} kWh":"No battery";
             string air=room==null?figures:Heat(room.Celsius)+"    "+figures;
             // Recheck live machines even when their combined draw has not changed.
             string key=$"{Page}/{hot}/{name}/{state}/{air}/{charge}/{Line}/{Time.frameCount/8}/{game.Hands.OnPad}";
@@ -409,7 +410,19 @@ namespace Heliopause
             ink.mainTexture=type.material.mainTexture;
             Instruments.KitPane(face,new Rect(-165,-106,330,212));
             face.Text(-158,85,name,19,Pale,false,157);
-            face.Text(5,86,charge,15,power.Full<.1f?Warn:Good,false,110);
+            var chargeTint=power.Full<.1f?Warn:Good;
+            if(gauge)
+            {
+                face.Bar(15,85,54,1,chargeTint);
+                face.Bar(15,97,54,1,chargeTint);
+                face.Bar(15,91,1,12,chargeTint);
+                face.Bar(68,91,1,12,chargeTint);
+                face.Bar(69,91,2,6,chargeTint);
+                float fill=Clamp01(power.Full);
+                if(fill>0) face.Bar(17,91,50*fill,8,chargeTint);
+                face.Text(76,86,charge,15,chargeTint,false,40);
+            }
+            else face.Text(5,86,charge,15,chargeTint,false,110);
             face.Text(126,87,$"{Page+1}/{Pages}",13,Soft,false,32);
             face.Text(-158,67,state,13,tint,false,154);
             face.Text(1,67,air,12,Soft,false,157);

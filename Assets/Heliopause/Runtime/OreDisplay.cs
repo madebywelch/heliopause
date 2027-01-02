@@ -134,10 +134,10 @@ namespace Heliopause
             // Mining the first lamp ingredient advances the pin without a new pulse.
             // The surveyed mark can lie outside the old sweep. Keep its echoes selectable.
             Landmark? lamp=null;
-            if(!sweep.FollowingSelection && game.QuestPin==Quest.Lamp && guide is { Kind:PlaceKind.Ore } pin)
+            if(!sweep.FollowingSelection && game.QuestPin is (Quest.Lamp or Quest.Linger or Quest.SuitWorkshop) && guide is { Kind:PlaceKind.Ore } pin)
             {
                 var ore=game.PinnedOre();
-                if((ore is Matter.Quartz or Matter.Copper) && pin.Name==Crafting.Plain(ore)) lamp=pin;
+                if(ore!=Matter.Air && pin.Name==Crafting.Plain(ore)) lamp=pin;
             }
             if(sweep.Count==0 && lamp==null)
             {

@@ -862,6 +862,8 @@ namespace Heliopause
                 var bytes=Write(got,cursor.hopper,kind,block,cursor.refusals,request,number,book?.Next(source)??0);
                 book?.Decide(source,bytes);
                 if(book?.Trail?.Broken==true) return;
+                if(Pays(bytes) && (block || !GroundJudge.Dusty(got)))
+                    crew.Get<CrewAttributes>().Award(source,Experience.Ore,(int)got.best);
                 if(current)
                 {
                     cursor.receipts.Enqueue((number,bytes));

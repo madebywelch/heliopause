@@ -38,7 +38,7 @@ namespace Heliopause
         }
         internal const int Count=(int)Part.FieldSkirt+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
-        const int Laminate=8, Glow=10, Glass=11, Finishes=17;
+        const int Laminate=8, Glow=10, Glass=11, Finishes=18;
         internal static readonly Color Warm=new(1,.81f,.58f);
 
         // One submesh in all opaque finishes. The number of each finish lies in
@@ -220,11 +220,12 @@ namespace Heliopause
                 Lamp("Home lamp",7),
                 new Material(Resources.Load<Shader>("HomeGlass")){name="Home glazing",enableInstancing=true},
                 Surface("Home screen",Kind.Glaze,0x0b1316,0x0b1316,.3f),
-                // Dark matte cells under dusty glass. No blue shine.
-                Surface("Home cells",Kind.Rubber,0x171b20,0x171b20,.42f),
+                // Deep blue solar cells over the dark backsheet.
+                Surface("Home cells",Kind.Rubber,0x1c4895,0x1c4895,.42f),
                 Surface("Sand",Kind.Grit,0xb87f4c,0xd7a773,.9f),
                 Surface("Peat",Kind.Grit,0x2b211a,0x58432d,.9f),
-                Surface("Rime",Kind.Grit,0xe6eef2,0xf4f8fa,.8f)
+                Surface("Rime",Kind.Grit,0xe6eef2,0xf4f8fa,.8f),
+                Surface("Power post orange",Kind.Paint,0xff9028,0xff9028,.5f)
             };
             // Lamps need no dirt of their own.
             finishes[Glow].SetFloat("_Soil",0);

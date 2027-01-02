@@ -46,6 +46,24 @@ namespace Heliopause
                 Require(there(),what+$" done={oven.State.Done} running={oven.State.Running} starved={oven.State.Starved} heat={oven.State.Heat} full={oven.Full}");
             }
 
+            if(only=="home-electric-round")
+            {
+                Stand(World(site,new Vector3(0,.05f,-.7f)));
+                face(180,0);
+                store=site.Lockers[outside.Id];
+                store.Put(Stuff.Item(Matter.Iron),12,0);
+                store.Put(Stuff.Item(Matter.Graphite),4,1);
+                oven=Furnaces.Of(site,outside.Id);
+                Fill(site,9);
+                yield return Until(()=>oven.State.Running && oven.State.Heat>0,2400,"melting outdoors");
+                foreach(string time in new[]{"day","night"})
+                {
+                    yield return ScreenLight(time);
+                    yield return shot("smelter-"+time,World(site,new Vector3(6,1.64f,-.32f)),World(site,new Vector3(6,1.321f,.629f)),58);
+                }
+                Clear();
+                yield break;
+            }
             if(only=="home-electric-screen") { yield return Screen(); yield break; }
             if(night || only=="home-electric-open") { yield return InTheOpen(); yield break; }
             if(only=="home-electric-full") { yield return Overfull(); yield break; }

@@ -155,10 +155,9 @@ namespace Heliopause
             Notice("110 blocks missing. 12 frames wait. Land within 60 m of SITE. Helm map > Ship",
                 "110 blocks missing · Map > Ship");
             Notice("999,999 blocks + 999 steel + 999 aluminium missing","999,999 blocks missing");
-            Notice(Instruments.Completion(Quest.Steel,"Your first steel is ready.","2 points",false),
-                "Steel ready. 2 points in Attributes.");
-            Notice(Instruments.Completion(Quest.Iron,"You have Iron.","1 point",false));
-            Notice(Instruments.Completion(Quest.Lamp,"You have a hand lamp.","",true),
+            Notice(Instruments.Completion("Your first steel is ready.",false));
+            Notice(Instruments.Completion("You have Iron.",false));
+            Notice(Instruments.Completion("You have a hand lamp.",true),
                 "Lamp ready. More in the quest list.");
             Notice("You flew Copper home in an ore box.");
             Notice("Air ahead. The reel is bringing you in.");
@@ -593,6 +592,9 @@ namespace Heliopause
                     Vector2.Distance(Image(new(1,.1f,.15f)),new(.5f-.15f/.678f,.5f+.1f/.678f))<.0001f,
                     "off-axis reflection fills the aperture and tracks the helmet on a banked ship");
 
+                // Reaches and Trim use the active deck. These points and triangles
+                // describe only the cutter's washroom and lobby.
+                if(!FleetChecks || Fleet.Active!=ShipType.Kestrel) return;
                 bool Seen(float x,float y,float z) => WetMirror.Reaches(disc,new(x-.05f,y-.05f,z-.05f),new(x+.05f,y+.05f,z+.05f));
                 Check(Seen(-2.2f,.1f,-5.2f) && Seen(0,1,-3.4f) && Seen(3.55f,1.2f,-2) && !Seen(0,1,3) && !Seen(0,1,-7.5f) &&
                     !Seen(0,3.4f,-3.4f) && !Seen(-5,1,-3.5f),"the mirror draws the washroom and the lobby, not the rest of the ship");
@@ -4010,14 +4012,16 @@ namespace Heliopause
             var still=Vector3.zero;
             try
             {
-                // Just outside the Kestrel's aft shoulders. A centreline ray misses both.
+                // SwiftPlan's aft hull spans z -3.55 to -2.4 at half width 1.75.
+                bool swift=e.Hull==ShipType.Swift;
+                float slide=swift?.45f:1.35f;
                 foreach(float side in new[]{-1f,1f})
                 {
-                    block.transform.position=new Vector3(side*6.5f,1,-10);
+                    block.transform.position=swift ? new Vector3(side*2.32f,1,-2.65f) : new Vector3(side*6.5f,1,-10);
                     Physics.SyncTransforms();
-                    var move=new Vector3(side*1.4f,0,1.35f);
+                    var move=new Vector3(side*1.4f,0,slide);
                     sweep.Resolve(e,Quaternion.identity,ref still,ref move,2);
-                    Check(side*move.x is >.3f and <.7f && Mathf.Abs(move.z-1.35f)<.03f,
+                    Check(side*move.x is >.3f and <.7f && Mathf.Abs(move.z-slide)<.03f,
                         $"aft shoulder arrests lateral motion and slides along the rock {move}");
                 }
                 e.StopTurn(Quaternion.Euler(0,-15,0));
@@ -4027,14 +4031,17 @@ namespace Heliopause
                 Check(turn is >1 and <14,$"turning in place stops at the rock after {turn:F1} degrees");
                 e.StopTurn(Quaternion.identity);
                 AtLandingSite(e,800);
-                block.transform.position=new Vector3(4.7f,1.2f,6.3f);
+                // Approach Swift's windscreen head on, clear of the side engine frames.
+                block.transform.position=swift ? new Vector3(.25f,.7f,5.45f) : new Vector3(4.7f,1.2f,6.3f);
                 Physics.SyncTransforms();
-                var travel=Vector3.right*2;
+                var travel=(swift ? Vector3.forward : Vector3.right)*2;
                 var velocity=travel*10;
                 sweep.Resolve(e,Quaternion.identity,ref velocity,ref travel,.1f);
-                Check(e.Local.ImpactCount==1 && travel.x is >.6f and <1.3f &&
-                    e.damage.GlassPunctured(HullDamage.Pane.Starboard) && e.damage.LeakCount==1,
-                    $"a swept rock punctures the starboard window after {travel.x:F2} m, {e.damage.LeakCount} leaks");
+                float distance=swift ? travel.z : travel.x;
+                bool punctured=swift ? e.damage.StrongestLeak.Pane==HullDamage.Pane.Windscreen :
+                    e.damage.GlassPunctured(HullDamage.Pane.Starboard);
+                Check(e.Local.ImpactCount==1 && distance is >.6f and <1.3f && punctured && e.damage.LeakCount==1,
+                    $"a swept rock punctures the window after {distance:F2} m, {e.damage.LeakCount} leaks");
                 e.damage.Service();
             }
             finally
@@ -4093,6 +4100,22 @@ namespace Heliopause
                 var pane=side<0?HullDamage.Pane.Port:HullDamage.Pane.Starboard;
                 var other=side<0?HullDamage.Pane.Starboard:HullDamage.Pane.Port;
                 var inward=Vector3.left*side;
+                if(e.Hull==ShipType.Swift)
+                {
+                    // Swift carries the helm windows in the plating, not separate PressurePanes.
+                    Check(damage.skin.Plating.Glazed(new Vector3(side*1.75f,1.45f,2.05f),inward,out var glass),
+                        $"strike reaches {pane} helm glass");
+                    damage.Contact(glass,inward,4.9f,0);
+                    Check(!damage.skin.ContactGlass && damage.CanSeal,$"{pane} withstands a light strike");
+                    damage.Contact(glass,inward,5,0);
+                    Check(damage.skin.ContactGlass && damage.CanSeal,$"{pane} cracks and holds pressure");
+                    damage.Contact(glass,inward,13,0);
+                    Check(!damage.CanSeal && damage.LeakCount==1 && damage.StrongestLeak.Pane==HullDamage.Pane.Observation &&
+                        Vector3.Distance(damage.LeakPoint,glass)<.1f,$"{pane} opens at the strike");
+                    damage.Service();
+                    Check(damage.CanSeal && damage.SurveySites().Count==0,$"service restores {pane}");
+                    continue;
+                }
                 Check(damage.ProjectPane(new Vector3(side*4.3f,1.2f,6.3f),inward,out var point),$"strike reaches {pane} glass");
                 damage.Contact(point,inward,4.9f,0);
                 Check(!damage.GlassCracked(pane) && damage.CanSeal,$"{pane} withstands a light strike");
@@ -4336,15 +4359,19 @@ namespace Heliopause
                 Check(Shader.GetGlobalVector("_CabinProbe").w==0,"disabled reflections leave no live cabin probe");
                 yield break;
             }
-            var probe=e.weather.GetComponentInChildren<ReflectionProbe>();
-            Check(probe && probe.isActiveAndEnabled && probe.mode==ReflectionProbeMode.Realtime &&
-                probe.refreshMode==ReflectionProbeRefreshMode.ViaScripting &&
-                probe.timeSlicingMode==ReflectionProbeTimeSlicingMode.IndividualFaces && probe.hdr &&
-                probe.boxProjection && probe.bounds.Contains(e.eyes.transform.position),
-                "box-projected cabin reflection covers the player and updates in slices");
+            // Swift starts in the porch. Only the helm image feeds _CabinRadiance.
+            var rooms=e.weather.GetComponentsInChildren<ReflectionProbe>();
+            static bool Ready(ReflectionProbe room) => room && room.isActiveAndEnabled &&
+                room.mode==ReflectionProbeMode.Realtime && room.refreshMode==ReflectionProbeRefreshMode.ViaScripting &&
+                room.timeSlicingMode==ReflectionProbeTimeSlicingMode.IndividualFaces && room.hdr && room.boxProjection;
+            var eye=e.eyes.transform.position;
+            Check(Array.Exists(rooms,room=>Ready(room) && room.bounds.Contains(eye)),
+                $"box-projected room reflection covers the player at {eye} and updates in slices");
+            var probe=Array.Find(rooms,room=>room.name=="Cabin radiance");
+            Check(Ready(probe),"cabin reflection uses box projection and updates in slices");
             for(int i=0;i<90 && Shader.GetGlobalVector("_CabinProbe").w==0;i++) yield return null;
             var cube=Shader.GetGlobalTexture("_CabinRadiance");
-            Check(cube && cube==probe.texture && cube.dimension==TextureDimension.Cube && cube.width==probe.resolution &&
+            Check(probe && cube && cube==probe.texture && cube.dimension==TextureDimension.Cube && cube.width==probe.resolution &&
                 Shader.GetGlobalVector("_CabinProbe").w==1,"completed cabin cubemap reaches the ship shaders");
         }
 
@@ -4585,12 +4612,12 @@ namespace Heliopause
             CheckMoonFlight(e);
             if(e.EngineOn) e.HelmAction("Engine");
             CheckTerrainWarning(e);
-            if(e.Hull==ShipType.Kestrel) CheckSweptContact(e);
+            CheckSweptContact(e);
             e.Local.ManualEntry(144998,1.7,0);
             for(int i=0;i<30;i++) e.Local.Tick(e,Vector3.zero,.001f,e.Rotation);
             Check(e.Local.Position.y<144997.9f,"high-altitude sub-centimetre steps accumulate");
             CheckBurial(e);
-            if(e.Hull==ShipType.Kestrel) yield return CheckBreakup(e);
+            yield return CheckBreakup(e);
             InputSystem.RemoveDevice(keyboard);
             SessionState.SetBool(Running,false);
             Debug.Log("PASS completed");
