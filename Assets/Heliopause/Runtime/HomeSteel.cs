@@ -22,6 +22,7 @@ namespace Heliopause
             this.level=level;
             switch(part)
             {
+                case Part.ToolRack: ToolRack(); break;
                 case Part.FieldSkirt: FieldSkirt(); break;
                 case Part.FrameDeck: Deck(); break;
                 case Part.FrameWall: Wall(); break;
@@ -50,6 +51,26 @@ namespace Heliopause
                     Chest(new(0,0,29),new(262,132,8),3,12);
                     break;
                 default: Rim(); break;
+            }
+        }
+
+        // Four open-ended spanners on spring clips, facing into the room.
+        void ToolRack()
+        {
+            Chest(new(0,0,8),new(272,328,20),9,5);
+            Chest(new(0,0,18),new(254,310,8),3,7);
+            for(int i=0;i<4;i++)
+            {
+                float x=93-62*i, jaw=8-i;
+                Rod(new(x,-57,43),new(x,96,43),7,Bolt);
+                Chest(new(x,-75,43),new(30,116,30),12,i%2==0?3:7);
+                Chest(new(x,93,43),new(2*jaw+26,22,16),5,Zinc);
+                foreach(int side in new[]{-1,1})
+                    Chest(new(x+side*(jaw+6),111,43),new(12,30,16),4,Zinc);
+                Chest(new(x,16,31),new(42,17,20),4,0);
+                if(level==2) continue;
+                foreach(int side in new[]{-1,1})
+                    Chest(new(x+side*10,16,43),new(8,16,20),3,0);
             }
         }
 

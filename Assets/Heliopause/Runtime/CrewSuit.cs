@@ -83,7 +83,7 @@ namespace Heliopause
                 tuck=CrewSuit.Fold(tuck,fold,behind,step);
                 lift=step==0?1:MoveTowards(lift,1,step/.18f);
                 claw.Rig.Fit(fit);
-                claw.Tick((HeldTools.ClawMode)mode,step,0);
+                claw.Tick((HeldTools.ClawMode)mode,step);
             }
             crowd.Hold(peer,new(){Scoped=scoped,Tuck=tuck,Lift=claw==null?1:lift});
         }
@@ -987,7 +987,7 @@ namespace Heliopause
             var eyePosition=body.TransformPoint(new Vector3(.042f,1.59f-gait.Stance*.47f,.095f));
             var grip=eyePosition+rotation*(scoped?new Vector3(0,-.115f,.19f):new Vector3(.16f,-.32f,.38f));
             // Swing wide of the sleeve before folding back. Turning straight
-            // down would push the raised blade hinges towards the wall.
+            // down would push the raised nose towards the wall.
             if(item==Tool.Grip && clawTuck>0)
             {
                 float t=clawTuck;
@@ -999,7 +999,7 @@ namespace Heliopause
             if(item==Tool.Grip)
             {
                 claw.Rig.Fit(fit);
-                claw.Tick((HeldTools.ClawMode)mode,loadStep,0);
+                claw.Tick((HeldTools.ClawMode)mode,loadStep);
                 claw.Rig.Plumb(rig.Spine);
             }
         }

@@ -3,7 +3,7 @@ using Tool = Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
-    // A step is the heel, and on a run, a turn or a slope the drag of the toe a moment
+    // On terrain the heel leads and the toe brushes the same surface a moment
     // later, well under it. Independent voices leave the previous boot's decay
     // intact during a run, a jump or a change of footing at the ramp lip. All
     // of it reaches the ear through the boots, so it stays close and dry.
@@ -65,7 +65,6 @@ namespace Heliopause
         // Without air a step comes up through the suit alone.
         readonly AudioLowPassFilter suit;
         int next, drag;
-        float facing;
         Bank lastBank;
         double lastContact;
         int repeats;
@@ -94,7 +93,7 @@ namespace Heliopause
             oil = new Bank("Oil", .36f);
             bitumen = new Bank("Bitumen", .36f);
             peel = new Bank("ScuffOil", .32f);
-            // What brings each drag eight decibels under the heel it belongs to.
+            // Base scuff levels at a run.
             loose = new Bank("ScuffLoose", .20f);
             blades = new Bank("ScuffGrass", .11f);
             hard = new Bank("ScuffHard", .14f);
@@ -333,13 +332,13 @@ namespace Heliopause
             voice.clip = clip;
             voice.timeSamples = bank.lead;
             voice.Play();
-            float yaw = game.transform.eulerAngles.y, turned = Mathf.Abs(Mathf.DeltaAngle(facing, yaw));
-            facing = yaw;
-            // A walker rolls off the toe. A runner drags it, sooner and harder.
-            var grit = sunk > 0 || suit.enabled ? null : residue > 0 ? peel :
-                pace < .55f && turned < 35 && hit.normal.y > .9f ? null : Drag(bank);
+            // Even on a level walk the toe follows the heel. At a run it follows sooner.
+            var grit = sunk > 0 || suit.enabled ? null : residue > 0 ? peel : Drag(bank);
             float dragGain = 1 - (storm?.OnFoot ?? 0);
             if (grit == peel) dragGain *= residue;
+            // Bring the brush on grass and the scrape on stone closer to the
+            // heel at a walk. Keep the faster pattern quiet as the gaps close.
+            if (grit == blades || grit == hard) dragGain *= Mathf.Lerp(grit == blades ? 3 : 2, 1, pace);
             if (grit == null || dragGain <= 0) return clip;
             var toe = scuffs[drag];
             drag = (drag + 1) % scuffs.Length;

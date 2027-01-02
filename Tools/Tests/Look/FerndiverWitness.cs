@@ -51,10 +51,29 @@ namespace Heliopause
             }
             Introduce(p,x,z,y,up,Mathf.Atan2(side.x,side.z));
         }
-        internal FaunaContact ApproachDiver(Vector3 feet,float dt)
+        internal void StartHart(Vector3 point,Vector3 way)
+        {
+            while(Count>0) Remove(Count-1);
+            var w=game.Rotation*point;
+            var facing=game.Rotation*way;
+            double x=east+w.x,z=north+w.z;
+            Support(x,z,out var y,out var up);
+            var p=new FaunaContact{Id=904,Herd=904,Species=FaunaKinds.Reedhart,Scale=1,FullScale=1,
+                Age=FaunaAge.Adult,AgeYears=5,LifespanYears=12,Maturity=1,PaceFactor=1,Vitality=1};
+            Introduce(p,x,z,y,up,Mathf.Atan2(facing.x,facing.z));
+        }
+
+        internal FaunaContact WalkerStep(Vector3 feet,float dt)
         {
             walking=true; pilot=game.Rotation*feet; avoid=visitors=0; searches=2;
             Listen(dt);
+            if(animals[0].pose.Species==FaunaKinds.Reedhart)
+            {
+                Muster(dt);
+                Sense(dt);
+                animals[0].pose.Alert=animals[0].mind.flee;
+                herd.Prepare(this,dt);
+            }
             Decide(0,dt);
             Move(0,dt);
             ref var a=ref animals[0];

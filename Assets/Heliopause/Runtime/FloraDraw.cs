@@ -148,6 +148,7 @@ namespace Heliopause
                 float shadows,bool survey,out Shoot shoot)
             {
                 shoot=default;
+                if(plant.unsupported) return false;
                 bool harmed=bed.trodden && plant.harm.Any;
                 if(harmed && plant.harm.lost>.95f) return false;
                 float hidden=plant.shy ? Shy.Hidden(in plant,in sun,now) : 0;

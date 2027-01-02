@@ -1,3 +1,18 @@
+0551
+- The multi-tool has a plain nose with a lens that glows as it cuts
+- Hear boots brush grass, scrape stone and the beam deepen in rock
+- Pocketbills, Riftstalkers and Reedharts have distinct stripes
+- The pit work light dims when you raise a lit hand lamp
+- The spare air valve now sits below the ship marker
+- Low sedge and open soil separate Vesper's taller meadow clumps
+- Wild Reedharts watch you and back away when you stand still
+- Place a table under a window to hang four tools beside the glass
+- Aim at a home locker to stack a second one on top
+- Multi-tool readings stay clear in pits in Scan and Look modes
+- The chosen spot card no longer covers Swift's name on the map
+- New crew flights stop if your old flight can't be copied
+- Grass clears as you dig away the soil beneath its roots
+
 0550
 - Scan within 12 km to mark rubble belts and great rocks
 - Willows no longer flash white at your first landing on Vesper

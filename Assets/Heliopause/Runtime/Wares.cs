@@ -14,9 +14,9 @@ namespace Heliopause
 
         // The mesh of anything that fits in a slot, for a machine that makes it or
         // a tray that it lies in. Metres, and a tool has its grip at the origin.
-        internal (Mesh mesh,Material[] finish) Real(ItemStack stack) => stack.Item==Tool.Grip?RealClaw((ClawMode)stack.Mode,stack.Fit):Real(stack.Item);
+        internal (Mesh mesh,Material[] finish) Real(ItemStack stack) => stack.Item==Tool.Grip?RealClaw(stack.Fit):Real(stack.Item);
 
-        internal (Mesh mesh,Material[] finish) Real(Tool item) => !Items.Known(item)?default:item==Tool.Grip?RealClaw(ClawMode.Dig):
+        internal (Mesh mesh,Material[] finish) Real(Tool item) => !Items.Known(item)?default:item==Tool.Grip?RealClaw():
             (meshes[(int)item],Stuff.Loose(item)?wares[(int)item]:items[(int)item].GetComponent<MeshRenderer>().sharedMaterials);
 
         void Ware(Tool item)

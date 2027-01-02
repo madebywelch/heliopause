@@ -298,7 +298,7 @@ namespace Heliopause
                 store.Revision++;
             }
             yield return Wait("guest opens the same claw for Scan",()=>gear.For(guest).Mode==GripMode.Scan &&
-                gear.For(guest).Pack[6].Level && (IsHost?GameObject.Find(claw+"/Eye/Halo")!=null:game.Tools.InHand?.Mode==HeldTools.ClawMode.Scan));
+                gear.For(guest).Pack[6].Level && (IsHost?GameObject.Find(claw+"/Beam light")?.GetComponent<Light>().enabled==true:game.Tools.InHand?.Mode==HeldTools.ClawMode.Scan));
             yield return Sync("guest-scan");
             if(!IsHost) yield return Tap(Key.Digit7);
             yield return Wait("guest puts the claw away",()=>gear.For(guest).Held==Tool.None && gear.For(guest)[6]==Tool.Grip &&

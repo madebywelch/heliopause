@@ -219,22 +219,7 @@ namespace Heliopause
                         state.Facing=shy.threat.normalized;
                         // After a long pause put the foot down and back away.
                         // Short steps let Herd.Drive keep the nose on the walker.
-                        if(shy.still>=45)
-                        {
-                            var step=-state.Facing*(.8f*size);
-                            if(Passage(in p,step,Relative(p.East,p.North,a.ground).sqrMagnitude))
-                            {
-                                // A slow retreat cannot cover the usual 1.5 m in
-                                // 2.4 s. Count one full step away as progress
-                                // before the trail planner turns it around.
-                                var trail=a.trail;
-                                var moved=new Vector2((float)(p.East-trail.originX),(float)(p.North-trail.originZ));
-                                if(Vector2.Dot(moved,step)>=step.sqrMagnitude) trail.duration=0;
-                                p.Act=FaunaAct.Walk;
-                                state.Goal=step;
-                                state.Pace=.78f;
-                            }
-                        }
+                        if(shy.still>=45 && BackAway(ref a,size)) p.Act=FaunaAct.Walk;
                     }
                     Settle(ref a,ref p,calf,dt);
                     Pose(ref a,ref p,calf?0:.45f,shy.threat,dt);

@@ -156,6 +156,11 @@ namespace Heliopause
             coming=continuing ? Saved(true) : null;
             if(continuing && (coming?.Hull!=game.Hull || expectedSeed.HasValue && coming.Seed!=expectedSeed)) { Fail("The saved crew flight is no longer available."); return; }
             continuing=false;
+            if(coming==null && !Journey.KeepFormerCrew(Shelf+"Host",out notes))
+            {
+                Fail(Journey.CopyFailure);
+                return;
+            }
             // A new crew can share this pilot's solo homes. A returning one
             // must keep the terrain under its own landings and excavations.
             // Keep the whole crew on its saved field, including absent guests
@@ -168,8 +173,6 @@ namespace Heliopause
             bool schist=land?.BaySchist??true;
             if(coming==null)
             {
-                Journey.KeepFormerCrew(Shelf+"Host");
-                notes=Notes(true);
                 seed=FreshSeed();
                 if(!OpenGround()) return;
                 Begin(0,0,0,0,null,schist);

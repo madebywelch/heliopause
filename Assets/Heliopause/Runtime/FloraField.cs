@@ -69,7 +69,7 @@ namespace Heliopause
             // See FloraShy.cs. The moments are seconds of the shared clock.
             public bool shy,meltOnly,frozen,bank;
             // See FloraCover.cs. How much of it soil hides, and whether that lasts.
-            public bool buried,doomed,transplanted;
+            public bool buried,doomed,transplanted,unsupported;
             public float cover;
             public byte plumes;
             public double felt,until;
@@ -1035,8 +1035,8 @@ namespace Heliopause
                 scale*=Mathf.Lerp(.32f,.58f,Mathf.InverseLerp(.80f,.48f,habitat.Rock));
                 return true;
             }
-            // In wet, fertile meadow the outer tillers fill more of the gaps
-            // and reach full height sooner. Keep the closed stand at .61.
+            // Wet soil lets runners survive between clumps. Only the pocket
+            // sets their size, so the margins stay low even in fertile meadow.
             float spread=0;
             if(meadow && ReliefMap.Revision>=2 && habitat.Moisture>.80f && habitat.Soil>.4f &&
                 habitat.BiomeName=="Meadow" && habitat.Abundance(0)<.30f)
@@ -1044,13 +1044,12 @@ namespace Heliopause
                 float wet=Mathf.InverseLerp(.80f,.87f,habitat.Moisture);
                 spread=.24f*wet;
             }
-            float heightSpread=Mathf.Max(spread,.5f*runners);
             spread=Mathf.Max(spread,runners);
             if(meadow && OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.40f-spread,.61f,pocket)) return false;
             bloom=flowers && Knotbloom.Site(world,habitat.BiomeName,
                 habitat.Zone.Celsius,habitat.Soil,habitat.Abundance(0),pocket,lineageSite);
             if(bloom) scale=.84f+.32f*Hash01(state);
-            else if(meadow) scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket+heightSpread));
+            else if(meadow) scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket));
             return true;
         }
 
@@ -1999,7 +1998,7 @@ namespace Heliopause
                     }
                     else if(patch.disturbed) Reground(patch,layer,species);
                     // Stovecushions are solid and grow anew as a whole patch above.
-                    if(species!=0 && !(world==2 && species==1) && (patch.covering || (pouring || muddy) && UnderCover(patch,layer))) Cover(patch,layer,species);
+                    if(species!=0 && !(world==2 && species==1) && (patch.covering || (cutting || pouring || muddy) && UnderCover(patch,layer))) Cover(patch,layer,species);
                     if(refreshes>0 && patch.count>0 &&
                         (game.EcologyTime>=patch.nextGrowth || game.EcologyTime+4<patch.nextGrowth))
                     {

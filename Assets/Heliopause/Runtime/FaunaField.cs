@@ -614,6 +614,24 @@ namespace Heliopause
             return best;
         }
 
+        static bool WildHart(in Animal a) => a.pose.Species==FaunaKinds.Reedhart && !a.placed && a.pose.Trust<=0;
+
+        // A short clear step lets Herd.Drive keep the nose on the walker.
+        bool BackAway(ref Animal a,float size)
+        {
+            ref var p=ref a.pose;
+            var step=-a.member.Facing*(.8f*size);
+            if(!Passage(in p,step,Relative(p.East,p.North,a.ground).sqrMagnitude)) return false;
+            // Count one full step away as progress before the trail planner
+            // turns a slow retreat into a detour.
+            var trail=a.trail;
+            var moved=new Vector2((float)(p.East-trail.originX),(float)(p.North-trail.originZ));
+            if(Vector2.Dot(moved,step)>=step.sqrMagnitude) trail.duration=0;
+            a.member.Goal=step;
+            a.member.Pace=.78f;
+            return true;
+        }
+
         // Head up, ears out, then a few steps back. The body turns last.
         void Heed(ref Animal a,Vector2 from,float suspicion,float dt)
         {
@@ -625,7 +643,9 @@ namespace Heliopause
             if(a.shown!=FaunaAct.Watch) (a.shown,a.shownAge)=(FaunaAct.Watch,0);
             if(suspicion<Uneasy) { a.down=m.Rest>.4f; if(a.shownAge>1.2f && !a.down) m.Facing=(from.normalized+p.Direction).normalized; return; }
             m.Facing=from.normalized;
-            if(Mathf.Repeat(a.shownAge,4.5f)>2.2f) { m.Goal=-m.Facing*4; m.Pace=.95f; m.Facing=Vector2.zero; }
+            if(Mathf.Repeat(a.shownAge,4.5f)<=2.2f) return;
+            if(WildHart(in a)) BackAway(ref a,p.Scale);
+            else { m.Goal=-m.Facing*4; m.Pace=.95f; m.Facing=Vector2.zero; }
         }
 
         // One stare makes the others look the same way, each in its own time. The slow

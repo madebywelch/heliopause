@@ -11,8 +11,8 @@ using Tool=Heliopause.Inventory.Tool;
 namespace Heliopause
 {
     // The one multi-tool, the claw. HELIOPAUSE_LOOK_VIEWS=claw-hand for all three modes in the
-    // hand with their belt pictures, claw-show for the four side by side, on the ground, half
-    // way open and in the hand of another pilot.
+    // hand with their belt pictures, claw-show for the three side by side, on the ground
+    // and in the hand of another pilot.
     public static partial class LookViews
     {
         static (Quaternion flat,float yaw) ClawLight()
@@ -44,43 +44,6 @@ namespace Heliopause
             if(store.Slots[6].Mode==(GripMode)mode) return;
             store.Slots[6].Mode=(GripMode)mode;
             store.Revision++;
-        }
-
-        [LookView("claw-turn")]
-        static IEnumerator ClawTurn(Vector3 spot,Vector3 light)
-        {
-            yield return Home();
-            game.Pack.Reset();
-            Helmet(false);
-            var (flat,yaw)=ClawLight();
-            Place(spot-flat*Vector3.forward*5,yaw);
-            yield return Frames(60);
-            yield return TakeMultiTool();
-            Face(yaw,28);
-            yield return Frames(40);
-            float step=Time.captureDeltaTime;
-            Time.captureDeltaTime=1f/30;
-            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
-            using(var film=System.IO.File.Create(System.IO.Path.Combine(Folder,"claw-film.txt")))
-                yield return Minute("claw",6,t=>
-                {
-                    // Reverse on the way back from Look, then hold Dig through opening.
-                    SetMode(t switch { <.6f=>Mode.Dig, <1.7f=>Mode.Scan,
-                        <3.8f=>Mode.Look, <3.94f=>Mode.Scan, <4.5f=>Mode.Look, _=>Mode.Dig });
-                    Face(yaw,28);
-                    Squeeze(t>=4.5f?MouseButton.Left:null);
-                    Press();
-                    if(t>=4.5f && !game.Tools.MouthOpen)
-                        Expect(game.Cutter.Doing==GroundTool.Work.None,"no earth through closed blades");
-                    if(t>5.5f) Expect(game.Tools.MouthOpen,"Dig opens after reversal");
-                    Grab(image);
-                    var frame=image.EncodeToJPG(92);
-                    film.Write(frame,0,frame.Length);
-                });
-            Squeeze(null);
-            Press();
-            Time.captureDeltaTime=step;
-            UnityEngine.Object.Destroy(image);
         }
 
         [LookView("claw-shelter")]
@@ -320,7 +283,7 @@ namespace Heliopause
                 SetMode(mode);
                 for(int i=0;i<(mode==Mode.Dig?92:24);i++)
                 {
-                    bool work=mode==Mode.Dig && game.Tools.MouthOpen && i>=16;
+                    bool work=mode==Mode.Dig && i>=16;
                     Face(yaw+(work?Mathf.Min(16,(i-16)*.43f):0),32);
                     Squeeze(!work?null:i<50?MouseButton.Left:i>=58 && i<86?MouseButton.Right:null);
                     Press();

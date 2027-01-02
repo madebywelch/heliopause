@@ -419,7 +419,12 @@ namespace Heliopause
         }
 
         [LookView("ferndiver-walker")]
-        static IEnumerator DiverWalker(Vector3 spot,Vector3 light)
+        static IEnumerator DiverWalker(Vector3 spot,Vector3 light)=>WalkerFilm(spot,light,false);
+
+        [LookView("reedhart-walker")]
+        static IEnumerator HartWalker(Vector3 spot,Vector3 light)=>WalkerFilm(spot,light,true);
+
+        static IEnumerator WalkerFilm(Vector3 spot,Vector3 light,bool hart)
         {
             deadline+=400;
             game.enabled=false;
@@ -432,7 +437,8 @@ namespace Heliopause
             var way=Vector3.ProjectOnPlane(light,up).normalized;
             var side=Vector3.Cross(up,way);
             var at=plants.DiverSite(way,spot);
-            field.StartDiver(at,side);
+            if(hart) field.StartHart(at,way+side*.7f);
+            else field.StartDiver(at,side);
             using var models=new Disposer(new FaunaModels());
             using var film=File.Create(Path.Combine(Folder,"walk.txt"));
             using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"ear.txt")));
@@ -447,7 +453,7 @@ namespace Heliopause
             for(int k=0;k<312;k++)
             {
                 BinarySystem.Advance(dt);
-                var foot=at+way*Mathf.Max(15,26-1.65f*k*dt);
+                var foot=at+way*(hart?23:Mathf.Max(15,26-1.65f*k*dt));
                 var w=game.Rotation*foot;
                 double x=game.Latitude*OceanWorld.Radius+w.x,z=game.SurfaceAngle*OceanWorld.Radius+w.z;
                 OceanWorld.TryFloor(x,z,out var ground);
@@ -460,20 +466,20 @@ namespace Heliopause
                     for(int tick=0;tick<43*24;tick++)
                     {
                         BinarySystem.Advance(dt);
-                        field.ApproachDiver(foot,dt);
+                        field.WalkerStep(foot,dt);
                     }
                 }
                 game.transform.position=foot;
                 var eye=foot+up*1.65f;
                 game.eyes.fieldOfView=game.Settings.viewFoot;
-                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(at+up*.65f-eye,up));
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(at+up*(hart?1.25f:.65f)-eye,up));
                 game.weather.Simulate(game,dt);
                 plants.Refresh(false);
-                var p=field.ApproachDiver(foot,dt);
+                var p=field.WalkerStep(foot,dt);
                 models.All.Look(game.eyes);
                 models.All.Draw(in p,true,20+k*dt);
                 models.All.Flush();
-                notes.WriteLine($"{k} {(foot-p.Position).magnitude:F2} {p.Act} {p.Speed:F2} {p.Vigilance:F2} {field.Brushed(p.East,p.North):F3} {p.Position:F2} sight={FaunaSight.See(in p,p.Focus,0):F2}");
+                notes.WriteLine($"{k} {(foot-p.Position).magnitude:F2} {p.Act} {p.Speed:F2} {p.Vigilance:F2} {field.Brushed(p.East,p.North):F3} {p.Position:F2} sight={FaunaSight.See(in p,p.Focus,0):F2} reverse={p.Reverse:F2} trust={p.Trust:F2}");
                 yield return Frames(1);
                 if(recording)
                 {

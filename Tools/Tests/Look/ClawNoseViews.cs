@@ -10,7 +10,7 @@ namespace Heliopause
     public static partial class LookViews
     {
         // The basic and the upgraded nose: in the hand at rest and cutting, with two friends
-        // five metres away, and the upgrade at Swift's printer.
+        // five metres away and from their front, and the upgrade at Swift's printer.
         [LookView("claw-noses")]
         static IEnumerator ClawNoses(Vector3 spot,Vector3 light)
         {
@@ -46,7 +46,6 @@ namespace Heliopause
                 }
                 Expect(game.Cutter.Doing==GroundTool.Work.Take,"cutting "+fit);
                 Save($"nose-{name}-cut");
-                Debug.Log($"LOOK nose {fit} open {game.Tools.InHand.Open:F1} degrees");
                 Squeeze(null);
                 Press();
                 yield return Frames(10);
@@ -74,6 +73,23 @@ namespace Heliopause
                 // Our own tool would stand in front of them. The next tick brings it back.
                 game.Tools.InHand.Root.parent.gameObject.SetActive(false);
                 yield return Still("nose-friends",eye,middle,Vector3.up,game.eyes.fieldOfView);
+                // From the front: the lens while the beam runs, and half a second after it.
+                foreach(var (name,mate,at) in new[]{("basic",basic,left),("upgraded",fitted,right)})
+                {
+                    void Hold() => mate.Hold(Tool.Grip,false,GripMode.Dig,name=="basic"?ClawFit.Basic:ClawFit.Upgraded);
+                    var lens=mate.Claw.Beam();
+                    Hold();
+                    var close=lens+mate.Claw.Root.rotation*new Vector3(-.16f,.10f,.42f);
+                    yield return Still($"nose-{name}-front-lit",close,lens,Vector3.up,32);
+                    mate.Claw.Rest(Mode.Dig);
+                    for(int i=0;i<15;i++)
+                    {
+                        mate.Show(at,turn,15,Vector3.zero,false,false,1/30f);
+                        Hold();
+                        yield return Frames(1);
+                    }
+                    yield return Still($"nose-{name}-front-cooling",close,lens,Vector3.up,32);
+                }
             }
 
             hud.enabled=true;

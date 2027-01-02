@@ -12,7 +12,7 @@ namespace Heliopause
 
     sealed partial class GroundTool
     {
-        // Same motor in ore, soil and wood. Original claws keep their recorded pitch.
+        // Same motor in ore, soil and wood. Original tools keep their recorded pitch.
         internal float CutTone => game.Pack.HeldFit switch
         {
             ClawFit.Basic=>1.09f,

@@ -12,7 +12,7 @@ namespace Heliopause
     public sealed partial class FloraField
     {
         const float CoverTime=.45f, CoverLook=.1f;
-        bool pouring,looking,muddy;
+        bool cutting,pouring,looking,muddy;
         float soilTime,lookTime,soilStep;
 
         void WatchSoil()
@@ -23,22 +23,26 @@ namespace Heliopause
             looking=now-lookTime>=CoverLook || now<lookTime;
             if(looking) lookTime=now;
             muddy=looking && WellSpoil.HasMud;
-            pouring=false;
+            cutting=pouring=false;
             if(!looking || GroundLedger.Current is not { live: { Count: >0 } live }) return;
-            foreach(var change in live) pouring|=change.Kind==GroundKind.Fill;
+            foreach(var change in live)
+            {
+                cutting|=change.Kind==GroundKind.Dig;
+                pouring|=change.Kind==GroundKind.Fill;
+            }
         }
 
-        // Whether fresh soil or pressed mud reaches this patch.
+        // Whether a live cut, fresh soil or pressed mud reaches this patch.
         bool UnderCover(Patch patch,Layer layer)
         {
             float half=layer.side*.5f;
             if(muddy && WellSpoil.Muddy(world,patch.x*(double)layer.side+half,patch.z*(double)layer.side+half,half)) return true;
-            if(!pouring) return false;
+            if(!cutting && !pouring) return false;
             var ground=GroundLedger.Current;
             for(int id=ground.log.Count;id<ground.ops.Count;id++)
             {
                 var op=ground.ops[id];
-                if(op.kind!=GroundKind.Fill) continue;
+                if(op.kind!=GroundKind.Fill && op.kind!=GroundKind.Dig) continue;
                 op.Reach(out var low,out var high);
                 float reach=half+math.max(math.cmax(math.abs(low.xz)),math.cmax(math.abs(high.xz)));
                 if(Math.Abs(op.x-(patch.x*(double)layer.side+half))<reach &&
@@ -74,9 +78,19 @@ namespace Heliopause
                 if(looking && !plant.doomed)
                 {
                     double x=patch.x*(double)layer.side+plant.root.x,z=patch.z*(double)layer.side+plant.root.z;
-                    // The floor costs a job. Once covered, the survey is enough.
-                    plant.buried=muddy && WellSpoil.Muddy(world,x,z) ||
-                        (plant.buried?GroundLedger.Disturbed(x,z):Covered(x,z,plant.ground));
+                    // A live cut can open before publication. Check the root
+                    // itself since the survey cell may straddle the lip. Keep
+                    // the plant until publication in case the stroke is refused.
+                    bool moved=GroundLedger.Disturbed(x,z);
+                    bool covered=plant.buried && !plant.unsupported;
+                    plant.unsupported=moved && (cutting || plant.unsupported) && GroundLedger.Gap(x,plant.ground,z)>.02f;
+                    plant.buried=plant.unsupported || muddy && WellSpoil.Muddy(world,x,z) ||
+                        moved && (covered || pouring && TryFloor(x,z,out float floor) && floor>plant.ground-.02f);
+                }
+                if(plant.unsupported && !plant.doomed)
+                {
+                    patch.covering=true;
+                    continue;
                 }
                 float cover=Mathf.MoveTowards(plant.cover,plant.buried?1:0,soilStep);
                 if(cover!=plant.cover)

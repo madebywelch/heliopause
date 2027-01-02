@@ -125,7 +125,7 @@ namespace Heliopause
                     Act action=b switch { 0=>Act.Dig, 1=>Act.Click, 4=>Act.Place, _=>Act.Use };
                     if(ready<0 && pack.Held==belt[b] && (b==3 || b==5 ||
                         !waiting[(int)action] && !game.Hands.ToolInput &&
-                        (b!=1 || game.Tools.Spout) && (b!=0 || game.Tools.MouthOpen))) ready=i;
+                        (b!=1 || game.Tools.Spout))) ready=i;
                     if(gone<0 && !Seen(belt[a])) gone=i;
                     if(seen<0 && Seen(belt[b])) seen=i;
                     if(held<0 && pack.Held==belt[b]) held=i;

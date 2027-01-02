@@ -15,19 +15,19 @@ namespace Heliopause
         ClawStock claw;
         ClawStock Claw => claw??=new ClawStock(finishes);
 
-        internal ClawRig TakeClaw(Transform parent,bool batch=false) => new(Claw,Child(parent,"Multi-tool"),batch);
+        internal ClawRig TakeClaw(Transform parent) => new(Claw,Child(parent,"Multi-tool"));
         // As it lies on the ground or in a tray.
-        internal (Mesh mesh,Material[] finish) RealClaw(ClawMode mode,ClawFit fit=ClawFit.Original) => Claw.Figure(mode,fit);
+        internal (Mesh mesh,Material[] finish) RealClaw(ClawFit fit=ClawFit.Original) => Claw.Figure(fit);
         // What lies in the printer when it has made the upgrade.
         internal (Mesh mesh,Material[] finish) ClawUpgrade => Claw.Upgrade;
         // As the belt and the pack show it.
-        internal Texture2D ClawPortrait(ClawMode mode,ClawFit fit)
+        internal Texture2D ClawPortrait(ClawFit fit)
         {
-            int look=ClawStock.Look(mode,fit);
+            int look=ClawStock.Look(fit);
             if(Claw.Portraits[look] is Texture2D done && done) return done;
-            var (mesh,finish)=Claw.Figure(mode,fit);
+            var (mesh,finish)=Claw.Figure(fit);
             var pending=Claw.Drawings[look]??=Draw(mesh,finish,Quaternion.Euler(-14,118,6),PortraitWidth,PortraitHeight,false);
-            return pending.IsCompleted?Claw.Portraits[look]=Print("Multi-tool "+mode,PortraitWidth,PortraitHeight,pending.Result):null;
+            return pending.IsCompleted?Claw.Portraits[look]=Print("Multi-tool "+fit,PortraitWidth,PortraitHeight,pending.Result):null;
         }
 
         // The lamp shares this reach when looking down.
@@ -47,7 +47,7 @@ namespace Heliopause
         internal void HoldClaw(float raised,float dt,float progress=1)
         {
             var (grip,turn,scale)=InstrumentPose(raised,pull?.Kick??0);
-            // Include the spread blades and the extended lens. Even 62% of
+            // Wider than the nose, for the ore that flies into it. Even 62% of
             // the normal reach puts the nose through a wall 30 cm away.
             float close=Retract(game.eyes.transform,grip,turn,new Vector3(.10f,.10f,.14f),new Vector3(0,-.122f,-.09f),scale,dt);
             mount.localPosition=grip*close;
@@ -109,7 +109,7 @@ namespace Heliopause
         // On its screen while it digs: what a stroke does, how wide, and how much is loaded.
         void Draw(Panel p,GroundTool cutter)
         {
-            // Looking straight down hides the blades. Warm the backlight too.
+            // From behind one hardly sees the hot lip. Warm the backlight too.
             float heat=cutter.HeatGlow;
             if(heat>0) p.Bar(-47,0,94,52,new Color(.48f,.055f,.006f)*heat);
             var ore=cutter.Mining;
@@ -147,34 +147,37 @@ namespace Heliopause
             readonly Casting cast=new();
             readonly Material[] finishes;
             readonly List<Object> made=new();
-            readonly (Mesh mesh,Material[] finish)[] figures=new (Mesh,Material[])[12];
-            internal readonly Task<Color32[]>[] Drawings=new Task<Color32[]>[12];
-            internal readonly Texture2D[] Portraits=new Texture2D[12];
+            readonly (Mesh mesh,Material[] finish)[] figures=new (Mesh,Material[])[2];
+            internal readonly Task<Color32[]>[] Drawings=new Task<Color32[]>[2];
+            internal readonly Texture2D[] Portraits=new Texture2D[2];
             (Mesh mesh,Material[] finish) upgrade;
-            // Every mode looks different with each fitting.
-            internal static int Look(ClawMode mode,ClawFit fit) => (int)mode+4*(int)fit;
-            internal readonly (Mesh mesh,Material[] finish) Body, FinnedBody, Seams, Collar, Blade, BrightCollar, AmberBlade, Link, Lamps, Grate, Eye, Halo, Hose, Soil;
+            internal static int Look(ClawFit fit) => fit==ClawFit.Upgraded?1:0;
+            internal readonly (Mesh mesh,Material[] finish) Body, FinnedBody, Seams, Emitter, Hose, Soil;
             internal Material[] Finishes => finishes;
-            internal Material Lit => finishes[Shine];
-            internal Material Edge => finishes[Steel];
-            internal Material Dark => finishes[Lens];
-            internal Material Search => finishes[Casting.Teal];
-            internal Material Rim => finishes[AmberSeal];
+            internal Material Optic => finishes[Casting.Optic];
+            internal Material Lip => finishes[Casting.Lip];
             internal Material Busy => finishes[Casting.Seam];
             internal Material Idle => finishes[Casting.Resting];
 
             internal ClawStock(Material[] common)
             {
-                finishes=new Material[common.Length+4];
+                finishes=new Material[common.Length+6];
                 common.CopyTo(finishes,0);
                 T Own<T>(T thing,string name) where T:Object { thing.name=name; made.Add(thing); return thing; }
                 finishes[Casting.Earth]=Own(new Material(Resources.Load<Shader>("PackedSoil")),"Earth in the multi-tool");
                 // Packed soil in local coordinates, lit behind glass.
                 finishes[Casting.Earth].SetFloat("_Pressed",3);
                 finishes[Casting.Pane]=Own(new Material(Resources.Load<Shader>("MoverGlass")),"Window of the multi-tool");
-                var teal=finishes[Casting.Teal]=Own(new Material(common[Shine]),"Search light");
-                teal.SetColor("_BaseColor",new Color(.35f,.9f,.85f));
-                teal.SetColor("_EmissionColor",new Color(.16f,.9f,.8f)*5);
+                // Both are dark until a rig lights its own, see ClawRig.Glow.
+                Material Dark(int like,string name)
+                {
+                    var m=Own(new Material(common[like]),name);
+                    m.EnableKeyword("_EMISSION");
+                    m.SetColor("_EmissionColor",Color.black);
+                    return m;
+                }
+                finishes[Casting.Optic]=Dark(Lens,"Beam lens");
+                finishes[Casting.Lip]=Dark(Steel,"Lip of the nose");
                 // White glaze over a darker body. Its wear is painted by Tools/ToolView/Ceramic.cs.
                 var glaze=finishes[Casting.Ceramic]=Own(new Material(common[Pale]),"Glazed shell");
                 glaze.SetColor("_BaseColor",new Color32(0xee,0xe8,0xda,255));
@@ -190,15 +193,7 @@ namespace Heliopause
                 Body=Cast("Body",()=>cast.ClawBody(false));
                 FinnedBody=Cast("Finned body",()=>cast.ClawBody(true));
                 Seams=Cast("Working lights",()=>cast.Seams(Casting.Seam));
-                Collar=Cast("Collar",()=>cast.Collar(false));
-                BrightCollar=Cast("Bright collar",()=>cast.Collar(true));
-                Blade=Cast("Blade",()=>cast.Blade(false));
-                AmberBlade=Cast("Amber blade",()=>cast.Blade(true));
-                Link=Cast("Rods",cast.Link);
-                Lamps=Cast("Lamps",()=>cast.Lamps(Shine));
-                Grate=Cast("Grate",cast.Grate);
-                Eye=Cast("Eye",cast.Eye);
-                Halo=Cast("Halo",()=>cast.Halo(Casting.Teal));
+                Emitter=Cast("Emitter",cast.Emitter);
                 Soil=Cast("Earth",cast.Soil);
 
                 Hose=Cast("Hose",()=>cast.PackHose(new(.52f,-.33f,-.23f),new(.12f,-.33f,-.42f)));
@@ -212,10 +207,10 @@ namespace Heliopause
                 return (mesh,used);
             }
 
-            internal (Mesh mesh,Material[] finish) Figure(ClawMode mode,ClawFit fit)
+            internal (Mesh mesh,Material[] finish) Figure(ClawFit fit)
             {
-                ref var figure=ref figures[Look(mode,fit)];
-                if(!figure.mesh) figure=Cast(mode.ToString(),()=>cast.ClawFigure(mode,fit));
+                ref var figure=ref figures[Look(fit)];
+                if(!figure.mesh) figure=Cast("Figure",()=>cast.ClawFigure(fit==ClawFit.Upgraded));
                 return figure;
             }
 
@@ -225,65 +220,6 @@ namespace Heliopause
                 {
                     if(!upgrade.mesh) upgrade=Cast("Upgrade",cast.ClawUpgrade);
                     return upgrade;
-                }
-            }
-
-            // Unity culls a RenderMeshInstanced call as one unit. Keep the groups small
-            // and leave the glass, load and deforming hose on their own renderers.
-            const int Group=16;
-            readonly List<ClawRig> remote=new();
-            readonly Matrix4x4[] collars=new Matrix4x4[Group], blades=new Matrix4x4[6*Group], rods=new Matrix4x4[6*Group];
-            Material[] collarPaint, bladePaint, rodPaint, upgradedCollarPaint, upgradedBladePaint;
-
-            Material[] Instanced(Material[] finish)
-            {
-                var paint=new Material[finish.Length];
-                for(int i=0;i<paint.Length;i++)
-                {
-                    paint[i]=new Material(finish[i]) { enableInstancing=true };
-                    made.Add(paint[i]);
-                }
-                return paint;
-            }
-
-            internal void Register(ClawRig rig) => remote.Add(rig);
-            internal void Remove(ClawRig rig) => remote.Remove(rig);
-
-            internal void DrawRemote()
-            {
-                DrawFinish(false);
-                DrawFinish(true);
-            }
-
-            void DrawFinish(bool upgraded)
-            {
-                int count=0;
-                foreach(var rig in remote)
-                {
-                    if(rig.Upgraded!=upgraded || !rig.Root || !rig.Root.gameObject.activeInHierarchy) continue;
-                    rig.Place(count,collars,blades,rods);
-                    if(++count<Group) continue;
-                    DrawGroup(count,upgraded);
-                    count=0;
-                }
-                if(count>0) DrawGroup(count,upgraded);
-            }
-
-            void DrawGroup(int count,bool upgraded)
-            {
-                var band=upgraded?(upgradedCollarPaint??=Instanced(BrightCollar.finish)):(collarPaint??=Instanced(Collar.finish));
-                var blade=upgraded?(upgradedBladePaint??=Instanced(AmberBlade.finish)):(bladePaint??=Instanced(Blade.finish));
-                Draw(upgraded?BrightCollar.mesh:Collar.mesh,band,collars,count);
-                Draw(upgraded?AmberBlade.mesh:Blade.mesh,blade,blades,6*count);
-                Draw(Link.mesh,rodPaint??=Instanced(Link.finish),rods,6*count);
-
-                static void Draw(Mesh mesh,Material[] paint,Matrix4x4[] poses,int n)
-                {
-                    for(int i=0;i<paint.Length;i++)
-                    {
-                        var draw=new RenderParams(paint[i]) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true };
-                        Graphics.RenderMeshInstanced(draw,mesh,i,poses,n);
-                    }
                 }
             }
 
@@ -297,21 +233,17 @@ namespace Heliopause
             }
         }
 
-        // One multi-tool with its moving nose. It decides nothing: a mode says what stands in the
-        // throat, an angle how far the blades stand open, a reach how far the lens is out.
-        // What stands in the throat may only change while the blades are closed and hide it.
+        // One multi-tool. It decides nothing: a mode gives the lens its colour, and whoever
+        // cuts says when the beam runs.
         internal sealed class ClawRig : System.IDisposable
         {
             readonly ClawStock stock;
-            readonly Transform eye;
-            readonly Transform[] noseParts;
-            readonly Matrix4x4[] nosePose;
-            readonly MeshRenderer body, seams, lamps, grate, halo, hose, earth;
+            readonly MeshRenderer body, seams, emitter, hose, earth;
             readonly Light glow;
             readonly Mesh soil;
             readonly Vector3[] full, cut;
             readonly Mesh pipe;
-            readonly MaterialPropertyBlock grain=new();
+            readonly MaterialPropertyBlock grain=new(), lit=new();
             Vector3 plugged, bend;
             float pressure, travel;
             bool pulsing;
@@ -322,10 +254,7 @@ namespace Heliopause
             internal Transform Screen { get; }
             internal Transform Mouth { get; }
             internal ClawMode Mode { get; private set; }
-            // Degrees that the blades stand open.
-            internal float Open { get; private set; }
-
-            internal ClawRig(ClawStock stock,Transform root,bool batch=false)
+            internal ClawRig(ClawStock stock,Transform root)
             {
                 this.stock=stock;
                 Root=root;
@@ -341,31 +270,15 @@ namespace Heliopause
                 }
                 body=Part("Body",stock.Body);
                 seams=Part("Working lights",stock.Seams);
-                if(batch)
-                {
-                    nosePose=new Matrix4x4[13];
-                    stock.Register(this);
-                }
-                else
-                {
-                    noseParts=new Transform[13];
-                    noseParts[0]=Part("Collar",stock.Collar).transform;
-                    for(int i=0;i<6;i++)
-                    {
-                        noseParts[1+i]=Part("Blade",stock.Blade).transform;
-                        noseParts[7+i]=Part("Rods",stock.Link).transform;
-                    }
-                }
-                lamps=Part("Lamps",stock.Lamps);
-                grate=Part("Grate",stock.Grate);
-                foreach(var part in new[]{lamps,grate}) Set(part.transform,Casting.Throat);
-                eye=Part("Eye",stock.Eye).transform;
-                halo=Part("Halo",stock.Halo);
-                halo.transform.SetParent(eye,false);
-                glow=eye.gameObject.AddComponent<Light>();
+                emitter=Part("Emitter",stock.Emitter);
+                glow=new GameObject("Beam light").AddComponent<Light>();
+                glow.transform.SetParent(root,false);
+                // Just before the lens, so that it lights the bore and the lip.
+                glow.transform.localPosition=Casting.LensTop+Vector3.forward*.006f;
                 glow.type=LightType.Point;
                 glow.range=.135f;
                 glow.shadows=LightShadows.None;
+                glow.enabled=false;
                 hose=Part("Hose",stock.Hose);
                 pipe=Object.Instantiate(stock.Hose.mesh);
                 pipe.MarkDynamic();
@@ -382,7 +295,7 @@ namespace Heliopause
                 Set(Screen,Casting.Letters);
                 // The readings were laid out for a wide screen. Their corners fit the round glass.
                 Screen.localScale=Vector3.one*.64f;
-                Mouth.localPosition=new Vector3(0,.122f,.185f);
+                Mouth.localPosition=Casting.Opening;
                 Rest(ClawMode.Dig);
                 Fill(0);
             }
@@ -392,108 +305,64 @@ namespace Heliopause
             ClawFit fit;
             internal bool Upgraded => fit==ClawFit.Upgraded;
 
-            // Only the held claw gets hot. Other pilots and pack portraits
-            // share the original steel, even when they have the same fitting.
-            Material hotEdge;
-            internal void Heat(float glow)
-            {
-                if(!hotEdge)
-                {
-                    if(glow<=0) return;
-                    hotEdge=new Material(stock.Edge) { name="Heated cutting edges" };
-                    hotEdge.EnableKeyword("_EMISSION");
-                    DressEdges();
-                }
-                hotEdge.SetColor("_EmissionColor",new Color(6,.55f,.04f)*glow);
-            }
-
-            void DressEdges()
-            {
-                var finish=(Material[])(Upgraded?stock.AmberBlade:stock.Blade).finish.Clone();
-                finish[System.Array.IndexOf(finish,stock.Edge)]=hotEdge;
-                for(int i=1;i<=6;i++) noseParts[i].GetComponent<MeshRenderer>().sharedMaterials=finish;
-            }
-
             internal void Fit(ClawFit next)
             {
                 if(next==fit) return;
-                bool upgraded=next==ClawFit.Upgraded;
-                static void Dress(Transform part,(Mesh mesh,Material[] finish) look)
-                {
-                    part.GetComponent<MeshFilter>().sharedMesh=look.mesh;
-                    part.GetComponent<MeshRenderer>().sharedMaterials=look.finish;
-                }
-                if(noseParts!=null && upgraded!=Upgraded)
-                {
-                    Dress(noseParts[0],upgraded?stock.BrightCollar:stock.Collar);
-                    for(int i=1;i<=6;i++) Dress(noseParts[i],upgraded?stock.AmberBlade:stock.Blade);
-                }
-                if(upgraded!=Upgraded) Dress(body.transform,upgraded?stock.FinnedBody:stock.Body);
                 fit=next;
-                if(hotEdge) DressEdges();
-                Rest(Mode);
+                var look=Upgraded?stock.FinnedBody:stock.Body;
+                body.GetComponent<MeshFilter>().sharedMesh=look.mesh;
+                body.sharedMaterials=look.finish;
             }
 
-            internal void Place(int index,Matrix4x4[] collars,Matrix4x4[] cutters,Matrix4x4[] links)
-            {
-                var root=Root.localToWorldMatrix;
-                collars[index]=root*nosePose[0];
-                for(int i=0;i<6;i++)
-                {
-                    cutters[6*index+i]=root*nosePose[1+i];
-                    links[6*index+i]=root*nosePose[7+i];
-                }
-            }
-
-            // The nose as a mode wants it.
             internal void Rest(ClawMode mode)
             {
-                var (open,reach)=Casting.At(mode);
-                Turn(mode,open,reach);
-            }
-
-            // Reach is in millimetres: the lens comes out up to 56.
-            internal void Turn(ClawMode mode,float open,float reach,bool extracting=false)
-            {
                 Mode=mode;
-                open*=Casting.Spread(mode,fit);
-                Open=Clamp(open,0,88);
-                void Position(int part,Pose pose)
-                {
-                    if(nosePose!=null) nosePose[part]=Matrix4x4.TRS(pose.position,pose.rotation,Vector3.one);
-                    else Set(noseParts[part],pose);
-                }
-                Position(0,Casting.CollarAt(Open));
-                for(int i=0;i<6;i++)
-                {
-                    Position(1+i,Casting.BladeAt(i,Open));
-                    Position(7+i,Casting.RodAt(i,Open));
-                }
-                bool glass=extracting || mode is ClawMode.Scan or ClawMode.Look;
-                grate.enabled=mode==ClawMode.Dig && !extracting;
-                lamps.sharedMaterial=mode==ClawMode.Dig?stock.Lit:stock.Dark;
-                eye.gameObject.SetActive(glass);
-                // Blades that are not open yet hold the lens back.
-                if(glass) Set(eye,Casting.EyeAt(Min(reach,Lerp(22,56,InverseLerp(10,30,Open)))));
-                glow.color=extracting || mode==ClawMode.Scan?new Color(.16f,.9f,.8f):new Color(1,.42f,.08f);
-                glow.intensity=.025f*Clamp01(reach/22);
-                halo.sharedMaterial=extracting || mode==ClawMode.Scan?stock.Search:stock.Rim;
-                cutting=extracting;
+                cutting=false;
                 Light();
             }
 
             // The lines in the shell light while the beam or the stream is at work.
             bool cutting;
+            bool Working => cutting || pressure>0;
             void Light()
             {
-                var wanted=cutting || pressure>0?stock.Busy:stock.Idle;
+                var wanted=Working?stock.Busy:stock.Idle;
                 if(seams.sharedMaterial!=wanted) seams.sharedMaterial=wanted;
             }
 
-            internal Vector3 Extract(float catchPiece)
+            // The beam runs until the next Rest. Gives the place on the lens where it starts.
+            internal Vector3 Beam()
             {
-                Turn(ClawMode.Dig,50-21*catchPiece,46-18*catchPiece,true);
-                return eye.TransformPoint(Vector3.forward*.007f);
+                cutting=true;
+                Light();
+                return Root.TransformPoint(Casting.LensTop);
+            }
+
+            // The lens is bright at once and cools off in most of a second. Scanning it stays
+            // softly lit. A long cut heats the lip, only ever in the hand that cuts.
+            const float Cooling=.8f, Searching=.3f;
+            float shine, shown=-1, warm=-1;
+            internal void Glow(float dt,float heat=0)
+            {
+                float goal=Working?1:Mode==ClawMode.Scan?Searching:0;
+                shine=Max(goal,shine-dt/Cooling);
+                if(shine==shown && heat==warm) return;
+                (shown,warm)=(shine,heat);
+                var colour=Mode==ClawMode.Scan?new Color(.16f,.9f,.8f):new Color(.19f,.76f,1);
+                // Squared, as hot things fade: fast at first, then a long dim rest.
+                float bright=shine*shine;
+                Paint(stock.Optic,colour*(5*bright));
+                Paint(stock.Lip,new Color(6,.55f,.04f)*heat);
+                glow.enabled=bright>.01f;
+                glow.color=colour;
+                glow.intensity=.025f*bright;
+            }
+
+            void Paint(Material finish,Color light)
+            {
+                // A vector, which Unity takes as it is. It would convert a colour once more.
+                lit.SetVector("_EmissionColor",light);
+                emitter.SetPropertyBlock(lit,System.Array.IndexOf(stock.Emitter.finish,finish));
             }
 
             // How full it is, behind the window. The top of the earth lies level in the tool.
@@ -543,8 +412,6 @@ namespace Heliopause
 
             public void Dispose()
             {
-                if(nosePose!=null) stock.Remove(this);
-                if(hotEdge) Object.Destroy(hotEdge);
                 if(pipe) Object.Destroy(pipe);
                 Object.Destroy(soil);
                 if(Root) Object.Destroy(Root.gameObject);

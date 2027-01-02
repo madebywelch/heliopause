@@ -622,6 +622,7 @@ namespace Heliopause
             if(only=="home-way-back") { yield return WayBack(); yield break; }
             if(only=="home-greenhouse") { yield return Glasshouse(); yield break; }
             if(only.StartsWith("home-electric")) { yield return ElectricFurnace(); yield break; }
+            if(only=="home-lockers") { yield return WindowLockers(); yield break; }
             if(only=="home-cases") { yield return PackedFittings(); yield break; }
             if(only is "home-oil" or "home-oil-marks") { yield return OilTank(); yield break; }
             if(only=="home-roof-switch") { yield return RoofSwitch(); yield break; }
@@ -676,7 +677,7 @@ namespace Heliopause
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
             if(Wanted("home-order") || only is "home-furnace" or "home-workshop-mark" or "home-quests" or "home-oil-plan" or "home-copper-plan") yield return PrinterOrder();
-            if(Wanted("home-lived") || only=="home-chair") yield return Lived();
+            if(Wanted("home-lived") || only is "home-chair" or "home-tool-rack") yield return Lived();
             if(Wanted("home-printer") || only is "home-printer-door" or "home-printer-dead") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
             if(Wanted("home-breathe")) yield return Breathing();
@@ -978,6 +979,32 @@ namespace Heliopause
             yield return Hold();
             keepsake("flight-return");
             Require(Bearing().magnitude<15 && Range()<15 && game.Hovering && game.Altitude<85,$"home below Swift {Range():F2} m at altitude {game.Altitude:F2}");
+        }
+
+        static IEnumerator WindowLockers()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            Ledger.Provision(0,50000);
+            place(new Vector3(18,0,4),0);
+            HomeSite site=null;
+            Room(ref site,Find(3,3,2.2f),0,2,0,1,new Dictionary<ushort,HomeKind>
+            {
+                [K(1,0,0,2)]=HomeKind.Door, [K(1,2,0,2)]=HomeKind.Window
+            });
+            foreach(float x in new[]{1.25f,4.75f})
+            {
+                Fit(site,HomeKind.Locker,new Vector3(x,0,4.2f),180,HomeMount.Floor);
+                Fit(site,HomeKind.Locker,new Vector3(x,HomeShape.LockerHeight,4.2f),180,HomeMount.Floor);
+                Fit(site,HomeKind.Lamp,new Vector3(x,2.75f,2.5f),0,HomeMount.Ceiling);
+            }
+            Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
+            Fill(site,9);
+            yield return Settle(120);
+            Stand(World(site,new Vector3(3,.05f,-.8f)));
+            yield return Settle(30);
+            yield return shot(only,World(site,new Vector3(3,1.6f,.5f)),World(site,new Vector3(3,1.18f,4.5f)),46);
+            Clear();
         }
 
         static IEnumerator OilTank()

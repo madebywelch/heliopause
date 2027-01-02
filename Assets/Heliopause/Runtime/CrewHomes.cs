@@ -1014,7 +1014,7 @@ namespace Heliopause
             int spilled=r.ReadInt32();
             int crates=action==HomeAction.Craft && no==HomeRefusal.None?r.ReadInt32():0;
             int oil=action==HomeAction.Oil && no==HomeRefusal.None?r.ReadInt32():0;
-            if(!End(r) || number==0 || no>HomeRefusal.CatchingUp || left>HomeRefusal.SolarRamp) return false;
+            if(!End(r) || number==0 || no>HomeRefusal.LockerAbove || left>HomeRefusal.SolarRamp) return false;
             if(number!=Building || BuyingPrint) return true;
             const int limit=ItemStore.Pack*byte.MaxValue;
             if(delta.Steel is <-limit or >limit || delta.Glass is <-limit or >limit || delta.Aluminium is <-limit or >limit ||

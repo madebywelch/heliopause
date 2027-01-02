@@ -192,7 +192,7 @@ namespace Heliopause
                         using var other=game.Tools.TakeClaw(game.transform);
                         other.Root.gameObject.SetActive(false);
                         other.Fit(friend.Fit);
-                        Debug.Log($"LOOK pace {fit} crew {bytes.Length} bytes nose {other.Open} degrees");
+                        Debug.Log($"LOOK pace {fit} crew {bytes.Length} bytes, upgraded {other.Upgraded}");
                     }
                     else
                     {

@@ -30,7 +30,8 @@ namespace Heliopause
         readonly Takes groan=new("Suit/Groan",7), pulse=new("Suit/Pulse",15);
         readonly Takes cloth=new("Suit/Fabric",4);
         // Up: a catch lets go and the shell slides back. Down: it lands on the seal.
-        readonly Takes catches=new("Ship/Release",3), slides=new("Flight/CellSlide",3), seals=new("Ship/LockerClose",3);
+        readonly Takes catches=new("Ship/Release",3), slides=new("Flight/CellSlide",3);
+        readonly AudioClip paddedSeal=Resources.Load<AudioClip>("Suit/PaddedSeal");
         // A breath in can start while the last one out is still in the hose.
         readonly AudioSource[] mouth=new AudioSource[2];
         readonly float[] trims=new float[2], levels=new float[2];
@@ -99,11 +100,18 @@ namespace Heliopause
                 source.pitch=pitch;
                 if(clip && gain>0) source.PlayDelayed(delay);
             }
-            // In a storm keep just the catch opening or the seal closing.
+            if(shut)
+            {
+                // The lining and knock are one close, dry gesture at hand level.
+                // Cancel any slide still queued from lifting the visor.
+                seal.Stop();
+                Play(hinge,paddedSeal,1,1,0);
+                return;
+            }
+            // In a storm keep just the opening catch.
             float slide=1-(game.weather.StormSound?.OnFoot ?? 0);
-            Play(hinge,(shut?slides:catches).Next(),shut?.30f*slide:.34f,shut?1.15f:1.1f,0);
-            // The slide ends on the seal, or follows the catch.
-            Play(seal,(shut?seals:slides).Next(),shut?.30f:.24f*slide,shut?1.28f:.92f,shut?.16f:.05f);
+            Play(hinge,catches.Next(),.34f,1.1f,0);
+            Play(seal,slides.Next(),.24f*slide,.92f,.05f);
         }
 
         internal void Breathe(float volume,float exhaleFlow,float effort,float visor,float alarm=0)

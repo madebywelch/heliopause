@@ -108,8 +108,7 @@ namespace Heliopause
             yield return Wait("both see the guest switch to "+mode,()=>
             {
                 var claw=IsHost ? (hoses.Contains(guest)?Field<HeldTools.ClawMotion>(hoses[guest],"miner")?.Rig:null) : game.Tools.InHand;
-                return claw?.Mode==mode && claw.Root.gameObject.activeInHierarchy &&
-                    (mode!=HeldTools.ClawMode.Dig || claw.Open>=50);
+                return claw?.Mode==mode && claw.Root.gameObject.activeInHierarchy;
             });
             yield return Sync("claw-"+mode);
         }

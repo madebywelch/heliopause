@@ -255,7 +255,7 @@ namespace Heliopause
             if(runs) Run(tool,dt);
             Fly(hose.Mouth,hose.Way,dt);
             Drift(dt);
-            Sound(hose,dt);
+            Sound(hose,tool,dt);
             Draw(own==null?game.eyes.transform.position:hose.Mouth);
         }
 
@@ -636,12 +636,25 @@ namespace Heliopause
             vent.Play();
         }
 
-        void Sound(in Source hose,float dt)
+        void Sound(in Source hose,GroundTool tool,float dt)
         {
             var doing=hose.Doing;
             // The tool runs on and on, so it steps back for a piece like every steady voice.
             float loud=game.Settings.cues*work*(game.sounds ? game.sounds.Others : 1)*Reach(hose.Mouth);
             float hard=doing is GroundTool.Work.Take or GroundTool.Work.Bore?mix.w:0;
+            // Only the local beam knows the layer at its cutting face. Loose gravel
+            // chatters. In solid rock fewer, longer fractures carry over a lower
+            // beam tone. Keep the same quiet chip gains and the 150 ms spacing.
+            bool layered=own==null && doing==GroundTool.Work.Take && !hose.IronFace &&
+                tool.Layers!=GroundTool.Profile.Today;
+            var layer=layered?tool.FaceLayer:GroundTool.Layer.Soil;
+            var (tone,tumble,chip,rate)=layer switch
+            {
+                GroundTool.Layer.Broken => (1f,1.08f,1.12f,14f),
+                GroundTool.Layer.Firm => (.91f,.82f,.82f,5f),
+                GroundTool.Layer.Dense => (.81f,.63f,.59f,2.5f),
+                _ => (1f,1f,1f,11f)
+            };
             if(work>0)
             {
                 float earth=(own==null?.4f:.13f)*loud*math.dot(mix,new float4(1,.15f,.45f,.6f));
@@ -652,9 +665,9 @@ namespace Heliopause
                 {
                     if(!hum.isPlaying) { hum.Play(); rush.Play(); pour.Play(); }
                     hum.volume=.09f*loud;
-                    hum.pitch=game.Cutter.CutTone*Mathf.Lerp(.62f,1+.22f*hose.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
+                    hum.pitch=game.Cutter.CutTone*Mathf.Lerp(.62f,1+.22f*hose.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard)*tone;
                     (rush.volume,pour.volume)=(earth,sand);
-                    (rush.pitch,pour.pitch)=(digging,pouring);
+                    (rush.pitch,pour.pitch)=(digging*tumble,pouring);
                 }
                 else if(game.sounds)
                 {
@@ -694,7 +707,7 @@ namespace Heliopause
             if(plop) Hit(slaps.Next(),Random.Range(.62f,.85f),Random.Range(.15f,.25f)*mix.z);
             plop=false;
             // There are no stones in a dune, and few in clay.
-            float loam=5*mix.x+mix.z, ledge=11*mix.w;
+            float loam=5*mix.x+mix.z, ledge=rate*mix.w;
             if(loam+ledge<.05f) return;
             click-=dt*(loam+ledge);
             if(click>0) return;
@@ -704,7 +717,7 @@ namespace Heliopause
                 // One that comes too early is left out. Kept for later it would beat in time.
                 if(Time.time-chipped<Apart) return;
                 chipped=Time.time;
-                Hit(chips.Next(),Random.Range(.8f,1.15f),Random.Range(.12f,.24f));
+                Hit(chips.Next(),Random.Range(.8f,1.15f)*chip,Random.Range(.12f,.24f));
             }
             else Hit(knocks[Random.Range(0,knocks.Length)],Random.Range(.7f,1.25f),Random.Range(.03f,.09f));
         }

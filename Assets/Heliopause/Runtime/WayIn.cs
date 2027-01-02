@@ -691,6 +691,12 @@ namespace Heliopause
             way.Count(WayIn.Step.Cabin,Mathf.Min(calm,way.Steady)+(eye?calm:0)+(mirrors?calm:0),3*calm,
                 Arrived && even && eye && mirrors && way.Finished(WayIn.Step.Cabin));
             if(!way.Complete) return;
+            // Keep the loading screen and its way back until the copy is safe.
+            if((way.Flight is Departure.Solo or Departure.Settle or Departure.Test) && !Journey.PrepareStart(this))
+            {
+                way.Fail(Journey.CopyFailure);
+                return;
+            }
             if(view) view.Cut(); else Arrive();
         }
 
@@ -709,7 +715,7 @@ namespace Heliopause
             done.Close();
             appeared=Time.time;
             if(done.Flight==Departure.Resume) Journey.FinishResume(this);
-            else if(done.Flight is Departure.Solo or Departure.Settle or Departure.Test) Journey.Start(this,siteSeed,done.Flight==Departure.Settle);
+            else if(done.Flight is Departure.Solo or Departure.Settle or Departure.Test) Journey.StartPrepared(this,siteSeed,done.Flight==Departure.Settle);
             if(done.Flight==Departure.Settle || done.Flight==Departure.Crew && firstCrewMorning) WakeInSwift();
             firstCrewMorning=false;
             if(iris) iris.Release();

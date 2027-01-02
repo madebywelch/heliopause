@@ -107,7 +107,7 @@ class FirstHour(unittest.TestCase):
                    takes("TripodPlug", gain(cable, r"CableAsk.Connect=>([.\d]+)f"), 1, "Outdoors"),
                    takes("Relay", answer, first=True), takes("Release", answer, first=True))
         neighbours("handling", takes("CargoLatch", answer), takes("CargoSet", answer),
-                   takes("OrePack", gain(vessel, r"pack.Strike\(hit,([.\d]+)f"), folder="Suit"))
+                   takes("OreLanding", gain(vessel, r"pack.Strike\(packHit,([.\d]+)f"), 1, "Suit"))
         neighbours("gear", takes("GearUp", answer, 1, "Flight"),
                    takes("GearLatch", answer*gain(vessel, r"carriage.Strike\(latches.Next\(\),([.\d]+)f")))
         neighbours("first pour, drawer and repeated bars",
@@ -124,7 +124,7 @@ class FirstHour(unittest.TestCase):
             ("Ship/CargoLatch", 3, "HomeField", r"latching.Next\(\),where,([.\d]+)f,3.6f"),
             ("Ship/FurnacePour", 1, "MakerSound", r"poured\?[^:]+:([.\d]+)f"),
             ("Ship/FurnaceBar", 1, "MakerSound", r"rang\?[^:]+:([.\d]+)f"),
-            ("Suit/OrePack", 3, "VesselAudio", r"pack.Strike\(hit,([.\d]+)f"),
+            ("Suit/OreLanding", 1, "VesselAudio", r"pack.Strike\(packHit,([.\d]+)f"),
             ("Outdoors/TripodRelease", 1, "HomeYard", r"CableAsk.Take=>([.\d]+)f"),
         ]:
             gain = float(re.search(pattern, source(file))[1])

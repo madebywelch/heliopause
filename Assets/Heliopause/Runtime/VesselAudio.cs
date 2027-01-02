@@ -28,7 +28,8 @@ namespace Heliopause
         readonly System.Collections.Generic.Dictionary<GroundBed.Kind,Takes> beds=new();
         AudioSource weight, crush, sedge, patLift, hinge, chuck, socket;
         AudioClip tripodOpen, tripodFold, tripodRod, tripodPlug, tripodRelease;
-        Takes patLifts, packHits;
+        Takes patLifts;
+        AudioClip packHit;
         TripodVoices tripod;
         AudioClip sedgeLift, sedgeSet, sedgePress;
         AudioClip questDone, rampDown, rampUp, stairsOut, stairsIn, flushing;
@@ -165,7 +166,8 @@ namespace Heliopause
             pack=Voice();
             pack.volume=1;
             pack.outputAudioMixerGroup=Workshop;
-            packHits=new Takes("Suit/OrePack",3);
+            // One stone against the pack lining. OrePack2 with a 900 Hz low pass and 2.39 gain.
+            packHit=Resources.Load<AudioClip>("Suit/OreLanding");
             claw=Voice(on:Group("Claw grip"));
             claw.volume=1;
             claw.priority=pack.priority=handling.priority=40;
@@ -374,9 +376,9 @@ namespace Heliopause
 
         internal void OreLanded()
         {
-            if(!Listening || packHits.Next() is not {} hit) return;
+            if(!Listening || !packHit) return;
             packContact=Time.unscaledTime;
-            pack.Strike(hit,.65f*game.Settings.cues*Others);
+            pack.Strike(packHit,.43f*game.Settings.cues*Others);
         }
         // Two rising clicks, the second a quarter second after the first.
         internal void QuestTap() => Handle(questDone,.32f*Answer);

@@ -77,6 +77,102 @@ namespace Heliopause
             }
         }
 
+        // Keep the coats, footing and sight line fixed as the sun sets.
+        [LookView("vesper-markings")]
+        static IEnumerator VesperMarkings(Vector3 spot,Vector3 light)
+        {
+            deadline+=900;
+            Helmet(false);
+            HideShip(true);
+            double x=0,z=0;
+            yield return Settle(9,WoodEdge,12,2,(e,n)=>(x,z)=(e,n));
+            var plants=game.weather.GetComponent<FloraField>();
+            using var models=new Disposer(new FaunaModels());
+            var kinds=new[]{FaunaKinds.Reedhart,FaunaKinds.Pocketbill,FaunaKinds.Riftstalker};
+            var group=new FaunaContact[3];
+            Vector3 line=Vector3.zero;
+            Vector3 Floor(Vector3 p) { p.y=GroundUnder(p); return p; }
+            try
+            {
+                game.eyes.fieldOfView=68;
+                foreach(bool day in new[]{true,false})
+                {
+                    BinarySystem.Reset(SunAt(day?38:3,false,x,z));
+                    var origin=Place(x,z,OceanWorld.Height(x,z));
+                    game.eyes.transform.position=origin+Vector3.up*1.6f;
+                    for(int i=0;i<100;i++)
+                    {
+                        game.weather.Simulate(game,1f/60);
+                        plants.Refresh(false);
+                        yield return Frames(1);
+                    }
+                    plants.Refresh(true);
+                    Physics.SyncTransforms();
+                    light=-RenderSettings.sun.transform.forward;
+                    if(day)
+                    {
+                        // Favour an open, level patch with a view down to the bird's feet.
+                        var sun=Vector3.ProjectOnPlane(light,Vector3.up).normalized;
+                        var random=new System.Random(42);
+                        float best=float.NegativeInfinity;
+                        for(int trial=0;trial<400;trial++)
+                        {
+                            var centre=Floor(origin+new Vector3(random.Next(-9,10),0,random.Next(-9,10)));
+                            var off=Quaternion.Euler(0,random.Next(-65,66),0)*sun;
+                            var right=Vector3.Cross(off,Vector3.up);
+                            float score=0;
+                            for(int j=-1;j<=1;j++)
+                            {
+                                var at=Floor(centre+right*(1.8f*j));
+                                score-=Mathf.Abs(at.y-centre.y);
+                                var foot=at+Vector3.up*.04f;
+                                if(Physics.Raycast(foot,light,20)) score-=2;
+                                foreach(int d in new[]{3,20})
+                                {
+                                    var to=Floor(centre+off*d)+Vector3.up*1.5f-foot;
+                                    var ray=new Ray(foot,to);
+                                    if(Physics.Raycast(ray,to.magnitude) || plants.Identify(ray,to.magnitude,out _,out _,out _))
+                                        score-=j==0?10:4;
+                                }
+                            }
+                            if(score<=best) continue;
+                            best=score;
+                            line=off;
+                            for(int j=0;j<3;j++)
+                            {
+                                var at=Floor(centre+right*(1.8f*(j-1)));
+                                var east=Floor(at+Vector3.right*.2f)-at;
+                                var north=Floor(at+Vector3.forward*.2f)-at;
+                                var size=FaunaModels.Build(kinds[j]).Size;
+                                var face=((j==2?-right:right)+(j==1?-.5f:-.22f)*line).normalized;
+                                group[j]=new FaunaContact {Species=kinds[j],Id=(uint)(j+1),Scale=size,FullScale=size,
+                                    Position=at,Normal=Vector3.Cross(north,east).normalized,Up=Vector3.up,
+                                    Forward=face,Direction=new Vector2(face.x,face.z),Maturity=1,Vitality=1,
+                                    Act=FaunaAct.Watch,Nut=j==1};
+                            }
+                        }
+                    }
+                    foreach(int metres in new[]{3,20})
+                    {
+                        var eye=Floor(group[1].Position+line*metres)+Vector3.up*1.5f;
+                        var aim=group[1].Position+Vector3.up*.8f;
+                        game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye));
+                        models.All.Look(game.eyes);
+                        for(int i=0;i<35 || ShaderUtil.anythingCompiling;i++)
+                        {
+                            game.weather.Simulate(game,1f/4000);
+                            foreach(var animal in group) models.All.Draw(in animal,true,20);
+                            models.All.Flush();
+                            yield return Frames(1);
+                        }
+                        Save($"vesper-markings-{(day?"day":"dusk")}-{metres}m");
+                        Debug.Log($"LOOK markings {metres} m sun {light} at {group[1].Position}");
+                    }
+                }
+            }
+            finally { HideShip(false); game.enabled=true; }
+        }
+
         // When the sun next passes this height over the shore that Settle takes.
         static double SunAt(float degrees,bool rising)
         {

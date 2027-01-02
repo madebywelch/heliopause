@@ -10,7 +10,7 @@ namespace Heliopause
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
         Room, PartsFull, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
         BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit, SolarRamp, Paving, Load, BuilderUnavailable,
-        PadOverlap, PadCharger, PadEquipment, PadDeck, PadHome, PadBlocked, SwiftTooFar, CatchingUp
+        PadOverlap, PadCharger, PadEquipment, PadDeck, PadHome, PadBlocked, SwiftTooFar, CatchingUp, LockerAbove
     }
     internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil, PackArray, DeployArray, TakeBread, Unpack, Repack, Craft } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
@@ -1411,6 +1411,14 @@ namespace Heliopause
             return HomeRefusal.None;
         }
 
+        static bool CarriesLocker(HomeSite site,in HomeFitting lower)
+        {
+            if(lower.Kind==HomeKind.Locker)
+                foreach(var other in site.Fittings.Values)
+                    if(HomeShape.Stacked(other,lower)) return true;
+            return false;
+        }
+
         internal HomeRefusal TestFit(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,ushort edge=0,bool guidance=false)
         {
             if(!HomeShape.Fitted(spot.Kind) || spot.Yaw>23 || spot.Mount>HomeMount.Ground) return HomeRefusal.Changed;
@@ -1459,6 +1467,19 @@ namespace Heliopause
             else if(face.Framed) return HomeRefusal.Framed;
             else if(face.Kind is HomeKind.Door or HomeKind.Window && !HomeShape.HoldsPlate(face,spot)) return HomeRefusal.Loose;
             else if(face.Kind is HomeKind.Roof or HomeKind.FieldRoof && spot.Kind!=HomeKind.Solar && HomeShape.Wired(spot.Kind)) return HomeRefusal.Loose;
+            else if(spot.Kind==HomeKind.Locker)
+            {
+                if(site.Fittings.TryGetValue(spot.Id,out var old) && CarriesLocker(site,old)) return HomeRefusal.LockerAbove;
+                float rise=spot.Position.y-HomeShape.Centre(host).y;
+                if(rise!=0)
+                {
+                    if(rise!=HomeShape.LockerHeight) return HomeRefusal.Room;
+                    bool supported=false;
+                    foreach(var lower in site.Fittings.Values)
+                        if(HomeShape.Stacked(spot,lower)) { supported=true; break; }
+                    if(!supported) return HomeRefusal.Loose;
+                }
+            }
             if(HomeShape.Stands(spot.Kind) && spot.Mount is HomeMount.Wall or HomeMount.Ceiling) return HomeRefusal.Loose;
             // The press lifts the ground that it stands on.
             if(spot.Kind is HomeKind.Press or HomeKind.SolarArray && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
@@ -1641,6 +1662,7 @@ namespace Heliopause
         {
             if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=edit.Found) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
+            if(CarriesLocker(site,fitting)) return HomeRefusal.LockerAbove;
             if(Strips(site,edit.Peer,world) is var no && no!=HomeRefusal.None) return no;
             if(fitting.Kind==HomeKind.Greenhouse || world.HasFounders(site.Id,fitting.Id)) return HomeRefusal.Load;
             if(fitting.Kind==HomeKind.Pad)
@@ -2016,6 +2038,7 @@ namespace Heliopause
             HomeRefusal.Rock=>"Rock in the way", HomeRefusal.Ship=>"Too close to the ship", HomeRefusal.Loose=>"Nothing holds it up",
             HomeRefusal.Bearing=>"Something rests on this", HomeRefusal.Occupied=>"Someone is standing there",
             HomeRefusal.Owner=>"Somebody else's home", HomeRefusal.LockerFull=>"Take everything out first",
+            HomeRefusal.LockerAbove=>"Take the top locker down first",
             HomeRefusal.CatchingUp=>"Home catching up. Try again shortly.",
             HomeRefusal.Changed=>"That had already changed", HomeRefusal.Room=>"No room here",
             HomeRefusal.PartsFull=>"Parts full. Start another home",

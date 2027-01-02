@@ -57,6 +57,8 @@ namespace Heliopause
                 return new Rect(x,y,width,height);
             }
         }
+        internal Rect VisibleSpotCard => SpotVisible ? spotCard : default;
+
         static Rect SpotAction(Rect box)=>new(box.x+20,box.y+238,314,46);
         static Rect SpotName(Rect box)=>new(box.x+20,box.y+296,152,44);
         static Rect SpotClear(Rect box)=>new(box.x+182,box.y+296,152,44);

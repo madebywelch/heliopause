@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using Mode=Heliopause.HeldTools.ClawMode;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem.LowLevel;
@@ -9,6 +10,45 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("claw-pit")]
+        static IEnumerator ClawPit(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Resize(1920,1080);
+            game.Pack.Reset();
+            Helmet(false);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            var (flat,yaw)=ClawLight();
+            Place(spot-flat*Vector3.forward*5,yaw);
+            yield return Frames(60);
+            yield return TakeMultiTool();
+
+            // Cut an open shaft and stand on its floor, as in the mining run.
+            for(int t=0;t<400000;t+=120)
+                if(SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+t).Direction.y>.3f)
+                {
+                    BinarySystem.Advance(t);
+                    break;
+                }
+            GroundWrecks.game=game;
+            double x=GroundWrecks.East+38,z=GroundWrecks.North-30;
+            float turf=OceanWorld.IntactHeight(x,z);
+            for(int i=0;i<5;i++) GroundWrecks.Dig(x,turf-i,z,2f);
+            for(int i=0;i<900;i++) { yield return null; if(i>30 && DugGround.Idle) break; }
+            Stand(GroundWrecks.Here(x,turf-5,z),0,0);
+            yield return Frames(90);
+
+            foreach(var mode in new[]{Mode.Scan,Mode.Look,Mode.Dig})
+            {
+                SetMode(mode);
+                Face(0,12);
+                yield return Frames(60);
+                Save("claw-pit-"+mode.ToString().ToLowerInvariant());
+            }
+        }
+
         // Supply 0198.sav beside this file. Swift, seed 987735, terrain 2.
         [LookView("beam-pit")]
         static IEnumerator BeamPit(Vector3 spot,Vector3 light)

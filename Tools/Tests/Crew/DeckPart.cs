@@ -341,7 +341,9 @@ namespace Heliopause
             {
                 Place(sill+Vector3.forward);
                 yield return AimControl(sill+Vector3.up*1.2f);
-                yield return Wait("guest reaches the cabin door",()=>game.Prompt.Contains("Open door to the cabin"));
+                yield return Wait("guest reaches the closed cabin door",()=>!door.Open &&
+                    Physics.Raycast(game.eyes.transform.position,game.eyes.transform.forward,out var hit,
+                        Mathf.Infinity,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && door.CanUse(hit));
                 yield return Tap(Key.E);
             }
             yield return Wait("both see the cabin door open",()=>door.Aperture>.995f);

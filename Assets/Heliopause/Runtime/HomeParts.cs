@@ -34,9 +34,9 @@ namespace Heliopause
             // Its outline alone, for the preview.
             Robot, Bin, Litter, Humus, OilTank, SandBed, PeatBed, Rip,
             // Rods and Rime are drawn over the heater and the cooler while they run.
-            Heater, Rods, Cooler, Rime, Outlet, Thermometer, FieldSkirt
+            Heater, Rods, Cooler, Rime, Outlet, Thermometer, FieldSkirt, ToolRack
         }
-        internal const int Count=(int)Part.FieldSkirt+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
+        internal const int Count=(int)Part.ToolRack+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
         internal const bool BootPath=true;
         const int Gasket=0, Tread=7;

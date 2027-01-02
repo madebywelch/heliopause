@@ -1240,8 +1240,12 @@ namespace Heliopause
             v.Windows.Clear();
             glowing.Clear();
             HashSet<ushort> pits=null;
+            bool hasTable=false;
             foreach(var f in site.Fittings.Values)
+            {
+                if(f.Kind==HomeKind.Table) hasTable=true;
                 if(f.Kind==HomeKind.SandBed && HomeShape.Host(f,out var deck)) (pits??=new()).Add(deck);
+            }
             void Burn(ushort cell,float power)
             {
                 if(site.Cells.TryGetValue(cell,out var room)) glowing[room.Id]=(glowing.TryGetValue(room.Id,out float now)?now:0)+power;
@@ -1336,6 +1340,10 @@ namespace Heliopause
                 {
                     v.Windows.Add(part.Key);
                     Add(Part.Pane,at,turn,Vector3.one,Sides(ahead,back,0),part.Key);
+                    // Facing the window from inside, local +X is on the left.
+                    var rack=at+turn*new Vector3(1.265f,1.42f,.046f);
+                    if(hasTable && part.Condition==PanelCondition.Intact && WorkshopWindow(site,at,turn,rack,yaw))
+                        Add(Part.ToolRack,rack,turn,Vector3.one,Sides(ahead,ahead),part.Key,0,false,warm,warm);
                 }
                 if(!HomeShape.Doorway(part.Kind))
                 {
@@ -1457,7 +1465,7 @@ namespace Heliopause
                 // A furnace and a printer move and glow, and a closet opens and shows what hangs in it,
                 // so each is a thing of its own.
                 if(f.Kind==HomeKind.SolarArray) bounds.Encapsulate(new Bounds(at+Vector3.up*4,Vector3.one*16));
-                else if(f.Kind is not (HomeKind.Furnace or HomeKind.Printer or HomeKind.Closet)) Add(HomeParts.Of(f),at,turn,Vector3.one,room,0,f.Id,false,warm,warm);
+                else if(f.Kind is not (HomeKind.Furnace or HomeKind.Printer or HomeKind.Closet)) Add(HomeParts.Of(f),at,turn,HomeShape.FittingScale(f.Kind),room,0,f.Id,false,warm,warm);
                 if(f.Kind==HomeKind.Cooler)
                 {
                     var outlet=f.Outlet;
@@ -1505,6 +1513,30 @@ namespace Heliopause
         internal static Block ArrayBase(in HomeFitting f) =>
             new() { Centre=f.Position+Vector3.up*.16f, Half=new Vector3(1.25f,.16f,.9f), Turn=Turn(f), Fitting=f.Id };
 
+        // The tools belong to the table kit. Leave them packed if another
+        // fitting occupies the jamb or the table moves away from the sill.
+        static bool WorkshopWindow(HomeSite site,Vector3 window,Quaternion turn,Vector3 rack,float yaw)
+        {
+            bool bench=false;
+            var inverse=Quaternion.Inverse(turn);
+            foreach(var f in site.Fittings.Values)
+            {
+                if(f.Kind==HomeKind.Table)
+                {
+                    var local=inverse*(f.Position-window);
+                    if(Abs(local.y)<.05f && Abs(local.x)<.61f && local.z>0 && local.z<=.85f) bench=true;
+                    continue;
+                }
+                var low=HomeShape.Low(f);
+                var bulk=HomeShape.Bulk(f);
+                if(low>=rack.y+.17f || low+bulk.y<=rack.y-.17f) continue;
+                var p=f.Position;
+                if(HomeShape.Crossed(new(rack.x,rack.z),yaw,new(.14f,.065f),
+                    new(p.x,p.z),f.Yaw*HomeFitting.Turn,new(bulk.x,bulk.z))) return false;
+            }
+            return bench;
+        }
+
         internal static bool Solids(in HomeFitting f,out Block block)
         {
             block=default;
@@ -1517,7 +1549,7 @@ namespace Heliopause
             }
             Vector3 bulk=f.Kind switch
             {
-                HomeKind.Compost=>new(.41f,.38f,.35f), HomeKind.OilTank=>new(.31f,.47f,.31f), HomeKind.Locker=>new(.44f,.93f,.235f), HomeKind.AirUnit=>new(.345f,.545f,.22f), HomeKind.Solar=>new(.17f,.7f,.17f),
+                HomeKind.Compost=>new(.41f,.38f,.35f), HomeKind.OilTank=>new(.31f,.47f,.31f), HomeKind.Locker=>new(.44f,HomeShape.LockerHeight/2,.235f), HomeKind.AirUnit=>new(.345f,.545f,.22f), HomeKind.Solar=>new(.17f,.7f,.17f),
                 HomeKind.SolarArray=>new(.26f,1.25f,.26f), HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.42f,.53f,.24f), HomeKind.PowerPost=>new(.22f,.59f,.24f),
                 HomeKind.Dock=>new(.43f,.56f,.2f), HomeKind.Press=>new(.54f,.79f,.4f),
                 HomeKind.Bunk=>new(.98f,.26f,.4f), HomeKind.Table=>new(.6f,.37f,.35f), HomeKind.Chair=>new(.25f,.23f,.24f),

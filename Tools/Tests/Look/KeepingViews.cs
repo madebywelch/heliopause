@@ -520,6 +520,8 @@ namespace Heliopause
                 [K(1,0,0,2)]=HomeKind.Door, [K(0,0,0,2)]=HomeKind.Window, [K(2,0,0,2)]=HomeKind.Window, [K(0,1,0,1)]=HomeKind.Window, [K(0,0,0,1)]=HomeKind.Window,
                 [K(2,2,0,2)]=HomeKind.Window, [K(4,1,0,1)]=HomeKind.Window
             };
+            bool rack=only=="home-tool-rack";
+            if(rack) openings[K(1,2,0,2)]=HomeKind.Window;
             Room(ref site,anchor,0,3,0,1,openings);
             // The living side in rust, the work side in slate, a moss roof.
             void Paint(ushort key,int colour)
@@ -538,7 +540,7 @@ namespace Heliopause
             Fit(site,HomeKind.Table,new Vector3(3.2f,0,3.8f),180,HomeMount.Floor);
             Fit(site,HomeKind.Chair,new Vector3(3.1f,0,3),15,HomeMount.Floor);
             Fit(site,HomeKind.Chair,new Vector3(4.4f,0,3.6f),285,HomeMount.Floor);
-            Fit(site,HomeKind.Shelf,new Vector3(3.2f,1.35f,4.45f),180,HomeMount.Wall);
+            if(!rack) Fit(site,HomeKind.Shelf,new Vector3(3.2f,1.35f,4.45f),180,HomeMount.Wall);
             Fit(site,HomeKind.Panel,new Vector3(7.9f,1.65f,-1.45f),0,HomeMount.Wall);
             Stand(site,HomeKind.Solar,new Vector3(-6.5f,0,5.5f),0,out _);
             Stand(site,HomeKind.Turbine,new Vector3(5,0,12.5f),0,out _);
@@ -549,6 +551,13 @@ namespace Heliopause
             for(int i=0;i<600;i++) site.Air.Step(.25,94,Array.Empty<HomeAir.Door>(),1);
             place(World(site,new Vector3(3,0,-7.5f)),0);
             yield return Settle(150);
+            if(rack)
+            {
+                // View moves the camera independently. Keep the pilot outside.
+                yield return View("home-tool-rack",site,new Vector3(2.4f,1.62f,2.35f),new Vector3(2.74f,1.23f,4.4f),46,false);
+                Clear();
+                yield break;
+            }
             if(only=="home-chair")
             {
                 Stand(World(site,new Vector3(4.6f,.05f,2.3f)));

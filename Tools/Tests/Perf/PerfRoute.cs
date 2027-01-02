@@ -1683,10 +1683,10 @@ namespace Heliopause
                         }
                         Face(yaw,pitch);
                         yield return null;
-                        if(game.Cutter.Free && game.Tools.MouthOpen && game.Cutter.PerfAimed) break;
+                        if(game.Cutter.Free && game.Cutter.PerfAimed) break;
                         float elapsed=Time.realtimeSinceStartup-start;
                         if(elapsed>5)
-                            throw new InvalidOperationException($"Dig setup timed out: free {game.Cutter.Free}, open {game.Tools.MouthOpen}, aimed {game.Cutter.PerfAimed}, feet {game.transform.position}, yaw {yaw}");
+                            throw new InvalidOperationException($"Dig setup timed out: free {game.Cutter.Free}, aimed {game.Cutter.PerfAimed}, feet {game.transform.position}, yaw {yaw}");
                         // Soil can be reached on another side of the same spot.
                         // Keep the original bearing for a specific ore vein.
                         if(!ore && yaw<270 && elapsed>1+yaw/90)

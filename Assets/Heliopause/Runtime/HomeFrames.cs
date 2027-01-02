@@ -636,6 +636,7 @@ namespace Heliopause
                 already && wait==0?"This one stands already":
                 (already || Drawing && !Aimed) && wait>0?Waiting(near,wait):
                 !Aimed?Drawing?"Aim at open ground or at a floor":Kit || HomeShape.Legged(Kind)?onDeck?"Aim past the edge of your deck":"Aim at open ground":HomeShape.Yard(Kind)?"Aim at the ground near your home":Kind==HomeKind.Shelf?"Aim at a wall of your home":
+                    Kind==HomeKind.Locker?"Aim at a floor or another locker":
                     Kind==HomeKind.Furnace && !game.Creative?"Aim at a finished floor":
                     HomeShape.Fitted(Kind)?"Aim at a floor or a wall of your home":Kind==HomeKind.Roof?"Aim over the top of a wall":"Aim at the edge of a deck":
                 Drawing && Why==HomeRefusal.Steel?(detail=Sketch()):

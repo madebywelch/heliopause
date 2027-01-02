@@ -20,6 +20,12 @@ namespace Heliopause
 
         internal bool Creative => Home?.Ledger.Creative==true;
 
+        internal void StartFailed()
+        {
+            OpenTitle();
+            JourneyError=Journey.CopyFailure;
+        }
+
         internal void Equip(bool poor)
         {
             Poor=poor;
@@ -210,18 +216,42 @@ namespace Heliopause
     {
         // The flight that a new one replaces stays beside it with its date, for whoever clicked too fast.
         const string Former="Journey before ";
-        static void Keep() => KeepFormer(Root);
-        internal static void KeepFormerCrew(string shelf)
+        internal const string CopyFailure="Could not copy your saved flight. Check disk space and permissions.";
+
+        internal static bool PrepareStart(Expedition game)
         {
-            if(Root is string root) KeepFormer(Path.Combine(root,"Crew",shelf));
+            if(game.TestFlight || (store??=Open())==null) return true;
+            // Finish any pending checkpoint before choosing the file to keep.
+            // Commit archives newer formats separately.
+            bool required=HasFlight;
+            return store.NewerVersion || KeepFormer(Root,store.Recovered,required);
         }
 
-        static void KeepFormer(string root)
+        internal static bool KeepFormerCrew(string shelf,out JourneyStore host)
         {
-            string file=root==null?null:Path.Combine(root,"Journey.sav");
-            if(file==null || !File.Exists(file)) return;
-            try { File.Copy(file,Path.Combine(root,Former+DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss",System.Globalization.CultureInfo.InvariantCulture)+".sav"),true); }
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException) { Debug.LogWarning("The former flight could not be kept. "+error.Message); }
+            host=null;
+            if(Root is not string root) return true;
+            string directory=Path.Combine(root,"Crew",shelf);
+            host=new JourneyStore(directory);
+            return KeepFormer(directory,host.Recovered,host.Latest!=null);
+        }
+
+        static bool KeepFormer(string root,bool recovered=false,bool required=false)
+        {
+            if(root==null) return !required;
+            string file=Path.Combine(root,recovered?"Journey.sav.bak":"Journey.sav");
+            try
+            {
+                string stamp=DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss.fffffff",System.Globalization.CultureInfo.InvariantCulture);
+                File.Copy(file,Path.Combine(root,Former+stamp+".sav"));
+                return true;
+            }
+            catch(Exception error) when(!required && (error is FileNotFoundException or DirectoryNotFoundException)) { return true; }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+            {
+                Debug.LogWarning("The former flight could not be kept. "+error.Message);
+                return false;
+            }
         }
     }
 }

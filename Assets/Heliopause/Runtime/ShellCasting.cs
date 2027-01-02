@@ -188,13 +188,9 @@ namespace Heliopause
                 }
             }
 
-            // As it comes out of the printer: on its back before the collar of the new jaws, on the
-            // side of the door.
-            void PrintedPlate()
-            {
-                float floor=CollarAt(At(ClawMode.Dig).open*Spread(ClawMode.Dig,ClawFit.Upgraded)).position.z*1000-9;
-                Put(Placed(new(-64-Inlay.y,floor-31,-Bore.y-Inlay.z),Quaternion.Euler(0,0,-90)),()=>SidePlate(true));
-            }
+            // As it comes out of the printer: on its back before the new nose, on the side of the door.
+            void PrintedPlate() =>
+                Put(Placed(new(-64-Inlay.y,Joint-31,-Bore.y-Inlay.z),Quaternion.Euler(0,0,-90)),()=>SidePlate(true));
 
             // The lines that light while the tool works.
             internal void Seams(int light)

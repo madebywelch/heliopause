@@ -145,7 +145,7 @@ namespace Heliopause
         internal float HeatGlow => cooling>0 ? Mathf.SmoothStep(0,1,cooling/CoolTime) :
             Mathf.SmoothStep(0,1,1-(CutLimit-cutSeconds)/1.5f);
 
-        // Only a sustained round ground cut heats the blades. Keep the time
+        // Only a sustained round ground cut heats the lip of the nose. Keep the time
         // across brief gaps in terrain contact while the trigger stays down.
         void Heat(bool held,float dt)
         {
@@ -294,7 +294,7 @@ namespace Heliopause
                 Forget();
             }
             PumpTick(hands,dt);
-            bool free=Free && game.Tools.MouthOpen;
+            bool free=Free;
             if(!free) cutting=null;
             if(!free) { plane=bound=false; grading=null; Close(dig); Close(fill); }
             Doing=Work.None;
@@ -1292,8 +1292,9 @@ namespace Heliopause
         bool inTube;
         Light bounce;
 
+        // The sun height is local to the ground. The renderer uses scene axes.
         internal bool NightCut(RaycastHit face) => GroundLedger.Count>0 &&
-            Shader.GetGlobalVector("_MainLightPosition").y<.02f && CutFace(face);
+            game.Sun.Direction.y<.02f && CutFace(face);
 
         bool CutFace(RaycastHit face)
         {
@@ -1326,7 +1327,7 @@ namespace Heliopause
                         inTube=true;
                         break;
                     }
-                bool night=(free || inTube) && Shader.GetGlobalVector("_MainLightPosition").y<.02f;
+                bool night=(free || inTube) && game.Sun.Direction.y<.02f;
                 dark=belowLip || cave || night?1:0;
             }
             rest=Mathf.MoveTowards(rest,afoot?dark:0,Time.deltaTime*3);
@@ -1352,15 +1353,19 @@ namespace Heliopause
             if(spot.enabled!=rest>0) spot.enabled=bounce.enabled=rest>0;
             if(!spot.enabled) return;
             var eye=game.eyes.transform;
-            var nozzle=free?game.Tools.Nozzle:null;
+            var nozzle=free || game.Tools?.Current==Inventory.Tool.Grip?game.Tools.Nozzle:null;
             // Keep the walking beam behind the near face even when pressed against it.
             var walking=eye.TransformPoint(0,.08f,-.35f);
             var source=nozzle?nozzle.position+eye.forward*.05f+eye.up*.05f:walking;
-            // Close to a wall it dims, or the wall would burn out.
-            float near=free && aimed?Mathf.Clamp01((distance-.7f)/2.6f):1;
+            // Scan and Look have no digging target. Measure the wall just for
+            // the lamp so changing modes keeps the same falloff on a close face.
+            float wall=free && aimed?distance:float.PositiveInfinity;
+            if(!free && nozzle && ToolRay(eye.position,eye.forward,3.3f,out var hit))
+                wall=hit.distance;
+            float near=Mathf.InverseLerp(.7f,3.3f,wall);
             // In daylight the beam can graze the lip at almost zero range.
             // Keep a low fill until the eyes drop past the sunlit surface.
-            if(!nozzle && !inTube && Shader.GetGlobalVector("_MainLightPosition").y>.02f)
+            if(!nozzle && !inTube && game.Sun.Direction.y>.02f)
             {
                 var head=Planet(eye.position);
                 if(GroundLedger.Open(head.x,head.z))
@@ -1372,7 +1377,7 @@ namespace Heliopause
             // From the rim the same wall is several metres away. Compensate
             // for falloff only on a night cut, keeping the arm's length setting.
             float power=30+90*adapted*near;
-            if(!inTube && GroundLedger.Count>0 && Shader.GetGlobalVector("_MainLightPosition").y<.02f &&
+            if(!inTube && game.Sun.Direction.y<.02f && GroundLedger.Count>0 &&
                 Physics.Raycast(eye.position,eye.forward,out var face,6,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
                 CutFace(face))
             {
@@ -1380,6 +1385,10 @@ namespace Heliopause
                 source=Vector3.Lerp(walking,source,Mathf.InverseLerp(.5f,1.5f,face.distance));
                 power*=Mathf.Clamp(face.distance*face.distance/2.25f,1,4);
             }
+            // The walking spot shines straight onto the back of the hand lamp.
+            // Let its own beam light the bank and keep a soft fill on the grip.
+            if(!inTube && game.Tools.Current==Inventory.Tool.Lamp && game.Pack.LampOn)
+                power=1.5f;
             spot.transform.SetPositionAndRotation(source,eye.rotation);
             spot.intensity=Mathf.Lerp(spot.intensity,power*rest*Mathf.Lerp(.08f,1,near*near),1-Mathf.Exp(-9*Time.deltaTime));
             bounce.intensity=(.9f+2*adapted)*rest;

@@ -606,22 +606,44 @@ namespace Heliopause
                 (float)(a/math.max(1,a+b)));
         }
 
-        Rect ShipLabel(Vector2 p,bool hidden)
+        Rect ShipLabel(Vector2 p,bool hidden,Rect card)
         {
             float h=hidden?21:13;
+            if(card.width>0)
+                card=Rect.MinMaxRect(card.xMin-10,card.yMin-10,card.xMax+10,card.yMax+10);
             for(int trial=0;trial<8;trial++)
             {
                 int i=(trial+beaconSide)%8;
                 float run=(i<4?106:185)*(i%2==0?1:-1);
                 float rise=(i%4<2?-1:1)*39;
                 var box=new Rect(Mathf.Round(p.x+run)-48,Mathf.Round(p.y+rise)-h,96,2*h);
-                if(!Fits(box,Count,trial==0?1:5,-1)) continue;
+                if(card.width>0 && card.Overlaps(box) || !Fits(box,Count,trial==0?1:5,-1)) continue;
                 beaconSide=i;
                 return box;
             }
             float dx=p.x>=Area.center.x?-1:1;
-            return new Rect(Mathf.Clamp(p.x+88*dx-48,Area.x+1,Area.xMax-97),
+            var tag=new Rect(Mathf.Clamp(p.x+88*dx-48,Area.x+1,Area.xMax-97),
                 Mathf.Clamp(p.y-39-h,Area.y+1,Area.yMax-2*h-1),96,2*h);
+            if(card.width==0 || !card.Overlaps(tag)) return tag;
+
+            // At high zoom the globe fills the view. Keep the label on the
+            // map and choose the free edge of the card nearest the ship.
+            float best=float.PositiveInfinity;
+            void TryEdge(float x,float y)
+            {
+                var box=new Rect(x,y,96,2*h);
+                if(!Area.Contains(box.min) || !Area.Contains(box.max)) return;
+                float distance=(box.center-p).sqrMagnitude;
+                if(distance>=best) return;
+                best=distance;
+                tag=box;
+            }
+            var origin=tag.position;
+            TryEdge(origin.x,card.yMin-tag.height);
+            TryEdge(origin.x,card.yMax);
+            TryEdge(card.xMin-tag.width,origin.y);
+            TryEdge(card.xMax,origin.y);
+            return tag;
         }
 
         // A hollow contact marks the far side. When another globe is being
@@ -645,7 +667,7 @@ namespace Heliopause
                 marker=Area.center+delta/edge;
                 hidden=false;
             }
-            var tag=ShipLabel(marker,hidden);
+            var tag=ShipLabel(marker,hidden,game.Map.VisibleSpotCard);
             var end=tag.center+Vector2.right*(tag.center.x>marker.x?-48:48);
             marker-=Area.position;
             end-=Area.position;

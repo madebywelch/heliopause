@@ -1,6 +1,6 @@
 #!/bin/bash
-# run.sh OUT [builder|hose|monocular|scanner|foam|canister|lamp|air|kit|box|refill|claw+Dig|claw+Scan|claw+Build|claw+Look ...|ground|upgrade|ceramic]: draws the tools without Unity, in seconds.
-# claw+Dig takes more words: +basic or +finned, +open without its front, +hose, +eye as its owner sees it.
+# run.sh OUT [builder|hose|monocular|scanner|foam|canister|lamp|air|kit|box|refill|claw|ground|upgrade|ceramic]: draws the tools without Unity, in seconds.
+# claw takes more words: +finned for the upgrade, +open without its front, +hose, +eye as its owner sees it.
 set -e
 cd "$(dirname "$0")"
 S=${DOTNET_ROOT:-}

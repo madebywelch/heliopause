@@ -151,6 +151,13 @@ namespace Heliopause
         public static void Start(Expedition game,uint sessionSeed,bool poor=false)
         {
             if(!Solo(game)) return;
+            if(!PrepareStart(game)) { game.StartFailed(); return; }
+            StartPrepared(game,sessionSeed,poor);
+        }
+
+        internal static void StartPrepared(Expedition game,uint sessionSeed,bool poor)
+        {
+            if(!Solo(game)) return;
             BinarySystem.GravityRevision=BinarySystem.DefaultGravity;
             Strata.StandingSchist=ReliefMap.Revision is 2 or 3;
             Strata.BaySchist=poor && ReliefMap.Revision is 2 or 3;
@@ -167,7 +174,6 @@ namespace Heliopause
             game.Drill.Open(LandingSite.Current);
             game.Cutter.RestoreTripod(default);
             if(game.TestFlight || (store??=Open())==null) { game.Equip(poor); game.BeginQuests(null); return; }
-            if(!store.NewerVersion) Keep();
             owner=game;
             seed=sessionSeed;
             parked=Array.Empty<ShipRecord>();

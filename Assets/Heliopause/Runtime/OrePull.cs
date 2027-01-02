@@ -72,7 +72,8 @@ namespace Heliopause
             readonly Matrix4x4[] poses;
             Vector3 contact,from,goal,face;
             float leap, strength;
-            const float Travel=.39f;
+            // In metres, smaller than the opening of the nose.
+            const float Travel=.39f, Bite=.019f;
             readonly Light spot;
             readonly Transform eye;
             Vector3 start, normal;
@@ -187,8 +188,7 @@ namespace Heliopause
                 if(!ore.Active && age>=.48f && strength<=0) { Stop(); return; }
                 if(!running) root.SetActive(true);
                 running=true;
-                float catchPiece=Max(0,1-Abs(age-Travel)/.085f);
-                var lens=rig.Extract(SmoothStep(0,1,catchPiece));
+                var lens=rig.Beam();
                 var mouth=rig.Mouth.position;
                 points.Clear(); colours.Clear(); uv.Clear(); triangles.Clear();
                 bool wet=game.weather.Surroundings?.Here.Submerged>.5f;
@@ -229,7 +229,7 @@ namespace Heliopause
 
                 float t=Clamp01(age/Travel);
                 if(plain && t<.82f) piece.Straight(mouth,start+normal*.125f);
-                chips[0].enabled=t<1 && (plain || (t>=.82f?Clear(mouth,lens,radius):Route(piece,mouth,start,normal)));
+                chips[0].enabled=t<1 && (plain || (t>=.82f?Clear(mouth,lens,Bite):Route(piece,mouth,start,normal)));
                 if(chips[0].enabled)
                 {
                     float spin=seed*71;
@@ -238,7 +238,8 @@ namespace Heliopause
                     float u=Clamp01(t/.82f);
                     float swallow=InverseLerp(.82f,1,t);
                     part.position=t>=.82f?Vector3.Lerp(mouth,lens,swallow):piece.Return(u);
-                    part.localScale=Vector3.one*(radius*(1-SmoothStep(0,1,swallow)));
+                    // The beam grinds it down on the way, until it fits the opening.
+                    part.localScale=Vector3.one*(Lerp(radius,Bite,SmoothStep(0,1,InverseLerp(.35f,1,u)))*(1-SmoothStep(0,1,swallow)));
                 }
                 for(int i=1;i<=GritCount;i++)
                 {

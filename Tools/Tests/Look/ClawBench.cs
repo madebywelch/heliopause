@@ -9,6 +9,7 @@ namespace Heliopause
         {
             var rig=TakeClaw(parent);
             rig.Rest(mode);
+            rig.Glow(0);
             rig.Fill(game.Cutter.Level);
             Letters();
             var panel=new Panel(rig.Screen,game.avionics.Typeface,ink);

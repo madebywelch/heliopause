@@ -235,6 +235,18 @@ namespace Heliopause
                     level=Max(Lerp(Min(level,.93f),.15f,mind.used),close?.8f:0);
                 }
                 else if(level>.2f) mind.used=Max(0,mind.used-dt/4);
+                // A quiet visit earns trust, but until then a visible walker
+                // still needs room. Keep the slow walk's sight range even after
+                // the sound of the boots has faded. Crouching still conceals a
+                // stranger until noticed, and cover still breaks the sightline.
+                if(WildHart(in a) && cues[c].Kind==FaunaCueKind.Person && eye>.1f &&
+                    (!bearers[c].low || level>=Stare || mind.known>0))
+                {
+                    var temper=FaunaTemper.Of(p.Species);
+                    float reach=.6f*temper.Look*(mind.known>0?Max(.9f,eye):eye);
+                    if(near<reach*reach)
+                        level=Max(level,near<temper.Leave*temper.Leave?.8f:.5f);
+                }
                 if(level<=strongest) continue;
                 (strongest,sight,about)=(level,eye,c);
             }

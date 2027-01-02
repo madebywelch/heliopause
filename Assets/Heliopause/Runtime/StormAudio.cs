@@ -25,7 +25,7 @@ namespace Heliopause
         // in ShipAcoustics, are held back by this much.
         internal const float Bed=.62f;
 
-        // Wind is a storm or it is not heard. A day's breeze and a windy summit are silent.
+        // Away from exposed peaks only a storm carries steady wind.
         internal static float Blow(float speed) => Mathf.Pow(Rise(17,28,speed),1.2f);
         // Air torn past an open door in flight, or past someone falling.
         static float Rush(float speed) => Mathf.Pow(Rise(12,50,speed),.8f);
@@ -52,6 +52,7 @@ namespace Heliopause
         internal float OnFoot {get; private set;}
         float dangerLevel;
         float downpour, rumble, visor;
+        float summit, daylight;
         internal float ThunderGain => 1-rumble;
         internal float HeelGain => Mathf.Lerp(1,.15f,OnFoot)*ThunderGain;
         float WeatherGain => 1-.8f*dangerLevel;
@@ -78,6 +79,17 @@ namespace Heliopause
             swift=Hearing.InsideSwift(game);
             bool exposed=game.Seat==Expedition.Station.Walking && !game.Exterior && game.Outside &&
                 !game.InOrbit && !Home.Indoors && air.Density>0 && game.Settings.weather>0;
+            // Follow the same twilight as Weather.LightSky. Only the steady summit
+            // wash loses 10 dB at night. Storms and moving air keep their own level.
+            float peak=0;
+            if(exposed && game.weather.Surroundings is Soundscape landscape)
+            {
+                ref readonly var ground=ref landscape.Here;
+                peak=ground.Bare*ground.Land*(1-ground.Submerged)*(1-ground.Cover)*Sky*(1-Cave);
+                if(peak>0)
+                    daylight=Mathf.SmoothStep(0,1,Rise(-.18f,.13f,SolarSystem.Observe(game).Direction.y));
+            }
+            summit=Mathf.MoveTowards(summit,peak,dt/.8f);
             float storm=exposed ? Rise(.2f,.45f,air.Storm)*Sky : 0;
             OnFoot=Mathf.MoveTowards(OnFoot,storm,dt/.8f);
             dangerLevel=Mathf.MoveTowards(dangerLevel,OnFoot*danger,dt/(OnFoot*danger>dangerLevel ? .2f : 2));
@@ -220,7 +232,7 @@ namespace Heliopause
         {
             if(!running) return;
             running = false;
-            level = cooldown = cloud = 0;
+            level = cooldown = cloud = summit = 0;
             Wind.volume = Rain.volume = Gust.volume = 0;
             roof = nextDrop = hull = covered = 0;
             patter.Stop();
@@ -270,6 +282,10 @@ namespace Heliopause
             hull=Mathf.MoveTowards(hull,swift ? .04f : 0,dt*.45f);
             float windPath=Mathf.Max(Exposure,hull);
             float heardWind=Mathf.Max(windPath*steady,Exposure*rush);
+            // Reuse the wind voice. Rain and blowing grains still take its place.
+            float peak=Exposure*summit*Rise(3,12,Settled*Lee)*(1-Drift)*(1-downpour)*Mathf.Lerp(.158f,.5f,daylight);
+            float peakShare=peak>0 ? Rise(0,peak,peak-heardWind) : 0;
+            heardWind=Mathf.Max(heardWind,peak);
             Level(Wind,bed*(.55f*heardWind+.24f*hum)*WeatherGain);
             Wind.panStereo = Mathf.Lerp(pan*.52f,HolePan,Hole);
             Wind.pitch = Mathf.Lerp(.84f+.27f*blow,.64f,Hole);
@@ -314,6 +330,12 @@ namespace Heliopause
             cloud=Mathf.Lerp(cloud,Immersion(air),1-Mathf.Exp(-7*dt));
             windFilter.cutoffFrequency = rainFilter.cutoffFrequency = gustFilter.cutoffFrequency =
                 Mathf.Lerp(cutoff,Mathf.Min(650,cutoff*.6f),cloud);
+            if(peakShare>0)
+            {
+                float open=windFilter.cutoffFrequency;
+                float top=Mathf.Lerp(480,5500,daylight);
+                windFilter.cutoffFrequency=Mathf.Lerp(open,Mathf.Min(open,top),peakShare);
+            }
             if(Hole>0) windFilter.cutoffFrequency=Mathf.Min(windFilter.cutoffFrequency,520);
             Thunderstorm(air,listenerRight,gain*WeatherGain,dt);
         }

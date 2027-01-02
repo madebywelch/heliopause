@@ -447,6 +447,15 @@ namespace Heliopause
         }
 
         // Half width, height and half depth of what a fitting keeps clear.
+        internal const float LockerHeight=1;
+        internal static Vector3 FittingScale(HomeKind kind) =>
+            kind==HomeKind.Locker?new Vector3(1,LockerHeight/1.864f,1):Vector3.one;
+
+        internal static bool Stacked(in HomeFitting upper,in HomeFitting lower) =>
+            upper.Kind==HomeKind.Locker && lower.Kind==HomeKind.Locker && upper.Id!=lower.Id &&
+            upper.X==lower.X && upper.Z==lower.Z && upper.Yaw==lower.Yaw &&
+            upper.Y-lower.Y==Mathf.RoundToInt(LockerHeight/HomeFitting.Step);
+
         internal static Vector3 Bulk(in HomeFitting f)
         {
             if(f.Kind!=HomeKind.Pad) return Bulk(f.Kind);
@@ -457,7 +466,7 @@ namespace Heliopause
         internal static Vector3 Bulk(HomeKind kind) => kind switch
         {
             HomeKind.Greenhouse=>new(1.5f,3.25f,3), HomeKind.SandBed=>new(1.44f,1.9f,1.44f), HomeKind.PeatBed=>new(1.44f,.98f,1.44f),
-            HomeKind.Compost=>new(.43f,.78f,.37f), HomeKind.Locker=>new(.45f,1.9f,.28f), HomeKind.AirUnit=>new(.36f,1.12f,.29f),
+            HomeKind.Compost=>new(.43f,.78f,.37f), HomeKind.Locker=>new(.45f,LockerHeight,.28f), HomeKind.AirUnit=>new(.36f,1.12f,.29f),
             HomeKind.Thermometer=>new(.155f,.18f,.03f), HomeKind.Heater or HomeKind.Cooler=>new(.425f,.62f,.115f), HomeKind.Panel=>new(.2f,.3f,.06f), HomeKind.Lamp=>new(.17f,.12f,.08f),
             HomeKind.SolarArray=>new(HomeArray.Clearance,8.3f,HomeArray.Clearance),
             HomeKind.Solar=>new(1.28f,2.3f,1.28f), HomeKind.Turbine=>new(.95f,5.7f,.95f), HomeKind.Battery=>new(.45f,1.05f,.27f),

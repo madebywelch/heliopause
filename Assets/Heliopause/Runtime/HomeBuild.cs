@@ -674,6 +674,18 @@ namespace Heliopause
         {
             if(!hit || solid.distance>Reach) return;
             bool ground=GroundBed.Terrain(solid.collider);
+            // Aiming anywhere on a locker seats the next one squarely on its lid.
+            if(Kind==HomeKind.Locker && Field.Struck(solid,out var view,out _,out var id) &&
+                view.Site.Fittings.TryGetValue(id,out var lower) && lower.Kind==HomeKind.Locker)
+            {
+                if(moveSite!=null && (view.Site!=moveSite || id==moveFitting)) return;
+                site=view.Site;
+                spot=new HomeFitting { Kind=Kind, Mount=HomeMount.Floor, Id=moveSite!=null?moveFitting:(ushort)0 };
+                spot.Set(lower.Position+Vector3.up*HomeShape.LockerHeight,lower.Yaw*HomeFitting.Turn);
+                key=0;
+                set=true;
+                return;
+            }
             var home=FittingSite(solid,ground);
             Vector3 p=default, n=default;
             var facing=Quaternion.identity;
@@ -1010,7 +1022,7 @@ namespace Heliopause
             }
             if(HomeShape.Fitted(Kind))
             {
-                var pose=frame*Matrix4x4.TRS(spot.Position,HomeField.Turn(spot),Vector3.one*1.002f);
+                var pose=frame*Matrix4x4.TRS(spot.Position,HomeField.Turn(spot),HomeShape.FittingScale(Kind)*1.002f);
                 if(Kind==HomeKind.Greenhouse)
                 {
                     var deck=frame*site.DrayPose(spot);

@@ -287,7 +287,6 @@ namespace Heliopause
             spout=Child(items[(int)Tool.Foam],"Nozzle");
             spout.localPosition=new(0,.184f,.176f);
             stains=Stain(items[(int)Tool.Foam]);
-            // Build the moving nose and its audio with the rest of the belt.
             nose=new ClawMotion(TakeClaw(mount),ClawMode.Dig);
             items[(int)Tool.Grip]=nose.Rig.Root;
             nose.Rig.Root.gameObject.SetActive(false);
@@ -295,7 +294,7 @@ namespace Heliopause
         }
 
         // A remote instrument shares the casting but no local scanner readings.
-        internal ClawMotion Remote(GripMode mode,Transform grip) => new(TakeClaw(grip,SystemInfo.supportsInstancing),(ClawMode)mode);
+        internal ClawMotion Remote(GripMode mode,Transform grip) => new(TakeClaw(grip),(ClawMode)mode);
 
         // The pump mesh starts at its feet. Both gloves meet the lifting bar.
         static void FitPump(Transform root)
@@ -355,11 +354,11 @@ namespace Heliopause
         const int PortraitWidth=768,PortraitHeight=576;
 
         internal Texture2D Portrait(ItemStack stack) => stack.Fitting!=HomeKind.None?Sketch(stack.Fitting):
-            stack.Item==Tool.Grip?ClawPortrait((ClawMode)stack.Mode,stack.Fit):Portrait(stack.Item);
+            stack.Item==Tool.Grip?ClawPortrait(stack.Fit):Portrait(stack.Item);
 
         public Texture2D Portrait(Tool tool)
         {
-            if(tool==Tool.Grip) return ClawPortrait(ClawMode.Dig,ClawFit.Basic);
+            if(tool==Tool.Grip) return ClawPortrait(ClawFit.Basic);
             int id=(int)tool;
             if(tool==Tool.None || portraits[id]) return portraits[id];
             // A quick opening can ask for a whole page before Tick has caught up.
@@ -676,8 +675,6 @@ namespace Heliopause
 
         public void Tick(float dt)
         {
-            // Crew.Present has settled the grips and the ore catches for this frame.
-            claw?.DrawRemote();
             PrepareRecipes();
             // Hand over one finished drawing a frame, normally behind the title.
             for(int i=1;i<drawings.Length;i++)
@@ -770,7 +767,7 @@ namespace Heliopause
             {
                 if(Visible) items[(int)Current].gameObject.SetActive(false);
                 Current=desired;
-                if(Current==Tool.Grip) nose.Equip((ClawMode)kit.Mode);
+                if(Current==Tool.Grip) nose.Rig.Rest((ClawMode)kit.Mode);
                 Reading=null;
                 lift=BeltDraw(Current)?1:0;
                 hauling=laden;
@@ -847,6 +844,13 @@ namespace Heliopause
             float side=Min(Lerp(detector?.253f:.277f,.246f,view),.52f/cam.aspect);
             float depth=detector?Lerp(.407f,.385f,view):.385f;
             float drop=detector?Lerp(.43f,.316f,view):.316f;
+            // Hold spare air farther out and below the ship marker, with room for the glove.
+            if(Current==Tool.Cartridge)
+            {
+                side=Min(side,.211f);
+                depth=.49f;
+                drop=.41f;
+            }
             // Looking at the ground brings a fixed grip back into the shoulder.
             // Reach past the chest and tip the display back towards the wearer.
             // The parts wheel moves the hand to the side as the view tips down.
@@ -859,6 +863,7 @@ namespace Heliopause
                 depth*half*(-drop+.011f*(breath-.5f)-lower+(Current==Tool.Builder?1.35f:0)*aside)+.09f*down,depth);
             var turn=Quaternion.LookRotation(center,Vector3.up)*
                 Quaternion.Euler(-5-22*down,(detector?-4:-23)-24*down,1.1f*(breath-.5f)-16*(1-raised));
+            if(Current==Tool.Cartridge) turn*=Quaternion.Euler(0,0,23);
             if(Current==Tool.Foam)
             {
                 // It points ahead, and the valve shakes the whole arm.

@@ -33,6 +33,10 @@ namespace Heliopause
             Verify(!Accept(uint.MaxValue,20,0) && !Accept(0,float.NaN,0) && !Accept(0,20,8) &&
                 !Accept(0,20,0,-1) && !Accept(0,20,0,1) && revision==replica.Revision(Other),
                 "invalid system snapshots leave ship state unchanged");
+            // A fresh Swift starts in night mode. A restored ship can start bright.
+            bool cabin=replica.IsOn(host,"Cabin",false);
+            bool parked=replica.IsOn(guest,"Cabin",false);
+            bool CabinMatches(bool on) => game.systems.IsOn("Cabin")==on && replica.IsOn(host,"Cabin",!on)==on;
             yield return Sync("switches-ready");
             if(IsHost)
             {
@@ -40,10 +44,10 @@ namespace Heliopause
                 game.systems.Toggle("Heater");
                 Breaker();
             }
-            yield return Wait("passenger sees dimmed cabin, heater and isolated drive",()=>
-                !game.systems.IsOn("Cabin") && !game.systems.IsOn("Heater") && game.Bay.Isolated &&
-                !replica.IsOn(host,"Cabin",true) && !replica.IsOn(host,"Heater",true));
-            Verify(replica.IsOn(guest,"Cabin",false) && replica.IsOn(guest,"Heater",false),
+            yield return Wait("passenger sees cabin lights change, heater off and drive isolated",()=>
+                CabinMatches(!cabin) && !game.systems.IsOn("Heater") && game.Bay.Isolated &&
+                !replica.IsOn(host,"Heater",true));
+            Verify(replica.IsOn(guest,"Cabin",!parked)==parked && replica.IsOn(guest,"Heater",false),
                 "parked ship keeps independent cabin switches");
             yield return Sync("isolated");
             if(IsHost)
@@ -53,8 +57,8 @@ namespace Heliopause
                 game.systems.Toggle("Heater");
                 game.systems.Toggle("Cabin");
             }
-            yield return Wait("owner restores circuits",()=>game.systems.IsOn("Cabin") &&
-                game.systems.IsOn("Heater") && !game.Bay.Isolated);
+            yield return Wait("owner restores circuits",()=>CabinMatches(cabin) &&
+                game.systems.IsOn("Heater") && replica.IsOn(host,"Heater",false) && !game.Bay.Isolated);
             // The galley drawer is a cutter's.
             if(game.ObservedHull!=ShipType.Kestrel) { yield return Sync("circuits-restored"); yield break; }
             var aisle=game.transform.position;
