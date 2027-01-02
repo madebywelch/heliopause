@@ -63,29 +63,40 @@ namespace Heliopause
 
         internal sealed class World
         {
-            internal readonly List<GroundChange> log=new();
-            internal readonly HashSet<(int east,int north)> collected=new();
-            internal readonly HashSet<(int x,int z)> pickedTiles=new();
-            internal readonly List<GroundOp> ops=new();
+            internal readonly History<GroundChange> log;
+            internal readonly Squares collected,pickedTiles,index,open;
+            internal readonly History<GroundOp> ops;
+            internal readonly History<float> born;
+            internal readonly Regions regions;
+            internal readonly Past past;            // Null where the journal pages everything
+            internal World(GroundJournal journal=null)
+            {
+                if(journal==null) past=new();
+                log=new(journal,past,past==null?null:past.Change);
+                ops=new(journal,past,past==null?null:past.Op,past==null?null:(id,op) => past.Put(id,op));
+                born=new(journal,past,_ => float.NegativeInfinity);
+                if(journal!=null) regions=new(journal);
+                collected=new(regions,1);
+                pickedTiles=new(regions,2);
+                index=new(regions,3);
+                open=new(regions,4);
+            }
             // What hands are working on right now, at the end of the list and in
             // no log. Everybody else hears of it when it is done.
             internal readonly List<GroundChange> live=new();
-            internal readonly List<float> born=new();
             internal readonly Dictionary<int3,Block> blocks=new();
             internal readonly Dictionary<(int x,int z),List<(int y,Block block)>> columns=new();
             internal readonly HashSet<int3> crowded=new();
-            // Chunk columns from which some stroke can be seen.
-            internal readonly HashSet<(int x,int z)> index=new();
             internal readonly Dictionary<(int x,int z),List<int>> heaps=new();
             internal readonly Dictionary<(int x,int z),GroundNode> nodes=new();
             // What hulls have done to the land, a metre lattice for each chunk
             // column. Null where nothing struck.
             internal readonly Dictionary<(int x,int z),float[]> craters=new();
             internal readonly Dictionary<(int x,int z),Plot> plots=new();
-            internal readonly HashSet<(int x,int z)> open=new();
             internal readonly HashSet<int3> chunks=new();
             internal readonly HashSet<(double,double)> mouths=new();
             internal readonly List<LavaTubes.Cave> tubes=new();
+            internal (LavaTubes.Cave cave,int strokes) clear; // Strokes already checked for cave visibility
             internal LavaTubes.Cave next;           // The one whose lattice is being looked at, and how much of it
             internal int seen;
             internal readonly HashSet<int3> dirty=new();
@@ -111,11 +122,30 @@ namespace Heliopause
         internal static World For(int world) => worlds.Count>0 && worlds.TryGetValue((world,Seed(world)),out var w)?w:null;
         static World Make(int planet)
         {
-            if(!worlds.TryGetValue((planet,Seed(planet)),out var world)) worlds.Add((planet,Seed(planet)),world=new World());
+            if(!worlds.TryGetValue((planet,Seed(planet)),out var world)) worlds.Add((planet,Seed(planet)),world=new World(GroundLog.Order.File));
             return world;
         }
         public static int Count => Current?.log.Count??0;
         internal static IReadOnlyList<GroundChange> Log(int world) => For(world)?.log;
+
+        internal static string ResidentHistory()
+        {
+            int log=0,ops=0,born=0,news=0,links=0,slots=0,blocks=0,plots=0;
+            long past=0;
+            foreach(var world in worlds.Values)
+            {
+                log+=world.log.Resident;
+                ops+=world.ops.Resident;
+                born+=world.born.Resident;
+                news+=world.news.Count;
+                links+=world.regions?.Resident??0;
+                slots+=world.slot.Length+world.turn.Length;
+                past+=world.past?.Bytes??0;
+                blocks+=world.blocks.Count;
+                plots+=world.plots.Count;
+            }
+            return $"log={log} ops={ops} born={born} news={news} links={links} slot/turn={slots} blocks={blocks} plots={plots} past bytes={past}";
+        }
 
         static int Cell(double v,int size) => (int)Math.Floor(v/size);
 
@@ -230,8 +260,9 @@ namespace Heliopause
             op.live=live;
             if(live) world.live.Add(change); else world.log.Add(change);
             world.ops.Add(op);
-            world.born.Add(settled || op.side<=0?float.NegativeInfinity:Time.time);
-            foreach(var key in Blocks(op)) Enter(world,id,key);
+            world.born.Add(world.regions!=null || settled || op.side<=0?float.NegativeInfinity:Time.time);
+            if(world.regions!=null) world.regions.Index(id,op);
+            else foreach(var key in Blocks(op)) Enter(world,id,key);
             op.Reach(out var low,out var high);
             float reach=math.max(math.cmax(math.abs(low.xz)),math.cmax(math.abs(high.xz)));
             int x0=Cell(op.x-reach-Sight,Chunk), x1=Cell(op.x+reach+Sight,Chunk);
@@ -242,11 +273,11 @@ namespace Heliopause
                 world.index.Add((i,j));
                 Refresh(world,i,j);
             }
-            if(op.kind==GroundKind.Fill && !live) Remember(world,id,op);
+            if(world.regions==null && op.kind==GroundKind.Fill && !live) Remember(world,id,op);
             var woken=new HashSet<int3>();
             Uncover(planet,world,op,woken);
             if(!float.IsNegativeInfinity(world.born[id])) world.sliding.Add((id,woken));
-            if(!live) world.news.Add((op.x,op.z,reach,false,false));
+            if(!live && world.regions==null) world.news.Add((op.x,op.z,reach,false,false));
         }
 
         // A hull has moved the land that pits, tunnels and heaps were cut from.
@@ -277,7 +308,7 @@ namespace Heliopause
                     if(Beside((key.x+.5)*Chunk,(key.z+.5)*Chunk,Chunk)) (stale??=new()).Add(key);
                 if(stale!=null) foreach(var key in stale) world.craters.Remove(key);
                 var near=new List<int>();
-                for(int id=0;id<world.ops.Count && !step;id++)
+                if(!step) foreach(int id in Around(planet,world,x,z,reach+Longest))
                 {
                     var op=world.ops[id];
                     op.Reach(out var low,out var high);
@@ -316,7 +347,11 @@ namespace Heliopause
                     op.side=math.max(op.side,old.side);
                 }
                 world.ops[id]=op;
-                foreach(var key in Blocks(op)) renew.Add(key);
+                if(world.regions!=null)
+                {
+                    if(op.side>old.side) world.regions.Index(id,op);
+                }
+                else foreach(var key in Blocks(op)) renew.Add(key);
             }
             foreach(var key in renew)
             {
@@ -329,11 +364,13 @@ namespace Heliopause
             }
             int3 least=int.MaxValue, most=int.MinValue;
             foreach(var key in renew) (least,most)=(math.min(least,key),math.max(most,key));
-            for(int id=0;id<world.ops.Count;id++)
+            const int size=GroundField.Block;
+            var wide=most-least+3;
+            if(renew.Count>0) foreach(int id in Around(planet,world,(least.x+most.x+1)*.5*size,(least.z+most.z+1)*.5*size,
+                math.max(wide.x,wide.z)*.5*size+Longest))
             {
                 var op=world.ops[id];
                 op.Reach(out var low,out var high);
-                const int size=GroundField.Block;
                 if(op.x+high.x<(least.x-1.0)*size || op.x+low.x>(most.x+2.0)*size || op.z+high.z<(least.z-1.0)*size ||
                     op.z+low.z>(most.z+2.0)*size) continue;
                 foreach(var key in Blocks(op)) if(renew.Contains(key)) Enter(world,id,key);
@@ -394,14 +431,19 @@ namespace Heliopause
             for(int j=Cell(op.z+op.low.z,Chunk);j<=Cell(op.z+op.high.z,Chunk);j++)
             {
                 if(!world.heaps.TryGetValue((i,j),out var ids)) world.heaps.Add((i,j),ids=new List<int>());
-                for(int n=ids.Count-1;n>=0;n--)
-                {
-                    var old=world.ops[ids[n]];
-                    var shift=new float3((float)(old.x-op.x),old.y-op.y,(float)(old.z-op.z));
-                    if(math.all(shift+old.low>=op.low) && math.all(shift+old.high<=op.high)) ids.RemoveAt(n);
-                }
-                ids.Add(id);
+                Remember(world,id,op,ids);
             }
+        }
+
+        static void Remember(World world,int id,in GroundOp op,List<int> ids)
+        {
+            for(int n=ids.Count-1;n>=0;n--)
+            {
+                var old=world.ops[ids[n]];
+                var shift=new float3((float)(old.x-op.x),old.y-op.y,(float)(old.z-op.z));
+                if(math.all(shift+old.low>=op.low) && math.all(shift+old.high<=op.high)) ids.RemoveAt(n);
+            }
+            ids.Add(id);
         }
 
         // The middle of the heap that a pour lands on, or the place itself.
@@ -409,7 +451,7 @@ namespace Heliopause
         {
             var world=For(planet);
             if(world==null || math.lengthsq(pour.Run)>0 ||
-                !world.heaps.TryGetValue((Cell(pour.X,Chunk),Cell(pour.Z,Chunk)),out var ids)) return (pour.X,pour.Z);
+                !Heaps(world,Cell(pour.X,Chunk),Cell(pour.Z,Chunk),out var ids)) return (pour.X,pour.Z);
             for(int n=ids.Count-1;n>=0;n--)
             {
                 var heap=world.ops[ids[n]];
@@ -424,17 +466,24 @@ namespace Heliopause
 
         static GroundOp Shape(int planet,World world,in GroundChange change,int id,bool live=false,bool snapshot=false)
         {
-            var op=new GroundOp { x=change.X, y=change.Y, z=change.Z, run=change.Run, radius=change.Radius,
-                kind=change.Kind, filter=change.Filter, sand=change.Slides, level=change.Level, settle=1, fine=change.Fine, form=change.Form, crest=change.Crest, wall=change.Plane };
-            if(change.Kind==GroundKind.Fill && change.Added!=Matter.Spoil)
+            var op=Form(change);
+            if(op.kind==GroundKind.Fill && change.Added!=Matter.Spoil)
             {
                 var tint=CrashPlume.CutTint(planet,change.X,change.Z,change.Added);
                 op.tint=(half4)new float4(tint.r,tint.g,tint.b,1);
             }
+            if(!snapshot && (op.fine ? op.sand && !live : op.kind==GroundKind.Dig)) Loosen(planet,world,ref op,op.radius+.35f,id);
+            return op;
+        }
+
+        // All of a shape that the stroke says by itself.
+        internal static GroundOp Form(in GroundChange change)
+        {
+            var op=new GroundOp { x=change.X, y=change.Y, z=change.Z, run=change.Run, radius=change.Radius,
+                kind=change.Kind, filter=change.Filter, sand=change.Slides, level=change.Level, settle=1, fine=change.Fine, form=change.Form, crest=change.Crest, wall=change.Plane };
             if(op.fine)
             {
                 Bounds(ref op);
-                if(change.Slides && !live && !snapshot) Loosen(planet,world,ref op,op.radius+.35f,id);
                 return op;
             }
             if(op.kind==GroundKind.Fill)
@@ -448,7 +497,6 @@ namespace Heliopause
             float pad=op.radius+.35f;
             op.low=math.min(0,op.run)-pad;
             op.high=math.max(0,op.run)+pad;
-            if(!snapshot) Loosen(planet,world,ref op,pad,id);
             return op;
         }
 
@@ -486,7 +534,7 @@ namespace Heliopause
             for(int i=Cell(op.x+math.min(0,op.run.x)-widest,Chunk);i<=Cell(op.x+math.max(0,op.run.x)+widest,Chunk);i++)
             for(int j=Cell(op.z+math.min(0,op.run.z)-widest,Chunk);j<=Cell(op.z+math.max(0,op.run.z)+widest,Chunk);j++)
             {
-                if(!world.heaps.TryGetValue((i,j),out var ids)) continue;
+                if(!Heaps(world,i,j,out var ids)) continue;
                 foreach(int n in ids)
                 {
                     if(n>=id) continue;
@@ -542,6 +590,7 @@ namespace Heliopause
 
         static void Wake(World world,HashSet<int3> woken,double x0,float y0,double z0,double x1,float y1,double z1)
         {
+            if(world.regions!=null) return;
             const float rim=.5f;
             for(int i=Cell(x0-rim,Chunk);i<=Cell(x1+rim,Chunk);i++)
             for(int k=Cell(z0-rim,Chunk);k<=Cell(z1+rim,Chunk);k++)
@@ -610,6 +659,7 @@ namespace Heliopause
         // survey. Around it the last one still holds.
         static void Doubt(World world,int i,int j,double x0,double x1,double z0,double z1)
         {
+            if(world.regions!=null) return;
             if(!world.survey.TryGetValue((i,j),out var bits))
             {
                 world.survey.Add((i,j),bits=new uint[64]);
@@ -755,7 +805,21 @@ namespace Heliopause
             for(int a=0;a<side;a++) plot.field.nodes[b*side+a]=Node(planet,world,plot.field.x+a,plot.field.z+b);
             plot.field.pit=Pit(planet,i,j);
             plot.field.tube=LavaTubes.Around(planet,(i+.5)*Chunk,(j+.5)*Chunk,Chunk/2+Sight+2);
-            Gather(world,ref plot.field);
+            if(world.regions==null) Gather(world,ref plot.field);
+            else
+            {
+                ReadBlocks(world,plot.field.x*Spacing/GroundField.Block,plot.field.z*Spacing/GroundField.Block,
+                    (side-1)*Spacing/GroundField.Block);
+                Gather(world,ref plot.field);
+                world.blocks.Clear();
+                world.columns.Clear();
+                world.crowded.Clear();
+                if(world.plots.Count>=8)
+                {
+                    foreach(var cached in world.plots.Values) Retired.Add(cached);
+                    world.plots.Clear();
+                }
+            }
             Seams(planet,ref plot.field);
             Scars(planet,world,plot.field.x*Spacing,plot.field.z*Spacing,(side-1)*Spacing+1,Allocator.Persistent,ref plot.field);
             world.plots.Add((i,j),plot);
@@ -765,12 +829,18 @@ namespace Heliopause
         // Copy the lists of all blocks around a chunk column into arrays that
         // compiled jobs can read.
         [NoAutoStaticsCleanup] static readonly List<int> used=new();
+        [NoAutoStaticsCleanup] static readonly Dictionary<int,int> places=new();
         static void Gather(World world,ref GroundField field)
         {
             const int size=GroundField.Block, cells=GroundField.Cells;
             int wide=(field.side-1)*Spacing/size;
             int bottom=int.MaxValue, top=int.MinValue, total=0, open=0;
-            used.Clear();
+            // Two numbers for every stroke ever made are only worth it while
+            // all strokes are recent.
+            Dictionary<int,int> local=null;
+            if(world.regions!=null || world.past.Count>0) (local=places).Clear();
+            var ids=used;
+            ids.Clear();
             for(int k=0;k<wide;k++)
             for(int i=0;i<wide;i++)
             {
@@ -790,7 +860,7 @@ namespace Heliopause
             for(int i=0;i<field.blocks.Length;i++) field.blocks[i]=new int3(0,0,-1);
             field.ids=new NativeArray<int>(total,Allocator.Persistent,NativeArrayOptions.UninitializedMemory);
             field.voids=new NativeArray<int>(open*cells,Allocator.Persistent,NativeArrayOptions.UninitializedMemory);
-            if(world.slot.Length<world.ops.Count)
+            if(local==null && world.slot.Length<world.ops.Count)
             {
                 Array.Resize(ref world.slot,world.ops.Capacity);
                 Array.Resize(ref world.turn,world.ops.Capacity);
@@ -804,8 +874,8 @@ namespace Heliopause
                 foreach(var (y,block) in column)
                 {
                     int start=id, birth=-1;
-                    foreach(int n in block.kept) field.ids[id++]=Slot(world,n);
-                    foreach(int n in block.fresh) field.ids[id++]=Slot(world,n);
+                    foreach(int n in block.kept) field.ids[id++]=Slot(n);
+                    foreach(int n in block.fresh) field.ids[id++]=Slot(n);
                     if(block.born!=null)
                     {
                         birth=hole;
@@ -821,25 +891,32 @@ namespace Heliopause
                     field.blocks[((y-bottom)*wide+k)*wide+i]=new int3(start,block.Load,birth);
                 }
             }
-            field.ops=new NativeArray<GroundOp>(used.Count,Allocator.Persistent,NativeArrayOptions.UninitializedMemory);
-            for(int n=0;n<used.Count;n++)
+            field.ops=new NativeArray<GroundOp>(ids.Count,Allocator.Persistent,NativeArrayOptions.UninitializedMemory);
+            for(int n=0;n<ids.Count;n++)
             {
-                var op=world.ops[used[n]];
+                var op=world.ops[ids[n]];
                 // Give a fresh bank two seconds to slide to its angle of rest.
-                op.settle=math.smoothstep(0,1,(Time.time-world.born[used[n]])/Slide);
+                op.settle=math.smoothstep(0,1,(Time.time-world.born[ids[n]])/Slide);
                 field.ops[n]=op;
             }
-        }
 
-        static int Slot(World world,int id)
-        {
-            if(world.turn[id]!=world.turns)
+            int Slot(int key)
             {
-                world.turn[id]=world.turns;
-                world.slot[id]=used.Count;
-                used.Add(id);
+                if(local!=null)
+                {
+                    if(local.TryGetValue(key,out int position)) return position;
+                    local.Add(key,ids.Count);
+                    ids.Add(key);
+                    return ids.Count-1;
+                }
+                if(world.turn[key]!=world.turns)
+                {
+                    world.turn[key]=world.turns;
+                    world.slot[key]=ids.Count;
+                    ids.Add(key);
+                }
+                return world.slot[key];
             }
-            return world.slot[id];
         }
 
         // The place in a block's list of the first stroke with this number or
@@ -1077,11 +1154,28 @@ namespace Heliopause
         internal static IEnumerable<GroundOp> Bores(double east,double north,float range) =>
             Bores(OceanWorld.World,east,north,range);
 
+        // No stroke touches ground further than this from its own place.
+        internal const float Longest=GroundChange.MaxRun+48;
+
+        // Strokes by their own place, in order. The raw stroke is at hand for
+        // all of them, while the shape of an old one has to be worked out.
+        internal static IEnumerable<int> Around(int planet,World world,double east,double north,double range)
+        {
+            double turn=2*Math.PI*RadiusOf(planet);
+            for(int id=0;id<world.ops.Count;id++)
+            {
+                double x, z;
+                if(id<world.log.Count) { var change=world.log[id]; (x,z)=(change.X,change.Z); }
+                else { var op=world.ops[id]; (x,z)=(op.x,op.z); }
+                if(Math.Abs(x-east)<range && Math.Abs(Math.IEEERemainder(z-north,turn))<range) yield return id;
+            }
+        }
+
         internal static IEnumerable<GroundOp> Bores(int planet,double east,double north,float range)
         {
             if(For(planet) is not World world) yield break;
-            foreach(var op in world.ops)
-                if(op.kind==GroundKind.Dig && Math.Abs(op.x-east)<range && Math.Abs(Math.IEEERemainder(op.z-north,2*Math.PI*RadiusOf(planet)))<range) yield return op;
+            foreach(int id in Around(planet,world,east,north,range))
+                if(world.ops[id] is { kind:GroundKind.Dig } op) yield return op;
         }
 
         internal static bool Open(int world,double east,double north) =>

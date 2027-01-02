@@ -174,6 +174,7 @@ namespace Heliopause
             var at=new Vector3(0,300.5f,0);
             var suit=new CrewSuit(game,1);
             var mine=new SuitGait{Phase=.5f};
+            var parcel=new Shipment();
             string[] names={"Spine","SuitHelmet","LeftArm pivot","RightArm pivot","LeftForearm pivot","RightForearm pivot","LeftGlove pivot","RightGlove pivot",
                 "LeftLeg pivot","RightLeg pivot","LeftShin pivot","RightShin pivot","LeftBoot pivot","RightBoot pivot"};
             var worst=new float[names.Length];
@@ -203,13 +204,23 @@ namespace Heliopause
                 }
                 SuitPose.Solve(mine,float2.zero,game.Feet.SuitRest,((Respiration)air.GetValue(suit)).Swell,bones,0);
                 if(!pivot && i<30) continue;
+                bool holding=i%4!=0;
+                if(holding)
+                {
+                    bool carrying=i%4==3;
+                    var grip=new SuitPose.Grip{Lift=1,Scoped=i%4==1,Hang=carrying?.22f:0};
+                    if(carrying) suit.Carry(parcel);
+                    else suit.Hold(Inventory.Tool.Grip,grip.Scoped,GripMode.Dig);
+                    SuitPose.Hold(mine,ref grip,bones,0);
+                }
+                else suit.Carry(null);
                 var root=GameObject.Find("Crew 1").transform.Find("Walking suit");
                 foreach(var t in root.GetComponentsInChildren<Transform>())
                 {
                     int k=Array.IndexOf(names,t.name);
                     if(k<0) continue;
                     var b=bones[k];
-                    var expected=at+facing*(Vector3)(math.rotate(b.Turn,SuitPose.Pivot(k))+b.Shift.xyz);
+                    var expected=at+facing*(Vector3)(holding && k==SuitPose.Glove+1?b.Shift.xyz:SuitPose.Point(b,k));
                     worst[k]=Mathf.Max(worst[k],(t.position-expected).magnitude);
                     if(k!=1) turned=Mathf.Max(turned,Quaternion.Angle(t.rotation,facing*(Quaternion)b.Turn));
                 }
@@ -465,6 +476,7 @@ namespace Heliopause
             internal Vector3 spot, feet;
             internal int kind; // walks, digs, climbs, sits
             internal CrewSuit suit;
+            internal CrewMount mount;
             internal Rungway way;
             internal GameObject ladder;
         }
@@ -509,7 +521,7 @@ namespace Heliopause
             }
             void Empty()
             {
-                foreach(var w in team) { w.suit?.Dispose(); if(w.ladder) UnityEngine.Object.Destroy(w.ladder); }
+                foreach(var w in team) { w.mount?.Dispose(); w.suit?.Dispose(); if(w.ladder) UnityEngine.Object.Destroy(w.ladder); }
                 team.Clear();
             }
             float clock=0;
@@ -531,7 +543,6 @@ namespace Heliopause
                         crowd.Walk(i,i,w.feet,Quaternion.LookRotation(way),dt>0?way*1.35f:Vector3.zero,5,false,true,true,true);
                         continue;
                     }
-                    w.suit??=new CrewSuit(game,i);
                     var facing=turn*Quaternion.Euler(0,i*77+30*Mathf.Sin(clock*.5f+i),0);
                     var tie=new CrewSuit.Tie{Ship=ShipType.Swift,Turn=Quaternion.identity};
                     if(w.kind==2)
@@ -543,11 +554,31 @@ namespace Heliopause
                         w.feet=w.spot+facing*w.way.Root(u);
                     }
                     else w.feet=w.spot;
-                    w.suit.Show(w.feet,facing,w.kind==1?20+14*Mathf.Sin(clock+i):0,Vector3.zero,w.kind==3,false,dt,default,w.kind==3,tie,true,1);
+                    float pitch=w.kind==1?20+14*Mathf.Sin(clock+i):0;
+                    if(crowd.Takes && w.kind==1 && Array.IndexOf(order,w)<0)
+                    {
+                        crowd.Walk(i,i,w.feet,facing,Vector3.zero,pitch,false,true,true,true,previous:w.suit);
+                        w.mount??=new CrewMount(game,i,Inventory.Tool.Grip,GripMode.Dig,previous:w.suit);
+                        w.suit?.Dispose();
+                        w.suit=null;
+                        w.mount.Prepare(crowd,dt,GripMode.Dig,ClawFit.Original,false,0,0);
+                        continue;
+                    }
+                    w.mount?.Dispose();
+                    w.mount=null;
+                    w.suit??=new CrewSuit(game,i);
+                    w.suit.Show(w.feet,facing,pitch,Vector3.zero,w.kind==3,false,dt,default,w.kind==3,tie,true,1);
                     w.suit.Hold(w.kind==1?Inventory.Tool.Grip:Inventory.Tool.None,false,GripMode.Dig);
                     w.suit.Give(crowd,Array.IndexOf(order,w)<0);
                     moved++;
                 }
+                crowd.Work(dt);
+                for(int i=0;i<team.Count;i++)
+                    if(team[i].mount is {} mount)
+                    {
+                        crowd.Mount(i,mount,null);
+                        mount.Give(crowd);
+                    }
                 crowd.Draw(game.eyes,dt);
             }
             IEnumerator Go(int n,float dt) { for(int i=0;i<n;i++) { Tell(dt); yield return frames(1); } }
@@ -596,13 +627,13 @@ namespace Heliopause
                     int slots=0, drawn=0;
                     foreach(var w in team)
                     {
-                        if(w.suit==null) continue;
-                        var root=w.suit.VisibleHelmet;
+                        if(w.suit==null && w.mount==null) continue;
+                        var root=w.mount?.Root??w.suit.VisibleHelmet;
                         while(root.parent) root=root.parent;
                         foreach(var part in root.GetComponentsInChildren<Renderer>())
                             if(part.enabled && !part.forceRenderingOff) { drawn++; slots+=part.sharedMaterials.Length; }
                     }
-                    Debug.Log($"LOOK busy {n} {(takes?"after":"before")} | {string.Join(" | ",names.Select((c,k)=>$"{c} {Middle(seen[k])}"))} | rigs posed {moved} | renderers of workers {drawn} with {slots} slots | crowd submits {crowd.Submitted} triangles {crowd.Triangles} levels {string.Join("/",Enumerable.Range(0,6).Select(l=>crowd.At(0,l)))}");
+                    Debug.Log($"LOOK busy {n} {(takes?"after":"before")} | {string.Join(" | ",names.Select((c,k)=>$"{c} {Middle(seen[k])}"))} | rigs posed {moved} | job grips {team.Count(w=>w.mount!=null)} | renderers of workers {drawn} with {slots} slots | crowd submits {crowd.Submitted} triangles {crowd.Triangles} levels {string.Join("/",Enumerable.Range(0,6).Select(l=>crowd.At(0,l)))}");
                     if(n==100) save($"busy-100-{(takes?"after":"before")}");
                 }
                 Empty();

@@ -5,7 +5,7 @@ export default {
   name: "Reedhart",
   keywords: ["six legs", "long neck", "striped deer"],
   since: "0008",
-  changed: "0527",
+  changed: "0537",
   related: ["vesper", "vesper-plants", "riftstalker", "frostback"],
   summary:
     "The Reedhart is a striped, long-necked grazer on six legs that lives in herds on the wet meadows of Vesper.",
@@ -18,7 +18,7 @@ export default {
   sections: [
     {
       heading: "Meadow and water",
-      body: "Look for a shaggy mane along the back of the neck. The loose skin under the throat is flushed pink. A herd keeps to gentle, damp ground beside a shore or a wet hollow. It walks down to the water, grazes on Ribbon Sedge, and lies down on a bed close by. The grown males stand apart from the rest until the rut.",
+      body: "Look for a shaggy mane along the back of the neck. Even at a distance, a raised mane tells you the Reedhart is alarmed. The loose skin under the throat is flushed pink. A herd keeps to gentle, damp ground beside a shore or a wet hollow. By a shore it walks down to drink. In a hollow without open water it gets its water from the sedge. It grazes on Ribbon Sedge and lies down on a bed close by. The grown males stand apart from the rest until the rut.",
       picture: {
         src: "/reedhart-graze.webp",
         alt: "A herd of Reedharts stands among ferns and tall rocks along the shore.",
@@ -38,7 +38,7 @@ export default {
       // Expedition.cs (Simulate), Hands.cs and KeeperSleep.cs (HoldPair).
       heading: "Claim a Reedhart",
       keywords: ["trust", "Sedge taking root", "Stays with family", "controller"],
-      body: "Spend 3 quiet minutes near a calm herd to earn trust. Choose an adult without young. Plant Ribbon Sedge on suitable ground at least half a metre away and less than 5 m from it. Leave a clear path. With empty hands, stand still within 6 m and aim at its chest. “Sedge taking root” means you can wait here.",
+      body: "Spend 3 quiet minutes near a calm herd to earn trust. Choose an adult without young. Plant Ribbon Sedge on suitable ground at least half a metre away and less than 5 m from it. Leave a clear path. With empty hands, creep up behind it until its chest is within 2 m. Keep still and aim at its chest. “Sedge taking root” means you can wait here.",
       picture: {
         src: "/reedhart-face.webp",
         alt: "A shaggy brown mane runs from behind the Reedhart’s pointed ears down to its shoulders.",
@@ -55,7 +55,7 @@ export default {
     },
     {
       heading: "When the necks go up",
-      body: "A Reedhart hears and smells you even when it can’t see you. The first one to run calls, and the others lift their heads. A Riftstalker close behind makes it swerve from side to side.",
+      body: "A Reedhart hears and smells you even when it can’t see you. Watch the herd lift its heads when you dig or a tree falls nearby. The first one to run calls, and the others lift their heads. A Riftstalker close behind makes it swerve from side to side.",
       picture: {
         src: "/riftstalker.webp",
         alt: "A Riftstalker walks past boulders with two spotted young in the background.",

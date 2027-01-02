@@ -10,7 +10,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0527",
+  changed: "0537",
   summary:
     "In a journey, build a home from blocks and bars in your ship or pack. In Creative, every part is free.",
   action: "Step outside Swift and select the Builder with 2 in New journey or 8 in Creative.",
@@ -74,7 +74,7 @@ export default {
       // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, FreightBoard.cs, Items.cs (KitKg), CourierManifest.Reach.
       heading: "Short of blocks",
       keywords: ["SITE distance", "building crates", "stock"],
-      body: "Hold E to close the frames. If work stops, the Builder lists the missing materials and how many frames are waiting. At “Your ship is too far away” or “Bring Swift closer”, land on dry ground within 60 m of home to use the blocks aboard.\nIf the Builder or quest sends you to SITE, land on dry ground within 150 m of your first landing spot. In a crew, ask the host to buy the blocks. At the helm, open the map, choose Ship, then Review purchase. Select Confirm purchase to buy 10 crates (300 blocks) for 360 credits.",
+      body: "Hold E to close the frames. If work stops, the Builder lists the missing materials and how many frames are waiting. The count stays on the Builder while you read the block offer. At “Your ship is too far away” or “Bring Swift closer”, land on dry ground within 60 m of home to use the blocks aboard.\nIf the Builder or quest sends you to SITE, land on dry ground within 150 m of your first landing spot. In a crew, ask the host to buy the blocks. At the helm, open the map, choose Ship, then Review purchase. Select Confirm purchase to buy 10 crates (300 blocks) for 360 credits.",
       picture: {
         src: "/drawing-0471-blocks.webp",
         alt: "Park within 60 m of home to use blocks aboard Swift or within 150 m of SITE to buy more.",

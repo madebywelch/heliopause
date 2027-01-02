@@ -1493,7 +1493,7 @@ namespace Heliopause
                 cue=danger;
                 color=Red;
             }
-            else if(!engine) { cue=(Prone?"ON HER BELLY    /    ":"")+"ENGINE OFF"; color=Gold; }
+            else if(!engine) { cue=(Prone?Lying+"    /    ":"")+"ENGINE OFF"; color=Gold; }
             else if(game.Starting) cue="ENGINE STARTING";
             else if(engine && !space && !flying && !game.Local.Settling && game.TooHeavyToLift)
             {
@@ -1550,7 +1550,7 @@ namespace Heliopause
             else if(game.Local.Aground) { cue="AGROUND"; color=Gold; }
             else if(game.Afloat) cue=game.Holding?"HOLDING POSITION":"AFLOAT";
             else if(!flying && game.Jacking) cue=game.GearDown ? "LEGS RUNNING OUT" : "LEGS FOLDING";
-            else if(!flying) cue=Prone?"ON HER BELLY":game.GearDown?"ENGINE RUNNING":"GEAR RETRACTED";
+            else if(!flying) cue=Prone?Lying:game.GearDown?"ENGINE RUNNING":"GEAR RETRACTED";
             else if(flying && game.Local.Sprung && !game.Local.Lifting) cue=game.Holding?"GEAR LOADED":"SETTING DOWN";
             else if(approach && contact>limit)
             {
@@ -1580,6 +1580,7 @@ namespace Heliopause
             else p.Text(0,-135,cue,18,color,true,465);
         }
 
+        string Lying => (game.Rotation*Vector3.up).y switch { <-.5f=>"ON HER ROOF", <.5f=>"ON HER SIDE", _=>"ON HER BELLY" };
         bool Prone => !game.InOrbit && !game.Hovering && !game.Afloat && game.Local.Prone;
 
         string LeakAlert(HullDamage.Opening opening)

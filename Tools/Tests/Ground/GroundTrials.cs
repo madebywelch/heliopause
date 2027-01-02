@@ -131,6 +131,7 @@ namespace Heliopause
             game=expedition;
             shot=photograph;
             place=stand;
+            if(wanted=="dig-trial-journal") { Journal(); yield break; }
             main=ProfilerRecorder.StartNew(ProfilerCategory.Internal,"Main Thread");
             terrain=ProfilerRecorder.StartNew(ProfilerCategory.Scripts,"Heliopause.Terrain");
             judge=ProfilerRecorder.StartNew(ProfilerCategory.Scripts,"Heliopause.GroundJudge");
@@ -150,6 +151,132 @@ namespace Heliopause
             terrain.Dispose();
             judge.Dispose();
             plants.Dispose();
+        }
+
+        // One synchronous run so the scene cannot publish or thin the server's
+        // ground between the checkpoint, the crash and the next measured cut.
+        static void Journal()
+        {
+            var (east,z)=Spot(90,2,2000,1);
+            double x=Math.Round(east/32)*32;
+            float y=Turf(x,z);
+            string path=Path.Combine(Application.temporaryCachePath,Path.GetRandomFileName());
+            GroundJournal Open()
+            {
+                GroundLog.Reset();
+                var file=GroundLog.Order.File=new GroundJournal(path,OceanWorld.Seed(0),ReliefMap.Revision);
+                file.Restore();
+                return file;
+            }
+            void Resident(GroundJournal file,int digs)
+            {
+                var w=GroundLedger.For(0);
+                Say($"journal restored={file.Restored} order={file.Resident} {GroundLedger.ResidentHistory()}");
+                Require(file.Resident==GroundLog.Order.Count%1024 && w.log.Count==digs && w.log.Resident<=256 && w.ops.Resident<=256 &&
+                    w.born.Resident<=256 && w.regions.Resident<=256 && w.news.Count+w.blocks.Count+w.columns.Count+
+                    w.slot.Length+w.turn.Length+w.plots.Count==0,"only working pages remain");
+            }
+            float[] Shape()
+            {
+                var values=new List<float>();
+                for(int i=-8;i<=8;i++)
+                for(int j=-12;j<=4;j++)
+                    values.Add(GroundLedger.Gap(0,x+i*.25,y+j*.25,z) ?? throw new InvalidOperationException("Missing pit"));
+                return values.ToArray();
+            }
+            try
+            {
+                var file=Open();
+                var pit=Dig(x-1,y-.6,z,1.4f,new float3(2,0,0));
+                GroundLog.Take(new GroundRecord(0,pit),true);
+                for(int i=0;i<1022;i++)
+                {
+                    var far=Dig(x+100+i%32*3,y-40,z+i/32*3,.25f);
+                    GroundLog.Take(new GroundRecord(0,far),true);
+                    if(i%64==63) file.Commit();
+                }
+                GroundLog.Take(new GroundRecord(0,0,new GroundStroke(GroundStroke.Op.Press,0,x,z,1,2,Vector2.right,2)),true);
+                file.Commit();
+                Require(file.Cold==1024 && File.Exists(path+".state"),"pit and hull checkpointed");
+                file.Crew.Admit(Convert.ToBase64String(new byte[32]),1);
+                // Pad the order with idempotent surface pickups. The 1,023
+                // real cuts above evict all four ledger pages independently.
+                const int limit=GroundLog.ServerLimit;
+                Require(GroundLog.Limit>=113460480,"room for a week at 187.6 records/s");
+                var pickup=new GroundChange(GroundKind.Dig,GroundForm.Round,new double3(x+80,y,z),
+                    default,.25f,GroundChange.BlockMark,0,only:Matter.Quartz);
+                Require(pickup.Block && pickup.On(0),"valid pickup");
+                var flush=new System.Diagnostics.Stopwatch();
+                int commits=0;
+                for(int i=1024;i<limit-1;i++)
+                {
+                    GroundLog.Take(new GroundRecord(0,new GroundChange(pickup,(uint)i)),true);
+                    if((i+1)%1024!=0) continue;
+                    flush.Start();
+                    file.Commit();
+                    flush.Stop();
+                    commits++;
+                }
+                var crash=new GroundStroke(GroundStroke.Op.Pit,0,x+.5,z,1.5f,2,Vector2.right,1);
+                GroundLog.Take(new GroundRecord(0,0,crash),true);
+                file.Commit();
+                Say($"journal {commits} page commits including checkpoints {flush.Elapsed.TotalMilliseconds:F1} ms");
+                Resident(file,1023);
+                var before=Shape();
+                var next=Dig(x-.5,y-2.5,z,1.8f,new float3(1,0,0));
+                var paid=GroundJudge.Now(0,next);
+                Require(paid.Volume>0 && GroundLog.Order.Count==limit+1,"next dig pays across the border at 1296001");
+                // Interrupt before committing. Replay the crash and judge again.
+                file=Open();
+                Resident(file,1023);
+                Require(file.Restored==1048576 && GroundLog.Order.Count==limit,"checkpoint and replacement tail");
+                Require(before.AsSpan().SequenceEqual(Shape()),"same settled shape on both sides of the border");
+                var again=GroundJudge.Now(0,next);
+                Require(paid.Equals(again),$"same next yield {paid.Volume} m3");
+                float held=GroundTool.Bank(ref file.Crew.For(1).Hopper,again);
+                var slip=CrewTerrain.Write(again,held,next.Kind,false,0,1,1,file.Crew.Next(1));
+                flush.Restart();
+                file.Crew.Decide(1,slip);
+                flush.Stop();
+                var after=Shape();
+                GroundLog.Reset();
+                long size=new FileInfo(path).Length;
+                Say($"journal bytes={size} state={new FileInfo(path+".state").Length} decision flush={flush.Elapsed.TotalMilliseconds:F3} ms");
+                // Leave the following frame short, as on an interrupted write.
+                using(var torn=new BinaryWriter(File.Open(path,FileMode.Append)))
+                {
+                    torn.Write(25);
+                    torn.Write(~25);
+                    torn.Write(0);
+                }
+                file=Open();
+                Resident(file,1024);
+                Require(new FileInfo(path).Length==size && GroundLog.Order.Count==limit+1 &&
+                    GroundLog.Order[limit].Change.Equals(next) && file.Crew.For(1).Issued==1 &&
+                    file.Crew.For(1).Hopper==held && after.AsSpan().SequenceEqual(Shape()),
+                    $"recovered 1296001 and decision 1, hopper {held} m3");
+                // Read like a late guest, including batches that cross a page.
+                long wire=0;
+                using var packet=new MemoryStream();
+                using var writer=new BinaryWriter(packet);
+                for(int start=0;start<GroundLog.Order.Count;start+=96)
+                {
+                    packet.Position=0;
+                    int stop=Math.Min(start+96,GroundLog.Order.Count);
+                    for(int i=start;i<stop;i++) GroundLog.Order[i].Write(writer);
+                    wire+=6+packet.Position;
+                }
+                Require(file.PageReads==limit/1024 && GroundLog.Order[0].Change.Equals(pit) &&
+                    file.Crew.For(1).Issued==1,"one page read per sealed page and no duplicate payment");
+                Say($"journal guest bytes={wire} page reads including rewind={file.PageReads} resident={file.Resident}");
+            }
+            finally
+            {
+                GroundLog.Reset();
+                GroundLedger.Release();
+                File.Delete(path);
+                File.Delete(path+".state");
+            }
         }
 
         // What the frame costs beside whole ground for as long as the other

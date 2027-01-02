@@ -1,4 +1,5 @@
 import { omitted, readGame, text as runtime, SourceError } from "./game";
+import { system } from "./source";
 
 function number(source: string, key: string) {
   const match = source.match(
@@ -57,8 +58,17 @@ export function shipFacts(name: string) {
         ["Crew seats", "1 pilot +", passengers],
         ["Ore scan range", format(range / 1000), "km"],
       ];
-      if (/\bLiftKN\s*=/.test(ship))
-        facts.push(["Lift thrust", format(number(ship, "LiftKN")), "kN"]);
+      if (/\bLiftKN\s*=/.test(ship)) {
+        const reserve =
+          name === "Swift" && system?.extraGravity && runtime("ShipMass").includes("LiftReserve(");
+        facts.push([
+          reserve ? "Base lift thrust" : "Lift thrust",
+          format(number(ship, "LiftKN")),
+          "kN",
+        ]);
+        if (reserve && system)
+          facts.push(["Extra lift at sea level on Vesper", format(system.extraGravity), "m/s²"]);
+      }
       if (name === "Swift") {
         facts.push(["New journey load", format(number(runtime("JourneyStart"), "PoorLoad")), "kg"]);
         facts.push(["Sling rating", format(number(runtime("LoadSlings"), "Rated")), "kg"]);

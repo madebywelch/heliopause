@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0534",
+  changed: "0536",
   related: [
     "vesper",
     "swift",
@@ -84,12 +84,12 @@ export default {
       },
     },
     {
-      // Runtime/FloraGeometry.cs (WillowLimbs, Tidewillow).
+      // Runtime/FloraGeometry.cs (WillowLimbs, Tidewillow), FloraWillowFoot.cs, FloraField.cs (RootedWillow).
       heading: "Tidewillow",
-      body: "Look for spreading roots and deeply cracked bark. Green fronds hang among yellow and brown ones at the tips of the boughs. Low dead branches bend at sharp angles and end in splinters.",
+      body: "Green, yellow and brown fronds hang from the tips of the boughs. Deep cracks run down the bark. Your boots rise as you step over the spreading roots. Low dead branches bend at sharp angles and end in splinters.",
       picture: {
         src: "/0516-fronds.webp",
-        alt: "Sunlight shines through the gaps between curved fronds on two Tidewillows.",
+        alt: "Long green fronds hang almost to the ground from the spreading boughs of a Tidewillow.",
       },
     },
     {
@@ -97,7 +97,7 @@ export default {
       body: "Look for Tidewillows on warm, sheltered slopes and in damp hollows. Young trees line the edges of sunny clearings. On windy ridges they grow short fronds to one side. Old trees lose their fronds but stay standing.",
       picture: {
         src: "/tidewillow-bare.webp",
-        alt: "A bare Tidewillow stands between green trees with long, trailing fronds.",
+        alt: "Tidewillows of different heights stand in a grassy clearing below a ridge.",
       },
     },
     {
@@ -106,32 +106,33 @@ export default {
       body: "Look near the trunk for dry fronds, broken twigs and strips of bark. In Vesper’s terrain preview, low plants grow in mats with open ground between them.",
       picture: {
         src: "/0520-litter.webp",
-        alt: "Fallen brown fronds and sticks lie in the shade of a Tidewillow beside a patch of low green plants.",
+        alt: "Brown fronds lie among orange buds in the shade of a Tidewillow.",
       },
     },
     {
+      // Runtime/GroundHand.cs (Look, CutTree), FloraField.cs (CrackPending), FloraLife.cs (TreeGaps).
       heading: "Fell a Tidewillow",
-      body: "To fell one, aim the soil hose at the trunk from within 3 m and hold the left button for a second and a half. The trunk cracks once as the tree falls away from you. When you return to an older Vesper journey, look for the log where it fell. Plants grow faster in the gap. Grass returns before ferns.",
+      body: "Choose Dig on the multi-tool and aim at the trunk from within 3 m. At “Fell this tree”, hold the left mouse button for a second and a half. The trunk cracks once as the tree falls away from you. When you return to an older Vesper journey, look for the log where it fell. Plants grow faster in the gap. Grass returns before ferns.",
       picture: {
         src: "/0526-roots.webp",
-        alt: "The roots of a Tidewillow spread out into sunlit grass beneath long green fronds.",
+        alt: "Deep cracks in the bark follow the trunk down onto thick roots that spread through the grass.",
       },
     },
     {
       // Runtime/FloraKeepnut.cs (Available, AimNuts, Half), FloraPasture.cs (AimSedge), Substance.cs (Smelt.Nuts).
       heading: "Gather Keepnuts in Thinning",
-      body: "Look for a fan of woody stems with leafy side twigs and a few old leaves at the sunny edge of Tidewillow woods. Empty your hands and aim at the soil where the stems meet. Press E at Gather. Each mature shrub gives 100 nuts once a year, or 50 in a poor year. Half the crop stays for Pocketbills. Char 400 Keepnuts in a furnace for one Carbon bar.",
+      body: "At the sunny edge of Tidewillow woods, look for a dense crown of broad leaves. Striped brown nuts hang in pairs beneath the leaves. Empty your hands and aim at the soil where the stems meet. At “Gather”, press E. Each mature shrub gives 100 nuts once a year, or 50 in a poor year. Half the crop stays for Pocketbills. Char 400 Keepnuts in a furnace for one Carbon bar.",
       picture: {
         src: "/0324-keepnut.webp",
-        alt: "Several slender Keepnut stems spread from one root at the edge of a wood.",
+        alt: "Pairs of striped brown nuts hang beneath the broad green leaves of a Keepnut at the edge of the woods.",
       },
     },
     {
       heading: "Rainfern",
-      body: "Look for clumps separated by open ground in meadows. Leaves hang from both sides of each arching stem. It needs damp soil and grows in the shade of the trees. The tallest stand in wet hollows and reach a pilot’s head.",
+      body: "Look for clumps separated by open ground in meadows. Each arching frond tapers at both ends. Look for uneven rows of leaflets along its stem. It needs damp soil and grows in the shade of the trees. The tallest stand in wet hollows and reach a pilot’s head.",
       picture: {
         src: "/plants-rainfern.webp",
-        alt: "A Rainfern arches over wet ground with small orange bulbs around it.",
+        alt: "Yellow-green Rainfern fronds arch over damp ground dotted with orange buds.",
       },
     },
     {

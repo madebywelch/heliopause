@@ -11,9 +11,30 @@ namespace Heliopause
         int lastCrewDraw=-2,pressedPeer=-1;
         string hostAddress,joinAddress;
         float copiedUntil,confirmEndUntil;
-        const int CrewRows=4;
-        int crewFirst;
-        readonly System.Collections.Generic.List<CrewPilot> crewRows=new();
+        const int CrewRows=4,LinkRows=12;
+        int crewFirst,crewListed=-1;
+        readonly System.Collections.Generic.List<(int place,float metres,CrewPilot pilot)> crewRows=new();
+        readonly System.Collections.Generic.Dictionary<int,float> crewNear=new();
+        static readonly System.Comparison<(int place,float metres,CrewPilot pilot)> crewOrder=(a,b)=>
+            a.place!=b.place?a.place.CompareTo(b.place):a.metres!=b.metres?a.metres.CompareTo(b.metres):a.pilot.Peer.CompareTo(b.pilot.Peer);
+
+        // Yourself, whoever asked you, your party, then the nearest. Distances
+        // are those of the moment the menu opened, and a newcomer goes to the
+        // end, so no row moves away under the pointer while people fly.
+        void ListCrew(CrewSession crew,CrewPilot me)
+        {
+            if(crewListed==Time.frameCount) return;
+            crewListed=Time.frameCount;
+            crewRows.Clear();
+            if(me==null) return;
+            if(crewNear.Count==0) foreach(var p in crew.Pilots) crewNear[p.Peer]=crew.Metres(p);
+            foreach(var p in crew.Pilots)
+            {
+                int place=p.Peer==me.Peer?0:me.InvitedBy==p.Peer?1:p.Leader==me.Leader || p.InvitedBy==me.Peer?2:3;
+                crewRows.Add((place,crewNear.TryGetValue(p.Peer,out float metres)?metres:float.PositiveInfinity,p));
+            }
+            crewRows.Sort(crewOrder);
+        }
 
         void DrawCrewMenu(float w,float h)
         {
@@ -23,6 +44,8 @@ namespace Heliopause
             {
                 copiedUntil=confirmEndUntil=0;
                 pressedPeer=-1;
+                crewFirst=0;
+                crewNear.Clear();
                 showNameHint=false;
                 GUI.FocusControl(null);
             }
@@ -72,13 +95,22 @@ namespace Heliopause
             float y=70;
             bool rich=face.richText;
             face.richText=false;
+            int rows=0,more=0;
             foreach(var pilot in crew.Pilots)
             {
+                // The host has one for every guest. The screen has room for a few.
+                if(rows==LinkRows) { if(pilot!=null && crew.Trip(pilot.Peer)>0) more++; continue; }
                 string link=pilot==null?"":crew.LinkLabel(pilot.Peer);
                 if(link.Length==0) continue;
                 Fill(w-326,y,308,22,panel);
                 Plain(w-318,y-3,$"{pilot.Name}   {link}",13,frost,292,TextAnchor.MiddleRight);
                 y+=24;
+                rows++;
+            }
+            if(more>0)
+            {
+                Fill(w-326,y,308,22,panel);
+                Plain(w-318,y-3,$"and {more} more",13,muted,292,TextAnchor.MiddleRight);
             }
             face.richText=rich;
         }
@@ -295,23 +327,20 @@ namespace Heliopause
             var me=crew.Me;
             bool enabled=GUI.enabled;
             GUI.enabled=enabled && Time.unscaledTime>=confirmEndUntil;
-            // Yourself, then your party and anyone who asked, then the rest.
-            crewRows.Clear();
-            if(me!=null)
-                for(int order=0;order<3;order++)
-                    for(int i=0;i<count;i++)
-                    {
-                        var p=pilots[i];
-                        int place=p.Peer==me.Peer?0:p.Leader==me.Leader || me.InvitedBy==p.Peer || p.InvitedBy==me.Peer?1:2;
-                        if(place==order) crewRows.Add(p);
-                    }
+            ListCrew(crew,me);
             crewFirst=Mathf.Clamp(crewFirst,0,Mathf.Max(0,crewRows.Count-CrewRows));
-            for(int i=0;i<CrewRows && crewFirst+i<crewRows.Count;i++) CrewRow(crew,me,crewRows[crewFirst+i],162+79*i);
+            for(int i=0;i<CrewRows && crewFirst+i<crewRows.Count;i++) CrewRow(crew,me,crewRows[crewFirst+i].pilot,162+79*i);
             GUI.enabled=enabled;
             if(count>CrewRows)
             {
                 var wheel=Event.current;
-                if(wheel.type==EventType.ScrollWheel) { crewFirst+=wheel.delta.y>0?1:-1; wheel.Use(); }
+                if(wheel.type==EventType.ScrollWheel)
+                {
+                    // Row by row among friends, a page at a time in a crowd.
+                    int step=count>5*CrewRows?CrewRows:1;
+                    crewFirst+=wheel.delta.y>0?step:-step;
+                    wheel.Use();
+                }
                 Text(180,30,$"{crewFirst+1} to {Mathf.Min(count,crewFirst+CrewRows)} of {count} pilots",15,muted,200);
                 if(crewFirst>0 && Button(new Rect(384,23,72,32),"Up")) crewFirst-=CrewRows;
                 if(crewFirst+CrewRows<count && Button(new Rect(464,23,72,32),"Down")) crewFirst+=CrewRows;

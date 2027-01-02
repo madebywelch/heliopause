@@ -213,7 +213,7 @@ namespace Heliopause
             return nearest;
         }
 
-        internal void ReleaseSatellite(Shipment job,byte home,Orbit release,Vector3 normal,bool open)
+        internal void ReleaseSatellite(Shipment job,ushort home,Orbit release,Vector3 normal,bool open)
         {
             if(RelayHands?.Caught is Satellite caught)
             {

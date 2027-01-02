@@ -276,15 +276,18 @@ namespace Heliopause
 
         // An opened terrain tile is four metres wide. Reject the actual cut,
         // leaving intact rims, tunnel roofs and refilled ground walkable.
+        static bool CutAway(double x,double z)
+        {
+            if(!GroundLedger.Open(x,z)) return false;
+            float land=GroundLedger.Land(World,x,z);
+            return GroundLedger.Top(x,z,land)<land-.12f;
+        }
+
         internal static bool SiteBlocked(double x,double z,float scale,Vector3 offset,
             float prior=float.MaxValue,Vector3 from=default)
         {
             if(offset.sqrMagnitude<10*10 && offset.sqrMagnitude<=prior) return true;
-            if(World==0 && GroundLedger.Open(x,z))
-            {
-                float land=GroundLedger.Land(World,x,z);
-                if(GroundLedger.Top(x,z,land)<land-.12f) return true;
-            }
+            if(World==0 && CutAway(x,z)) return true;
             float margin=RunRadius(scale), inside=Homes.Inside(World,x,z,margin);
             if(inside<=0) return false;
             if(prior==float.MaxValue) return true;
@@ -381,15 +384,16 @@ namespace Heliopause
             return false;
         }
 
-        // A newly laid floor can enclose even a sleeping animal. Correct the
-        // overlap before sensing, without taking a step through a finished wall.
+        // A sleeper takes no step to recheck its footing. Move it to solid
+        // ground if a dig took its support or a new floor enclosed it.
         // Widen the search over successive frames on a crowded building site.
         void ClearFloor(ref Animal a)
         {
             ref var p=ref a.pose;
-            if(p.Species is not (FaunaKinds.Reedhart or FaunaKinds.Ferndiver)) return;
             float size=Girth(in p);
-            if(Homes.Inside(World,p.East,p.North,RunRadius(size))<=0) { a.displaced=0; return; }
+            bool enclosed=p.Species is (FaunaKinds.Reedhart or FaunaKinds.Ferndiver) &&
+                Homes.Inside(World,p.East,p.North,RunRadius(size))>0;
+            if(!enclosed && !CutAway(p.East,p.North)) { a.displaced=0; return; }
             for(int k=0;k<8;k++)
             {
                 int i=a.displaced++;

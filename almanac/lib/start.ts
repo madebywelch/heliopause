@@ -129,7 +129,7 @@ const short: Record<string, string> = {
   "ship.cruise": "Cruise",
   "ship.engine": "Engines",
   "ship.hover": "Brake / release",
-  "ship.gear": "Raise or lower legs",
+  "ship.gear": "Gear",
   "ship.ramp": "Ramp",
   "ship.level": "Level",
   "ship.warp": "Warp",

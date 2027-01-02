@@ -334,7 +334,7 @@ namespace Heliopause
         // session the answer comes from the host.
         bool Order(CrateShelf shelf,int n,int slot)
         {
-            byte site=shelf.Site?.Id??0;
+            ushort site=shelf.Site?.Id??0;
             if(user.Crew?.Active==true && !user.Crew.IsHost)
             {
                 if(!user.Crew.Get<CrewHomes>().Order(site,n,slot)) return false;
@@ -542,7 +542,7 @@ namespace Heliopause
     {
         // Crates between a stock and a pack, above zero into the pack. Site zero is
         // the asker's own ship. Whoever asks moves exactly what comes back in moved.
-        internal HomeRefusal Crates(int peer,byte site,int n,IHomeWorld world,out int moved)
+        internal HomeRefusal Crates(int peer,ushort site,int n,IHomeWorld world,out int moved)
         {
             moved=0;
             if(site==0)

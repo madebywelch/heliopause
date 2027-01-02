@@ -1,6 +1,7 @@
 // Builder slots: Runtime/HomeWheel.cs (Pages), HomeShape.cs (Name).
 // Runtime/RobotFrame.cs, RobotPlan.cs, RobotCrew.cs, HomeBoard.cs, HomeFrames.cs, HomeShape.cs.
 import { photos, work } from "../../lib/home";
+import { windowsAndLinux } from "../../lib/platforms.mjs";
 import { fitting } from "../../lib/stock";
 // Runtime/RobotFrame.cs (Orders), RobotCrew.cs (CanPair).
 export default {
@@ -20,7 +21,7 @@ export default {
   sections: [
     {
       heading: "Send or recall",
-      body: "Aim the Builder at a bare frame. Press Option + E on Mac or Alt + E on Windows. The order reserves the full cost to finish it. Order more frames the same way. A lone robot takes them in turn. If a route is blocked, it tries the next frame and comes back later. Aim at the waiting frame to read the reason beside Queued, even as a guest. Repeat the command on a queued frame to reclaim its materials. Hold E alone for parts you can reach only from inside.",
+      body: `Aim the Builder at a bare frame. Press ${windowsAndLinux ? "Alt + E" : "Option + E on Mac or Alt + E on Windows"}. The order reserves the full cost to finish it. Order more frames the same way. A lone robot takes them in turn. If a route is blocked, it tries the next frame and comes back later. Aim at the waiting frame to read the reason beside Queued, even as a guest. Repeat the command on a queued frame to reclaim its materials. Hold E alone for parts you can reach only from inside.`,
       picture: photos.house,
     },
     {

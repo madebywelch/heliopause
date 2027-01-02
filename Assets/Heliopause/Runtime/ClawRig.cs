@@ -469,10 +469,12 @@ namespace Heliopause
             }
 
             // Both ends follow the wearer, including the pack when the spine bows.
-            internal void Plumb(Transform spine)
+            internal void Plumb(Transform spine) => Plumb(spine.localToWorldMatrix);
+
+            internal void Plumb(Matrix4x4 spine)
             {
-                var end=Root.InverseTransformPoint(spine.TransformPoint(new Vector3(.13f,.245f,-.19f)));
-                var slack=Root.InverseTransformPoint(spine.TransformPoint(new Vector3(.68f,-.20f,-.18f)));
+                var end=Root.InverseTransformPoint(spine.MultiplyPoint3x4(new Vector3(.13f,.245f,-.19f)));
+                var slack=Root.InverseTransformPoint(spine.MultiplyPoint3x4(new Vector3(.68f,-.20f,-.18f)));
                 if(pressure==0 && !pulsing && (end-plugged).sqrMagnitude<.000016f && (slack-bend).sqrMagnitude<.000016f) return;
                 plugged=end;
                 bend=slack;

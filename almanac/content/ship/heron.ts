@@ -1,3 +1,4 @@
+import { altKey } from "../../lib/platforms.mjs";
 import { shipFacts } from "../../lib/ships";
 import { terrainRadar } from "../../lib/start";
 
@@ -85,7 +86,7 @@ export default {
       // Runtime/Avionics.cs (AirOnFlight), AirPlan.cs (AirFault), OpenHold.cs (DoorLoad).
       heading: "Find a door leak",
       keywords: ["airlock", "seal lost", "door bent"],
-      body: "At the helm, hold Alt or Option and click AIR + H2O on the flight screen. Look for a red ring on the plan. If LOCK reads LEAK, close the inner door to keep air in the cabin. Seal the tear with foam and check the plan for a blue ring. Choose FLIGHT to return.",
+      body: `At the helm, hold ${altKey} and click AIR + H2O on the flight screen. Look for a red ring on the plan. If LOCK reads LEAK, close the inner door to keep air in the cabin. Seal the tear with foam and check the plan for a blue ring. Choose FLIGHT to return.`,
       picture: {
         src: "/0470-leak.webp",
         alt: "Heron’s air panel marks a bent door in red. The lock leaks while the cabin and store read OK.",

@@ -146,8 +146,13 @@ namespace Heliopause
 
         internal void Walker(int peer,CrewSuit suit,bool crouched)
         {
-            Begin();
             if(!suit.Legs(out var feet,out var left,out var lk,out var right,out var rk,out var front)) return;
+            Walker(feet,left,lk,right,rk,front,crouched);
+        }
+
+        internal void Walker(Vector3 feet,Vector3 left,Vector3 lk,Vector3 right,Vector3 rk,Vector3 front,bool crouched)
+        {
+            Begin();
             int i=6*Among(peopleRange,ref people,feet,125);
             if(i<0) return;
             walkers[i]=Point(feet,crouched?1.20f:1.76f);

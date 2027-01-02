@@ -8,7 +8,7 @@ namespace Heliopause
 {
     internal sealed class CrewSatellites : CrewReplica
     {
-        internal const int RecordBytes=221;
+        internal const int RecordBytes=222;
         readonly SatelliteRecord[] solo;
         readonly Dictionary<int,(Satellite body,bool held,bool open,bool lost,double? pass)> sent=new();
 
@@ -131,7 +131,7 @@ namespace Heliopause
         static void Walk(CrewWire w,ref SatelliteRecord s)
         {
             w.Int(ref s.Id,1,int.MaxValue);
-            s.Home=(byte)w.Bits(s.Home,8);
+            s.Home=(ushort)w.Bits(s.Home,16);
             w.Raw(ref s.Charge); w.Raw(ref s.SilentSeconds);
             w.Flag(ref s.Lost);
             Throw(w,ref s);
@@ -258,7 +258,7 @@ namespace Heliopause
             var velocity=frame.Inertial(ship.Velocity);
             if(Math.Abs(dt)>3 || math.length(s.Position-position-dt*velocity)>64+10*dt*dt ||
                 math.length(s.Velocity-velocity)>64+20*Math.Abs(dt)) return CrewAnswer.Reach;
-            byte home=Satellite.ReleaseHome(game.Home.Ledger.Sites,ship.World,actor.Peer)?.Id??0;
+            ushort home=Satellite.ReleaseHome(game.Home.Ledger.Sites,ship.World,actor.Peer)?.Id??0;
             var orbit=new Orbit(s.World,s.Position,s.Velocity,s.Epoch);
             var satellite=new Satellite(s.Id,home,orbit,s.Normal,s.Open) { Across=s.Across, Panels=s.Panels };
             deployed.Add(r.Cargo);

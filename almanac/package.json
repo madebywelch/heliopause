@@ -2,6 +2,7 @@
  "name": "almanac",
  "private": true,
  "scripts": {
+  "first-hours": "FIRST_HOURS=1 vitest run lib/first-hours.test.ts --silent=false",
   "check": "node discover.mjs && node ask/guide.mjs && biome check . && next typegen && tsc --noEmit && vitest run",
   "build": "node discover.mjs && node ask/guide.mjs && node brand.mjs && node drawings.mjs && ALMANAC_EXPORT=1 next build && node verify.mjs"
  },

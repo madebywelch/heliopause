@@ -16,12 +16,31 @@ namespace Heliopause
         readonly List<int>[] faces={new(),new(),new()};
         readonly Transform parent;
         readonly ShipType ship;
+        Vector3 swiftHeat;
         Mesh ports;
 
         public KestrelDrives(KestrelModel model,Transform parent)
         {
             this.parent=parent;
             ship=model.Type;
+            if(model.Works is SwiftModel swift)
+            {
+                // Each level has its own liners until the distant mesh merges
+                // them into the frame. The fixed bell has no moving body.
+                foreach(var part in swift.All)
+                {
+                    if(part.Skin.sharedMaterial.name!="Swift  /  Drive  /  Carbon throat") continue;
+                    int bank=part.Body switch
+                    {
+                        "" => 0,
+                        "Engine fore port" or "Engine fore starboard" => 1,
+                        "Engine aft port" or "Engine aft starboard" => 2,
+                        _ => -1
+                    };
+                    if(bank>=0) throats.Add((part.Skin,bank));
+                }
+                return;
+            }
             foreach(var part in model.Parts)
             {
                 if(ship.Plan!=null)
@@ -295,6 +314,14 @@ namespace Heliopause
 
         public void Heat(float main,float fore,float aft)
         {
+            // Keep the hidden levels ready for a camera change, but only
+            // write Swift's property blocks when the engine loads change.
+            if(ship==ShipType.Swift)
+            {
+                var heat=new Vector3(main,fore,aft);
+                if(swiftHeat.Equals(heat)) return;
+                swiftHeat=heat;
+            }
             foreach(var (lens,bank) in throats)
             {
                 if(!lens) continue;

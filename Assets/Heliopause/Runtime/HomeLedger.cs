@@ -49,7 +49,7 @@ namespace Heliopause
     {
         internal HomeAction Action;
         internal int Peer, Revision, Amount;
-        internal byte Site;            // 0 starts a new home at Anchor.
+        internal ushort Site;            // 0 starts a new home at Anchor.
         internal ushort Key, From, Fitting;
         internal HomeKind Kind, Found;
         internal byte State, FoundState;
@@ -85,7 +85,7 @@ namespace Heliopause
         bool AtStock(int peer,HomeSite site) => false;
         bool TransferArray(int peer,HomeSite site,in HomeFitting array,bool pack) => false;
         bool MayBuild(int peer,int owner);
-        bool HasFounders(byte site,ushort fitting) => false;
+        bool HasFounders(ushort site,ushort fitting) => false;
         // Rocks, trees and ships in the way of a part in the yard.
         HomeRefusal Standing(HomeSite site,in HomeFitting spot);
         // A fuel cell sits in this socket.
@@ -126,7 +126,7 @@ namespace Heliopause
     internal sealed partial class HomeSite
     {
         internal const int NameLimit=24;
-        internal byte Id;
+        internal ushort Id;
         internal int Owner, Revision, Stock;
         internal int Told=-1; // Stock when somebody was last here. Not saved.
         internal HomeAnchor Anchor;
@@ -497,7 +497,7 @@ namespace Heliopause
     internal sealed partial class HomeLedger
     {
         internal bool Creative;
-        internal const int Homes=255, Issued=1200; // A home has one byte for its number, on the wire and in saves.
+        internal const int Homes=ushort.MaxValue/HomeShape.Sockets, Issued=1200; // Cell slots reserve four low bits for the socket.
         internal const float Hose=60, Neighbour=10;
         readonly List<HomeSite> sites=new();
         // Building stock in each pilot's own ship.
@@ -513,6 +513,9 @@ namespace Heliopause
         internal readonly Dictionary<string,int> Visitors=new();
         // Until the captain confirms a print, Visitors holds the refundable balance.
         internal readonly Dictionary<string,(int number,int paid)> PrintDebits=new();
+        // Cases have no serial number. The next furnace placed anywhere in this
+        // world gets the last pot put away, even if its old home is gone.
+        internal readonly List<MakerRecord> StoredPots=new();
         internal readonly Dictionary<string,HomeRecord.LockerReceipt> LockerReceipts=new();
 
         internal struct HomeChange
@@ -531,7 +534,7 @@ namespace Heliopause
             return null;
         }
 
-        internal bool SetTorn(byte id,ushort key,bool torn)
+        internal bool SetTorn(ushort id,ushort key,bool torn)
         {
             var site=Find(id);
             if(site==null || !site.Parts.TryGetValue(key,out var part) || !part.CanTear ||
@@ -554,7 +557,7 @@ namespace Heliopause
             stores.Remove(peer);
             foreach(var s in sites) if(s.Owner==peer) s.Owner=heir;
         }
-        internal void Clear() { Workshop=0; sites.Clear(); stores.Clear(); Unread.Clear(); Visitors.Clear(); PrintDebits.Clear(); LockerReceipts.Clear(); }
+        internal void Clear() { Workshop=0; StoredPots.Clear(); sites.Clear(); stores.Clear(); Unread.Clear(); Visitors.Clear(); PrintDebits.Clear(); LockerReceipts.Clear(); }
 
         internal void Adopt(HomeSite site,IHomeWorld world)
         {
@@ -575,8 +578,8 @@ namespace Heliopause
 
         internal HomeSite Create(HomeAnchor anchor,int owner)
         {
-            byte id=1;
-            while(id<255 && (Find(id)!=null || Unread.Exists(s=>s.Id==id))) id++;
+            ushort id=1;
+            while(id<Homes && (Find(id)!=null || Unread.Exists(s=>s.Id==id))) id++;
             return new HomeSite { Id=id, Anchor=anchor, Owner=owner };
         }
 
@@ -1510,6 +1513,12 @@ namespace Heliopause
             }
             site.Fittings[id]=spot;
             if(HomeShape.Store(edit.Kind) is ItemStore store) site.Lockers[id]=store;
+            if(edit.Kind==HomeKind.Furnace && StoredPots.Count>0)
+            {
+                int last=StoredPots.Count-1;
+                Furnaces.Of(site,id).Restore(StoredPots[last]);
+                StoredPots.RemoveAt(last);
+            }
             // Friends still know the number of the last one that stood under it.
             if(edit.Kind==HomeKind.Printer) site.Printers[id]=new Bench();
             if(edit.Kind==HomeKind.Pad) site.Pads[id]=surveyed;
@@ -1653,7 +1662,8 @@ namespace Heliopause
             int plates=Returned(site,fitting);
             site.Fittings.Remove(edit.Fitting);
             site.Lockers.Remove(edit.Fitting);
-            site.Furnaces.Remove(edit.Fitting);
+            if(site.Furnaces.Remove(edit.Fitting,out var pot) && pot.HasContents)
+                StoredPots.Add(pot.Capture());
             // What is not ready yet comes back as the bars that went in.
             var paid=Benches.Paid(site,edit.Fitting);
             site.Printers.Remove(edit.Fitting);

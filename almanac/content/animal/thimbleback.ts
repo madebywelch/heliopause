@@ -6,7 +6,7 @@ export default {
   name: "Thimbleback",
   keywords: ["marsh animal"],
   since: "0175",
-  changed: "0389",
+  changed: "0536",
   related: ["vesper", "creative", "vesper-plants", "riftstalker", "compost-bin"],
   summary:
     "The Thimbleback is a hand-sized animal with a ribbed, round rump that nests under ferns on Vesper’s marsh banks.",
@@ -66,7 +66,7 @@ export default {
       body: "Release the button after claiming the pair. Stand within 1.5 m of both the nest and the new spot. Aim away from the nest at a gentle slope under a wet fern near Ribbon Sedge. At “Move both awake to this bank”, hold E. If you see “Cannot settle here”, check the reason and try another spot.",
       picture: {
         src: "/plants-rainfern.webp",
-        alt: "Long fern fronds arch over a grassy bank.",
+        alt: "Long fern fronds arch over damp ground.",
       },
     },
     {

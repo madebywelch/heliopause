@@ -71,7 +71,7 @@ const things: Record<string, string> = {
   "Tool.Cartridge": "Spare air",
   'Named("Foam")': "Sealing foam",
   'Named("FoamCharge")': "Foam refill",
-  "Tool.Monocular": "Monocular",
+  "Tool.Monocular": "Field monocular",
   "Tool.Detector": "Handheld life detector",
   "Tool.Box": "Ore box",
   "Tool.Tripod": "Tripod drill",
@@ -102,7 +102,7 @@ const smelts = table("Smelt").replace(/new\(Substance\.Carbon,Matter\.Air,[^)]*\
 const printer = table("Print");
 
 // Stuff.Table uses explicit tools. Items.table uses the numeric slot in Inventory.Tool.
-function itemName(id: string) {
+export function itemName(id: string) {
   const direct = substance
     .replace(/\/\/.*/g, "")
     .match(new RegExp(`Row\\(\\s*Tool\\.${id},\\s*"([^"]+)"`))?.[1];

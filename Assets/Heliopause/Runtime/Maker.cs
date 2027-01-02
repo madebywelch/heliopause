@@ -208,7 +208,8 @@ namespace Heliopause
                 if(!Fits(store)) { Full=true; State.Running=false; return kWh; }
                 int bars=Ready;
                 ref float melt=ref bath[(int)Row(State).Makes];
-                melt+=Row(State).Output(grade)-bars;
+                // Ready rounds up within a tolerance. A negative trace would invalidate the entire saved pot.
+                melt=Math.Max(0,melt+Row(State).Output(grade)-bars);
                 for(int i=0;i<bars;i++)
                     if(store.Add(Stuff.Item(Row(State).Makes),Half) && ledger!=null && Row(State).Makes==Substance.Steel)
                         ledger.Workshop|=1<<(int)Quest.Steel;
@@ -279,6 +280,8 @@ namespace Heliopause
                 return State.Done>0 || Array.Exists(bath,x=>x>0)?1<<(int)Quest.Power:0;
             }
         }
+
+        internal bool HasContents => State.Recipe!=0 || Array.Exists(left,x=>x>0) || Array.Exists(bath,x=>x>0);
 
         internal MakerRecord Capture() => new() { Ore=State.Recipe==0?0:Row(State).SaveKey, Done=State.Done, Grade=grade, Bath=(float[])bath.Clone(), Left=(float[])left.Clone() };
         internal void Restore(in MakerRecord saved)

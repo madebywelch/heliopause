@@ -460,8 +460,8 @@ namespace Heliopause
                 {
                     pilots[1].Frame.Feet=at+heading*Vector3.forward*metres;
                     yield return Show(60);
-                    var full=GameObject.Find("Crew 3");
-                    if(!game.Throng.Gait(3,out var stride) || Mathf.Abs(stride.Look-41)>1 || (full!=null)!=(metres==30))
+                    var grip=GameObject.Find("Crew grip 3");
+                    if(!game.Throng.Gait(3,out var stride) || Mathf.Abs(stride.Look-41)>1 || GameObject.Find("Crew 3") || (grip!=null)!=(metres==30))
                         throw new InvalidOperationException($"Lost the working pose at {metres} m.");
                 }
             }

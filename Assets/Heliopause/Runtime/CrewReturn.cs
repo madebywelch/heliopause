@@ -170,6 +170,7 @@ namespace Heliopause
         {
             if(!Active) return;
             SettleOre();
+            if(!IsHost && !Returning && !retired) Get<CrewTerrain>()?.Acknowledge();
             Farewell();
             Keep(true,final:true);
         }

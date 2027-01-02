@@ -92,6 +92,30 @@ namespace Heliopause
             }
         }
 
+        // A new kind needs both a free stack and room under the weight limit.
+        internal bool RoomForNewOre => Filled<Most && (Lumps?.Length??0)<Kinds;
+
+        // Preview HandleBox in pack order. Take replaces the array on the copy.
+        internal bool ReachesOre(ItemStore pack,Tool ore)
+        {
+            var preview=new Shipment { Kind=Kind, Lumps=Lumps };
+            foreach(var stack in pack.Slots)
+            {
+                if(stack.Item==ore && !stack.Empty) return preview.RoomForNewOre;
+                if(Stuff.IsOre(stack.Item)) preview.Take(stack);
+            }
+            return false;
+        }
+
+        // A mixed box can run out of entries before it reaches the weight limit.
+        internal bool FitsLump(Tool item)
+        {
+            if(TippingPending || Kind!=FreightKind.Ore || !Stuff.IsOre(item) || Filled>=Most) return false;
+            if(Lumps==null || Lumps.Length<Kinds) return true;
+            foreach(var stack in Lumps) if(stack.Item==item && stack.Count<Stuff.Lumps) return true;
+            return false;
+        }
+
         // The array is made anew, because a crewmate's copy may still hold the old one.
         [NonSerialized] internal bool TippingPending;
         internal int Take(in ItemStack from)
@@ -147,7 +171,7 @@ namespace Heliopause
     {
         const float Beat=1f, Span=.62f, Reach=10;
         // What a stroke may leave waiting. More than that is spoil, so a wider brush brings no more.
-        const int Waiting=5;
+        internal const int Waiting=5;
         struct Lump
         {
             internal Vector3 From;
@@ -160,7 +184,7 @@ namespace Heliopause
         readonly Expedition game;
         readonly Queue<(ItemStack,bool)> coming=new();
         readonly List<Lump> flying=new();
-        float beat, crowded;
+        float beat;
         const float Lift=.32f, Return=.34f;
         Shipment tipping;
         Transform caseInHand;
@@ -171,9 +195,16 @@ namespace Heliopause
         internal OreFlight(Expedition game) => this.game=game;
         internal bool Busy => coming.Count>0 || flying.Count>0;
         // More has broken off than can fly. On a new journey the tool waits for it instead of digging on for spoil.
+        internal int Queued => coming.Count;
         internal bool RoomForBlock => coming.Count<=Waiting-2;
         internal bool Behind => game.Poor && coming.Count>=2;
         internal Action<Tool> Landed;
+        // What no store holds yet, for a save in the middle of it.
+        internal void Pending(List<ItemStack> into)
+        {
+            foreach(var f in flying) if(f.Fixed==null) into.Add(f.What);
+            foreach(var (what,_) in coming) into.Add(what);
+        }
 
         internal bool Offer(in ItemStack lump,bool caught=false)
         {
@@ -181,6 +212,10 @@ namespace Heliopause
             coming.Enqueue((lump,caught));
             return true;
         }
+
+        // RoomForBlock was checked before asking the host. Another receipt
+        // can fill the queue before this already collected stone comes back.
+        internal void CatchBlock(in ItemStack lump) => coming.Enqueue((lump,true));
 
         // The nearest box of ours with room, on the ground or strapped to a vehicle that stands here.
         Shipment Near(Vector3 at,Func<Shipment,bool> fit,float reach=Reach)
@@ -208,11 +243,12 @@ namespace Heliopause
             return true;
         }
 
+        Shipment Destination(Tool item) => Near(game.Cutter.Contact,job=>job.FitsLump(item));
+
         void NoRoom()
         {
-            if(Time.time<crowded) return;
-            crowded=Time.time+6;
-            game.CrewNotice("Free a pack slot and dig again");
+            const string warning="Ore lost. Free a slot in your pack.";
+            if(game.Answer!=warning || game.AnswerAt!=game.ScreenNow) game.CrewNotice(warning);
         }
 
         internal void Tick(float dt)
@@ -233,9 +269,10 @@ namespace Heliopause
                 beat+=Beat;
                 var (what,caught)=coming.Dequeue();
                 var from=game.Cutter.Contact;
-                var box=Near(from,job=>job.Filled+Bound(job.Id)<Shipment.Most);
-                // The next ore may still fit an existing stack.
-                if(box==null && game.Pack.Store.Fits(what.Item)-Bound(null)<=0) NoRoom();
+                // Span is shorter than Beat. Each lump gets its own turn, even
+                // if the previous ore could not fit a different started stack.
+                var box=Destination(what.Item);
+                if(box==null && game.Pack.Store.Room(what.Item)<0) NoRoom();
                 else Throw(from,what,box?.Id,null,Span,caught);
             }
             for(int i=flying.Count-1;i>=0;i--)
@@ -251,12 +288,6 @@ namespace Heliopause
                 Land(f);
             }
             Draw();
-        }
-        int Bound(string box)
-        {
-            int n=0;
-            foreach(var f in flying) if(f.Box==box && f.Fixed==null) n++;
-            return n;
         }
 
         void Throw(Vector3 from,in ItemStack what,string box,Vector3? to,float span,bool caught=false) =>
@@ -303,37 +334,50 @@ namespace Heliopause
         void Land(in Lump f)
         {
             if(f.Fixed!=null) { Knock(f.Fixed.Value); return; }
-            if(!Credit(f.What,Find(f.Box),out bool stored)) return;
-            if(stored) Knock(End(f));
+            if(!Credit(f.What,Find(f.Box),out var stored)) return;
+            if(stored!=null) Knock(End(stored));
             else if(game.sounds) game.sounds.OreLanded();
         }
 
         // Credit only a successful landing, including a fallback from a moved box.
-        bool Credit(in ItemStack what,Shipment box,out bool stored)
+        bool Credit(in ItemStack what,Shipment box,out Shipment stored)
         {
-            stored=box!=null && box.Take(what)>0;
-            if(!stored && !game.Pack.Store.Add(what,Inventory.BeltSize)) { NoRoom(); return false; }
-            game.Collected(what.Item,stored?box.Id:null,stored && box.Filled>=Shipment.Most);
+            stored=box!=null && box.Take(what)>0?box:null;
+            if(stored==null && !game.Pack.Store.Add(what,Inventory.BeltSize))
+            {
+                // The last slot may have gone while this lump was in the air.
+                box=Destination(what.Item);
+                if(box==null || box.Take(what)==0) { NoRoom(); return false; }
+                stored=box;
+            }
+            game.Collected(what.Item,stored?.Id,stored!=null && stored.Filled>=Shipment.Most);
             Landed?.Invoke(what.Item);
             return true;
         }
 
-        // The flight is about to end. The ground is already gone, so what it gave lands now.
-        // Poured lumps are only for show, the store has them. Each lump leaves the air before
-        // it counts, so a second call finds nothing.
+        // Pours are already paid for. Leave them playing through an autosave and
+        // remove each mined lump before crediting it so it cannot land twice.
         internal void Settle()
         {
-            var landing=flying.ToArray();
-            var waiting=coming.ToArray();
-            Forget();
-            foreach(var f in landing) if(f.Fixed==null) Credit(f.What,Find(f.Box),out _);
-            foreach(var (what,_) in waiting) Credit(what,Near(game.Cutter.Contact,job=>job.Filled<Shipment.Most),out _);
+            bool lost=false;
+            for(int i=0;i<flying.Count;)
+            {
+                var f=flying[i];
+                if(f.Fixed!=null) { i++; continue; }
+                flying.RemoveAt(i);
+                lost |= !Credit(f.What,Find(f.Box),out _);
+            }
+            while(coming.Count>0)
+            {
+                var (what,_)=coming.Dequeue();
+                lost |= !Credit(what,Destination(what.Item),out _);
+            }
+            if(lost) NoRoom();
         }
 
-        Vector3 End(in Lump f)
+        Vector3 End(Shipment box)
         {
-            if(f.Fixed is { } there) return there;
-            if(Find(f.Box) is { } box && Place(box,out var pose)) return pose.position+pose.rotation*Vector3.up*.12f;
+            if(box!=null && Place(box,out var pose)) return pose.position+pose.rotation*Vector3.up*.12f;
             // Past the hip and into the pack on the back.
             var eye=game.eyes.transform;
             return eye.position-game.transform.up*.55f+eye.right*.30f;
@@ -349,7 +393,7 @@ namespace Heliopause
                 if(!mesh) continue;
                 float t=f.Age/f.Span;
                 var up=game.transform.up;
-                var end=End(f);
+                var end=f.Fixed??End(Find(f.Box));
                 var arc=f.Tipped ? Mathf.Clamp(Vector3.Dot(f.From-end,up),0,.45f)*t*(1-t) :
                     4*t*(1-t)*(.25f+.12f*(end-f.From).magnitude);
                 var at=Vector3.Lerp(f.From,end,t)+up*arc;
@@ -460,13 +504,13 @@ namespace Heliopause
         }
 
         // Keep the result at the point of use while the empty box still occupies both hands.
-        (byte site,ushort fitting,string box,string text,float until) lastTip;
+        (ushort site,ushort fitting,string box,string text,float until) lastTip;
 
         string FurnaceHands(HomeSite site,ushort fitting) =>
             Time.unscaledTime<lastTip.until && lastTip.site==site.Id && lastTip.fitting==fitting &&
             Manifest.CarriedBy(FreightPeer)?.Id==lastTip.box ? lastTip.text : "Hands full";
 
-        internal void FinishTip(Shipment box,int n,List<ItemStack> rest,byte site,ushort fitting)
+        internal void FinishTip(Shipment box,int n,List<ItemStack> rest,ushort site,ushort fitting)
         {
             box.Hold(rest);
             Home.Touch();

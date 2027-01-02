@@ -17,6 +17,7 @@ import { indexWords } from "../ask/search";
 import { builds, latest } from "./builds";
 import { entries } from "./entries";
 import { lumpKg, materials, oreName, ores, planets, recipes } from "./ores";
+import { windowsAndLinux } from "./platforms.mjs";
 import { deeds, label } from "./start";
 
 const text = z
@@ -172,7 +173,11 @@ function tables(id: string) {
   if (id === "first-flight") {
     add("review", "Take a picture", [shotReview]);
     add("refresh", "Match the screen", [refresh]);
-    add("install", "Windows and Mac requirements", [requirements]);
+    add(
+      "install",
+      windowsAndLinux ? "Windows and Linux requirements" : "Windows and Mac requirements",
+      [requirements],
+    );
     add("replace-save", "Replace a saved flight", [replaceSave]);
     add("friends", "Play with friends", [friends.network, friends.host, friends.join]);
     grid(

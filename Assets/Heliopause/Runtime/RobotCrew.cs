@@ -256,7 +256,9 @@ namespace Heliopause
                 w.Write(data);
             }
             w.Write((byte)2);
-            w.Write(site.Id);
+            // The enclosing site record gives the width. Keep old yards byte for byte.
+            if(site.Id<=byte.MaxValue) w.Write((byte)site.Id);
+            else w.Write(site.Id);
             // Old records wrote a Boolean here, already a count of zero or one.
             w.Write(checked((byte)site.Orders.Count));
             foreach(var part in site.Orders)
@@ -285,7 +287,7 @@ namespace Heliopause
                 pad.Write(canonical,id);
                 if(!data.AsSpan().SequenceEqual(canonical)) return false;
             }
-            if(r.ReadByte()!=site.Id) return false;
+            if((site.Id<=byte.MaxValue?r.ReadByte():r.ReadUInt16())!=site.Id) return false;
             int count=r.ReadByte();
             var queued=new List<HomePart>(count);
             var keys=new HashSet<ushort>();

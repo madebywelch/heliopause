@@ -126,6 +126,8 @@ namespace Heliopause
 
         internal static bool Idle => waiting.Count==0;
         internal static int Working => working;
+        // Upper bound for the queue and one more cut, including loose pieces.
+        internal static int PossibleAwards => (waiting.Count+1)*(1+Crumbs);
 
         internal static void Ask(int world,in GroundChange wish,Action<Yield> done,Func<float> available=null,Sample[] samples=null,object who=null)
         {
@@ -338,7 +340,7 @@ namespace Heliopause
                     c.done(new Yield { refusal="Already mined. Try another rock" });
                     return;
                 }
-                var block=Islands?.Collect(c.world,c.wish)??default;
+                var block=IslandStream.Collect(c.world,c.wish);
                 Leave(node);
                 c.done(block.ore>0 && (c.measure || GroundLedger.Commit(c.world,c.wish))?block:default);
                 return;

@@ -38,7 +38,7 @@ namespace Heliopause
 
         bool surfaceBlock, oreTooClose;
 
-        // Reserve the cut when the bar completes. The judge (or a remote
+        // Reserve the cut only after submission. The judge (or a remote
         // host) can answer after the next search, and an empty cut never
         // changes the collider. A block has one seat even across facets.
         readonly List<(Matter ore,bool block,double3 probe)> tried=new();
@@ -524,13 +524,12 @@ namespace Heliopause
             up=game.Rotation*mining.Normal;
             spotAt=anchor;
             mining.Progress=Mathf.Min(1,mining.Progress+dt/Beat);
-            if(mining.Progress<1) return;
+            if(mining.Progress<1 || surfaceBlock && !game.Goods.Flight.RoomForBlock) return;
+            dig.Start(GroundKind.Dig,GroundForm.Round,ChipRadius,surfaceBlock?GroundChange.BlockMark:0,centre,mining.Ore);
+            if(!Hand(dig)) return;
             tried.Add((mining.Ore,surfaceBlock,centre));
             advance=true;
             mining.Progress=0;
-            if(surfaceBlock && !game.Goods.Flight.RoomForBlock) return;
-            dig.Start(GroundKind.Dig,GroundForm.Round,ChipRadius,surfaceBlock?GroundChange.BlockMark:0,centre,mining.Ore);
-            Hand(dig);
         }
 
         void Piece(in GroundChange change,double3 contact,in GroundJudge.Yield got)

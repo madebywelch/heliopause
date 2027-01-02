@@ -32,6 +32,18 @@ export const system = readGame("world tables", () => {
     .split(",")
     .map(number);
 
+  // BinarySystem.GravityAt for a new journey at sea level. ExtraGravity's
+  // fade and radius factors are both one here. Orbits still use catalogue mu.
+  const revision = find(binary, /\bDefaultGravity\s*=\s*(CurrentGravity|\d+)\s*;/)[0];
+  const local =
+    revision === "CurrentGravity" ? find(binary, /\bCurrentGravity\s*=\s*(\d+)/)[0] : revision;
+  const extraGravity =
+    number(local) === 0
+      ? 0
+      : number(
+          find(binary, /return\s+([\d.]+)\s*\*\s*\(1-t\)\*\(1-t\)\*\(1\+2\*t\)\*scale\*scale;/)[0],
+        );
+
   // OceanWorld.cs: seed and pull of each world. WorldShape.cs: radius and what lives there.
   const ochreRadius = number(find(shape, /OchreRadius = ([\d_]+)/)[0]);
   const bodies = [...shape.matchAll(/new\(\) \{ Radius = (\w+)([^}]*)\}/g)];
@@ -109,7 +121,7 @@ export const system = readGame("world tables", () => {
     return {
       id,
       diameter: (radius * 2) / 1000,
-      gravity: mu / radius ** 2,
+      gravity: mu / radius ** 2 + (id === "vesper" ? extraGravity : 0),
       day: day / 3600,
       distance: means[i] / 1000,
       pressure: ground,
@@ -276,6 +288,6 @@ export const system = readGame("world tables", () => {
 
     return { paths, travel, entry };
   });
-  return { worlds, world, months, starRadius, suit, orbits, facts, endurance };
+  return { worlds, world, extraGravity, months, starRadius, suit, orbits, facts, endurance };
 });
 export const facts = (id: string) => (system ? system.facts(id) : [omitted]);

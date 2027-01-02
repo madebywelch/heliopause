@@ -4,6 +4,117 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
+    // Only the load and its closed glove need Unity objects. The worker
+    // supplies wrist and spine from the same row the shader will read.
+    internal sealed class CrewMount : System.IDisposable
+    {
+        readonly Expedition game;
+        readonly int peer;
+        readonly Tool tool;
+        readonly Mesh glove;
+        readonly MeshRenderer hand;
+        readonly HeldTools.ClawMotion claw;
+        readonly MoverRig hose;
+        readonly FuelCellBody battery;
+        readonly Light lamp;
+        readonly Vector3 offset;
+        internal readonly Transform Root;
+        float tuck,lift;
+        internal (float tuck,float lift) Raise => (tuck,lift);
+
+        internal CrewMount(Expedition game,int peer,Tool tool,GripMode mode,bool cell=false,CrewSuit previous=null)
+        {
+            this.game=game;
+            this.peer=peer;
+            this.tool=tool;
+            glove=ToolGrip.MakeGlove();
+            var fabrics=game.Feet.RightWrist.GetComponentInChildren<MeshRenderer>(true).sharedMaterials;
+            if(tool==Tool.None)
+            {
+                if(cell)
+                {
+                    battery=new FuelCellBody(game.Cells,null);
+                    battery.Pose(FuelCellKit.Raised,0);
+                }
+                Root=battery?.Root??FreightCase.Build(null);
+                var handle=cell?FuelCellKit.Handle:FreightCase.Handle;
+                hand=ToolGrip.Attach("Cargo grip",Root,glove,fabrics);
+                hand.transform.SetLocalPositionAndRotation(handle,FreightCase.Glove);
+                offset=handle+FreightCase.Glove*ToolGrip.Cuff;
+                return;
+            }
+            hand=ToolGrip.Attach("Crew grip "+peer,null,glove,fabrics);
+            Root=hand.transform;
+            offset=ToolGrip.Cuff;
+            if(tool==Tool.Grip)
+            {
+                if(previous!=null) (tuck,lift)=previous.Raise;
+                claw=game.Tools.Remote(mode,Root);
+                claw.Peer=peer;
+                return;
+            }
+            var model=game.Tools.Remote(tool,Root);
+            if(tool==Tool.Mover) hose=new MoverRig(game,model);
+            if(tool==Tool.Lamp) lamp=model.GetComponentInChildren<Light>();
+        }
+
+        internal void Give(Throng crowd)
+        {
+            bool taken=crowd.Hand(hand,false);
+            if(hand.forceRenderingOff!=taken) hand.forceRenderingOff=taken;
+        }
+
+        internal bool Matches(Tool item,bool cell) => item==tool && cell==(battery!=null);
+
+        internal void Prepare(Throng crowd,float dt,GripMode mode,ClawFit fit,bool scoped,float fold,float behind,
+            Shipment freight=null,FuelCell cell=null,bool light=false)
+        {
+            float step=Min(dt,.15f);
+            if(tool==Tool.None)
+            {
+                if(battery!=null) battery.Show(cell,false);
+                else FreightCase.Condition(Root,freight);
+                crowd.Hold(peer,new(){Hang=battery!=null?.16f:.22f,Rotation=Quaternion.Euler(0,battery!=null?-90:90,0)});
+                return;
+            }
+            if(lamp) game.Tools.SetLamp(lamp,light);
+            if(claw!=null)
+            {
+                tuck=CrewSuit.Fold(tuck,fold,behind,step);
+                lift=step==0?1:MoveTowards(lift,1,step/.18f);
+                claw.Rig.Fit(fit);
+                claw.Tick((HeldTools.ClawMode)mode,step,0);
+            }
+            crowd.Hold(peer,new(){Scoped=scoped,Tuck=tuck,Lift=claw==null?1:lift});
+        }
+
+        internal void Place(Vector3 wrist,Quaternion turn,Vector3 chest,Quaternion torso)
+        {
+            Root.SetPositionAndRotation(wrist-turn*offset,turn);
+            if(claw!=null)
+            {
+                claw.Rig.Plumb(Matrix4x4.TRS(chest,torso,Vector3.one));
+                game.Crew?.Get<CrewHose>()?.Hold(peer,claw);
+            }
+            else if(hose!=null) game.Crew?.Get<CrewHose>()?.Hold(peer,hose);
+        }
+
+        public void Dispose()
+        {
+            Root.gameObject.SetActive(false);
+            if(claw!=null)
+            {
+                claw.Pull?.Dispose();
+                claw.Pull=null;
+                claw.Rig.Dispose();
+            }
+            hose?.Dispose();
+            if(battery!=null) battery.Dispose();
+            else Object.Destroy(Root.gameObject);
+            Object.Destroy(glove);
+        }
+    }
+
     // A remote crew member has no local controller or input. The replicated
     // feet drive a copy of the suit, in the same coordinates as the local eye.
     public sealed class CrewSuit : System.IDisposable
@@ -40,18 +151,7 @@ namespace Heliopause
         MoverRig mover;
         HeldTools.ClawMotion claw;
         internal HeldTools.ClawRig Claw => held==Tool.Grip && instruments.gameObject.activeInHierarchy?claw.Rig:null;
-        HeldTools.OrePull pull;
-        internal bool Digging => claw.Digging;
-        internal void Mine(OreContact ore,bool broke,float dt)
-        {
-            if(broke || ore.Active) pull??=new HeldTools.OrePull(game,claw.Rig,remote:true);
-            pull?.Tick(ore,broke,dt);
-        }
-        // A suit can be handed to a different pilot in the same frame.
-        internal void StopMining(int wearer)
-        {
-            if(peer==wearer) pull?.Stop();
-        }
+        internal HeldTools.ClawMotion Miner => Claw!=null?claw:null;
         HeldTools.OilCan can;
         internal HeldTools.OilCan Can => held==Tool.Canister?can:null;
         Tool held;
@@ -174,6 +274,7 @@ namespace Heliopause
             if(peer==wearer) return;
             Hide();
             peer=wearer;
+            if(claw!=null) claw.Peer=peer;
             body.name="Crew "+peer;
             Dress(worn);
             lungs=new Respiration(peer);
@@ -301,8 +402,10 @@ namespace Heliopause
         }
 
         // Take over a stride that the crowd has kept.
-        internal void Adopt(in SuitGait stride)
+        internal (float tuck,float lift) Raise => (clawTuck,clawLift);
+        internal void Adopt(in SuitGait stride,(float tuck,float lift) raise=default)
         {
+            (clawTuck,clawLift)=raise;
             gait=stride;
             inherited=true;
         }
@@ -313,6 +416,19 @@ namespace Heliopause
             helmet && helmet.gameObject.activeInHierarchy ? helmet : null;
 
         internal bool Shown => body && body.gameObject.activeSelf;
+
+        internal static float Fold(float tuck,float notch,float behind,float step)
+        {
+            // The wearer scales the tool almost to zero. At half reach
+            // the full-size claw already needs to be alongside the suit.
+            float fold=Clamp01(notch/7f);
+            // A moving pilot can send several notches at once. Ease the fold
+            // only as far as the drawn feet still trail the reported ones.
+            // Leave at least 6 cm of extra room per delayed notch, at most two.
+            float spare=Min(2,behind/.06f);
+            float minimum=Clamp01((notch-spare)/7f);
+            return step==0 ? fold : Max(minimum,MoveTowards(tuck,fold,step*10));
+        }
 
         public void Show(Vector3 feet, Quaternion facing, float pitch, Vector3 velocity,
             bool seated, bool crouched, float dt, Vector3 seat=default, bool externalDeck=false, bool outside=false, float shut=1) =>
@@ -342,17 +458,9 @@ namespace Heliopause
             if(!body.gameObject.activeSelf) body.gameObject.SetActive(true);
             float step=Clamp(dt,0,.15f);
             loadStep=step;
-            // The wearer scales the tool almost to zero. At half reach
-            // the full-size claw already needs to be alongside the suit.
-            float fold=Clamp01(tie.Hands.Tuck/7f);
-            // A moving pilot can send several notches at once. Ease the fold
-            // only as far as the drawn feet still trail the reported ones.
-            // Leave at least 6 cm of extra room per delayed notch, at most two.
-            float spare=Min(2,tie.Behind/.06f);
-            float minimum=Clamp01((tie.Hands.Tuck-spare)/7f);
-            clawTuck=snap || step==0 ? fold : Max(minimum,MoveTowards(clawTuck,fold,step*10));
+            clawTuck=Fold(clawTuck,tie.Hands.Tuck,tie.Behind,snap && !inherited?0:step);
             if(snap || seated || tie.Floating || tie.Rungs!=null || !outside) clasp=0;
-            if(snap || seated || tie.Floating || tie.Rungs!=null || touch.Raised>0 && held!=Tool.Grip) clawLift=0;
+            if(snap && !inherited || seated || tie.Floating || tie.Rungs!=null || touch.Raised>0 && held!=Tool.Grip) clawLift=0;
             onRungs=tie.Rungs!=null;
             // Nothing extra is sent. The pace of the replicated feet sets the
             // effort, and the peer's own air supply moves the visor.
@@ -759,6 +867,7 @@ namespace Heliopause
                     if(!model && item==Tool.Grip)
                     {
                         claw=game.Tools.Remote(mode,instruments);
+                        claw.Peer=peer;
                         model=claw.Rig.Root;
                     }
                     if(!model) model=item==CraneRemote.Held?CraneRemote.Copy(instruments):game.Tools.Remote(item,instruments);
@@ -854,7 +963,7 @@ namespace Heliopause
         public void Hide()
         {
             Reclaim();
-            pull?.Stop();
+            claw?.Pull?.Stop();
             Can?.Stow();
             back.Reset();
             line?.Unclip();
@@ -870,8 +979,7 @@ namespace Heliopause
             sedge?.Dispose();
             line?.Dispose();
             mover?.Dispose();
-            pull?.Dispose();
-            pull=null;
+            claw?.Pull?.Dispose();
             claw?.Rig.Dispose();
             can?.Dispose();
             if(glove) Object.Destroy(glove);

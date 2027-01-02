@@ -18,8 +18,9 @@ namespace Heliopause
             if(!world.columns.ContainsKey(key) || !GroundLedger.TryField(east,north,out var field)) return false;
             var crown=field.At(east,north);
             var grain=new GroundField.Grain();
-            for(int i=world.log.Count-1;i>=0;i--)
+            foreach(int i in GroundLedger.Around(2,world,east,north,GroundLedger.Longest))
             {
+                if(i>=world.log.Count) break;
                 var op=world.ops[i];
                 if(op.kind!=GroundKind.Dig) continue;
                 var p=new float3((float)(east-op.x),crown.height-op.y,(float)(north-op.z));

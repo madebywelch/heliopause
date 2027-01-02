@@ -1083,7 +1083,7 @@ namespace Heliopause
             ushort wall=K(0,0,2,1);
             site.Parts[wall]=new HomePart(wall,HomeKind.Wall);
             size=CrewHomes.Encode(site,default,parts,fittings,false).Length;
-            Check(size==unchanged+5 && size<=88,$"one wall adds five bytes to a {unchanged} byte update, {size} bytes total");
+            Check(size==unchanged+5 && size<=89,$"one wall adds five bytes to a {unchanged} byte update, {size} bytes total");
         }
     }
 }

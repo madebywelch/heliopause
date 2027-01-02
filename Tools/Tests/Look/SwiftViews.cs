@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using Unity.Collections;
+using UnityEditor.Media;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -431,6 +433,69 @@ namespace Heliopause
             yield return Frames(90);
             foreach(var skin in ship.GetComponentsInChildren<Renderer>())
                 if(skin.enabled && skin.sharedMaterial && skin.sharedMaterial.shader.name.Contains("Error")) { Debug.Log("LOOK swift bad shader on "+skin.name); failed=true; }
+            if(Only=="swift-approach")
+            {
+                if(game.Model.Works is not SwiftModel swift) throw new InvalidOperationException("Swift required");
+                game.enabled=false;
+                rig.Set("parked");
+                rig.Pose();
+                Helmet(true);
+                game.GetComponent<Instruments>().enabled=false;
+                game.eyes.fieldOfView=66;
+                Time.captureDeltaTime=1f/30;
+                // Walk in from the starboard bow and turn to face the side door.
+                // Slow down near the hull so each change can be checked frame by frame.
+                void Approach(float distance)
+                {
+                    float bend=Mathf.SmoothStep(0,1,(distance-2)/12);
+                    var direction=Quaternion.AngleAxis(48*bend,ship.up)*ship.right;
+                    var eye=At(1.75f,1.72f,0)+direction*distance;
+                    var aim=At(1.75f*(1-bend),1.72f-.28f*bend,0);
+                    game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye,ship.up));
+                }
+                Approach(60);
+                yield return Frames(45);
+                using var film=new MediaEncoder(System.IO.Path.Combine(Folder,"swift-approach.mp4"),
+                    new VideoTrackAttributes { width=1920,height=1080,frameRate=new MediaRational(30),includeAlpha=false },
+                    new AudioTrackAttributes { sampleRate=new MediaRational(AudioSettings.outputSampleRate),channelCount=2 });
+                var image=new Texture2D(1920,1080,TextureFormat.RGBA32,false);
+                var copy=RenderTexture.GetTemporary(1920,1080,0,RenderTextureFormat.ARGB32);
+                float volume=AudioListener.volume;
+                if(!AudioRenderer.Start()) throw new InvalidOperationException("No audio renderer");
+                AudioListener.volume=game.Settings.volume;
+                try
+                {
+                    for(int frame=0;frame<=390;frame++)
+                    {
+                        float t=Mathf.Clamp01((frame-6)/372f);
+                        float distance=2+58*(1-t)*(1-.72f*t);
+                        Approach(distance);
+                        yield return Frames(1);
+                        int samples=AudioRenderer.GetSampleCountForCaptureFrame();
+                        using var buffer=new NativeArray<float>(2*samples,Allocator.Temp);
+                        if(!AudioRenderer.Render(buffer) || !film.AddSamples(buffer)) throw new InvalidOperationException("Missing soundtrack");
+                        var prior=RenderTexture.active;
+                        if(SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(GameViewTarget(),copy,new Vector2(1,-1),Vector2.up);
+                        else Graphics.Blit(GameViewTarget(),copy);
+                        RenderTexture.active=copy;
+                        image.ReadPixels(new Rect(0,0,1920,1080),0,0);
+                        RenderTexture.active=prior;
+                        if(!film.AddFrame(image)) throw new InvalidOperationException("Missing video frame");
+                        int mask=0;
+                        foreach(var part in swift.All)
+                            if(part.Skin && part.Skin.enabled && !part.Skin.forceRenderingOff) mask|=1<<part.Level;
+                        Debug.Log($"LOOK approach {frame} door {distance:F2} m whole {swift.Detail.Whole} levels {mask}");
+                    }
+                }
+                finally
+                {
+                    AudioRenderer.Stop();
+                    AudioListener.volume=volume;
+                    RenderTexture.ReleaseTemporary(copy);
+                    UnityEngine.Object.Destroy(image);
+                }
+                yield break;
+            }
             // By day, from all sides.
             yield return Look("swift-day",At(10.1f,1.75f,11.3f),At(.3f,1.7f,-.05f),25,Open);
             yield return Look("swift-day-port",At(-10.1f,1.75f,10.3f),At(-.3f,1.7f,-.05f),25);

@@ -291,7 +291,9 @@ namespace Heliopause
         internal void Follow(Expedition game,float dt)
         {
             if(game.Suits==null) return;
-            int host=game.Crew?.Visiting==true?game.Crew.Me.Aboard:-1;
+            // Swift pilots bring their own rail. Boarding requires matching decks,
+            // so the same hooks stay within reach by the bunk on either ship.
+            int host=game.Crew?.Visiting==true && game.Hull!=ShipType.Swift?game.Crew.Me.Aboard:-1;
             if(own!=null && own.Root.gameObject.activeSelf!=(host<0)) own.Root.gameObject.SetActive(host<0);
             if((friend?.Ship??-1)!=host)
             {

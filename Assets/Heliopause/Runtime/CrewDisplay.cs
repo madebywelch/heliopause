@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
@@ -94,9 +95,8 @@ namespace Heliopause
         readonly List<View> views=new();
         readonly Dictionary<int,View> byPeer=new();
         // Complete suits are for the nearest two and, at any distance, for anyone
-        // on a line or adrift. Whoever sits, climbs or holds something has a rig to
-        // solve the pose, and the crowd draws the suit from it. Everyone else
-        // belongs to the crowd alone, which can only walk.
+        // on a line or adrift. The crowd solves walking and ordinary loads.
+        // Seats, ladders and special grips still need a rig.
         const float Complete=14, Holding=45;
         readonly Stack<CrewSuit> wardrobe=new();
         readonly Throng crowd;
@@ -244,6 +244,8 @@ namespace Heliopause
             Wrecks(dt);
             foreach(var view in views)
                 view.Person(this,view.Peer==me.Peer?null:Find(view.Pilot.Aboard),observer,dt,blend);
+            crowd?.Work(dt);
+            foreach(var view in views) view.PlaceMount(this);
             Rank();
         }
 
@@ -299,6 +301,20 @@ namespace Heliopause
             internal CrewPilot Pilot;
             CrewShip ship;
             CrewSuit suit;
+            CrewMount mount;
+            bool outside;
+
+            internal void PlaceMount(CrewDisplay display)
+            {
+                if(mount!=null) display.crowd.Mount(Peer,mount,outside?display.game.Crew.Get<CrewTracks>():null);
+            }
+
+            void Release()
+            {
+                mount?.Dispose();
+                mount=null;
+            }
+
             // SuitRig rotates the helmet about a neck 1.40 m above its pivot.
             // Use CrewSuit.Show's head heights on both sides of a detail change.
             internal Vector3 Head => drawn+heading*Vector3.up*(seated?1.32f:Pilot.Frame.Crouched?1.11f:1.60f);
@@ -379,6 +395,7 @@ namespace Heliopause
                 if(!placed || game.Feet==null || game.Crew.Get<CrewTrikes>()?.Riding(Peer)==true ||
                     (game.eyes.transform.position-target).sqrMagnitude>350*350)
                 {
+                    Release();
                     Return(display);
                     Range=float.PositiveInfinity;
                     aboard=-1;
@@ -466,32 +483,50 @@ namespace Heliopause
                 var rungs=ground || seated || line ? null : Rungway.Under(deck.Pilot.Hull,deck.external?deck.ship?.Ladder:game.steps.Ladder,
                     Quaternion.Inverse(deck.rotation)*(drawn-deck.position),way);
                 var outfit=game.Crew.Get<CrewGear>()?.Worn(Peer)??Outfit.Field;
-                bool whole=display.crowd?.ReadyToWalk(outfit)!=true || seated || line || rungs!=null || this==display.first || this==display.second ||
-                    busy && range<Holding;
                 // Bodies pass through each other, so nobody can block a door. Whoever
                 // stands where the eye is goes unseen, not seen from within.
                 var inside=Quaternion.Inverse(heading)*(game.eyes.transform.position-drawn);
                 float girth=insideBody ? .36f : .30f;
                 insideBody=!seated && inside.y is >0 and <1.95f && inside.x*inside.x+inside.z*inside.z<girth*girth;
+                bool detailed=display.crowd?.ReadyToWalk(outfit)!=true || seated || line || rungs!=null ||
+                    this==display.first || this==display.second;
+                bool load=carried!=null || cell!=null;
+                var item=load?Tool.None:gear.Held;
+                bool worker=!insideBody && !detailed && busy && range<Holding && display.crowd.Takes && outfit==Outfit.Field &&
+                    (load || item!=Tool.None && item!=Tool.Canister) && hands.Clasp==0 && !gear.OnBack &&
+                    touch.Raised<=0 && !plant.field && game.Crew.Get<CrewCrane>()?.Holds(Peer)!=true &&
+                    (!frame.Outside || game.Waters.Depth(drawn)<=0);
+                bool whole=detailed || busy && range<Holding && !worker;
+                float behind=ground ? Mathf.Max(0,Vector3.Dot(target-drawn,heading*Vector3.forward)) : 0;
                 glass.Step(dt,game.Crew.Get<CrewGear>()?.Sealed(Peer)!=false);
                 if(!seated && !frame.Floating) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,frame.Outside && !game.InOrbit,!whole && !insideBody,glass.Shut,
                     outfit,facing,snap?null:suit);
+                var raise=mount?.Raise??default;
+                if(!worker || mount!=null && !mount.Matches(item,cell!=null)) Release();
                 if(!whole || insideBody)
                 {
+                    if(worker)
+                    {
+                        outside=frame.Outside;
+                        var mode=item==Tool.Grip?gear.Mode:default;
+                        mount??=new CrewMount(game,Peer,item,mode,cell!=null,snap?null:suit);
+                        mount.Prepare(display.crowd,dt,mode,gear.Fit,gear.Scoped,hands.Tuck,behind,carried,cell,
+                            item==Tool.Lamp && gear[gear.Selected]==Tool.Lamp && gear.Pack[gear.Selected].LampOn);
+                    }
                     Return(display);
                     return;
                 }
                 if(suit==null)
                 {
                     suit=display.Dress(Peer);
-                    if(!seated && !snap && display.crowd?.Gait(Peer,out var stride)==true) suit.Adopt(stride);
+                    if(!seated && !snap && display.crowd?.Gait(Peer,out var stride)==true) suit.Adopt(stride,raise);
                 }
                 // A line has hands and a hull of its own. At home in the cabin the
                 // dome shows the room, which only a complete suit does.
                 shared=!line && this!=display.first && this!=display.second && (!seated || deck.external);
                 ref var ship=ref deck.Pilot.Frame;
                 suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external,new CrewSuit.Tie {
-                    Hands=hands, Behind=ground ? Mathf.Max(0,Vector3.Dot(target-drawn,heading*Vector3.forward)) : 0,
+                    Hands=hands, Behind=behind,
                     HomeChair=home, Floating=frame.Floating, Hauling=frame.Hauling && carried==null && cell==null, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
                     Ship=deck.Pilot.Hull, Gate=ship.RampProgress, Tower=TurnstonePlan.Raised(game.Crew,deck.Pilot), Deck=deck.position, Turn=deck.rotation,
                     SwiftLift=seated && deck.external ? deck.ship?.SwiftLift : null,
@@ -500,11 +535,15 @@ namespace Heliopause
                 suit.CarryLoad(seated?null:carried,cell,!seated && (gear.OnBack || rungs!=null),gear.Equipped,plant);
                 if(suit.Can is { } can) game.Crew.Get<CrewHose>()?.Fill(Peer,can,dt);
                 if(suit.Hose is { } hose) game.Crew.Get<CrewHose>()?.Hold(Peer,hose);
-                else if(suit.Claw!=null) game.Crew.Get<CrewHose>()?.Hold(Peer,suit);
+                else if(suit.Miner is { } miner) game.Crew.Get<CrewHose>()?.Hold(Peer,miner);
             }
 
             bool shared;
-            internal void Give(Throng crowd) => suit?.Give(crowd,shared);
+            internal void Give(Throng crowd)
+            {
+                suit?.Give(crowd,shared);
+                mount?.Give(crowd);
+            }
 
             void Return(CrewDisplay display)
             {
@@ -516,6 +555,7 @@ namespace Heliopause
 
             public void Dispose()
             {
+                Release();
                 suit?.Dispose();
                 ship?.Dispose();
             }

@@ -75,9 +75,9 @@ Then, in this order, the runner
 
 Run `python3 -B Tools/Tests/Crew/run.py orerestart` with the award journal from hp-l8uba. Each case has one Swift guest, its own save root and a server with `-crew-ground`. The guest takes a whole stone and cuts a seam. An empty grid in the fixture lets the headless server generate the stone as it would for a distant guest (hp-52s69).
 
-The runner kills both processes before the guest checkpoint, both after the server records it, then just the guest before the checkpoint in a fresh world. Each case rejoins twice. The check compares the saved pack, ship stores, waiting lumps and partial seam with the committed slips. The log includes the time spent in each decision’s `Flush(true)`.
+The runner kills both processes before the guest checkpoint, both after the server records it, then just the guest before the checkpoint in a fresh world. The boxed case kills only the guest after the server receives both cuts in a box saved empty. Each case rejoins twice. The check compares the saved pack, ship stores, box contents, waiting lumps and partial seam with the committed slips. The log includes the time spent in each decision’s `Flush(true)`.
 
-The fourth case starts from `ground-69e287a2b.bin`, written by that revision’s GroundJournal and CrewGroundBook for a synthetic pilot. Two iron decisions straddle a Heard entry for the first. Neither may pay on join.
+The last case starts from `ground-69e287a2b.bin`, written by that revision’s GroundJournal and CrewGroundBook for a synthetic pilot. Two iron decisions straddle a Heard entry for the first. Neither may pay on join.
 
 ## Server load
 

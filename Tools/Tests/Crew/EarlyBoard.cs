@@ -147,6 +147,14 @@ namespace Heliopause
                 {
                     yield return Wait("automatic save during a full visit",()=>crew.SavedForTest is { } saved &&
                         saved.Stay.Aboard==host && saved.Tanks.Fresh==ownWater,35);
+                    // The host turns this one down, for the visitor stands indoors.
+                    var terrain=crew.Get<CrewTerrain>();
+                    uint asked=terrain.Submitted;
+                    double east=game.Latitude*OceanWorld.Radius+2, north=game.SurfaceAngle*OceanWorld.Radius;
+                    Verify(GroundLedger.Submit(new GroundChange(GroundKind.Dig,east,OceanWorld.Height(east,north)-.2,north,default,.8f)) &&
+                        terrain.Submitted==asked+1,"a visitor's dig in the soil reaches the host");
+                    Verify(!terrain.Propose(0,new GroundStroke(GroundStroke.Op.Scar,0,east,north,1,2,Vector2.right,0)) &&
+                        terrain.Submitted==asked+1,"a visitor's parked hull leaves no mark");
                     Verify(previous.Tanks.Fresh==87 && previous.Stay.Aboard==-1,
                         "old queued portrait was never edited in place");
                     Act(CrewAction.Return,guest);

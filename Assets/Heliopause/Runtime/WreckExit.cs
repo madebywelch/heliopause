@@ -57,6 +57,7 @@ namespace Heliopause
                 if(Seat!=Station.Helm || Lost || Crew.Visiting || InOrbit || Exterior) return "";
                 if(damage.CanPatch || !Local.Embedded) return "";
                 if(Jacking && Local.Jacked) return "";
+                if(TooHeavyToLift) return "Too heavy to lift. Unload cargo";
                 if(!DriveReady) return "I   Start the engine to pull free";
                 if(EngineSpool<.6f && Local.Given<=0) return "Hold Space to pull free";
                 if(!Holding || !Local.Opening) return "Hold Space to pull free";

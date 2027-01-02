@@ -505,7 +505,7 @@ namespace Heliopause
             {
                 // Steering cancels leveling, and a second press toggles it off.
                 if(Leveling) return "Wait for Swift to level out.";
-                if(UpsideDown && !Local.Sprung && !Local.Tumbling && !Waterborne)
+                if(TippedOver && !Local.Sprung && !Local.Tumbling && !Waterborne)
                     return pad?$"{more}   Choose More, then Level the ship.":$"{FlightKey("R",Btn.List)}   Level Swift.";
                 return null;
             }

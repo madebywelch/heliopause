@@ -18,7 +18,8 @@ namespace Heliopause
         // Everything this pilot has ever had in the pack, as numbers of Tool.
         internal IReadOnlyCollection<Tool> Held => held;
         int seen=-1;
-        float broken;
+        // Ore cut from seams that is not yet a whole lump, each kind with its own grade.
+        readonly GroundJudge.Sample[] cuts=new GroundJudge.Sample[(int)Matter.Diamond+1];
         int lastReceipt;
 
         internal Crafting(Expedition game) => this.game=game;
@@ -30,21 +31,66 @@ namespace Heliopause
         // spoil in the hopper. True for what a furnace can use, for then the lumps speak for themselves.
         OreFlight flight;
         internal OreFlight Flight => flight??=new OreFlight(game) { Landed=item => { if(!held.Contains(item)) Tell(item); } };
-        // Before the last save of a flight.
+        // Before taking a snapshot of the flight.
         internal void Settle() => flight?.Settle();
         internal bool Found(in GroundJudge.Yield got)
         {
-            // Gold dust in the soil is a trace on the way to a vein. A handful of dirt is no ore.
-            if(!Smelt.Uses(got.best) || GroundJudge.Dusty(got)) return false;
+            if(!Useful(got)) return false;
             // GroundTool records a claw catch before it credits this bite.
             var receipt=game.Cutter.ClawContact;
-            Break(got.best,got.grade,got.ore/Face,receipt.Serial!=lastReceipt && receipt.PieceOre==got.best);
+            Break(got.best,got.grade,got.ore,receipt.Serial!=lastReceipt && receipt.PieceOre==got.best);
             lastReceipt=receipt.Serial;
             return true;
         }
-        void Break(Matter ore,float grade,float lumps,bool caught=false)
+        // Gold dust in the soil is a trace on the way to a vein. A handful of dirt is no ore.
+        static bool Useful(in GroundJudge.Yield got) => Smelt.Uses(got.best) && !GroundJudge.Dusty(got);
+
+        // The part of the next lump that is already cut. A crew save keeps it with the ore.
+        internal float Seam { get; private set; }
+        internal GroundJudge.Sample[] Cuts => Array.Exists(cuts,c=>c.volume>0)?(GroundJudge.Sample[])cuts.Clone():null;
+
+        internal void RestoreCuts(float seam,GroundJudge.Sample[] saved)
         {
-            for(broken+=lumps;broken>=1;broken--) Flight.Offer(Stuff.Lump(ore,grade),caught);
+            Seam=seam;
+            Array.Clear(cuts,0,cuts.Length);
+            for(int i=(int)Matter.Quartz;i<Math.Min(cuts.Length,saved?.Length??0);i++)
+                if(ValidCut(saved[i])) cuts[i]=saved[i];
+        }
+
+        internal static bool ValidCut(GroundJudge.Sample cut) =>
+            cut.volume is >0 and <1 && cut.assay>=0 && cut.assay<=cut.volume*Stuff.Richest+1e-5;
+
+        // What GroundTool and OreFlight would have given for a cut that this process never
+        // saw. Nothing is left to fly off, so the lumps come at once.
+        internal void Recover(in GroundJudge.Yield got,bool block,List<ItemStack> into)
+        {
+            var lump=Stuff.Lump(got.best,got.grade);
+            if(block)
+            {
+                if(got.ore>0) into.Add(lump);
+                if(got.ore>1.5f*IslandStream.OreBlock.Lump) into.Add(lump);
+                return;
+            }
+            if(got.ore<=.01f || !Useful(got)) return;
+            Break(got.best,got.grade,got.ore,recovered:into);
+        }
+
+        void Break(Matter ore,float grade,float volume,bool caught=false,List<ItemStack> recovered=null)
+        {
+            int n=0;
+            ref var cut=ref cuts[(int)ore];
+            cut.volume+=volume;
+            cut.assay+=volume*Mathf.Clamp(grade,0,Stuff.Richest);
+            while(cut.volume>=Face)
+            {
+                double mean=cut.assay/cut.volume;
+                var lump=Stuff.Lump(ore,(float)mean);
+                if(recovered==null) Flight.Offer(lump,caught);
+                else if(n++<OreFlight.Waiting) recovered.Add(lump);
+                cut.volume-=Face;
+                cut.assay=cut.volume*mean;
+            }
+            Seam=Math.Min(.99999994f,(float)(cut.volume/Face));
         }
 
         // A block that stands in the open is ore itself, also where its vein is a thin one. It
@@ -52,7 +98,7 @@ namespace Heliopause
         const float Chips=.8f; // A second
         internal void Chip(Matter ore,float grade,float dt)
         {
-            if(ore!=Matter.Air && Smelt.Uses(ore) && (ore!=Matter.Gold || grade>=2*GroundJudge.Dust)) Break(ore,grade,Chips*dt);
+            if(ore!=Matter.Air && Smelt.Uses(ore) && (ore!=Matter.Gold || grade>=2*GroundJudge.Dust)) Break(ore,grade,Chips*dt*Face);
         }
 
         // -------------------------------------------------------- learning
@@ -355,27 +401,43 @@ namespace Heliopause
             return false;
         }
 
-        internal void Settle(int recipe,bool granted)
+        internal int[] SaveOil()
         {
-            if(recipe<1 || recipe>Print.Table.Length) return;
-            if(granted || game.Creative) { pendingOil.Clear(); return; }
+            if(pendingOil.Count==0) return null;
+            var oil=new int[ItemStore.Pack];
+            foreach(var (slot,grams) in pendingOil) oil[slot]=grams;
+            return oil;
+        }
+
+        internal void RestoreOil(int[] oil)
+        {
+            pendingOil.Clear();
+            if(oil!=null) for(int i=0;i<oil.Length;i++) if(oil[i]>0) pendingOil.Add((i,oil[i]));
+        }
+
+        internal bool Settle(int recipe,bool granted)
+        {
+            if(granted || game.Creative) { pendingOil.Clear(); return true; }
+            // A refusal may come back after other pickups. Stage the whole
+            // refund so retrying it can never give the same bar twice.
             var pack=game.Pack.Store;
+            var refund=new ItemStore(ItemStore.Pack) { Open=pack.Open, Reserved=pack.Reserved };
+            refund.Load(pack.Slots);
             int left=0;
             foreach(var (slot,grams) in pendingOil) left+=Return(slot,grams);
-            pendingOil.Clear();
-            // The pilot may have moved a can while the captain was answering.
-            for(int i=0;left>0 && i<pack.Slots.Length;i++) left=Return(i,left);
-            if(left>0) game.CrewNotice($"No room for {left} g of oil");
+            for(int i=0;left>0 && i<refund.Slots.Length;i++) left=Return(i,left);
+            if(left>0) return false;
             foreach(var (what,count) in Print.Table[recipe-1].Cost)
-                for(int i=0;i<count;i++) pack.Add(Stuff.Item(what),Inventory.BeltSize);
+                if(refund.Put(Stuff.Item(what),count,-1,Inventory.BeltSize)!=count) return false;
+            pendingOil.Clear();
+            return pack.Load(refund.Slots);
 
             int Return(int slot,int grams)
             {
-                ref var can=ref pack.Slots[slot];
-                if(can.Item!=Tool.Canister) return grams;
+                ref var can=ref refund.Slots[slot];
+                if(can.Item!=Tool.Canister || slot==refund.Reserved) return grams;
                 int put=Math.Min(grams,ItemStack.OilCapacity-(int)can.Charge);
                 can.Charge+=put;
-                pack.Revision++;
                 return grams-put;
             }
         }
@@ -404,12 +466,11 @@ namespace Heliopause
             if(Guest)
             {
                 if(Remote==null || Remote.Asking) return false;
-                bool reserve=makes is Tool.Fitting or Tool.Grip;
-                if(reserve && game.Pack.Store.Reserved>=0) return false;
-                Remote.Ask(CrewMakers.Fetch,caseSlot:reserve?slot:-1);
+                if(game.Pack.Store.Reserved>=0) return false;
+                Remote.Ask(CrewMakers.Fetch,caseSlot:slot);
                 return true;
             }
-            Hand(state.Recipe,slot);
+            if(!Hand(state.Recipe,slot)) return false;
             own=new MakerState { Kind=MakerState.Printer };
             return true;
         }
@@ -433,27 +494,30 @@ namespace Heliopause
             own=new MakerState { Kind=MakerState.Printer };
             return true;
         }
-        internal void Hand(int recipe,int slot)
+        internal bool Hand(int recipe,int slot)
         {
             var thing=Print.Table[recipe-1].Thing;
             var pack=game.Pack.Store;
             if(thing.Item==Tool.Grip)
             {
+                if(pack.Slots[slot].Item!=Tool.Grip) return false;
                 pack.Slots[slot].Charge=(int)ClawFit.Upgraded;
                 pack.Revision++;
                 game.SwitchSound(true);
-                return;
+                return true;
             }
             if(thing.Item==Tool.Fitting)
             {
                 // A guest kept this exact place free while the captain answered.
+                if(!pack.Slots[slot].Empty) return false;
                 pack.Slots[slot]=thing;
                 pack.Revision++;
             }
-            else pack.Add(thing,Stuff.Loose(thing.Item)?Inventory.BeltSize:0);
+            else if(!pack.Add(thing,Stuff.Loose(thing.Item)?Inventory.BeltSize:0)) return false;
             held.Add(thing.Item);
             game.CrewNotice(Print.Table[recipe-1].Name+" taken",2);
             game.SwitchSound(true);
+            return true;
         }
 
         internal void Tick(float dt)
@@ -531,12 +595,14 @@ namespace Heliopause
             foreach(var item in held) state.Learned[i++]=(int)item;
             state.Printing=own.Recipe==0?0:Print.Table[own.Recipe-1].ProductId;
             state.Printed=own.Done;
+            state.Cuts=Cuts;
         }
 
         internal void Restore(JourneyRecord state)
         {
             held.Clear();
-            broken=0;
+            pendingOil.Clear();
+            RestoreCuts(state.Stay.Seam,state.Cuts);
             flight?.Forget();
             seen=-1;
             if(state.Learned?.Length>0) { foreach(int item in state.Learned) if(item is >0 and <Stuff.Range && Items.Known((Tool)item)) held.Add((Tool)item); }

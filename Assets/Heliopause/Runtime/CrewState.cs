@@ -36,7 +36,7 @@ namespace Heliopause
         public int Deck;
         public bool Grounded;
         // The motor stays beside the chair. Only the visible suit sits.
-        internal byte ChairSite;
+        internal ushort ChairSite;
         internal ushort ChairId;
         public Place Spot;
         public Quaternion Heading;
@@ -54,7 +54,7 @@ namespace Heliopause
         internal const int Parts=6;
         // Bump when a walk below changes. The golden packet in the crew
         // checks fails until this does.
-        internal const int Layout=10;
+        internal const int Layout=11;
 
         // Only snapshots carry these gestures. Requests still use Body alone.
         internal HandPose Hands;
@@ -155,7 +155,7 @@ namespace Heliopause
             w.Step(ref f.Pitch,-90,90,1d/64);
             if(f.Grounded)
             {
-                f.ChairSite=sitting?(byte)w.Bits(f.ChairSite,8):(byte)0;
+                f.ChairSite=sitting?(ushort)w.Bits(f.ChairSite,12):(ushort)0;
                 f.ChairId=sitting?(ushort)w.Bits(f.ChairId,16):(ushort)0;
                 Place.Walk(w,ref f.Spot);
                 w.Turn(ref f.Heading);

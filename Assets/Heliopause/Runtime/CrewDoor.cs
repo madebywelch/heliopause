@@ -160,6 +160,7 @@ namespace Heliopause
         readonly Dictionary<string,int> known=new();
         readonly Dictionary<int,Admission> waiting=new();
         int issued;
+        internal CrewGroundBook GroundAccounts;
 
         internal interface Landings
         {
@@ -213,7 +214,11 @@ namespace Heliopause
             int dock=resumes ? Find(number).Dock : CrewLimits.Admits(members.Count+1,work,upload,server:Find(0)==null) ? FreeBerth(land) : -1;
             if(dock<0) { Refuse(socket,CrewRefusal.Full); return; }
 
-            if(number==0) known.Add(identity,number=++issued);
+            if(number==0)
+            {
+                known.Add(identity,number=++issued);
+                GroundAccounts?.Admit(identity,number);
+            }
             var sites=land.Sites;
             var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Creative=Creative,BaySchist=Strata.BaySchist,StandingSchist=Strata.StandingSchist,Seed=seed,Epoch=epoch,Weather=weatherLead,
                 QuestPin=(int)pin,GravityRevision=BinarySystem.GravityRevision,Terrain=land.Terrain,Berths=sites,Ground=land.Survey() };
@@ -415,6 +420,13 @@ namespace Heliopause
             if(Returning ? welcome.Terrain!=previous : !GuestFlight(welcome,Saved(false),out coming))
             {
                 Fail("This crew flight belongs to a different version of Vesper.");
+                return true;
+            }
+            // A different host address may have issued a new seat in the
+            // same flight. Only the original seat can check its receipts.
+            if(!Returning && coming!=null && coming.Stay.PrinterPilot!=0 && coming.Stay.PrinterPilot!=welcome.Number)
+            {
+                Fail("Use the original host address to rejoin as the same pilot.");
                 return true;
             }
             if(!Returning) game.SelectTerrain(welcome.Terrain);

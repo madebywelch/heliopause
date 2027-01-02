@@ -109,7 +109,7 @@ function Day({ a }: Profile) {
 }
 
 const sight: Record<Id, string> = {
-  reedhart: "Come from behind and it has only its ears.",
+  reedhart: "Even from behind, it can hear your steps and catch your scent on the wind.",
   frostback: "It is slow to worry. Stay beyond the inner ring and the herd grazes on.",
   ledgehorn: "It looks out further than any other animal here.",
   ferndiver:
@@ -144,10 +144,14 @@ export function Animal({ id }: { id: Id }) {
         </figure>
       </div>
       <section className="chart">
-        <h2>What it does all day</h2>
+        <h2>{id === "ferndiver" ? "Between patrols" : "What it does all day"}</h2>
         <p className="mb-6">
           One round takes {Number(roundMinutes.toFixed(1))} minutes, then it starts again. These are
           the shares of its time without the walks in between.
+          {id === "ferndiver" &&
+            " Every two rounds, the pair spends about 10 minutes patrolling instead. When a calf lies hidden, both parents visit it each round."}
+          {id === "reedhart" &&
+            " Where there’s no open water, the herd grazes instead of drinking."}
         </p>
         <Day id={id} a={a} />
       </section>

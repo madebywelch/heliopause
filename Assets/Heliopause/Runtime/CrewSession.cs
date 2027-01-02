@@ -80,7 +80,7 @@ namespace Heliopause
         }
 
         // As in the lounge, the lower peer wins a simultaneous claim.
-        readonly Dictionary<(byte site,ushort fitting),int> occupiedChairs=new();
+        readonly Dictionary<(ushort site,ushort fitting),int> occupiedChairs=new();
         internal bool ChairBusy(HomeSite site,HomeFitting chair,int claimant=int.MaxValue) =>
             Me!=null && occupiedChairs.TryGetValue((site.Id,chair.Id),out int occupant) && occupant<claimant;
 
@@ -237,6 +237,14 @@ namespace Heliopause
             core.urgent=core.rosterDue=true;
         }
 
+        // Metres to the ship of this pilot, by the rule of the label below.
+        internal float Metres(CrewPilot pilot)
+        {
+            var here=Me==null?null:Find(Me.Aboard);
+            if(here==null || pilot?.Heard!=true || here.Frame.InTransfer || pilot.Frame.InTransfer || here.Frame.World!=pilot.Frame.World) return float.PositiveInfinity;
+            return pilot.Aboard==here.Peer?0:CrewCoordinates.Distance(here.Frame,pilot.Frame);
+        }
+
         public string DistanceLabel(CrewPilot pilot)
         {
             if(Me==null || pilot==null) return "";
@@ -292,13 +300,26 @@ namespace Heliopause
         int CrewHost.Output.Backlog(int socket) => link.Waiting(socket);
         void CrewHost.Output.Send(int socket,ReadOnlySpan<byte> bytes) => link.Send(socket,bytes);
 
+        // A notice for everyone who comes or goes. In a crowd one now and then,
+        // or nothing else could be read there. The chat counts them all.
+        const int FewPilots=8;
+        const double CrowdNotice=20;
+        double noticeAt;
+        void Passing(string hint="")
+        {
+            double now=Time.unscaledTimeAsDouble;
+            if(Me==null || Pilots.Length>FewPilots && now<noticeAt) return;
+            noticeAt=now+CrowdNotice;
+            game.CrewNotice(Status+hint);
+        }
+
         void CrewHost.Output.Arrived(CrewPilot pilot,bool resumed)
         {
             ResumeSettlement(pilot.Peer);
             if(resumed) arriving.Remove(pilot.Peer);
             arriving.Add(pilot.Peer);
             Status=pilot.Name+(resumed?" is back.":" joined.");
-            if(Me!=null) game.CrewNotice(Status+(resumed?"":"     F2   Crew"));
+            Passing(resumed?"":"     F2   Crew");
         }
 
         // A reserved seat can come back, but its hands cannot hold the
@@ -317,7 +338,7 @@ namespace Heliopause
             ReleasePlug(pilot.Peer);
             Orphan(pilot.Peer);
             Status=pilot.Name+" lost the connection.";
-            if(Me!=null) game.CrewNotice(Status);
+            Passing();
         }
 
         void CrewHost.Output.Leaving(int peer)
@@ -332,7 +353,7 @@ namespace Heliopause
         {
             Orphan(pilot.Peer);
             Status=pilot.Name+" disconnected.";
-            if(Me!=null) game.CrewNotice(Status);
+            Passing();
         }
 
         void Transmit(int peer,ReadOnlySpan<byte> bytes)
@@ -598,6 +619,7 @@ namespace Heliopause
                         link.Disconnect(e.Link,"Left.");
                         if(!core.pilots.TryGetValue(e.Link,out int left)) break;
                         Epitaph(core.members[left],link.Traffic(e.Link),"Left.");
+                        Get<CrewTerrain>()?.Leaving(left);
                         core.Disconnect(e.Link,Time.unscaledTimeAsDouble,false);
                         break;
                     }
@@ -694,6 +716,11 @@ namespace Heliopause
                 {
                     retryJoin=0;
                     link.Join(Address,Port);
+                }
+                if(GroundAccounts?.Trail is { } trail)
+                {
+                    trail.Commit();
+                    if(trail.Broken) { Fail("Flight not saved"); return; }
                 }
                 PairClocks();
                 if(Active) BinarySystem.Follow(sky,Time.unscaledTimeAsDouble);

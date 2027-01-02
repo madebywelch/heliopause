@@ -113,9 +113,16 @@ namespace Heliopause
                 double left=tube.x+tube.low.x-side, right=tube.x+tube.high.x+side;
                 double back=tube.z+tube.low.z-side, front=tube.z+tube.high.z+side;
                 if(ImpactField.Intersects(left,back,right,front)) return false;
-                foreach(var op in world.ops)
+                // A stroke keeps its bounds, so only new ones need a look.
+                ref var clear=ref world.clear;
+                if(clear.cave!=cave) clear=(cave,0);
+                for(int id=clear.strokes;id<world.ops.Count;id++)
+                {
+                    var op=world.ops[id];
                     if(op.x+op.high.x>=left && op.x+op.low.x<=right &&
                        op.z+op.high.z>=back && op.z+op.low.z<=front) return false;
+                }
+                clear.strokes=world.log.Count;
 
                 // Work in metres from the eye with the local ground axes.
                 var local=Matrix4x4.TRS(camera.transform.position,Quaternion.Inverse(rotation),Vector3.one);

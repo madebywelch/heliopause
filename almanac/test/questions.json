@@ -23,7 +23,7 @@
   {"question":"Which planet is closest to the star?","entries":["ochre"],"contains":[["Ochre"]]},
   {"question":"Where can I find light oil?","entries":["liquids"],"contains":[["Vesper"],["basin"]]},
   {"question":"How do I identify a plant on Vesper?","entries":["vesper-plants"],"contains":[["life detector"],["right"]]},
-  {"question":"Does it run on a Mac?","entries":["first-flight"],"contains":[["no public Mac version","no Mac version","Windows only"],["Windows"]]},
+  {"question":"Does it run on a Mac?","entries":["first-flight"],"contains":[["Mac updates have ended","no public Mac version","no Mac version","Windows only"],["Windows"]]},
   {"question":"How do I lower the landing gear?","entries":["swift"],"contains":[["press L","tap L","with L"],["D-pad up"]]},
   {"question":"What hunts the animals?","entries":["riftstalker"],"contains":[["Riftstalker"],["Vesper"]]},
   {"question":"How do I get to another planet?","entries":["places"],"contains":[["map"],["waypoint"],["warp"]]},

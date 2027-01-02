@@ -172,7 +172,7 @@ namespace Heliopause
             }
             else
             {
-                Rescue(blamed,inside);
+                Rescue(blamed,inside,cold:Warmth<0);
                 if(Choking) Rouse();
             }
             // Enough to shut a door or a hole before it could happen again.
@@ -337,7 +337,7 @@ namespace Heliopause
         // Tanks fill where they hang, as long as the pumps run.
         void FillClosets(float dt)
         {
-            if(Crew?.Visiting==true || !Atmosphere.Pumping(Hull.Air.Entry)) return;
+            if(Crew?.Visiting==true && Hull!=ShipType.Swift || !Atmosphere.Pumping(Hull.Air.Entry)) return;
             for(int i=0;i<Closet.Slots.Length;i++)
                 if(Outfits.Is(Closet.Slots[i].Item))
                 {

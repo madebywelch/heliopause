@@ -849,6 +849,9 @@ namespace Heliopause
             game.HelmAction("Level");
             Fly(8);
             Check(told && !game.UpsideDown && Mathf.Abs(game.Bank)<2,$"an inverted ship is called upside down until R levels it, bank {game.Bank:F1}°");
+            Reset(Quaternion.Euler(0,30,90),East,North,900,Vector3.zero);
+            Step();
+            Check(game.TippedOver && !game.UpsideDown,"a ship on her side is offered R to level");
         }
 
         // A hard knock in the air leaves the ship anywhere. Once it stops

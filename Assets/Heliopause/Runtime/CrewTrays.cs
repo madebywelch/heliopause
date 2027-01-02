@@ -163,7 +163,7 @@ namespace Heliopause
             }
             if(op==Op.Case && size>=53+FounderBed.Bytes && size<=53+FounderBed.Bytes+6*FounderCargo.Letters)
             {
-                var cargo=new FounderCargo {town=r.ReadUInt32(),bed=FounderBed.Read(r),site=r.ReadByte(),fitting=r.ReadUInt16()};
+                var cargo=new FounderCargo {town=r.ReadUInt32(),bed=FounderBed.Read(r),site=r.ReadUInt16(),fitting=r.ReadUInt16()};
                 cargo.first=r.ReadString();
                 cargo.second=r.ReadString();
                 cargo.tray=r.ReadUInt16();

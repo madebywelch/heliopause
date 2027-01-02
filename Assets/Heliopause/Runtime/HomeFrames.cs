@@ -75,7 +75,7 @@ namespace Heliopause
         {
             internal enum Deed : byte { Panels, Set, Gone, Moved, Shifted }
             internal Deed Did;
-            internal byte Id;
+            internal ushort Id;
             internal HomeAnchor Anchor;
             internal float Press=-1; // When E went down, if it was held.
             internal readonly List<ushort> Order=new();
@@ -265,10 +265,12 @@ namespace Heliopause
             int n=closing.Waiting(out _);
             var lacks=Missing(closing);
             string hint=ShipHint(closing,lacks);
-            if(hint==null && lacks.Blocks>0) hint=game.StockOffer();
+            bool siteOffer=hint==null && lacks.Blocks>0;
+            if(siteOffer) hint=game.StockOffer();
             shortHome=closing;
             closeNotice=$"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}{(hint!=null?". "+hint:"")}";
-            game.CrewNotice(closeNotice);
+            if(siteOffer) game.NotifyVisible(closeNotice,9);
+            else game.CrewNotice(closeNotice);
         }
         const float Deciding=.6f;
 

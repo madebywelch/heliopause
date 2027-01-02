@@ -1,5 +1,6 @@
 import type { Entry } from "../lib/catalog";
 import { download } from "./guide";
+import GuidePicture from "./guide-picture";
 
 const path = "/almanac/getting-started/";
 
@@ -55,9 +56,9 @@ export function Walkthrough({ guide }: { guide: Entry }) {
         <section
           key={heading}
           id={`step-${i + 1}`}
-          className="border-t border-(--rule) mt-7 pt-6 grid md:grid-cols-2 gap-5 md:gap-10 scroll-mt-3"
+          className="border-t border-(--rule) mt-7 pt-6 grid md:grid-cols-2 items-start gap-5 md:gap-10 scroll-mt-3"
         >
-          <img src={`/almanac${picture.src}`} alt={picture.alt} width="1440" height="810" />
+          <GuidePicture picture={picture} />
           <div className="details">
             <span className="label">
               Step {i + 1} of {guide.sections.length}

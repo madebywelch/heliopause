@@ -82,6 +82,41 @@ namespace Heliopause
                 yield return frames(3);
             }
             Require(game.QuestPin==Quest.Lamp && !game.QuestDone(Quest.Oil),"stop at lamp");
+            CheckFullPack();
+        }
+
+        static void CheckFullPack()
+        {
+            var iron=Stuff.Lump(Matter.Iron,.5f);
+            var graphite=Stuff.Lump(Matter.Graphite,.5f);
+            var box=Shipment.EmptyBox();
+            for(var ore=Matter.Quartz;ore<=Matter.Zinc;ore++) Require(box.Take(Stuff.Lump(ore,.5f))==1,"start mixed stack");
+            Require(!box.FitsLump(Stuff.Item(Matter.Nickel)) && box.FitsLump(iron.Item),"only existing stacks fit");
+            box=Shipment.EmptyBox();
+            for(int i=0;i<Shipment.Most;i++) Require(box.FitsLump(iron.Item) && box.Take(iron)==1,"fill box");
+            Require(!box.FitsLump(iron.Item),"65 lumps fill box");
+
+            var pack=game.Pack.Store;
+            pack.Clear();
+            game.BeginQuests(null);
+            pack.Open=1;
+            using var flight=new OreFlight(game);
+            flight.CatchBlock(iron);
+            flight.Tick(.1f);
+            Require(pack.Put(graphite.Item,Stuff.Lumps-1,0)==Stuff.Lumps-1,"last slot taken during flight");
+            flight.CatchBlock(iron);
+            flight.CatchBlock(graphite);
+            flight.Tick(.6f);
+            Require(game.Answer.Contains("Ore lost") && !game.QuestDone(Quest.Iron),"failed landing warns without credit");
+            flight.Tick(.5f);
+            Require(flight.Busy && !game.QuestDone(Quest.Iron),"blocked iron leaves graphite waiting");
+            flight.Tick(1);
+            Require(!flight.Busy && pack.Holds(graphite.Item)==Stuff.Lumps && game.QuestDone(Quest.Graphite),"last graphite fits");
+            pack.Clear();
+            flight.CatchBlock(iron);
+            flight.Settle();
+            flight.Settle();
+            Require(pack.Holds(iron.Item)==1 && game.QuestDone(Quest.Iron),"free slot restores collection once");
         }
 
         // home-quest, Swift, 987735. Run once per checkpoint. Continue only from

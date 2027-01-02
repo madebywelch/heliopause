@@ -212,7 +212,8 @@ def parallel_pair(player, work, logs, parts):
 
 def ore_restart(player, port, work, logs):
     deadline = time.monotonic() + float(os.environ.get('CREW_LIMIT', 720))
-    for case in ('before', 'after', 'live', 'legacy'):
+    for case in ('before', 'after', 'live', 'boxed', 'legacy'):
+        guest_only = case in ('live', 'boxed')
         root = work / case
         root.mkdir()
         if case == 'legacy':
@@ -246,15 +247,15 @@ def ore_restart(player, port, work, logs):
 
         try:
             for visit in range(3):
-                if case != 'live' or visit == 0:
+                if not guest_only or visit == 0:
                     host = start('host', visit)
                     wait(f'listening-{visit}')
                 guest = start('guest', visit)
                 wait(f'checked-{visit}')
                 if case != 'legacy' and (visit or case == 'after'):
-                    wait('settled-0' if case == 'live' else f'settled-{visit}')
+                    wait('settled-0' if guest_only else f'settled-{visit}')
                 crash(guest)
-                if case != 'live' or visit == 2:
+                if not guest_only or visit == 2:
                     crash(host)
             print(f'PASS ore restart {case}, two rejoins', flush=True)
         finally:

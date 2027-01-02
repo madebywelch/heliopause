@@ -92,13 +92,13 @@ namespace Heliopause
 
         internal static readonly Channel[] Contract=
         {
-            new("Terrain",Flow.Log,Writer.Host,7,(c,g)=>new CrewTerrain(c,g)),
+            new("Terrain",Flow.Log,Writer.Host,9,(c,g)=>new CrewTerrain(c,g)),
             new("Plants",Flow.Log,Writer.Host,8,(c,g)=>new CrewPlants(c,g)),
             new("Mortality",Flow.Log,Writer.Host,5,(c,g)=>new CrewMortality(c,g)),
             new("Wildlife",Flow.Stream,Writer.Owner,16,(c,g)=>new CrewWildlife(c,g)),
             new("Marine",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewMarine(c,g)),
             new("Tracks",Flow.Stream,Writer.Owner,3,(c,g)=>new CrewTracks(c,g),100),
-            new("Gear",Flow.State,Writer.Owner,15,(c,g)=>new CrewGear(c,g),250),
+            new("Gear",Flow.State,Writer.Owner,20,(c,g)=>new CrewGear(c,g),250),
             new("Systems",Flow.State,Writer.Owner,3,(c,g)=>new CrewSystems(c,g),2200),
             new("Damage",Flow.State,Writer.Owner,5,(c,g)=>new CrewDamage(c,g),2200),
             new("Trikes",Flow.State,Writer.Owner,7,(c,g)=>new CrewTrikes(c,g),2200),
@@ -106,22 +106,23 @@ namespace Heliopause
             new("Cells",Flow.State,Writer.Host,3,(c,g)=>new CrewCells(c,g)),
             new("Places",Flow.State,Writer.Owner,1,(c,g)=>new CrewPlaces(c,g),float.PositiveInfinity),
             new("Tread",Flow.Log,Writer.Host,2,(c,g)=>new CrewTread(c,g)),
-            new("Homes",Flow.Log,Writer.Host,25,(c,g)=>new CrewHomes(c,g)),
+            new("Homes",Flow.Log,Writer.Host,26,(c,g)=>new CrewHomes(c,g)),
             new("Chat",Flow.Log,Writer.Host,2,(c,g)=>new CrewChat(c,g)),
             new("Crane",Flow.State,Writer.Owner,4,(c,g)=>new CrewCrane(c,g),250),
             new("Foam",Flow.Log,Writer.Owner,3,(c,g)=>new CrewFoam(c,g)),
-            new("Makers",Flow.State,Writer.Owner,4,(c,g)=>new CrewMakers(c,g),250),
-            new("Closets",Flow.Log,Writer.Owner,1,(c,g)=>new CrewClosets(c,g)),
+            new("Makers",Flow.State,Writer.Owner,5,(c,g)=>new CrewMakers(c,g),250),
+            new("Closets",Flow.Log,Writer.Owner,2,(c,g)=>new CrewClosets(c,g)),
             new("Wells",Flow.Log,Writer.Host,9,(c,g)=>new CrewWells(c,g)),
             new("Touch",Flow.Stream,Writer.Owner,1,(c,g)=>new CrewTouch(c,g),60),
             new("Dung",Flow.Log,Writer.Host,3,(c,g)=>new CrewDung(c,g)),
             new("Hose",Flow.Stream,Writer.Owner,4,(c,g)=>new CrewHose(c,g),80),
             new("Parked",Flow.State,Writer.Host,2,(c,g)=>new CrewParked(c,g)),
-            new("Trays",Flow.Log,Writer.Host,8,(c,g)=>new CrewTrays(c,g)),
+            new("Trays",Flow.Log,Writer.Host,9,(c,g)=>new CrewTrays(c,g)),
             new("Sleep",Flow.Log,Writer.Host,9,(c,g)=>new CrewSleep(c,g)),
             new("Foldray",Flow.Log,Writer.Host,4,(c,g)=>new CrewFoldray(c,g)),
-            new("Satellites",Flow.Log,Writer.Host,6,(c,g)=>new CrewSatellites(c,g),needsScene:true),
-            new("Attributes",Flow.Log,Writer.Host,1,(c,g)=>new CrewAttributes(c,g))
+            new("Satellites",Flow.Log,Writer.Host,7,(c,g)=>new CrewSatellites(c,g),needsScene:true),
+            new("Attributes",Flow.Log,Writer.Host,1,(c,g)=>new CrewAttributes(c,g)),
+            new("PrinterOrders",Flow.Log,Writer.Owner,1,(c,g)=>new CrewPrinterOrders(c,g))
         };
 
         const int Header=7;

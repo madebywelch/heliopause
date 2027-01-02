@@ -42,6 +42,8 @@ namespace Heliopause
             readonly CourierManifest cargo=new();
             readonly Expedition game=Managed<Expedition>();
             readonly CrewSession crew=new(null);
+            CrewHomes homes;
+            long order;
             CrewGear gear;
             CrewTerrain terrain;
             JourneyRecord disk;
@@ -55,6 +57,7 @@ namespace Heliopause
                 ore=mineral;
                 Set(crew,"Me",new CrewPilot { Peer=id, Ship=Swift });
                 Set(game,"Map",Map);
+                Set(game,"Manifest",cargo);
                 Set(game,"Pack",new Inventory());
                 Check(cargo.Box(peer),"print box");
                 Connect();
@@ -66,6 +69,10 @@ namespace Heliopause
                 terrain?.Dispose();
                 terrain=new CrewTerrain(crew,game);
                 gear=new CrewGear(crew,game);
+                homes=Managed<CrewHomes>();
+                Set(homes,"crew",crew);
+                Set(homes,"game",game);
+                Set(homes,"pocket",-1);
                 Set(crew,"channels",new CrewReplica[]{terrain,gear});
                 var packet=report??new[]{Convert.ToByte(Enum.Parse(Kind,"Begin"))};
                 using var reader=new BinaryReader(new MemoryStream(packet));
@@ -76,8 +83,8 @@ namespace Heliopause
             {
                 var state=new CrewGear.State { Pack=game.Pack.Store.Slots, Outfit=Outfit.Field,
                     Mined=terrain.Mined, Pending=gear.Pending() };
-                if(state.Mined>disk.Stay.Mined) state.CaptureBoxes(cargo);
-                if(state.Pending!=null)
+                if(state.Mined>disk.Stay.Mined || disk.Stay.WaitingOre!=null) state.CaptureBoxes(cargo);
+                if(state.Pending!=null || state.Boxes!=null)
                 {
                     state.PendingReport=gear.PendingReport+1;
                     Set(gear,"PendingReport",state.PendingReport);
@@ -95,13 +102,18 @@ namespace Heliopause
                     Stay=new StayRecord { Miner=peer, Mined=terrain.Mined, PendingReport=gear.PendingReport,
                         WaitingOre=gear.Pending(), Guest=final?GuestSave.Final:GuestSave.Checkpoint } };
                 game.Pack.Capture(disk);
+                homes.SaveLocker(disk);
             }
 
             internal void Ack(CrewGroundBook book) => Check(book.Save(peer,disk.Stay.Mined),"save receipt");
 
             internal void Join(CrewGroundBook book,bool restarted)
             {
-                if(restarted) report=null;
+                if(restarted)
+                {
+                    report=null;
+                    HomeRecord.Restore(HomeRecord.Capture(home,peer),home,peer,null);
+                }
                 game.Goods.Flight.Forget();
                 Connect();
                 var data=disk.Copy();
@@ -113,8 +125,10 @@ namespace Heliopause
                 }
                 game.Pack.Restore(data);
                 Check(ship.Load(data.Stores),"restore stores");
-                if(gear.Kept.Pack!=null) game.RestoreGear(gear.Kept);
+
                 Check(cargo.Restore(data.Cargo,0),"restore box");
+                if(!homes.RestoreLocker(data) && gear.Kept.Pack!=null) game.RestoreGear(gear.Kept);
+                if(data.Stay.LockerOrder!=0) Reply(data.Stay.LockerOrder);
                 var cursor=Activator.CreateInstance(Cursor,true);
                 foreach(var award in book.For(peer).Owed)
                 {
@@ -173,8 +187,29 @@ namespace Heliopause
             internal void Unload(bool lost)
             {
                 if(Box.Filled==0) return;
-                int n=Expedition.Unload(home,furnace,Box,out var rest);
-                if(n>0 && !lost) Box.Hold(rest);
+                Set(homes,"tipping",Box);
+                Set(homes,"lockerOrder",++order);
+                Box.TippingPending=true;
+                Save(false);
+                var receipt=CrewHomes.Deposit(home,furnace,Box.Copy(),Hashes[peer-1],order);
+                Check(receipt.Accepted,"furnace capacity");
+                if(!lost) Reply(order);
+            }
+
+            void Reply(long number)
+            {
+                var receipt=home.LockerReceipts[Hashes[peer-1]];
+                Check(receipt.Order==number && receipt.Tip,"saved tip");
+                using var bytes=new MemoryStream();
+                using var writer=new BinaryWriter(bytes);
+                writer.Write((byte)CrewHomes.Kind.Tipped);
+                writer.Write(number);
+                writer.Write(receipt.Moved);
+                writer.Write((byte)receipt.Rest.Length);
+                foreach(var stack in receipt.Rest) CrewGear.State.Write(writer,stack);
+                bytes.Position=0;
+                using var reader=new BinaryReader(bytes);
+                Check(homes.Receive(0,reader)==Verdict.Applied,"tip reply");
             }
 
             internal void Spend()

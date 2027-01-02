@@ -45,6 +45,8 @@ namespace Heliopause
                 }
                 if(SwiftPaint.Beams(level) is Material made && made) Own(made);
             }
+            int near=Array.FindIndex(Rig.Plan.levels,l=>l.asset=="SwiftNear");
+            int mid=Array.FindIndex(Rig.Plan.levels,l=>l.asset=="SwiftMid");
             for(int level=0;level<levels.Length;level++)
                 foreach(var part in levels[level].Parts)
                 {
@@ -58,6 +60,13 @@ namespace Heliopause
                     if(group is "Swift/Helm inside" or "Swift/Porch inside" &&
                         part.Material is "Swift cabin lining / Warm enamel" or "Swift cabin cloth / Headlining" or "Swift cabin joints / hairline")
                         group="Swift/Front lining inside";
+                    // The flanges beside the steps flash white when their simplified
+                    // normals change. Keep the same titanium renderers across this switch.
+                    if(group=="Swift/Belly" && part.Material==SwiftPaint.Titanium && near>=0 && mid>=0)
+                    {
+                        if(level==mid) continue;
+                        if(level==near) Draw(mid,group,body,part.Renderer);
+                    }
                     Draw(level,group,body,part.Renderer);
                 }
             lamps=new(Rig,Parts,Array.Empty<string>());

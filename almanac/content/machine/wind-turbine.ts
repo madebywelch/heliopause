@@ -6,7 +6,8 @@ export default {
   name: "Wind turbine",
   keywords: ["windmill", "wind power"],
   since: "0047",
-  changed: "0482",
+  // Runtime/HomeBuild.cs (Forecast), HomeSources.cs (DayOf).
+  changed: "0536",
   hero: photos.wind,
   summary: "A wind turbine can power your home through the night.",
   action:
@@ -23,7 +24,7 @@ export default {
   sections: [
     {
       heading: "Compare sites",
-      body: "Watch the 12-hour average as you move the preview. Thin air gives less power at the same wind speed. Nearby rotors take wind from each other.",
+      body: "Move the preview and compare the kW average over one local day. Thin air gives less power at the same wind speed. Nearby rotors take wind from each other.",
       picture: photos.house,
     },
     {

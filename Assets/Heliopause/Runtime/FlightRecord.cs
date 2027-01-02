@@ -523,7 +523,7 @@ namespace Heliopause
     {
         internal void Grasp(int id)
         {
-            if(id==0 || Ledger.Find((byte)id) is not { } site || !site.Cable.Free && !site.Cable.Lies) return;
+            if(id==0 || Ledger.Find(id) is not { } site || !site.Cable.Free && !site.Cable.Lies) return;
             site.Cable=new HomeCable { Carrier=game.FreightPeer, Ship=-1, Lever=site.Cable.Lever, Count=site.Cable.Count, Spot=site.Cable.Spot };
         }
     }

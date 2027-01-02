@@ -161,6 +161,58 @@ namespace Heliopause
 
         static Bone Set(quaternion turn,float3 at,float3 pivot) => new() { Turn=turn,Shift=float4(at-rotate(turn,pivot),0) };
 
+        internal struct Grip
+        {
+            internal float Tuck, Lift, Hang;
+            internal bool Scoped;
+            internal quaternion Rotation;
+        }
+
+        internal static float3 Point(Bone bone,int k) => rotate(bone.Turn,Pivot(k))+bone.Shift.xyz;
+
+        // CrewSuit.PlaceGrip in the body frame. A case hangs from the arm.
+        // For an instrument the sight sets the target and the wrist sets the mount.
+        internal static void Hold(in SuitGait gait,ref Grip grip,NativeArray<Bone> bones,int row)
+        {
+            var shoulder=Point(bones[row+Arm+1],Arm+1);
+            var upper=Elbow-Shoulder;
+            var lower=Wrist-Elbow;
+            var arm=bones[row+Arm+1].Turn;
+            var fore=mul(inverse(arm),bones[row+Forearm+1].Turn);
+            if(grip.Hang>0)
+                arm=slerp(Unity.Mathematics.quaternion.identity,arm,grip.Hang);
+            else
+            {
+                float t=grip.Tuck, drop=.47f*gait.Stance;
+                var turn=Euler(gait.Look,0,0);
+                var at=float3(.042f,1.59f-drop,.095f)+rotate(turn,grip.Scoped?float3(0,-.115f,.19f):float3(.16f,-.32f,.38f));
+                at=lerp(at,float3(.50f,1.20f-drop,.06f),t)+float3(.20f*t*(1-t),0,0);
+                turn=Euler(lerp(gait.Look,55,t),90*t,0);
+                var target=at+rotate(turn,(float3)ToolGrip.Cuff)-shoulder;
+                float a=length(upper), b=length(lower);
+                if(!grip.Scoped && t==0) target.z=max(target.z,b);
+                var axis=normalizesafe(target,float3(0,0,1));
+                float reach=clamp(length(target),abs(a-b)+.001f,a+b-.001f);
+                var pole=float3(.7f,-1,-.2f);
+                var bend=normalizesafe(pole-axis*dot(pole,axis));
+                float along=(a*a-b*b+reach*reach)/(2*reach);
+                var joint=axis*along+bend*sqrt(max(0,a*a-along*along));
+                var raised=Between(upper,joint);
+                var bent=Between(lower,axis*reach-joint);
+                float lift=smoothstep(0,1,grip.Lift);
+                arm=slerp(arm,raised,lift);
+                fore=slerp(fore,mul(inverse(raised),bent),lift);
+                grip.Rotation=slerp(Euler(65,90,0),turn,lift);
+            }
+            fore=mul(arm,fore);
+            var elbow=shoulder+rotate(arm,upper);
+            var wrist=elbow+rotate(fore,lower);
+            bones[row+Arm+1]=Set(arm,shoulder,Shoulder);
+            bones[row+Forearm+1]=Set(fore,elbow,Elbow);
+            // The mount supplies the closed glove.
+            bones[row+Glove+1]=new(){Turn=fore,Shift=float4(wrist,-1)};
+        }
+
         // Slope is metres of rise per metre along x and z under the feet.
         static void Place(int side,float phase,in SuitGait g,float weight,float2 slope,float3 rest,out float3 foot,out quaternion boot)
         {

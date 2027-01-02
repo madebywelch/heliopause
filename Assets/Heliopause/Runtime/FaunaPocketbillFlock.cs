@@ -313,7 +313,8 @@ namespace Heliopause
             static bool Floor(double x,double z,out float y,out Vector3 normal)
             {
                 normal=Vector3.up;
-                if(!OceanWorld.TryFloor(x,z,out y) || y<0 || OceanWorld.OverlapsRock(x,z,.16f) || LooseStone(x,z,.16f) ||
+                if(!OceanWorld.TryFloor(x,z,out y) || y<0 || Depth(x,z,y)>0 ||
+                    OceanWorld.OverlapsRock(x,z,.16f) || LooseStone(x,z,.16f) ||
                     !OceanWorld.TryFloor(x+.1,z,out float e) || !OceanWorld.TryFloor(x,z+.1,out float n)) return false;
                 normal=new Vector3(y-e,.1f,y-n).normalized;
                 return normal.y>.73f;

@@ -236,11 +236,14 @@ namespace Heliopause
                 // Resolve the individual succulent leaves only inside a few
                 // strides. Their dense skin becomes relief a little farther out.
                 float closeUp=plant.ecology.Role==FloraRole.Cushion?near*(4f/18f):near;
-                // Bare boughs need no close leaf detail. Move through the usual
-                // crossfades as the crown opens, keeping solid limbs near the eye.
+                // Bare boughs need no close leaf detail. Only bias the first
+                // fade: the far mesh casts no shadow and WillowShade takes
+                // over at the actual distance from the eye.
+                float detail=metres;
                 if(plant.ecology.LeafLoss>0)
-                    metres+=plant.ecology.LeafLoss*(1.1f*near+.45f*metres);
-                int lod=metres<closeUp*1.1f?0:1;
+                    detail+=plant.ecology.LeafLoss*(1.1f*near+.45f*metres);
+                int lod=detail<closeUp*1.1f?0:1;
+                if(lod==0) metres=detail;
                 float boundary=lod==0?closeUp:mid;
                 int contact=0;
                 float best=species==1?16:6.25f;

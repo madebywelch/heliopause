@@ -21,6 +21,7 @@ namespace Heliopause
             Climate();
             Absence();
             Nights();
+            StoredMelt();
             Cable();
             Deliveries();
             TakenDownHot();
@@ -507,6 +508,30 @@ namespace Heliopause
             Check(full.Draw is >64.9f and <65.1f,"what the cable draws shows on the ship's own bus");
         }
 
+        static void StoredMelt()
+        {
+            var hill=new Hill();
+            var ledger=Built(hill,out var site);
+            Check(Fit(ledger,hill,site,HomeKind.Furnace,Vector3.zero)==HomeRefusal.None,"a furnace for two melts");
+            var steel=Stuff.Item(Substance.Steel);
+            var tray=site.Lockers[1];
+            tray.Add(Stuff.Lump(Matter.Graphite,.6f));
+            tray.Add(Stuff.Lump(Matter.Iron,.9f));
+            Furnaces.Of(site,1).Run(tray,1,false,false);
+            Check(tray.Holds(steel)==2,"the first melt leaves part of a bar");
+            tray.Clear();
+            Check(ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision,
+                Fitting=1, Found=HomeKind.Furnace },hill,out _)==HomeRefusal.None,"put the furnace away");
+            var saved=Saved(HomeRecord.Capture(ledger,0));
+            HomeRecord.Restore(saved,ledger,0,hill);
+            site=ledger.Sites[0];
+            Check(Fit(ledger,hill,site,HomeKind.Furnace,Vector3.zero)==HomeRefusal.None,"place it after Continue");
+            tray=site.Lockers[1];
+            tray.Add(Stuff.Lump(Matter.Iron,.9f));
+            Furnaces.Of(site,1).Run(tray,1,false,false);
+            Check(tray.Holds(steel)==3 && ledger.StoredPots.Count==0,"the second melt uses the remaining graphite and finishes the extra bar once");
+        }
+
         static void PrintOrders()
         {
             var hill=new Hill();
@@ -643,8 +668,8 @@ namespace Heliopause
             site.Power.Set(1,true,6);
             site.Power.Step(1,.5,.7,new HomePower.Load { Air=.25, Press=1.5 });
             var record=CrewHomes.State(site,12.5,3.25);
-            Check(record.Length==73,$"the state of a home is {record.Length} bytes");
-            Check(BitConverter.ToSingle(record,59)==.95f && BitConverter.ToSingle(record,63)==1.75f,
+            Check(record.Length==74,$"the state of a home is {record.Length} bytes");
+            Check(BitConverter.ToSingle(record,60)==.95f && BitConverter.ToSingle(record,64)==1.75f,
                 "guests get the actual press draw and the full demand");
             HomeSite Pair()
             {
@@ -679,9 +704,9 @@ namespace Heliopause
                 reading.Read(host,0,0);
                 Check(!reading.Same(previous,host.Power),$"a guest needs a new packet across {boundary} kWh");
             }
-            var moved=CrewHomes.Moved(3,9,1.5,.5,100);
+            var moved=CrewHomes.Moved(301,9,1.5,.5,100);
             using var r=new BinaryReader(new MemoryStream(moved));
-            Check(r.ReadByte()==(byte)CrewHomes.Kind.Moved && r.ReadByte()==3 && r.ReadByte()==9 && r.ReadDouble()==1.5 && r.ReadDouble()==.5 && r.ReadDouble()==100,"a ship reports totals, never steps");
+            Check(r.ReadByte()==(byte)CrewHomes.Kind.Moved && r.ReadUInt16()==301 && r.ReadByte()==9 && r.ReadDouble()==1.5 && r.ReadDouble()==.5 && r.ReadDouble()==100,"a ship reports totals, never steps");
             var edit=new HomeEdit { Action=HomeAction.Cable, Site=3, Amount=(int)CableAsk.Connect|5<<2, State=(byte)HomeLever.FromShip };
             using var wire=new BinaryReader(new MemoryStream(CrewHomes.Encode(edit)));
             wire.ReadByte();

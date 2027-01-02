@@ -48,6 +48,34 @@ namespace Heliopause
         }
     }
 
+    // Everybody who comes within a minute shares one line, and everybody who
+    // goes another. One line each, and three hundred arrivals would roll all
+    // that was said out of the history.
+    internal sealed class ChatTally
+    {
+        internal const double Span=60;
+        readonly string what;
+        readonly string[] names=new string[3];
+        double until=double.NegativeInfinity;
+        int count;
+        internal ChatLine Line;
+        internal ChatTally(string what) => this.what=what;
+
+        internal string Add(string name,double now)
+        {
+            if(now>=until) { until=now+Span; count=0; Line=null; }
+            if(count<names.Length) names[count]=name;
+            count++;
+            return count switch
+            {
+                1 => names[0],
+                2 => $"{names[0]} and {names[1]}",
+                3 => $"{names[0]}, {names[1]} and {names[2]}",
+                _ => $"{names[0]}, {names[1]} and {count-2} more"
+            }+what;
+        }
+    }
+
     // Chat in a crew flight. The host decides who hears a line and sends it to
     // nobody else. A guest asks with target 0 and is answered in a receipt.
     internal sealed class CrewChat : CrewReplica
@@ -67,6 +95,7 @@ namespace Heliopause
         readonly Dictionary<int,int> queued=new();
         readonly Dictionary<int,Known> known=new();
         readonly HashSet<int> muted=new(),blocked=new();
+        readonly ChatTally came=new(" joined the session."),went=new(" left the session.");
         readonly CrewWire wire=new();
         readonly ChatComposer composer;
         int number;
@@ -108,6 +137,14 @@ namespace Heliopause
         }
 
         void Tell(string text) => Add(new ChatLine { Text=text });
+
+        // The line moves to the end as it grows, where a new one would stand.
+        void Passed(ChatTally tally,string name)
+        {
+            string text=tally.Add(name,Time.unscaledTimeAsDouble);
+            if(tally.Line!=null) Lines.Remove(tally.Line);
+            tally.Line=Add(new ChatLine { Text=text });
+        }
 
         void Skipped(int lines) => Tell((lines==1?"One line":lines+" lines")+" did not reach you. Your connection was slow or too many people spoke at once.");
 
@@ -290,7 +327,12 @@ namespace Heliopause
 
         internal override void Left(int peer)
         {
-            if(known.Remove(peer,out var gone)) Tell(gone.Name+" left the session.");
+            if(known.Remove(peer,out var gone))
+            {
+                // Somebody of the own party is not one of many.
+                if(known.TryGetValue(crew.LocalPeer,out var me) && me.Leader==gone.Leader) Tell(gone.Name+" left the session.");
+                else Passed(went,gone.Name);
+            }
             muted.Remove(peer);
             blocked.Remove(peer);
             hall?.Left(peer);
@@ -314,7 +356,7 @@ namespace Heliopause
                 if(was.Name==null)
                 {
                     Close(p);
-                    if(!first) Tell(p.Name+" joined the session.");
+                    if(!first) Passed(came,p.Name);
                     continue;
                 }
                 if(p==me) continue;

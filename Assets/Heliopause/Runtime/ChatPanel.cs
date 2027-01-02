@@ -13,7 +13,7 @@ namespace Heliopause
         // Units of the interface: one is min(width/1280, height/800) pixels.
         const float Left=31, FeedWidth=340, Width=560, Pad=14, Top=150, Inner=Width-2*Pad, FeedInner=FeedWidth-2*Pad+6;
         const float Foot=26, Head=60, Row=18, LineLife=8, LetterLife=.05f, LongestLife=20, Fade=1.5f;
-        const int FeedLines=4, FeedRows=3, FieldRows=4, Newest=200;
+        const int FeedLines=4, FeedRows=3, FieldRows=4, Newest=200, SmallLines=16;
         const string Field="Chat";
         static readonly Color Frost=CabinLight.Porcelain, Muted=CabinLight.Rain, Rule=CabinLight.Rule, Dim=CabinLight.Raised,
             Amber=CabinLight.Cabin, Selected=CabinLight.Selected, Panel=CabinLight.Overlay, Deep=CabinLight.Alpha(CabinLight.Recess,.93f);
@@ -443,7 +443,14 @@ namespace Heliopause
             // Heights once per line. The order and the headings change with the filter.
             shown.Clear();
             float total=0;
-            for(int i=0;i<lines.Count;i++)
+            // The small view never scrolls, so only the newest need measuring.
+            int from=0;
+            if(!full)
+            {
+                from=lines.Count;
+                for(int n=0;from>0 && n<SmallLines;) if(Shows(lines[--from])) n++;
+            }
+            for(int i=from;i<lines.Count;i++)
             {
                 var line=lines[i];
                 if(!Shows(line)) continue;

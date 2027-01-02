@@ -209,7 +209,8 @@ namespace Heliopause
             if(!dive && height>clear && height+(v.y-.5f*Orbit.GravityAt(height)*horizon)*horizon>clear) return 0;
             var inverse=Quaternion.Inverse(pose);
             float depth=HullSweep.Depth(inverse*Vector3.up,game);
-            bool onGear=game.GearDown && game.damage.LegsIntact>=3 && (pose*Vector3.up).y>.82f;
+            // Let down at landing pace she may also come to rest on two legs or her belly.
+            bool onGear=(game.SoftSink && !game.SinkWaits || game.GearDown && game.damage.LegsIntact>=3) && (pose*Vector3.up).y>.82f;
             var wind=game.weather.Airflow.Wind;
             double east=flight.Latitude*OceanWorld.Radius, north=flight.Longitude*OceanWorld.Radius;
             float near=OceanWorld.Shoulder(east,north), datum=OceanWorld.Broad(east,north);

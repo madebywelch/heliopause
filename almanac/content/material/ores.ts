@@ -17,7 +17,8 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0532",
+  // Runtime/Items.cs (Field monocular), Substance.cs (Print.Name).
+  changed: "0539",
   related: [
     "cellarer",
     "soil-hose",
@@ -55,7 +56,7 @@ export default {
   ],
   hero: {
     src: "/ores-field.webp",
-    alt: "A green copper outcrop rises above smaller green and blue stones on Vesper.",
+    alt: "A split brown copper outcrop has a band of green crust and loose blue stones at its foot.",
   },
   sections: [
     {
@@ -140,10 +141,10 @@ export default {
     {
       // Shore/Shards.cs and Outcrop.hlsl.
       heading: "Loose copper",
-      body: "Look for broken brown stones with a green crust and flecks of blue. Follow the smaller pieces uphill to the outcrop.",
+      body: "Look for green crust in the cracks of broken brown rock and flecks of blue along the edges. Follow the smaller pieces uphill to the outcrop.",
       picture: {
         src: "/0528-copper.webp",
-        alt: "Green crust covers the ridges of a brown rock. A loose piece at its foot has a blue edge.",
+        alt: "Green crust lines the cracks between blocks of copper ore.",
       },
     },
     {
@@ -189,8 +190,9 @@ export default {
       // Runtime/OreBox.cs (Land, Knock), Messages.cs (Collected, Notify), Instruments.cs (Present).
       heading: "How much ore did you pick up?",
       // Runtime/Instruments.cs positions pickup messages above walking actions and the belt.
-      keywords: ["ore pickups", "box full", "belt"],
-      body: "Look near the bottom centre for the ore name and weight, even when the belt folds away. The kilograms add up while you keep sending the same ore to the same place. The message clears after three seconds. Carrying over 60 kg slows you down. Set an ore box within 10 m and watch “in Pack” change to “in ore box”. At “Box full”, set down another box or make room in your pack.",
+      // Runtime/CrewSession.cs (Visiting), OreBox.cs (Near, Tick, NoRoom, Settle), CrewGear.cs (RestoreOre, Stow).
+      keywords: ["ore pickups", "box full", "belt", "Free a pack slot", "guest"],
+      body: "Look near the bottom centre for the ore name and weight, even when the belt folds away. The kilograms add up while you keep sending the same ore to the same place. The message clears after three seconds. Carrying over 60 kg slows you down.\nVisiting a friend’s Swift? Ore goes into your own pack, even beside an ore box. Make room before you dig. When you see “Free a pack slot and dig again”, you’ve lost the ore that didn’t fit.\nFlying your own ship? Even as a guest, set your own ore box within 10 m of the rock. Watch “→ Pack” change to “→ ore box”. At “Box full”, set down another box or make room in your pack.\nOre still flying to your pack counts when you quit. If you lose the connection as a guest, check your pack when you rejoin. Spare ore goes to your ship stores. If those are full, clear space there for the rest.",
       picture: {
         src: "/tool-box-ground.webp",
         alt: "Two open ore boxes stand in the grass. Green and brown lumps fill the one on the left.",

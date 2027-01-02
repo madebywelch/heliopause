@@ -608,12 +608,14 @@ namespace Heliopause
             if(!k.Any) k=null;
             if(hands.ActionWheel || hands.ActionCancelled)
             {
+                CrewInput(null);
                 StandStill();
                 Simulate(null,Time.deltaTime);
                 return;
             }
             if(hands.ToolInput)
             {
+                CrewInput(null);
                 if(Build.Active) Build.Drop();
                 closer=default;
                 Pack.View(this,ViewAngle,false);
@@ -625,6 +627,7 @@ namespace Heliopause
             }
             if(k?.Down(Act.Window)==true)
             {
+                CrewInput(null);
                 ReturnToWindow();
                 return;
             }
@@ -650,6 +653,7 @@ namespace Heliopause
             if(Lost) SetPointer(true);
             if(Reading || Book!=null && k?.Down(Act.Almanac)==true && !Writing && !GetComponent<Instruments>().Capturing)
             {
+                CrewInput(null);
                 if(!Reading) OpenBook();
                 else
                 {
@@ -670,6 +674,7 @@ namespace Heliopause
                 !Map.Open && !Crew.MenuOpen && !weather.DebugPanel.Open && !weather.DebugPanel.Aiming &&
                 !Build.Choosing && GetComponent<Instruments>().CanOpenQuests)
             {
+                CrewInput(null);
                 if(!QuestsOpen) OpenQuests();
                 else if(k!=null && (k.Down(Act.Quests) || GetComponent<Instruments>().QuestInput(k.Step()))) CloseQuests();
                 StandStill();
@@ -679,6 +684,7 @@ namespace Heliopause
             // The open settings use keys and buttons first.
             if(GetComponent<Instruments>()?.MenuInput(k)==true)
             {
+                CrewInput(null);
                 if(AtTitle)
                 {
                     if(!Reporting) PrepareSite(Time.unscaledDeltaTime);
@@ -700,6 +706,7 @@ namespace Heliopause
             if(Boarding || nextSite.HasValue) return;
             if(weatherInput)
             {
+                CrewInput(null);
                 if(weather.DebugPanel.Aiming)
                 {
                     var look=k.Glance(Settings,Time.deltaTime);
@@ -1849,7 +1856,12 @@ namespace Heliopause
                 if(pressed) RejectFlight("RECOVER DRILL",sound:false);
                 return;
             }
-            if(TooHeavyToLift) return;
+            if(TooHeavyToLift)
+            {
+                // A hole in the hull holds the cue row, so the answer to the key says it.
+                if(pressed) RejectFlight("TOO HEAVY TO LIFT",sound:false);
+                return;
+            }
             CastOff();
             ThrustCut=false;
             Local.Lift(toHold);
@@ -1862,10 +1874,13 @@ namespace Heliopause
         internal bool SafeBraking { get; private set; }
         internal bool SoftSink { get; private set; }
         // With the legs up she waits above land until they are down. On water she floats without them.
-        internal bool SinkWaits => !GearDown && !WaterSite;
-        bool LandingApproach => Fleet.Active==ShipType.Swift && !InOrbit && Hovering &&
-            !WaterSite && !Local.Lifting && !Local.Tumbling && damage.LegsIntact>=3;
-        internal bool LandingHoldAvailable => LandingApproach && GearDown;
+        // Without a single whole leg there is nothing to wait for.
+        internal bool SinkWaits => !LegsReady && !WaterSite;
+        bool LegsReady => GearDown || GearBlocked;
+        bool CanSoftSink => Fleet.Active==ShipType.Swift && !InOrbit && Hovering &&
+            !Local.Lifting && !Local.Tumbling;
+        bool LandingApproach => !WaterSite && CanSoftSink;
+        internal bool LandingHoldAvailable => LandingApproach && LegsReady;
         Vector3 interrupted;
 
         void ProtectFlight(float dt)
@@ -1939,7 +1954,7 @@ namespace Heliopause
             if(control && interrupted!=Vector3.zero && !SafeBraking)
             {
                 // Only continued pressure on descent asks for touchdown.
-                SoftSink=lift<0 && axis==0 && side==0 && (WaterSite || GearDown && damage.LegsIntact>=3);
+                SoftSink=lift<0 && axis==0 && side==0 && (WaterSite || LegsReady);
                 if(!SoftSink) axis=side=lift=0;
             }
             if(!control || water) lift=0;
@@ -1958,12 +1973,12 @@ namespace Heliopause
             }
             // C alone from rest starts a controlled approach. Keep it through
             // gear deployment, but never turn an incoming dive into a landing command.
-            if(control && !braking && !Cruising && axis==0 && side==0 && LandingApproach)
+            if(control && !water && !braking && !Cruising && axis==0 && side==0 && CanSoftSink)
             {
                 bool approach=Local.Clearance<=.6f*ProximityFlight.ContactBand && !k.Held(Act.Boost);
-                if(lift<0 && (wasSinking || PilotSpeed<=HullDamage.GearLimit && (approach || GearDown && Holding)))
+                if(lift<0 && (wasSinking || PilotSpeed<=HullDamage.GearLimit && (approach || !SinkWaits && Holding)))
                     SoftSink=true;
-                if(wasSinking && lift==0 && GearDown && !Local.Sprung) Holding=true;
+                if(wasSinking && lift==0 && !SinkWaits && !Local.Sprung) Holding=true;
             }
             bool translating=axis!=0 || side!=0 || lift!=0;
             bool steering=stick!=Vector2.zero || roll!=0;
@@ -2242,6 +2257,8 @@ namespace Heliopause
         // The keys belong to the ship. Seen from ahead, its left is on the right.
         internal bool FacingBow => Exterior && Mathf.Cos(azimuth*Mathf.Deg2Rad)<0;
         internal bool UpsideDown => !InOrbit && Hovering && (Rotation*Vector3.up).y<-.17f;
+        // Further over than anybody banks by choice, as after a lift off from her side.
+        internal bool TippedOver => !InOrbit && Hovering && (Rotation*Vector3.up).y<.5f;
 
         // Keep the walking motor at the approach point. Standing and Continue
         // both leave the player on clear ground, even beside a close table.

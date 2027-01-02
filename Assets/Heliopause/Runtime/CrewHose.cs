@@ -7,6 +7,8 @@ namespace Heliopause
 {
     sealed partial class GroundTool
     {
+        internal void RestoreHopper(float held) => hopper=held;
+
         internal Place OrePlace(int world,Vector3 point)
         {
             var p=Planet(point);
@@ -122,10 +124,10 @@ namespace Heliopause
             internal Record said;
             internal double since=double.NegativeInfinity;
             internal MoverRig rig;
-            internal CrewSuit suit;
+            internal HeldTools.ClawMotion miner;
             internal readonly int peer;
             internal Hose(int peer) => this.peer=peer;
-            internal void StopMining() => suit?.StopMining(peer);
+            internal void StopMining() { if(miner?.Peer==peer) miner.Pull?.Stop(); }
             internal int serial=-1;
             internal bool broke;
             internal readonly Vector3[] bends=new Vector3[1];
@@ -157,13 +159,13 @@ namespace Heliopause
 
         // The suit of that pilot has been drawn with a hose in its hand.
         internal void Hold(int peer,MoverRig rig) => Hold(peer,rig.Mouth,rig,null);
-        internal void Hold(int peer,CrewSuit suit) => Hold(peer,suit.Claw.Mouth,null,suit);
+        internal void Hold(int peer,HeldTools.ClawMotion miner) => Hold(peer,miner.Rig.Mouth,null,miner);
 
-        void Hold(int peer,Transform mouth,MoverRig rig,CrewSuit suit)
+        void Hold(int peer,Transform mouth,MoverRig rig,HeldTools.ClawMotion miner)
         {
             var hose=Of(peer);
-            if(hose.suit!=suit) hose.StopMining();
-            (hose.rig,hose.suit,hose.mouth,hose.way,hose.held)=(rig,suit,mouth.position,mouth.forward,Time.frameCount);
+            if(hose.miner!=miner) hose.StopMining();
+            (hose.rig,hose.miner,hose.mouth,hose.way,hose.held)=(rig,miner,mouth.position,mouth.forward,Time.frameCount);
         }
 
         internal void Fill(int peer,HeldTools.OilCan can,float dt)
@@ -241,10 +243,10 @@ namespace Heliopause
             ref var said=ref hose.said;
             var source=new GroundStream.Source { Mouth=hose.mouth,Way=hose.way };
             bool fresh=seen && Time.unscaledTimeAsDouble-hose.since<Stale && !game.InOrbit && said.At.World==crew.Berth.World;
-            bool digging=fresh && hose.suit?.Digging==true;
+            bool digging=fresh && hose.miner?.Digging==true;
             if(!digging || !said.Mining) hose.StopMining();
-            if(!seen) hose.suit=null;
-            if(fresh && (hose.suit==null || digging) && said.Doing!=GroundTool.Work.None)
+            if(!seen) hose.miner=null;
+            if(fresh && (hose.miner==null || digging) && said.Doing!=GroundTool.Work.None)
             {
                 var to=new double3(said.At.East,said.At.Level,said.At.North);
                 bool jump=!hose.on || math.distance(hose.at,to)>2.5;
@@ -269,7 +271,7 @@ namespace Heliopause
             }
             else hose.on=false;
             hose.stream.Tick(source,null,!seen,dt);
-            if(seen && hose.suit?.Claw is { } claw)
+            if(seen && hose.miner?.Rig is { } claw)
             {
                 claw.Flow(source.Doing,said.Level,dt);
                 if(digging && said.Mining)
@@ -288,7 +290,7 @@ namespace Heliopause
                         }
                     }
                     if(hose.broke) ore.PiecePoint=Scene(said.Broken);
-                    hose.suit.Mine(ore,hose.broke,dt);
+                    hose.miner.Mine(game,ore,hose.broke,dt);
                 }
                 if(hose.on) claw.Tint(CrashPlume.Lit(CrashPlume.Tint(said.At.World,hose.at.x,hose.at.z,0)));
             }

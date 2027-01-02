@@ -304,14 +304,19 @@ namespace Heliopause
                     drums[i] = drum;
                 }
             }
-            // Even a single wall can make up the entire run. Cut the last
-            // columns down in steps, including the cap and the bank behind.
+            // Even a single wall can make up the entire run. Step its ends down
+            // below the root, because the soil falls away on the lower side.
             // Do this after jointing so the centre keeps its original breaks.
             for (int i = drums.Count - 1; i >= 0; i--)
             {
                 var drum = drums[i];
-                float end = smoothstep(.4f * half, half, abs(drum.middle.x));
-                float top = high * (1 - .94f * end);
+                float x = abs(drum.middle.x);
+                // A cap goes with the columns that carry its outer side.
+                if (drum.open && x > .33f * half) { drums.RemoveAt(i); continue; }
+                float end = pow(saturate(unlerp(.35f * half, half, x)), 1.25f);
+                if (drum.open || end <= 0) continue;
+                float stray = .25f * sin(5 * drum.middle.x + 3 * drum.middle.y + bay) * saturate(4 * end);
+                float top = lerp(drum.middle.y > 0 ? cap : Back(drum.middle.y), -1.5f, end) + stray;
                 if (drum.high <= top) continue;
                 if (top < drum.low + .3f) drums.RemoveAt(i);
                 else
@@ -333,12 +338,13 @@ namespace Heliopause
             float Front(float x) => 1.1f + .45f * sin(.9f * x + bay) + .2f * sin(2.1f * x + 2 * bay);
             var drums = new List<Drum>();
             // The cap dips back into the turf, and its ends step down to the water.
+            // A row further back would lie level with the soil and show only thin corners.
             var sites = Lattice(ref random, float2(half, round), 2.3f, .3f);
             for (int k = 0; k < sites.Count; k++)
             {
                 float2 p = sites[k];
                 float drop = .4f * smoothstep(.45f * half, half, abs(p.x)) + random.NextFloat(-.05f, .05f) - dip * (p.y - 1);
-                if (length(p) > round || p.y > Front(p.x) || Cell(sites, k, .05f, 2.6f) is not { } rim) continue;
+                if (length(p) > round || p.y < -1.2f || p.y > Front(p.x) || Cell(sites, k, .05f, 2.6f) is not { } rim) continue;
                 drums.Add(new Drum { rim = rim, middle = p, low = under - drop, high = high - drop,
                     lean = float2(random.NextFloat(-.04f, .04f), dip), wear = .14f, seam = .06f, taper = .04f, open = true });
             }

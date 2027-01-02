@@ -19,7 +19,7 @@ namespace Heliopause
     // Everybody else. The two people nearest the player are complete suits with
     // hands, tools and their own mirrored picture. All others, however many,
     // are rows in three buffers and at most one draw for each level of detail.
-    // Whoever works, climbs or sits keeps a rig that solves the pose. Only the
+    // Whoever climbs, sits or needs a special grip keeps a rig that solves the pose. Only the
     // joints of it come here, and the suit is drawn with everybody else.
     //
     // What a person costs is set by their height on screen, so a scope brings
@@ -59,6 +59,8 @@ namespace Heliopause
             internal float3 At, Travel;
             internal quaternion Turn, FloorFacing;
             internal SuitGait Gait;
+            internal SuitPose.Grip Grip;
+            internal bool Working;
             internal float4 Tint;
             internal float2 Slope;
             internal float Breath, Effort, Pitch, Share, Blend, Near, Radius, Middle;
@@ -373,12 +375,53 @@ namespace Heliopause
             b.Outside=outside;
             b.Raised=(byte)Mathf.RoundToInt(255*(1-shut));
             b.Drawn=drawn;
-            b.Standing=b.Rigged=false;
+            b.Working=b.Standing=b.Rigged=false;
             b.Stamp=frame;
             b.Radius=1.15f;
             b.Middle=.9f;
             Color tab=((Color)CrewSuit.Tab(peer)).linear;
             b.Tint=new(tab.r,tab.g,tab.b,0);
+        }
+
+        bool working;
+        internal void Hold(int peer,SuitPose.Grip grip)
+        {
+            if(!places.TryGetValue(peer,out int at)) return;
+            ref var b=ref Ref(at);
+            b.Grip=grip;
+            working=b.Working=true;
+            b.Radius=1.3f;
+        }
+
+        // CrewHose and CrewTracks run before Draw. Advance workers once here
+        // and submit their finished rows just like the rigs of nearby people.
+        internal void Work(float dt)
+        {
+            if(!working) return;
+            working=false;
+            Tables();
+            new Advance {
+                workersOnly=true,bodies=bodies,bones=bones,rows=rows,frustum=frustum,tight=tight,reach=reachTable,
+                rest=rest,dt=math.min(.15f,dt),frame=frame,lope=Legs.Lope(Orbit.GravityAt(game.Altitude))
+            }.Schedule(top,16).Complete();
+        }
+
+        internal void Mount(int peer,CrewMount mount,CrewTracks tracks)
+        {
+            if(!places.TryGetValue(peer,out int at)) return;
+            var b=bodies[at];
+            Vector3 World(float3 point) => b.At+math.rotate(b.Turn,point);
+            Vector3 Joint(int k) => World(SuitPose.Point(bones[b.Row+k],k));
+            Vector3 Sole(int k)
+            {
+                var boot=bones[b.Row+k];
+                return World(SuitPose.Point(boot,k)-math.rotate(boot.Turn,new float3(0,.171f,0)));
+            }
+            var chest=bones[b.Row+SuitPose.Chest];
+            mount.Place(World(bones[b.Row+SuitPose.Glove+1].Shift.xyz),math.mul(b.Turn,b.Grip.Rotation),
+                Joint(SuitPose.Chest),math.mul(b.Turn,chest.Turn));
+            tracks?.Walker(b.At,Sole(SuitPose.Boot),Joint(SuitPose.Shin),Sole(SuitPose.Boot+1),
+                Joint(SuitPose.Shin+1),math.rotate(b.Turn,new float3(0,0,1)),b.Crouched);
         }
 
         // Somebody whose joints a rig has worked out. Parts are in the order of the
@@ -670,6 +713,7 @@ namespace Heliopause
             internal float wet;
             internal int frame, forced, bare;
             internal float suitFocus;
+            internal bool workersOnly;
             internal int ready; // bit per figure
 
             int Choose(int figure,float size,int old)
@@ -689,6 +733,20 @@ namespace Heliopause
             {
                 var b=bodies[i];
                 if(!b.Used) return;
+                if(workersOnly)
+                {
+                    if(!b.Working || b.Stamp!=frame) return;
+                    // Draw advances the frame counter after Work. A walker
+                    // taking a tool can still have a prediction due next frame.
+                    b.Posed=false;
+                    b.Flip=0;
+                    Stride(ref b,true,0);
+                    SuitPose.Hold(b.Gait,ref b.Grip,bones,b.Row);
+                    b.Standing=true;
+                    b.Working=false;
+                    bodies[i]=b;
+                    return;
+                }
                 var middle=b.At+math.rotate(b.Turn,new float3(0,b.Middle,0));
                 var delta=middle-eye;
                 b.Near=math.length(delta);
@@ -835,6 +893,16 @@ namespace Heliopause
 
         NativeArray<float> reachTable, roomTable;
 
+        void Tables()
+        {
+            if(!reachTable.IsCreated)
+            {
+                reachTable=new(Figures*5,Allocator.Persistent);
+                for(int f=0;f<Figures;f++) for(int l=0;l<5;l++) reachTable[f*5+l]=Reach[f==Clothes?People:f==Bare?3:math.min(f,Trikes+1)][l];
+                roomTable=new(Room,Allocator.Persistent);
+            }
+        }
+
         // After everyone has said where they are.
         internal void Draw(Camera eyes,float dt)
         {
@@ -858,12 +926,7 @@ namespace Heliopause
             Forget();
             frame++;
             if(places.Count==0) { Submitted=0; Triangles=0; return; }
-            if(!reachTable.IsCreated)
-            {
-                reachTable=new(Figures*5,Allocator.Persistent);
-                for(int f=0;f<Figures;f++) for(int l=0;l<5;l++) reachTable[f*5+l]=Reach[f==Clothes?People:f==Bare?3:math.min(f,Trikes+1)][l];
-                roomTable=new(Room,Allocator.Persistent);
-            }
+            Tables();
             Slopes(eyes.transform.position);
             GeometryUtility.CalculateFrustumPlanes(eyes,planes);
             for(int i=0;i<6;i++) frustum[i]=new float4(planes[i].normal,planes[i].distance);
@@ -990,7 +1053,7 @@ namespace Heliopause
             {
                 probe=(probe+1)%top;
                 ref var b=ref Ref(probe);
-                if(!b.Used || b.Standing || math.distancesq(b.At,eye)>30*30) continue;
+                if(!b.Used || b.Standing && !b.Posed || math.distancesq(b.At,eye)>30*30) continue;
                 cast++;
                 Vector3 up=math.rotate(b.Turn,new float3(0,1,0));
                 if(!Physics.Raycast((Vector3)b.At+up*.4f,-up,out var hit,.8f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;

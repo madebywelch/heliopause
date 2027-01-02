@@ -14,6 +14,7 @@ namespace Heliopause
         // GroundLog takes 1.2 MB of text.
         const int DigestSize=32, Limit=2*1024*1024;
         readonly string file;
+        internal string GroundPath => file+".ground";
         // What the disk holds. Nobody reads it while a write is under way.
         internal JourneyRecord Latest
         {
@@ -24,6 +25,8 @@ namespace Heliopause
                 return latest;
             }
         }
+        // The same without waiting. A write under way does not count yet.
+        internal JourneyRecord Committed => latest;
         bool reportFailure;
         JourneyRecord latest, writing, waiting;
         Task pending;
@@ -194,7 +197,7 @@ namespace Heliopause
 
         static byte[] Pack(JourneyRecord record)
         {
-            if(record.Version is JourneyRecord.Schema or JourneyRecord.CrewShares or JourneyRecord.ParkedShips or JourneyRecord.CrewCharge or JourneyRecord.GuestCharge or JourneyRecord.Grips or JourneyRecord.RoofFreight or JourneyRecord.Relays or JourneyRecord.StoredDrills or JourneyRecord.Cases or JourneyRecord.PostCases or JourneyRecord.PrintedCases or JourneyRecord.PackCases or JourneyRecord.YardCases or JourneyRecord.GuestOre or JourneyRecord.LockerOrders ||
+            if(record.Version is JourneyRecord.Schema or JourneyRecord.CrewShares or JourneyRecord.ParkedShips or JourneyRecord.CrewCharge or JourneyRecord.GuestCharge or JourneyRecord.Grips or JourneyRecord.RoofFreight or JourneyRecord.Relays or JourneyRecord.StoredDrills or JourneyRecord.Cases or JourneyRecord.PostCases or JourneyRecord.PrintedCases or JourneyRecord.PackCases or JourneyRecord.YardCases or JourneyRecord.GuestOre or JourneyRecord.LockerOrders or JourneyRecord.WideHomes or JourneyRecord.MinedOre or JourneyRecord.GroundAwards or JourneyRecord.GroundTrail or JourneyRecord.PrinterOrders ||
                 record.Version is >JourneyRecord.Schema and <JourneyRecord.ParkedShips && record.Parked?.Length>0)
                 record.Version=record.SchemaForOrders();
             else if(record.Version is >JourneyRecord.Schema and <JourneyRecord.ParkedShips &&

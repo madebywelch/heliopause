@@ -5,7 +5,7 @@ using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
-    // Three lenses between the grip ribs of Swift's door sill. They are lit while the
+    // Three lenses at Swift's door sill. They are lit while the
     // door is open and the treads have no room to come down, so the edge that somebody
     // has to climb shows from outside. The switch beside the door only tells of the door.
     sealed class SillLamp : IDisposable
@@ -25,7 +25,10 @@ namespace Heliopause
             lens=FreightCase.Lens("Sill lamp",0x2b1c0c,.75f,1);
             lens.SetColor(Lifeline.Glow,Color.black);
             var cast=new FreightCasting();
-            for(int i=0;i<3;i++) cast.Body(0,new(First+i*Pitch,Top-Height*.5f,0),Width,Height,Long,2,1);
+            for(int i=0;i<2;i++) cast.Body(0,new(First+i*Pitch,Top-Height*.5f,0),Width,Height,Long,2,1);
+            // From ground level the 60 mm rim hides the top of the sill. Face the
+            // outer lens along the rim's outward normal, below the sliding leaf.
+            cast.Body(0,new(1754,-8,0),16,34,Long,2,1,Quaternion.AngleAxis(-28,Vector3.forward));
             mesh=cast.Finish("Sill lamp",new[]{ lens },out var paints);
             mesh.UploadMeshData(true);
             node=new GameObject("Sill lamp");

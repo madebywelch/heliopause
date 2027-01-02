@@ -1,3 +1,25 @@
+0541
+- Keep mined ore through saves, crew reconnects and furnace transfers
+- Swift's guide shows how to mine with friends and upgrade your tool
+- Groups of friends digging or carrying are lighter to draw
+- Dedicated servers can restore dug pits after a restart
+- You can now collect whole ore stones on a dedicated crew server
+- Friends can join and move ore while you read Quests or the Almanac
+- Wake up cold in Swift and see how to get warm
+- Pit edges and the ground underfoot update together as you dig
+- Shedding Tidewillows cast shadows farther into the wood
+- Swift's engine throats now glow with power and go dark when cut
+- Swift's sill glows amber from outside when the steps are blocked
+- Plants stay outside Swift's cabin and cockpit when you land
+- Basalt rows taper into slopes and river slabs sit in the soil
+- Swift's beams stay the same colour as you approach the steps
+- A Ferndiver's tail hides its white until the animal raises it
+- The shelter's air pipe leads outside, to a rain cap on the wall
+- Nearest pilots top the crew list, and arrivals share one chat line
+- Herds move off new pits and Pocketbills stay out of rivers
+- Steps beside loose basalt sound like the ground under your boots
+- Run past Swift's stern and fore engine without getting caught
+
 0540
 - A friend's Swift keeps its lights and landing legs in view at range
 - No hint flashes when you fasten a strap or right a vehicle

@@ -325,9 +325,9 @@ namespace Heliopause
                 Replica(Terrain,false,w=>w.Write(acknowledged));
 
                 // Warm-up, repeated slips and crumbs all need the cumulative ack.
-                if(!fresh || (packet[16]&16)!=0 || !pendingDigs.Remove(request)) return;
+                if(!fresh || (packet[20]&16)!=0 || !pendingDigs.Remove(request)) return;
                 run.receipts++;
-                if(BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(21))!=0) run.moved++;
+                if(BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(25))!=0) run.moved++;
             }
 
             CrewPilot Find(int id)

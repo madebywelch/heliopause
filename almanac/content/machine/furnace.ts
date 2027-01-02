@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0534",
+  changed: "0537",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -21,7 +21,8 @@ export default {
     ["Battery reserve", "25", "%"],
     ["Delivery per furnace", "1", "bar every 2 s"],
     fitting("Printer", "Large printer"),
-    ["Printer feed", "20", "W"],
+    // Runtime/HomeSources.cs (Lights), Maker.cs (Benches.Load). Printing also draws power for the recipe.
+    ["Large printer at idle", "20", "W"],
     ["Field suit at full power", "42", "s"],
     ["Deep cold suit at full power", "93", "s"],
   ],
@@ -40,7 +41,7 @@ export default {
       // Runtime/OreBox.cs (FinishTip, FurnaceHands), HomeBoard.cs.
       heading: "Tip an ore box into the tray",
       keywords: ["copper", "hands full", "no power"],
-      body: "Carry a loaded ore box up to the furnace. When you see “Tip in” and the weight, tap E or Square. Any pilot carrying the box can do this. Tipping copper into the tray completes “Copper by air” for the crew.\nWatch the ore fall beside your glove into the tray on the right. Keep aiming at the furnace with the box in hand. For three seconds the prompt shows how many kilograms went in. At “Tray full”, the rest stays in the box. You can fill the tray even when the display says “No power”.",
+      body: "Carry a loaded ore box up to the furnace. When you see “Tip in” and the weight, tap E or Square. Any pilot carrying the box can do this. Tipping copper into the tray completes “Copper by air” for the crew.\nWatch the ore fall beside your glove into the tray on the right. Keep aiming at the furnace with the box in hand. For three seconds the prompt shows how many kilograms went in. At “Tray full”, the rest stays in the box. If you disconnect mid-pour, check the tray and the box when you rejoin. The same ore only counts once. You can fill the tray even when the display says “No power”.",
       picture: {
         src: "/0484-copper.webp",
         alt: "Green copper drops into the tray on the right. The message below the coil reads “18 kg into the furnace”.",
@@ -58,15 +59,16 @@ export default {
     {
       // Runtime/QuestText.cs (StillToMake), Maker.cs (Pending), Inventory.cs (MachineQuest).
       heading: "From ore to bars",
-      body: "At “Door around corner”, walk around the shelter to the door. Step inside and the mark moves to the furnace. Empty your hands and press E or Square at the furnace. Read “You still need” in Quests for missing ingredients. The quest at the bottom of the furnace window tells you how much more to make. It counts bars in the tray and the batch already melting. Collect the bars from “Bars out” before crafting or printing.\nEach melt uses one lump of ore. For steel, add one lump of Graphite for every four lumps of Iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nOn the screen above the pot, “Melting” names the ore and shows the seconds left. If the ore is “waiting” and the furnace needs power, check the cable to Swift. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
+      body: "At “Door around corner”, walk around the shelter to the door. Step inside and the mark moves to the furnace. Empty your hands and press E or Square at the furnace. Read “You still need” in Quests for missing ingredients. The quest at the bottom of the furnace window tells you how much more to make. It counts bars in the tray and the batch already melting. Collect the bars from “Bars out” before crafting or printing. If you lose the connection while loading ore, check the tray and your pack when you rejoin.\nEach melt uses one lump of ore. For steel, add one lump of Graphite for every four lumps of Iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe furnace glass above the pot shows what’s being made, a progress bar and the seconds left. At “No power”, check the cable to Swift. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
     },
     highPort,
     {
-      // HomeBoard.cs (prompt), HomeFire.cs (FireReading), Crafting.cs (PrinterPrompt), HomeYard.cs (Supply), MakerSound.cs.
-      heading: "Check progress with empty hands",
+      // HomeFire.cs (ReadyBars, DrawFire).
+      // HomeBoard.cs (prompt), HomeFire.cs (FireReading), Crafting.cs (PrinterPrompt), HomeYard.cs (Supply), MakerSound.cs, MakerPrinter.cs.
+      heading: "Check furnace and printer progress",
       keywords: ["hand prompt", "cable", "drawer", "missing ore"],
-      body: "Aim at the furnace to see what’s melting or what it needs. If you placed a post, follow the floor cable to it when Swift feeds the furnace. On home power the cable runs into the floor. Listen for the hum and the pour. The ring means the bars are ready to take from “Bars out”.\nAim at a printer to check the time left or see what’s missing. When the prompt changes to Take, press E.",
+      body: "With empty hands, aim at the furnace to see what it’s making or what it needs. If you placed a post, follow the floor cable to it when Swift feeds the furnace. On home power the cable runs into the floor. Listen for the hum and the pour. When you hear the ring, read “Ready” below the recipe. The furnace lists counts for up to two materials. At “+ more”, check the lower rows of “Bars out” for the rest.\nLook inside the printer. The print grows layer by layer and the work light gets brighter. When the light turns white, the bed slides out. At “Take”, press E or Square.",
       picture: photos.printer,
     },
     {
@@ -81,7 +83,7 @@ export default {
     {
       // Runtime/Inventory.cs, MakerDisplay.cs, HomeFire.cs (Waits), Maker.cs (Next, Spare), Substance.cs (Smelt.Table).
       heading: "Read the furnace beside your pack",
-      body: "If a melt won’t start, look below “Bars out” for what to add and how much. At “Load ore to start”, put ore under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW.\nFor steel, load Iron first. Graphite alone can melt into carbon. At “Put 1 Graphite in the furnace for Steel”, move one lump of Graphite to “Ore in”. Without a quest prompt, the furnace says “Add 1 Graphite for Steel”. The furnace glass reads “Needs graphite”. If it needs power, check the power cable at the shelter door or power post. At “Make room in Bars out”, move finished bars to your pack.",
+      body: "If a melt won’t start, look below “Bars out” for what to add and how much. At “Load ore to start”, put ore under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore and power supplied out of 20 kW. Close the window to see the progress bar and seconds left on the furnace glass.\nFor steel, load Iron first. Graphite alone can melt into carbon. At “Put 1 Graphite in the furnace for Steel”, move one lump of Graphite to “Ore in”. Without a quest prompt, the furnace says “Add 1 Graphite for Steel”. The furnace glass reads “Needs graphite”. If it needs power, check the power cable at the shelter door or power post. At “Make room in Bars out”, move finished bars to your pack.",
       picture: {
         src: "/0529-furnace.webp",
         alt: "Iron is in the tray. A gold diamond marks “Ore in”. Below “Bars out”, First steel says “Put 1 Graphite in the furnace for Steel.”",
@@ -106,7 +108,7 @@ export default {
       // Runtime/MakerDisplay.cs (DrawPrinter, DrawPrint), JourneyNext.cs (DrawNeeds), HandsMenu.cs (On, Offer).
       heading: "From Print to Take",
       keywords: ["controller", "ship printer"],
-      body: "At Swift’s printer, the recipe for your pinned Hand lamp, Ore box or Oil canister quest comes first. Use Page Up and Page Down or L1 and R1 to turn pages. You can also scroll with the mouse wheel and choose with the up and down arrows.\n“Nothing to print yet”? Collect one of the materials in a recipe or the ore it comes from. At the ship printer or the large printer, choose a recipe and check “Have / need” for each material. For your next task, open Quests.\nOn a controller, select Print. Leave the selection on the progress bar. When the job ends, Take is already selected. Press again to collect the item. If you moved the selection elsewhere, return to Take first.",
+      body: "At Swift’s printer, the recipe for your pinned Hand lamp, Ore box or Oil canister quest comes first. Use Page Up and Page Down or L1 and R1 to turn pages. You can also scroll with the mouse wheel and choose with the up and down arrows.\n“Nothing to print yet”? Collect one of the materials in a recipe or the ore it comes from. At the ship printer or the large printer, choose a recipe and check “Have / need” for each material. For your next task, open Quests.\nOn a controller, select Print. Leave the selection on the progress bar. When “Printing” changes to “Take”, press again to collect the item. If you moved the selection elsewhere, return to Take first.",
       picture: {
         src: "/0346-print.webp",
         alt: "Hand lamp is first in the list. Steel, glass and wire each show 1 / 1 in the pack.",
@@ -116,7 +118,7 @@ export default {
       // Runtime/CrewHomes.cs (ServerWorld.Run), HomePower.cs (Keep, Heat).
       // Runtime/HomeFire.cs (PowerTip), JourneyNext.cs (Hunger, ClearHunger).
       heading: "If the printer or furnace stalls",
-      body: "If a printer goes dark and stops moving, check its power. A new shelter starts dark. Plug its cable into Swift. A door cell alone can run the light and air unit but cannot power the printer. The printer and furnace use spare power and leave the last 25% of battery charge alone. Add solar panels in daylight or plug the power cable into your ship. Set the post to charge your home. If the bar still says “needs power”, check the ship’s power. If power returns or work stops, you won’t get a late “Almost no power” reminder.",
+      body: "If a printer goes dark and stops moving, check its power. A new shelter starts dark. Plug its cable into Swift. A door cell alone can run the light and air unit but cannot power the printer. The printer and furnace use spare power and leave the last 25% of battery charge alone. Add solar panels in daylight or plug the power cable into your ship. Set the post to charge your home. If the printer still says “Waits for power”, check the ship’s power. If power returns or work stops, you won’t get a late “Almost no power” reminder.",
       picture: photos.post,
     },
   ],

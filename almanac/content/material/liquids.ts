@@ -21,7 +21,7 @@ export default {
     "pump not working",
   ],
   since: "0119",
-  changed: "0525",
+  changed: "0529",
   related: [
     "swift",
     "turnstone",
@@ -119,7 +119,7 @@ export default {
     {
       // Runtime/Substance.cs (Print.Table), GroundPump.cs (PumpTick, Cable, Apply, Inspect), HomeLedger.cs (HomeCable.Length).
       heading: "Print an oil pump aboard Swift",
-      body: "At Swift’s printer, choose Oil pump. Print it for 6 steel, 2 wire and 2 carbon. Choose Take.\nPark Swift with a free ship socket within 30 m of the pump site. If the shelter uses that socket, unplug its cable at Swift and stow it at the shelter door. If a tripod uses it, fold the tripod. Equip the pump from your belt. Aim at level ground beside a black seep on Vesper. Press E or Square to place the pump and pillow tank together.\nChoose a wet spot 0.6 to 8 m from the pump. Step within 4 m of the spot. Aim at the oil and press E or Square to lay the hose. Aim at the hose end and press again to plug in. Listen for the click at Swift’s socket. Look for “5 L/s” and a rising litre count at the tank. Swift supplies 2 kW.\nAway from a seep, lower the hose into a hole drilled to shallow oil.",
+      body: "At Swift’s printer, choose Oil pump. Print it for 6 steel, 2 wire and 2 carbon. Choose Take.\nPark Swift with a free ship socket within 30 m of the pump site. If the shelter uses that socket, unplug its cable at Swift and stow it at the shelter door. If a tripod uses it, fold the tripod. Equip the pump from your belt. Aim at level ground beside a black seep on Vesper. Press E or Square to place the pump and pillow tank together.\nChoose a wet spot 0.6 to 8 m from the pump. Step within 4 m of the spot. Aim at the oil and press E or Square to lay the hose. Aim at the hose end and press again to plug in. Look for the thin cable from the switch box on the motor to Swift. Listen for the click at Swift’s socket. Look for “5 L/s” and a rising litre count at the tank. Swift supplies 2 kW.\nAway from a seep, lower the hose into a hole drilled to shallow oil.",
       picture: {
         src: "/oil-pump.webp",
         alt: "A silver frame surrounds the pump motor. The black hose lies coiled beside it.",

@@ -7,6 +7,7 @@ import { kinds } from "../../../lib/discovered";
 import { entries, label } from "../../../lib/entries";
 import { Walkthrough } from "../../first-hour";
 import { Guide } from "../../guide";
+import GuidePicture from "../../guide-picture";
 
 const drawings = new Map<
   string,
@@ -45,13 +46,7 @@ export default async function Page({ params }: Props) {
         id={s.heading.toLowerCase().replaceAll(" ", "-")}
         className="chapter grid md:grid-cols-2 gap-6 items-center"
       >
-        <img
-          loading="lazy"
-          src={`/almanac${s.picture.src}`}
-          alt={s.picture.alt}
-          width="1440"
-          height="810"
-        />
+        <GuidePicture picture={s.picture} />
         <div>
           <h2>{s.heading}</h2>
           {s.body.split("\n").map((line) => (

@@ -23,6 +23,8 @@ additional inventory.
 
 * LostCut breaks after the decision, before delivery. LostReply breaks
   after the furnace accepts the ore, before the guest empties the box.
+  Save the numbered box before depositing its mirror. On rejoin, restore
+  the reservation and deliver the saved receipt through CrewHomes.Receive.
 * Report supplies a Gear snapshot. Save commits a guest checkpoint. Ack
   delivers its number separately. Line rejoins from a fresh checkpoint,
   Crash from the last committed one. Bye lands the flight, reports and

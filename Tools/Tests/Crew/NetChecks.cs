@@ -527,8 +527,9 @@ namespace Heliopause
             // Frame 10 adds a hand pose flag in the padding of these walking samples.
             // Welcome 11 appends the starting quest in three bits.
             // Welcome 12 uses a fourth bit in the padding for copper and oil.
+            // Frame 11 widens home numbers for seated pilots. These samples are standing.
             // Welcome 13 uses another padding bit for gravity. Zero keeps the same bytes.
-            const string golden="10:066ee86d 12:7cae99f7 13:4f3a3493 head:251fb4aa";
+            const string golden="11:066ee86d 12:7cae99f7 13:4f3a3493 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

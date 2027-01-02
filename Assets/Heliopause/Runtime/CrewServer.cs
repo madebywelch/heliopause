@@ -50,6 +50,18 @@ namespace Heliopause
 
         void Update()
         {
+            try { RunServer(); }
+            catch(Exception e)
+            {
+                // Never keep serving a partially restored or unwritable world.
+                Debug.LogException(e);
+                enabled=false;
+                Application.Quit(1);
+            }
+        }
+
+        void RunServer()
+        {
             session.Tick();
             if(!session.Active && !session.Connecting)
             {
@@ -62,9 +74,15 @@ namespace Heliopause
             if(!GroundJudge.Idle) GroundJudge.Tick();
             GroundLedger.Serve();
             session.Present(Time.unscaledDeltaTime);
+            GroundLog.Order.File?.Commit();
         }
 
-        void OnDestroy() => session?.Dispose();
+        void OnDestroy()
+        {
+            if(session==null) return;
+            session.Dispose();
+            GroundLog.Order.Clear();
+        }
     }
 
     public sealed partial class CrewSession
@@ -84,11 +102,30 @@ namespace Heliopause
             seed=FreshSeed();
             UseGravity(BinarySystem.DefaultGravity);
             GroundLog.Reset();
-            ReliefMap.Use(ReliefMap.NewFlight);
+            var args=Environment.GetCommandLineArgs();
+            int option=Array.IndexOf(args,"-crew-ground");
+            if(option>=0)
+            {
+                if(option+1>=args.Length || args[option+1].StartsWith("-"))
+                    throw new ArgumentException("-crew-ground requires a file path");
+                GroundLog.Order.File=new GroundJournal(args[option+1],seed,ReliefMap.NewFlight);
+                seed=GroundLog.Order.File.Seed;
+            }
+            ReliefMap.Use(GroundLog.Order.File?.Terrain??ReliefMap.NewFlight);
             LandingSite.ReserveServer(0,seed);
             BinarySystem.Reset();
             sky.Start(0,Time.unscaledTimeAsDouble);
             StartReplicas();
+            if(GroundLog.Order.File is GroundJournal journal)
+            {
+                journal.Restore();
+                core.GroundAccounts=journal.Crew;
+                if(!core.Restore(journal.Crew.Hashes.ToArray(),null))
+                    throw new System.IO.InvalidDataException("Duplicate crew pilot");
+                BinarySystem.Reset(journal.Crew.Epoch);
+                sky.Start(journal.Crew.Epoch,Time.unscaledTimeAsDouble);
+                Debug.Log($"Crew ground seed={seed} terrain={journal.Terrain} records={GroundLog.Order.Count} cold={journal.Cold} resident order={journal.Resident} {GroundLedger.ResidentHistory()}");
+            }
             Debug.Log($"Crew server listening on {Address}:{Port}, pilots={Pilots.Length}");
         }
     }

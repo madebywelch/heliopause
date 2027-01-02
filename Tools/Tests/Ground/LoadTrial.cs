@@ -66,6 +66,25 @@ namespace Heliopause
                 yield return Tap(Key.Tab);
             }
             Burden(0);
+            // A two-lump stone, one in flight and one still waiting for the next beat.
+            var flight=game.Goods.Flight;
+            var lump=Stuff.Lump(Matter.Iron,.6f);
+            int before=game.Pack.Store.Holds(lump.Item);
+            Require(Box==null && flight.Offer(lump,true) && flight.Offer(lump,true),"caught two lumps without a box");
+            flight.Tick(.1f);
+            Require(flight.Busy && game.Pack.Store.Holds(lump.Item)==before,"autosave before landing");
+            string saved=JsonUtility.ToJson(Journey.Portrait(game));
+            flight.Tick(2);
+            Require(!flight.Busy && game.Pack.Store.Holds(lump.Item)==before+2,"no late credit after autosave");
+            for(int i=0;i<2;i++)
+            {
+                var back=JsonUtility.FromJson<JourneyRecord>(saved);
+                game.Pack.Restore(back);
+                game.Goods.Restore(back);
+                flight.Tick(2);
+                Require(!flight.Busy && game.Pack.Store.Holds(lump.Item)==before+2,"Continue keeps both lumps exactly once");
+            }
+            Burden(0);
         }
 
         static Vector3 rock, along;
@@ -382,11 +401,11 @@ namespace Heliopause
                 using var stream=new MemoryStream();
                 using var w=new BinaryWriter(stream);
                 new MakerState {Kind=MakerState.Printer}.Write(w);
-                w.Write(-1); w.Write((byte)0); w.Write(false);
-                w.Write(0); w.Write((byte)wish); w.Write(number);
-                w.Write((byte)tray); w.Write(pack); w.Write(stores);
+                w.Write(pack); w.Write(stores);
                 stream.Position=0;
-                return machines.Receive(1,new BinaryReader(stream));
+                var verdict=machines.Receive(1,new BinaryReader(stream));
+                if(verdict==Verdict.Applied) machines.Serve(1,number,wish,tray,0);
+                return verdict;
             }
             Require(Request(1,0,pack:float.NaN)==Verdict.Malformed && Request(1,0,stores:-1)==Verdict.Malformed &&
                 machines.GuestKg(0)==0,"a bad mass cannot change the host load");
@@ -400,6 +419,22 @@ namespace Heliopause
             Require(Request(2,CrewMakers.Fetch,box)==Verdict.Applied && game.Goods.Own.Finished,"a late fetch cannot take a different tool");
             game.Goods.Restore(new JourneyRecord {Printing=(int)Tool.Box,Printed=1});
             Require(Request(3,CrewMakers.Fetch,box)==Verdict.Applied && game.Goods.Own.Recipe==box,"the captain alone takes the ore box");
+            int lamp=Heliopause.Print.Row(Tool.Lamp);
+            game.Goods.Restore(new JourneyRecord {Printing=(int)Tool.Lamp,Printed=1});
+            Require(Request(4,CrewMakers.Fetch,lamp)==Verdict.Applied && game.Goods.Own.Recipe==0,"visitor takes one lamp");
+            var captain=new JourneyRecord();
+            machines.Save(captain);
+            Require(captain.Stay.PrinterReceipts[0].Granted,"captain remembers the pickup");
+            machines.Left(1);
+            machines.Restore(captain.Stay);
+            game.Goods.Restore(new JourneyRecord {Printing=(int)Tool.Lamp,Printed=1});
+            Require(Request(4,CrewMakers.Fetch,lamp)==Verdict.Applied && game.Goods.Own.Finished,"rejoining leaves the next lamp alone");
+            machines.Serve(1,5,0,0,0);
+            game.Goods.Restore(new JourneyRecord());
+            Require(Request(5,lamp)==Verdict.Applied && game.Goods.Own.Recipe==0,"a refused check cannot become a paid start");
+            machines.Save(captain);
+            Require(!captain.Stay.PrinterReceipts[0].Granted,"refusal survives saving");
+            game.Goods.Restore(new JourneyRecord {Printing=(int)Tool.Box,Printed=1});
             machines.Left(1);
             Require(machines.GuestKg(0)==0 && machines.GuestKg(1)==0,"leaving removes the last report");
             Require(game.Goods.Take() && !game.Goods.Take(),"take the finished box only once");
@@ -407,6 +442,38 @@ namespace Heliopause
             game.Goods.Capture(state);
             Require(state.Printing==0 && state.Learned.Contains((int)Tool.Box) && game.Manifest.CarriedBy(game.FreightPeer) is {Own:true},
                 "the pilot has the box and the saved printer is empty");
+            SeamRules();
+        }
+
+        // Cuts that are less than a lump wait for more of their own ore, also across Continue.
+        static void SeamRules()
+        {
+            var goods=game.Goods;
+            int Has(Matter ore) => game.Pack.Store.Holds(Heliopause.Stuff.Item(ore));
+            void Bite(Matter ore,float grade,float share) => goods.Found(new GroundJudge.Yield { best=ore, grade=grade, ore=share*goods.Face });
+            goods.Restore(new JourneyRecord { Learned=new[]{0} });
+            int iron=Has(Matter.Iron), graphite=Has(Matter.Graphite);
+            Bite(Matter.Iron,.3f,.6f);
+            Bite(Matter.Graphite,.5f,.5f);
+            Require(!goods.Flight.Busy,"part of an iron lump and part of a graphite lump give neither");
+            var saved=new JourneyRecord();
+            goods.Capture(saved);
+            goods.Restore(JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(saved)));
+            Bite(Matter.Iron,.6f,.5f);
+            goods.Settle();
+            Require(Has(Matter.Iron)==iron+1 && Has(Matter.Graphite)==graphite,"Continue keeps the first iron cut");
+            goods.Capture(saved);
+            var rest=saved.Cuts[(int)Matter.Iron];
+            Require(Math.Abs(rest.volume/goods.Face-.1)<1e-4 && Math.Abs(rest.assay/rest.volume-.48/1.1)<1e-4 &&
+                Math.Abs(saved.Cuts[(int)Matter.Graphite].volume/goods.Face-.5)<1e-4,"each ore keeps its own rest and grade");
+            saved.Cuts[(int)Matter.Iron].volume=double.NaN;
+            goods.Restore(saved);
+            Bite(Matter.Iron,.6f,.5f);
+            Require(!goods.Flight.Busy,"a damaged rest counts as nothing");
+            goods.Restore(new JourneyRecord { Learned=new[]{0} });
+            Bite(Matter.Iron,.6f,.5f);
+            Require(!goods.Flight.Busy,"an old save starts without a rest");
+            goods.Restore(new JourneyRecord { Learned=new[]{0} });
         }
 
         static IEnumerator Loads()

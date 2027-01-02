@@ -13,12 +13,12 @@ namespace Heliopause
     internal sealed partial class CrewHomes
     {
         // Guest. The one order that waits for its answer.
-        (bool open,int number,byte site,int crates,int slot,float again) order;
+        (bool open,int number,ushort site,int crates,int slot,float again) order;
         int orders=Environment.TickCount;
         // Host. The last order of every guest and what came of it.
         readonly Dictionary<int,(int number,int moved,HomeRefusal no,bool due)> served=new();
 
-        internal bool Order(byte site,int crates,int slot)
+        internal bool Order(ushort site,int crates,int slot)
         {
             if(Building!=0 || pocket>=0 || order.open || crates==0) return false;
             // Out of the hand first, so they are never in two places.
@@ -28,7 +28,7 @@ namespace Heliopause
             return true;
         }
 
-        void Ask(byte site,int crates,int slot)
+        void Ask(ushort site,int crates,int slot)
         {
             order=(true,++orders,site,crates,slot,0);
             Repeat();
@@ -44,7 +44,7 @@ namespace Heliopause
         bool Fulfil(int source,BinaryReader r)
         {
             int number=r.ReadInt32();
-            byte site=r.ReadByte();
+            ushort site=r.ReadUInt16();
             int crates=r.ReadSByte();
             if(crates==0 || Math.Abs(crates)>Items.Of(Inventory.Tool.Kit).Limit) return false;
             if(!served.TryGetValue(source,out var last) || last.number!=number)

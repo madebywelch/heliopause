@@ -45,8 +45,25 @@ export default function Fleet({ entries }: { entries: Record<string, Entry> }) {
         In solo play on a planet, press F4 to try a ship on Vesper. Choose Return to journey to
         resume your flight. Test flights are temporary.
       </p>
-      <div className="overflow-x-auto my-6">
-        <table className="w-full whitespace-nowrap" aria-label="Ship comparison">
+      <div className="my-6 grid gap-6 md:grid-cols-2 lg:hidden">
+        {fleet.map(({ id, name, cells }) => (
+          <div key={id}>
+            <h3>
+              <a href={`/almanac/${id}/`}>{name}</a>
+            </h3>
+            <dl>
+              {columns.map((c, i) => (
+                <div key={c} className="flex justify-between gap-4 border-b border-(--rule) py-1">
+                  <dt className="shrink-0 text-(--rain)">{c}</dt>
+                  <dd className="text-right tabular-nums">{cells[i]}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+      <div className="my-6 hidden lg:block">
+        <table className="w-full" aria-label="Ship comparison">
           <thead>
             <tr>
               <th scope="col">Ship</th>

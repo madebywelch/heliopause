@@ -24,6 +24,15 @@ namespace Heliopause
         internal sealed class ClawMotion
         {
             internal readonly ClawRig Rig;
+            // A remote claw can move between wearers with its pooled suit.
+            internal int Peer;
+            internal OrePull Pull;
+            internal void Mine(Expedition game,OreContact ore,bool broke,float dt)
+            {
+                if(broke || ore.Active) Pull??=new OrePull(game,Rig,remote:true);
+                Pull?.Tick(ore,broke,dt);
+            }
+
             readonly AudioSource motor, parts;
             readonly Takes slide=new("Flight/CellSlide",3), click=new("Flight/CellLatch",3);
             float travel=1, spin;

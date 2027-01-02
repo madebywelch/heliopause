@@ -163,9 +163,6 @@ namespace Heliopause
                     var layer = field.At(east, north);
                     return height < layer.head && !field.Evaluate(east, height - .05f, north, layer).spoil ? rock : soil;
                 }
-                // Loose stones have no collider. The ray finds the soil they lie
-                // on, and below them the floor of a tunnel.
-                if (FaunaField.LooseStone(east, north, 0) && GroundLedger.Cover(east, game.Local.Position.y + point.y, north) <= 0) return rock;
             }
             game.weather.TryGetComponent<FloraField>(out var flora);
             // Leaves of a mat also cover ground that is painted bare.

@@ -69,6 +69,46 @@ namespace Heliopause
             yield return Wait("both see the roof close after passage",()=>!roof.Open && roof.Aperture==0);
         }
 
+        IEnumerator SwiftSuits()
+        {
+            if(!IsHost) Act(CrewAction.Board,host);
+            yield return Wait("back on one Swift",()=>Find(guest).Aboard==host && (IsHost || crew.Visiting));
+            if(game.Seat!=Expedition.Station.Walking) Take(Expedition.Station.Walking);
+            Place(new(-.2f,.05f,-2.75f));
+            yield return Wait("standing by the bunk",()=>Inventory.OnFoot(game) && game.Feet.Grounded);
+            var hook=ShipPlan.Load(game.Hull.Plan).suits.pegs[0]-Vector3.up*.68f;
+            yield return AimControl(hook);
+            yield return Wait("each sees a cabin suit",()=>Offered().Contains("Put on the cabin suit"));
+            yield return Sync("reach");
+            Hand("Interact");
+            yield return Wait("both wearing cabin suits",()=>game.Outfit==Outfit.Cabin &&
+                crew.Get<CrewGear>().Worn(Other)==Outfit.Cabin && game.Closet.Slots[0].Empty);
+            yield return Sync("suited");
+            if(IsHost)
+            {
+                yield return AimControl(hook);
+                Verify(Offered().Contains("Hang up"),"the captain can return the suit");
+                Hand("Interact");
+                yield return Wait("captain back in clothes",()=>game.Outfit==Outfit.Clothes);
+            }
+            yield return Sync("hang");
+            if(!IsHost)
+            {
+                crew.Disconnect();
+                var save=Journey.Shelf(Role+".Guest").Latest;
+                Verify(save.Stay.OwnRail && save.Stay.Aboard==host && save.Worn==1+(int)Outfit.Cabin &&
+                    save.Suit>0 && save.Closet[0].Empty,"guest leaves wearing the only copy of their suit");
+            }
+            else
+            {
+                yield return Wait("suited guest left",()=>crew.Pilots.Length==1,60);
+                yield return AimControl(hook);
+                Verify(Offered().Contains("Put on the cabin suit"),"captain still has a suit");
+                Hand("Interact");
+                Verify(game.Outfit==Outfit.Cabin && game.Closet.Slots[0].Empty,"captain can suit up alone");
+            }
+        }
+
         IEnumerator PairOfSlings()
         {
             // It runs in windows, where the game sets the volume itself.
@@ -142,6 +182,7 @@ namespace Heliopause
             if(IsHost) Verify(game.Cargo.Slings.All(-1),"the captain lets them down");
             yield return Wait("four stand on the ground for both",()=>Standing(IsHost ? game.Manifest : Find(host).Mirror)==4,40);
             yield return Sync("down");
+            if(game.Hull==ShipType.Swift) yield return SwiftSuits();
             finished=true;
             Debug.Log("CREW DONE "+Role);
             Application.Quit(0);

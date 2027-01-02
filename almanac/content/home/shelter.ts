@@ -51,7 +51,7 @@ export default {
     {
       // Runtime/CrewHomes.cs (ServerWorld.Run), HomePower.cs (DrainCells, Keep), HomeSources.cs.
       heading: "Power on a local crew server",
-      body: "The lamp and air unit can run from the ship or a charged cell in the door. If the room is lit but the large printer stalls, add a charged home battery or a solar panel in sunlight. Watch the progress bar above the printer window.",
+      body: "The lamp and air unit can run from the ship or a charged cell in the door. If the room is lit but the large printer stalls, add a charged home battery or a solar panel in sunlight. Watch for the print to start growing again under the work light.",
       picture: photos.suit,
     },
   ],

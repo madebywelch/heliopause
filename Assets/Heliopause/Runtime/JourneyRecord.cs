@@ -138,8 +138,13 @@ namespace Heliopause
         // 32: additional furniture and printer cases, paid yard jobs and crew print receipts.
         // 33: guest departure status and ore waiting for room.
         // 34: a reserved locker pocket and the last transfer result per guest.
+        // 35: home numbers above 255, including their builder orders.
+        // 36: the last ore award of a lasting crew world that this inventory holds.
+        // 37: a friend host keeps the guest awards with the ground.
+        // 38: the next segment of a host ground journal.
+        // 39: outstanding printer orders and their receipts.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LockerOrders=34, LatestSchema=LockerOrders, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LockerOrders=34, WideHomes=35, MinedOre=36, GroundAwards=37, GroundTrail=38, PrinterOrders=39, LatestSchema=PrinterOrders, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -193,6 +198,8 @@ namespace Heliopause
         public string Life; // What LifeLedger remembers of the herds. Null in older journeys
         // What this pilot has held, what the ship's printer makes and how far it is. Older saves have none.
         public int[] Learned;
+        // Seam ore short of a whole lump, by Matter. Older saves have none.
+        public GroundJudge.Sample[] Cuts;
         // Keep the original mode bit. Free flights and records predating journeys default to Creative.
         public bool Poor;
         internal bool Creative => !Poor;
@@ -610,10 +617,11 @@ namespace Heliopause
             }
             if(Stay.PaidPrint!=0 || Homes?.Visitors!=null && Array.Exists(Homes.Visitors,v=>v.PrintNumber!=0))
                 schema=Math.Max(schema,YardCases);
-            if(Stay.Guest!=GuestSave.Legacy || Stay.WaitingOre?.Length>0)
+            bool hostTrail=Stay.GroundSegment!=0;
+            if(Stay.WaitingOre!=null && Array.Exists(Stay.WaitingOre,s=>!Stuff.IsOre(s.Item) || !s.Valid)) return -1;
+            if(Stay.Guest!=GuestSave.Legacy || !hostTrail && Stay.WaitingOre?.Length>0)
             {
-                if(!Stay.Present || Stay.Guest is not (GuestSave.Checkpoint or GuestSave.Final) ||
-                    Stay.WaitingOre!=null && Array.Exists(Stay.WaitingOre,s=>!Stuff.IsOre(s.Item) || !s.Valid)) return -1;
+                if(!Stay.Present || Stay.Guest is not (GuestSave.Checkpoint or GuestSave.Final)) return -1;
                 schema=GuestOre;
             }
             if(Stay.LockerOrder!=0)
@@ -622,14 +630,48 @@ namespace Heliopause
                 schema=LockerOrders;
             }
             if(Homes?.LockerReceipts?.Length>0) schema=LockerOrders;
+            if(Stay.Mined!=0 || Stay.Miner!=0 || !hostTrail && Stay.Seam!=0 || Stay.PendingReport!=0)
+            {
+                if(!Stay.Present || !(Stay.Seam is >=0 and <1)) return -1;
+                if(Stay.PendingReport!=0 && Stay.Guest==GuestSave.Legacy) return -1;
+                if(Stay.Mined==0 ? Stay.Miner!=0 || Stay.PendingReport==0 : Stay.Miner<=0) return -1;
+                schema=MinedOre;
+            }
+            if(!string.IsNullOrEmpty(Stay.GroundAwards))
+            {
+                if(!Stay.Present || Stay.Guest!=GuestSave.Legacy ||
+                    CrewGroundBook.Restore(Stay.PilotHashes,Stay.GroundAwards)==null) return -1;
+                schema=GroundAwards;
+            }
+            if(hostTrail)
+            {
+                if(!Stay.Present || Stay.GroundSegment<1 || Stay.Guest!=GuestSave.Legacy || Stay.Mined!=0 ||
+                    !(Stay.Seam is >=0 and <1)) return -1;
+                schema=GroundTrail;
+            }
+            if(Stay.PrinterSerial!=0 || Stay.PrinterOrder.Number!=0 || Stay.PrinterReceipts?.Length>0)
+            {
+                if(!Stay.Present || Stay.PrinterPilot is <0 or >65535 || Stay.PrinterSerial<0 || Stay.PrinterOrder.Number!=0 &&
+                    (Stay.PrinterOrder.Number!=Stay.PrinterSerial || !Stay.PrinterOrder.Valid)) return -1;
+                var pilots=new HashSet<int>();
+                foreach(var receipt in Stay.PrinterReceipts??Array.Empty<CrewMakers.Receipt>())
+                    if(receipt.Pilot is <0 or >65535 || receipt.Number<=0 || !pilots.Add(receipt.Pilot)) return -1;
+                schema=PrinterOrders;
+            }
             schema=Math.Max(schema,CaseSchema(Pack));
             schema=Math.Max(schema,ShipCases(this));
             if(Parked!=null) foreach(var ship in Parked) schema=Math.Max(schema,ShipCases(ship));
+            // A relay can outlive the home it reports on.
+            if(Satellites!=null && Array.Exists(Satellites,s=>s.Home>byte.MaxValue) ||
+                FounderCases!=null && Array.Exists(FounderCases,c=>c.site>byte.MaxValue) ||
+                Vessel.Greenhouse.Site>byte.MaxValue || Parked!=null && Array.Exists(Parked,p=>p!=null && p.Vessel.Greenhouse.Site>byte.MaxValue))
+                schema=Math.Max(schema,WideHomes);
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
             {
                 if(!ids.Add(s.Id)) return -1;
+                if(s.Id>byte.MaxValue) schema=Math.Max(schema,WideHomes);
                 // Older home printers would silently discard a paid fitting job.
                 if(s.Prints!=null && Array.Exists(s.Prints,p=>p.Makes>=256)) schema=Math.Max(schema,YardCases);
                 // Ordinary home recovery skips unreadable lockers. Grips and packed fittings must survive intact.
@@ -1103,6 +1145,7 @@ namespace Heliopause
         // Shared with the host's solo world. Absent on older saves.
         public bool HasWorkshopHistory;
         public int WorkshopQuests;
+        public MakerRecord[] StoredPots;
         // Stock that friends had left in their ships when they last went.
         public VisitorRecord[] Visitors;
         public LockerReceipt[] LockerReceipts;
@@ -1254,6 +1297,7 @@ namespace Heliopause
         internal static HomeRecord Capture(HomeLedger ledger,int peer,HomeField field=null)
         {
             var record=new HomeRecord { Present=true, Stock=ledger.Stock(peer), HasWorkshopHistory=true, WorkshopQuests=ledger.Workshop };
+            if(ledger.StoredPots.Count>0) record.StoredPots=ledger.StoredPots.ToArray();
             var sites=new List<SiteRecord>();
             foreach(var site in ledger.Sites)
             {
@@ -1303,6 +1347,7 @@ namespace Heliopause
                 if(receipt.Valid)
                     ledger.LockerReceipts[receipt.Pilot]=receipt;
             ledger.Workshop=record.WorkshopQuests & QuestBits.Workshop;
+            if(record.StoredPots!=null) ledger.StoredPots.AddRange(record.StoredPots);
             if(record.Sites==null) return;
             foreach(var saved in record.Sites)
             {
@@ -1366,8 +1411,8 @@ namespace Heliopause
                 anchor.East*=radius/saved.Radius;
                 anchor.North*=radius/saved.Radius;
             }
-            site=new HomeSite { Id=(byte)saved.Id, Owner=owner, Anchor=anchor, Name=HomeLedger.Clean(saved.Name), Stock=saved.Stock, Revision=Math.Max(1,saved.Revision) };
-            if(saved.Id is <1 or >255 || saved.Stock is <0 or >1000000 || !anchor.Valid) return false;
+            site=new HomeSite { Id=(ushort)saved.Id, Owner=owner, Anchor=anchor, Name=HomeLedger.Clean(saved.Name), Stock=saved.Stock, Revision=Math.Max(1,saved.Revision) };
+            if(saved.Id is <1 or >HomeLedger.Homes || saved.Stock is <0 or >1000000 || !anchor.Valid) return false;
             try
             {
                 if(!HomeCode.Panels(site,Convert.FromBase64String(saved.Panels??""),Convert.FromBase64String(saved.Conditions??"")) ||

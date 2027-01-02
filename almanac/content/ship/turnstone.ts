@@ -1,3 +1,4 @@
+import { altKey } from "../../lib/platforms.mjs";
 // Builder slots: Runtime/HomeWheel.cs (Pages), HomeShape.cs (Name).
 import { shipFacts } from "../../lib/ships";
 import { terrainRadar } from "../../lib/start";
@@ -84,7 +85,7 @@ export default {
     {
       // Tools/Tests/Turnstone/routes.json (cab to the loft), Runtime/Footing.cs, DrillerWalls.cs, KeyMap.cs.
       heading: "Land over the bed",
-      body: "Listen for the steady growl of the twin engines. Keep your suit on in the drill room. The sides are closed, but the room has no air. Walk around the rig and through the workshop to the cab. While parked, hold Ctrl to crouch and climb from the cab to the loft. Hold Alt or Option and click WELL. Bring the drill inside the marked radius. Brake with H, level with R and press L if the gear is up. Press V for an outside view. Look for the thick legs with knee braces and wide round shoes. Tap C to descend. Brake with X or H before touchdown.",
+      body: `Listen for the steady growl of the twin engines. Keep your suit on in the drill room. The sides are closed, but the room has no air. Walk around the rig and through the workshop to the cab. While parked, hold Ctrl to crouch and climb from the cab to the loft. Hold ${altKey} and click WELL. Bring the drill inside the marked radius. Brake with H, level with R and press L if the gear is up. Press V for an outside view. Look for the thick legs with knee braces and wide round shoes. Tap C to descend. Brake with X or H before touchdown.`,
       picture: {
         src: "/turnstone-helm.webp",
         alt: "The centre console beneath Turnstone’s forward windows.",

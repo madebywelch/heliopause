@@ -5,7 +5,7 @@ export default {
   name: "Ferndiver",
   keywords: ["white tail", "forest animal"],
   since: "0061",
-  changed: "0533",
+  changed: "0537",
   related: ["vesper", "vesper-plants", "riftstalker", "ledgehorn"],
   summary:
     "The Ferndiver is a small, shy browser with a white tail that lives in pairs in the woods of Vesper.",
@@ -26,7 +26,7 @@ export default {
     },
     {
       heading: "Still, then gone",
-      body: "If Swift starts up or lands nearby, the pair dives for cover. Approach on foot and a Ferndiver stops with its head up and one forefoot raised. Its tail rises in a white plume. Every few seconds it stamps and flicks its tail. Stand still for 45 seconds and it starts moving again. Come closer and it bolts in a zigzag. Look for cover within 50 m of where it started, even if it ran farther to get there. At a distance, follow the flash of white above the grass. When it turns to look back, listen for a single bark. Nearby crewmates can hear it too.",
+      body: "A Ferndiver freezes when you dig or a tree falls nearby. If Swift starts up or lands nearby, the pair dives for cover. Approach on foot and a Ferndiver stops with its head up and one forefoot raised. Its tail rises in a white plume. Every few seconds it stamps and flicks its tail. Stand still for 45 seconds and it starts moving again. Come closer and it bolts in a zigzag. Look for cover within 50 m of where it started, even if it ran farther to get there. At a distance, follow the flash of white above the grass. When it turns to look back, listen for a single bark. Nearby crewmates can hear it too.",
       picture: {
         src: "/ferndiver-tail.webp",
         alt: "A brown Ferndiver raises its white tail above its back in tall grass.",

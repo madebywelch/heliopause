@@ -1,3 +1,4 @@
+import { altKey } from "../../lib/platforms.mjs";
 // Runtime/JourneyStart.cs and OreDisplay.cs (OpenOreScanner), HelmLook.cs.
 import { shipFacts } from "../../lib/ships";
 import { flightCues, terrainRadar } from "../../lib/start";
@@ -11,7 +12,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0535",
+  changed: "0537",
   related: [
     "vesper",
     "ochre",
@@ -50,7 +51,7 @@ export default {
       // Runtime/SwiftModel.cs (AimChair), Expedition.cs, Items.cs, Substance.cs (Print.Table).
       heading: "Find the door controls",
       keywords: ["no prompt", "arm’s reach", "auto-close"],
-      body: "Look for the black rubber seal around the side door. Walk within 2 m of the door and aim at it. On the ground, tap or hold E or Square to open it. Tap again to close it. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. At the printer, look for “Handheld life detector” to scan on foot or “Oil pump” to collect oil at a seep. Aim at the cushion, the backrest or just beside either one. Tap E or Square to sit down. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
+      body: "Look for the black rubber seal around the side door. Walk within 2 m of the door and aim at it. On the ground, tap or hold E or Square to open it. Tap again to close it. Guests can open a locked side door from inside once Swift has landed. Outside at “Locked at helm”, ask the pilot to unlock it. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. At the printer, look for “Handheld life detector” to scan on foot or “Oil pump” to collect oil at a seep. Aim at the cushion, the backrest or just beside either one. Tap E or Square to sit down. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
       picture: {
         src: "/0463-door.webp",
         alt: "Swift’s door wheel shows “Open” above “Release” and “Auto-close on” highlighted below.",
@@ -105,7 +106,7 @@ export default {
       heading: "Land for loading",
       keywords: ["lower landing gear", "deploy legs"],
       // Runtime/Expedition.cs (LandingHoldAvailable, SoftSink), ProximityFlight.cs (Thrust).
-      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. On a slope, let Swift level out before you land.\nOver flat, dry ground, release thrust and tap X or Circle once unless Swift is already braking or holding position. Wait for Swift to stop low over the landing spot. Hold only C or L2. With the gear up, Swift slows above the ground. Lower the legs with L or D-pad up and keep holding descent. With at least three legs intact, Swift descends at up to 12 m/s at full input and slows to about 1.8 m/s near the ground. Release before touchdown with the gear down to hover.\nIf you try to leave the helm within 10 seconds of descending to a hover 1 to 30 m above land, Swift shows your height. To stand in flight, press F again or hold Triangle again.\nA ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. If the winch stops at “Low ship power” or “No power”, restore ship power. The slings hold the load while you wait. Your pack, blocks and stores count towards the lower journey limit.",
+      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. On a slope, let Swift level out before you land.\nOver flat, dry ground, release thrust and tap X or Circle once unless Swift is already braking or holding position. Wait for Swift to stop low over the landing spot. Hold only C or L2. With the gear up, Swift slows above the ground. Lower the legs with L or D-pad up and keep holding descent. Even on broken legs, Swift descends at up to 12 m/s at full input and slows to about 1.8 m/s near the ground. Release before touchdown with the gear down to hover.\nIf you try to leave the helm within 10 seconds of descending to a hover 1 to 30 m above land, Swift shows your height. To stand in flight, press F again or hold Triangle again.\nA ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. If the winch stops at “Low ship power” or “No power”, restore ship power. The slings hold the load while you wait. Your pack, blocks and stores count towards the lower journey limit.",
       picture: {
         src: "/start-door.webp",
         alt: "Two orange-edged steps lead up to Swift’s open side door. A lamp lights the sill.",
@@ -134,11 +135,11 @@ export default {
     {
       // Runtime/HullPuncture.cs, OpenHold.cs (DoorLoad), DamageSurvey.cs, Expedition.cs (BraceFrame).
       heading: "Is the side door sealed?",
-      keywords: ["dent", "No repair made", "Seal lost", "Door torn"],
-      body: "Check the flight panel for SEAL LOST. At the side door, press F or Triangle at “Brace frame”. “Frame braced” confirms the frame repair. Hold O to check for holes.\nClose the door before spraying. For DOOR BENT, spray foam along the seal. For DOOR TORN, spray into the tear. Check again after opening and closing the door.",
+      keywords: ["dent", "No repair made", "Seal lost", "Door torn", "Frame braced"],
+      body: `Close the side door and skylight. At the helm, hold ${altKey} and click AIR + H2O on the left screen. The right screen shows each room’s pressure in kPa. Pressing Esc leaves AIR + H2O on that screen. A red ring at the side door marks a leak.\nFor DOOR BENT / SEAL LOST, spray foam along the closed door’s seal. For DOOR TORN / SEAL LOST, spray into the tear. Check AIR + H2O again. A blue ring marks the foam seal.\nAt the side door, press F or Triangle at “Brace frame”. “Frame braced” confirms the frame repair. Hold O to check for holes. The door can still leak.`,
       picture: {
-        src: "/0499-tear.webp",
-        alt: "A jagged tear curls out of the metal below the seam in Swift’s door.",
+        src: "/0534-tear.webp",
+        alt: "Grass is visible through a jagged tear below the window in Swift’s closed side door.",
       },
     },
     {

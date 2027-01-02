@@ -47,23 +47,28 @@ namespace Heliopause
         internal static float Top(float x,float z) => new Section(z).Top(x);
         internal static float Belly(float x,float z) => new Section(z).Belly(x);
 
-        // Beyond the helm floor, some vertical lines meet only a canopy
-        // collider or only the belly. Fill the space between them from the
-        // drawn hull so leaves cannot rise through the instrument panel.
-        internal static void FillCanopy(Vector2[] spans,int width,int length,float scale)
+        // A vertical line can miss the boxes between a window and the deck.
+        // Cover both neighbours of a bilinear sample. Along the bow the drawn
+        // spline rounds out beyond the straight stations by another row.
+        internal static void FillShell(Vector2[] spans,int width,int length,float scale)
         {
-            for(int row=0;row<length;row++)
+            const int reach=2;
+            for(int row=reach;row<length-reach;row++)
             {
                 float z=(row+.5f-length*.5f)/scale;
-                if(z<ForwardDoor || z>sections[sections.GetLength(0)-1,0]) continue;
+                if(z<sections[0,0] || z>sections[sections.GetLength(0)-1,0]) continue;
                 var hull=new Section(z);
                 for(int col=0;col<width;col++)
                 {
-                    float x=(col+.5f-width*.5f)/scale;
-                    if(Mathf.Abs(x)>=hull.Wide) continue;
-                    ref var span=ref spans[row*width+col];
-                    span.x=Mathf.Min(span.x,hull.Belly(x));
-                    span.y=Mathf.Max(span.y,hull.Top(x));
+                    float x=Mathf.Max(0,Mathf.Abs(col+.5f-width*.5f)-1)/scale;
+                    if(x>=hull.Wide) continue;
+                    float low=hull.Belly(x), high=hull.Top(x);
+                    for(int j=row-reach;j<=row+reach;j++)
+                    {
+                        ref var span=ref spans[j*width+col];
+                        span.x=Mathf.Min(span.x,low);
+                        span.y=Mathf.Max(span.y,high);
+                    }
                 }
             }
         }

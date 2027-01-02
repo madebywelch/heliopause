@@ -42,7 +42,7 @@ namespace Heliopause
             w.Write(GroundLog.Order.Count);
             foreach(var record in GroundLog.Order) record.Write(w);
             void Key(int3 key) { w.Write(key.x); w.Write(key.y); w.Write(key.z); }
-            void Squares(HashSet<(int x,int z)> squares)
+            void Squares(GroundLedger.Squares squares)
             {
                 w.Write(squares.Count);
                 foreach(var (x,z) in squares) { w.Write(x); w.Write(z); }
@@ -139,7 +139,7 @@ namespace Heliopause
                     if(world!=null && !ReadWorld(r,p,world)) return false;
                 }
                 if(r.BaseStream.Position!=size || GroundLog.Order.Count!=0) return false;
-                GroundLog.Order.AddRange(order);
+                foreach(var record in order) GroundLog.Order.Add(record);
                 for(int p=0;p<WorldCount;p++)
                 {
                     if(next[p] is World world)
@@ -158,6 +158,7 @@ namespace Heliopause
                 foreach(var record in order)
                     if(record.Ice) PackIce.Apply(record.Stroke);
                     else if(!record.Crash && record.Change.Block) Apply(record.World,record.Change,true);
+                Pack();
                 return true;
             }
             catch(IOException) { return false; }
@@ -186,7 +187,7 @@ namespace Heliopause
             double limit=Math.PI*RadiusOf(planet)+1024;
             bool Inside(int x,int z,int width) => Math.Abs(x*(double)width)<=limit && Math.Abs(z*(double)width)<=limit;
             int3 Key() => new(r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
-            bool Squares(HashSet<(int x,int z)> squares,int width)
+            bool Squares(GroundLedger.Squares squares,int width)
             {
                 int n=r.ReadInt32();
                 for(int i=0;i<n;i++)

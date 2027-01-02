@@ -2,7 +2,7 @@
 import { facts } from "../../lib/source";
 // Facts: lib/source.ts names the file of the game behind each. JourneyStart.cs (stock).
 // Glades: Habitat.cs (glade, youth). Cloud banks near the first landing: Synoptic.cs, some 45 km wide.
-// Visor: OutsideAir.cs and docs/flight-guide.md. Cold: WorldClimate.cs.
+// Visor: OutsideAir.cs, Squall.cs and WorldAtmosphere.cs. Cold: WorldClimate.cs.
 // Vesper predates numbered releases. 0008 is the first numbered Standalone build in git.
 // Storm sound on foot: StormAudio.cs (Walk).
 // Shore/Regional.hlsl (WindCrust), Runtime/SnowField.cs, FloraBacksilver.cs, Backsilver.cs.
@@ -11,7 +11,7 @@ export default {
   keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
   order: 2,
   since: "0008",
-  changed: "0533",
+  changed: "0537",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -165,7 +165,7 @@ export default {
       // Shaders/CloudHeaps.hlsl, CloudRay.hlsl, Tools/Tests/Look/HeapViews.cs (approach), Runtime/ShipAcoustics.cs.
       // Shaders/CloudField.hlsl.
       heading: "Above the ridges",
-      body: "Vesper has no rings. Small clouds gather in loose groups with gaps between them. Near the first landing, cloud banks stretch about 45 km across. From 10 km away, look for pale curtains of rain hanging below the clouds. Above each shower the cloud leans to one side and spreads into uneven peaks. Fly into a shower and listen for rain tapping on the glass. Steer between the sunlit towers to keep the ridges in sight.",
+      body: "Vesper has no rings. Small clouds gather in loose groups. Wind pulls their thin edges into wisps. Near the first landing, cloud banks stretch about 45 km across. From 10 km away, look for pale curtains of rain hanging below the clouds. Above each shower the cloud leans to one side and spreads into uneven peaks. Fly into a shower and listen for rain tapping on the glass. Steer between the sunlit towers to keep the ridges in sight.",
       picture: {
         src: "/rain-below.webp",
         alt: "Pale shafts of rain reach down from the cloud bank over the sea.",
@@ -182,7 +182,7 @@ export default {
     },
     {
       heading: "What can hurt you",
-      body: "Vesper is the mild one. You breathe without a visor up to about 700 m, or 330 m in the worst storm. Near the poles the cold is more than a field suit likes, and the sea carries ice that will not hold you.",
+      body: "Vesper is the mild one. You breathe easily up to 3 km. Above that, watch for short breaths. Put on a suit before you climb to 4.2 km in a storm or 4.6 km in clear weather. Near the poles the cold is more than a field suit likes, and the sea carries ice that will not hold you.",
       picture: {
         src: "/orbit.webp",
         alt: "Kestrel above the blue edge of Vesper, with white cloud far below.",

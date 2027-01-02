@@ -248,6 +248,7 @@ namespace Heliopause
         // The world of a crew session is the host's own. Its homes go into the
         // solo flight that waits at home, and nothing else of the session does.
         internal static bool? Creative => Matching?.Creative;
+        internal static HomeRecord CommittedHomes => store?.Committed?.Homes;
         internal static HomeRecord Homes => Matching?.Homes;
         internal static bool Keeps => Matching!=null;
         internal static JourneyRecord Shared => Matching;
@@ -336,6 +337,8 @@ namespace Heliopause
         {
             // A strap that has just come off is in the pack before either is written down.
             game.Straps.Settle();
+            // GroundLog already includes the cut. Credit its ore before copying cargo and pack.
+            game.Goods.Settle();
             var flora=game.weather.GetComponent<FloraField>();
             // Compress a full bundle or more alongside the other records. Only
             // this worker touches the tread until we join it, even on failure.

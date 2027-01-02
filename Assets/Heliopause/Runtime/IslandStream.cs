@@ -276,6 +276,11 @@ namespace Heliopause
             if (!double.IsFinite(east) || !double.IsFinite(north)) return null;
             x = (int)System.Math.Floor(east / Side);
             z = (int)System.Math.Floor(north / Side);
+            return Find(x, z);
+        }
+
+        Cell Find(int x, int z)
+        {
             var cell = cells[Slot(z) * Width + Slot(x)];
             if (cell.Matches(x, z)) return cell;
             cell = parked[FootSlot(x, z)];

@@ -49,7 +49,7 @@ namespace Heliopause
             if(type.Plan!=null)
             {
                 Rooms(sections,length,ShipPlan.Load(type.Plan),type.Walls);
-                if(type.Walls is VanWalls) VanWalls.FillCanopy(sections,Width,length,Scale);
+                if(type.Walls is VanWalls) VanWalls.FillShell(sections,Width,length,Scale);
                 return Map(type,sections,length);
             }
             var vertices = new List<Vector3>();

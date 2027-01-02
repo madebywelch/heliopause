@@ -4,6 +4,8 @@
 // Rumble.cs, HandsFeel.cs, TrikeAudio.cs and SettingsTable.cs (Comfort). Pictures: Snapshots.cs, HandsPad.cs, ShotReview.cs.
 import { omitted } from "../../lib/game";
 import { photos } from "../../lib/home";
+import { altKey, windowsAndLinux } from "../../lib/platforms.mjs";
+import { system } from "../../lib/source";
 import { deeds, flightCues, limits, suits, terrainRadar } from "../../lib/start";
 
 const cabin = suits.find((s) => s.name === "Cabin suit");
@@ -35,9 +37,11 @@ export default {
   name: "First flight",
   keywords: [
     "Almanac F1 touchpad scanner jump uphill",
-    "Mac macOS Windows requirements take off lift off launch",
+    windowsAndLinux
+      ? "Mac macOS Windows Linux requirements take off lift off launch"
+      : "Mac macOS Windows requirements take off lift off launch",
     "automatic resolution picture size blurry graphics vsync Match the screen",
-    "fullscreen windowed Alt+Enter Ctrl+Cmd+F",
+    windowsAndLinux ? "fullscreen windowed Alt+Enter" : "fullscreen windowed Alt+Enter Ctrl+Cmd+F",
     "coast drift hover sinking slow down stop landing gear Join mega server",
     "parked ships reconnect fuel cells",
     "download install controls keys keyboard controller swap buttons multiplayer friends host join land",
@@ -47,7 +51,8 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0535",
+  // Runtime/Expedition.cs (ReachFor, Use.Parked), CrewParked.cs (AtParkedDoor), OutsideAir.cs.
+  changed: "0537",
   related: [
     "swift",
     "soil-press",
@@ -71,7 +76,7 @@ export default {
   action:
     "At the helm, press I or D-pad left to start the engines. Hold Space or the right trigger (R2 on PlayStation, RT on Xbox) to rise above the trees. Release to coast. Press X or H to brake and hold, or Circle on a controller.",
   facts: [
-    ["Needs", "Windows 10 or 11", "(64-bit)"],
+    ["Needs", windowsAndLinux ? "Windows 10 or 11 or Linux" : "Windows 10 or 11", "(64-bit)"],
     // Runtime/FlightOptions.cs, KeyMap.cs and SettingsMenu.cs (ToggleScreen).
     ["Toggle full screen", "Alt+Enter", "on Windows"],
     cabin ? ["Air in the cabin suit", String(cabin.minutes), "minutes"] : omitted,
@@ -137,7 +142,7 @@ export default {
       // Runtime/Avionics.cs (Flight), ShipType.cs (Swift.Displays), OreDisplay.cs.
       heading: "Read the ship’s panels",
       keywords: ["terrain alerts", "gear up", "dark cockpit", "low pressure", "low air"],
-      body: "On Swift’s left screen, SPD shows your speed. Below 200 m in flight, AGL shows your height above the ground. Look right for the selected ore. As you look down at the switches, the suit gauge can move from the top left to the bottom left or across the top. GEAR UP means the legs are tucked away. GEAR 4/4 means all four are down and intact. In thin air, AIR GOES OUT tells you to shut the open door. If DOOR BENDS AT appears beside LEGS OUT, SLOW DOWN, brake and close the door. DOOR BENT / SEAL LOST means it already leaks. Even with the screens dark, watch for POWER DEPLETED, LOW PRESSURE or LOW AIR. To turn off terrain alerts as the pilot, hold Alt or Option and click TERRAIN ALERTS ON in NAV. Click again to restore them.",
+      body: `On Swift’s left screen, SPD shows your speed. Below 200 m in flight, AGL shows your height above the ground. Look right for the selected ore. As you look down at the switches, the suit gauge can move from the top left to the bottom left or across the top. GEAR UP means the legs are tucked away. GEAR 4/4 means all four are down and intact. In thin air, AIR GOES OUT tells you to shut the open door. If DOOR BENDS AT appears beside LEGS OUT, SLOW DOWN, brake and close the door. DOOR BENT / SEAL LOST means it already leaks. Even with the screens dark, watch for POWER DEPLETED, LOW PRESSURE or LOW AIR. To turn off terrain alerts as the pilot, hold ${altKey} and click TERRAIN ALERTS ON in NAV. Click again to restore them.`,
       picture: {
         src: "/0522-helm.webp",
         alt: "Swift hovers at 0.0 m/s, 96.2 m above the ground. The right screen reads GRAPHITE and STEER 36° LEFT.",
@@ -147,7 +152,7 @@ export default {
       // Runtime/Avionics.cs (Flight, Environment), HelmPointer.cs, AirPlan.cs (Rooms, RoomState, AirFault).
       heading: "Check the air in each room",
       keywords: ["air page", "cabin pressure", "oxygen", "not pumped"],
-      body: "At the helm, hold Alt or Option and click AIR + H2O on the flight panel in Swift or Heron. On ships with a Habitat screen, look there instead. Match each room on the plan to its pressure in kPa, oxygen level and temperature. Gold marks open doors, blue marks closed ones. For OPEN, shut the door or window named below the plan. For NOT PUMPED, check power and Ventilation. As a sealed room refills, FILLING changes to OK.",
+      body: `At the helm, hold ${altKey} and click AIR + H2O on the flight panel in Swift or Heron. On ships with a Habitat screen, look there instead. Match each room on the plan to its pressure in kPa, oxygen level and temperature. Gold marks open doors, blue marks closed ones. For OPEN, shut the door or window named below the plan. For NOT PUMPED, check power and Ventilation. As a sealed room refills, FILLING changes to OK.`,
       picture: {
         src: "/0469-air.webp",
         alt: "Swift’s air panel shows the room plan beside pressure, oxygen and temperature readings.",
@@ -157,7 +162,7 @@ export default {
       // Burial.cs (Loosen, Slump), Avionics.cs, BoardingSteps.cs (FlightState), Expedition.cs (RejectFlight).
       heading: "When the ship won’t lift",
       keywords: ["thrust", "buried", "steps blocked", "too heavy"],
-      body: "Read Flight before trying again. TOO HEAVY TO LIFT means you need to unload cargo. RECOVER DRILL means the rig is still down. On the ground, watch for STEPS DOWN or STEPS BLOCKED as the boarding steps unfold. BURIED shows how much of the ship is underground. With the engines running, hold Space or the right trigger. Watch the BREAKING FREE percentage rise as soil settles beneath the ship.",
+      body: "Read Flight before trying again. TOO HEAVY TO LIFT or “Unload cargo before lift-off” means you need to leave some cargo behind. RECOVER DRILL means the rig is still down. On the ground, watch for STEPS DOWN or STEPS BLOCKED as the boarding steps unfold. BURIED shows how much of the ship is underground. With the engines running, hold Space or the right trigger. Watch the BREAKING FREE percentage rise as soil settles beneath the ship.",
       picture: {
         src: "/drawing-0468-recovery.webp",
         alt: "Hold Space with the engines running. As BURIED changes to BREAKING FREE, soil settles beneath the rising hull.",
@@ -169,7 +174,7 @@ export default {
       // TerrainWarning.cs (Clear, SafeBraking).
       heading: "When safe autopilot brakes",
       keywords: ["ship stops", "automatic braking", "autopilot engaged", "crash"],
-      body: "Safe autopilot is on by default. If a crash is imminent during powered flight near the surface, the ship cancels cruise, levels out and brakes. It also brakes on cruise after you leave the helm. Look for AUTOPILOT ENGAGED on the flight panel. If it replaces PULL UP, you’ll still hear the rest of the warning.\nTo fly on after the stop, release the controls and steer clear. To land instead, keep holding only C or L2 through the stop. With the gear down and at least three legs intact, the ship slows to about 1.8 m/s near the ground at full input.\nTo switch it off, hold Alt or Option at the helm and click SAFE AUTOPILOT ON at the bottom of NAV. Click again to restore it. The shortcut is Alt + Left Shift + Backspace. Muting terrain alerts alone keeps automatic braking on.",
+      body: `Safe autopilot is on by default. If a crash is imminent during powered flight near the surface, the ship cancels cruise, levels out and brakes. It also brakes on cruise after you leave the helm. Look for AUTOPILOT ENGAGED on the flight panel. If it replaces PULL UP, you’ll still hear the rest of the warning.\nTo fly on after the stop, release the controls and steer clear. To land instead, keep holding only C or L2 through the stop. With the gear down, the ship slows to about 1.8 m/s near the ground at full input, even on broken legs.\nTo switch it off, hold ${altKey} at the helm and click SAFE AUTOPILOT ON at the bottom of NAV. Click again to restore it. The shortcut is Alt + Left Shift + Backspace. Muting terrain alerts alone keeps automatic braking on.`,
       picture: {
         src: "/0460-autopilot.webp",
         alt: "The flight panel shows AUTOPILOT ENGAGED above the speed readout and BRAKING below it.",
@@ -185,7 +190,7 @@ export default {
       // QuestText.cs (BrakeStep, LandingStep), Expedition.cs (LandingHoldAvailable).
       heading: "Coast, brake and land",
       // Runtime/Expedition.cs (LandingHoldAvailable, SoftSink), ProximityFlight.cs (Thrust).
-      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Release both keys to coast. In air, Swift loses speed fastest just after a boost. To stop and hover, tap X or Circle once. To brake without changing your pitch or bank, press H. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. A soft clunk means the legs have locked. Two short falling chirps mean fast airflow could tear them off. If you see LEGS OUT, SLOW DOWN, brake or raise the legs.\nOver flat, dry ground, follow the descent cues. Hold C or L2 to descend and release to coast. At the brake cue, release thrust and tap X or Circle once. Wait for Swift to slow down. At “Lower the landing gear”, press L or D-pad up. Brake again only if prompted. At “Tap”, tap C or L2 to descend. At “Hold”, hold only C or L2 until touchdown. With at least three legs down and C held or L2 fully pressed, Swift descends at up to 12 m/s and slows to about 1.8 m/s near the ground. During this controlled descent, release before touchdown to hover. With the legs up, releasing C or L2 can leave you coasting down. Brake on cue.\nOn a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
+      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Release both keys to coast. In air, Swift loses speed fastest just after a boost. To stop and hover, tap X or Circle once. To brake without changing your pitch or bank, press H. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. A soft clunk means the legs have locked. Two short falling chirps mean fast airflow could tear them off. If you see LEGS OUT, SLOW DOWN, brake or raise the legs.\nOn the way to ore or home, watch the quest at the top left. At “Get ready to brake”, release W or centre the left stick. Coast through the countdown. At “Tap”, release any thrust and tap X or Circle once. A low approach can skip the countdown.\nOver flat, dry ground, follow the descent cues. Hold C or L2 to descend and release to coast. At the brake cue, release thrust and tap X or Circle once. Wait for Swift to slow down. At “Lower the landing gear”, press L or D-pad up. Brake again only if prompted. At “Tap”, tap C or L2 to descend. At “Hold”, hold only C or L2 until touchdown. With the gear down and C held or L2 fully pressed, Swift descends at up to 12 m/s and slows to about 1.8 m/s near the ground, even on broken legs. During this controlled descent, release before touchdown to hover. With the legs up, releasing C or L2 can leave you coasting down. Brake on cue.\nOn a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
       picture: {
         src: "/0457-legs.webp",
         alt: "LEGS OUT, SLOW DOWN appears in amber below the flight instruments.",
@@ -214,7 +219,7 @@ export default {
     {
       // Runtime/Expedition.cs (RiseFromSwiftHelm), KeeperSleep.cs (AimPair).
       heading: "Take a walk",
-      body: "After landing, press F or Triangle to stand. If you see “Still” and a height, Swift is hovering. Finish landing first. To stand up in the air, press F again or hold Triangle again. If you face a closed inner door, press E or Square to open it. If you’re facing a window, turn back into the cabin. Follow the Door mark to Swift’s side door. If it’s closed, face it and tap or hold E or Square. At “Step closer”, walk up to the door and try again. Wait for the steps to unfold. On Vesper’s low ground you can breathe, so your visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
+      body: "After landing, press F or Triangle to stand. If you see “Still” and a height, Swift is hovering. Finish landing first. To stand up in the air, press F again or hold Triangle again. If you face a closed inner door, press E or Square to open it. If you’re facing a window, turn back into the cabin. Follow the Door mark to Swift’s side door. If it’s closed, face it and tap or hold E or Square. At “Step closer”, walk up to the door and try again. Wait for the steps to unfold. You can breathe on Vesper’s low ground. If you’re wearing a suit, the visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
       picture: {
         src: "/start-door.webp",
         alt: "Two orange-edged steps lead up to Swift’s open side door. A lamp lights the sill.",
@@ -310,7 +315,12 @@ export default {
       // rejects age three and prevents older samples from blending in.
       // Shore/BasaltFrag.hlsl and Shaders/AerialPerspective.hlsl (AIR_SAMPLE_LOOP on Metal).
       heading: "Watch the ground",
-      keywords: ["terrain", "ground refresh", "footsteps", "Mac ground shader pause"],
+      keywords: [
+        "terrain",
+        "ground refresh",
+        "footsteps",
+        ...(windowsAndLinux ? [] : ["Mac ground shader pause"]),
+      ],
       body: "Look for red rock near the ship to spot iron. The game may pause briefly the first time it loads the sky and ground. As you walk or turn, ground details refresh within four frames. Hold Shift to sprint alongside walls, up steps or uphill. Press Space to jump without losing speed or changing direction. Listen for the change from a soft thud on soil to a hard tap on exposed bedrock. Repeated steps soften until you pause or change surfaces.",
       picture: {
         src: "/reef.webp",
@@ -370,10 +380,14 @@ export default {
       heading: "Compare planets and Rime and open the map",
       keywords: ["jump", "zoom", "enlarge", "Show on map"],
       body: "In Solar system, choose “The three planets and Rime compared” under “On this page” to jump to the table. Read across a row to compare gravity or day length. Select a name to open its entry. Choose Enlarge on a photo and press Esc to return. During play, with your pack closed and the game running, choose “Show on map” from a planet, Rime or the Solar system.",
-      picture: {
-        src: "/0392-compare.webp",
-        alt: "The table lists Ochre, Vesper, Lumen and Rime across the top, with gravity and day length in rows below.",
-      },
+      // The screenshot shows 1.80 m/s² for Vesper.
+      picture:
+        system?.world("vesper").gravity.toFixed(2) === "1.80"
+          ? {
+              src: "/0392-compare.webp",
+              alt: "The table lists Ochre, Vesper, Lumen and Rime across the top, with gravity and day length in rows below.",
+            }
+          : undefined,
     },
     {
       // Runtime/Almanac.cs (Input, Back) and AlmanacAsk.cs (Ask, PollAnswer).
@@ -389,8 +403,13 @@ export default {
       // Journey.cs (Summary), SessionDisplay.cs, LoadingView.cs, LoadingLight.cs and WhatsNew.cs (Shown).
       // Journey.cs (OnHerSide), FlightRecord.cs (Rest.Wreck).
       heading: "Return to a saved flight",
-      keywords: ["Continue", "main menu", "What is new", "Mac loading light"],
-      body: "Check the mode, ship and location beside Continue. If Swift tips onto her side in solo play, your flight still saves. Choose Continue and she’ll be lying where you left her. If you placed ships in Creative, “Placed ships” takes the place of your credit balance.\nOn an Apple silicon Mac, choose Continue and look for a light circling beside “Continuing your flight”. It keeps moving even if the loading bars pause. The same light appears beside “New journey” when you start a new flight.\nChoose What is new at the bottom of the menu to browse the last three builds. In flight, press Y to see the changes.",
+      keywords: [
+        "Continue",
+        "main menu",
+        "What is new",
+        ...(windowsAndLinux ? [] : ["Mac loading light"]),
+      ],
+      body: `Check the mode, ship and location beside Continue. If Swift tips onto her side in solo play, your flight still saves. Choose Continue and she’ll be lying where you left her. If you placed ships in Creative, “Placed ships” takes the place of your credit balance.\n${windowsAndLinux ? "" : "On an Apple silicon Mac, choose Continue and look for a light circling beside “Continuing your flight”. It keeps moving even if the loading bars pause. The same light appears beside “New journey” when you start a new flight.\n"}Choose What is new at the bottom of the menu to browse the last three builds. In flight, press Y to see the changes.`,
       picture: {
         src: "/0413-continue.webp",
         alt: "Continue shows a Creative flight in Swift on Vesper with 1,200 credits.",
@@ -430,11 +449,15 @@ export default {
       // Runtime/CrewPlants.cs and CrewTread.cs (Snapshot), CrewDoor.cs (CrewWelcome.Walk, Protocol, CrewRefusal), CrewSession.cs (CrewTransport.Declined).
       // CrewAccount.cs and Tools/Accounts/auth.js.
       // Runtime/LoadingView.cs and WayIn.cs (Departure.Crew).
+      // CrewDoor.cs (Full), CrewSession.cs, CrewGear.cs (RestoreOre, Stow).
       heading: "Join friends or sign in to the mega server",
       keywords: [
         "private network tool",
         "two homes",
         "host address",
+        "session full",
+        "lost connection",
+        "missing ore",
         "terrain formats",
         "different build",
         "multiplayer",
@@ -443,7 +466,7 @@ export default {
         "switch account",
         "sign out",
       ],
-      body: "You both need the same game download. Playing with friends needs no game sign-in. Only play with people you trust.\n1. On the same home network, go straight to Multiplayer. In two homes, first install a private network tool on both computers. Choose one that connects the computers to each other. One of you creates a private network and invites the other. Accept the invitation and check that both computers appear online in the tool. Leave it running.\n2. The host opens Multiplayer and chooses Host a session. On a home network, check Your address against the computer’s Wi-Fi or Ethernet IPv4 address. In two homes, replace it with the number the tool shows for the host’s computer. It has four groups of digits separated by dots. 127.0.0.1 works only on the same computer.\n3. Read that number aloud and choose Start hosting. If you already have a crew flight, choose Continue to resume it or New session to start over. Press F2 in flight to see the number again.\n4. The friend opens Multiplayer, chooses Join a session, types the number with its dots into Host address and chooses Join flight. Leave out the port. At “No answer from the host”, check the number, the network and that the host is in flight. At “Wrong number for this computer”, the host needs to enter their own address on the shared network.\nWith no solo save, the homes you build stay with the crew flight. If you host from a solo journey, the crew shares your homes. The ships land near home if all four fit. Check for “Homes are kept with this session” or “Homes are kept in your solo flight”.\nLook for “Joining your crew” under Multiplayer while the flight loads. Different terrain formats can block a join even when the build numbers match. At “Different builds”, the pilot with the lower number needs to update. If the numbers match but “the networking differs”, install the same download on both computers. If reconnecting fails, check the reason under Join a session and retry with the saved host address. Friends can rejoin after you reload a flight saved during a tripod pour. Join a flight already in progress and you’ll see trees the crew felled and ground they trampled before you arrived. The crew remembers animal deaths even when the host is on another planet or moon.\nJoin mega server can use your launcher sign-in. On Windows the game reads it directly from the launcher. If asked, sign in through your browser. Check your account page for the connected Discord handle. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts. Choose Sign in to open the browser again.",
+      body: `Use the same game download. Playing with friends needs no game sign-in. Only play with people you trust.\nSame home network? Go straight to Multiplayer.\nTwo homes? You both need a private network tool. Install the same tool on both computers. One of you creates a private network and invites the other. Accept the invitation, check that both computers appear online together and leave the tool running.\n1. In Multiplayer, choose Host a session or Join a session and check your Pilot name.\n2. Host, check Your address. On the same home network, use your computer’s Wi-Fi or Ethernet IPv4 address. In two homes, use the number the tool shows for your computer. Read this number to your friend. 127.0.0.1 only works on your own computer.\n3. Choose Start hosting. If you have a saved crew flight, choose Continue to resume it or New session to start over. Press F2 in flight to see the number again.\n4. Friend, type the host’s number in Host address with all three dots. Leave out the port. Choose Join flight. “Waiting for the host to answer…” changes to “Joining your crew…” when the host replies. Give the flight time to load.\nAt “Wrong number”, check the digits and dots. At “Wrong number for this computer”, the host needs to enter their own address on the shared network.\n“No answer from the host” or “The connection closed before the host answered” means you couldn’t reach the flight. Check the number and network, then ask if the host is in flight before trying again.\n“Different builds” means the pilot with the lower number needs to update. At “Different game versions” or “the networking differs”, install the same download on both computers. Different terrain formats can block a join even when the build numbers match.\n“That session is full” means there’s no free seat. Try again later or host a session yourself.\n“Connection lost. Trying again.” means the game is reconnecting. Wait for “Connected again.” If you see “Host disconnected”, the retries failed. Check the network and ask if the host is still in flight. If you see “The host ended the session”, wait for them to host again. Choose Join a session and check the saved host address before you retry.\nIf the host stopped waiting, choose Join flight again. If the host did not accept your pilot name, try another name with 1 to 20 letters, digits, spaces or hyphens. “This pilot joined again from another window” means the other window took your seat.\nWith no solo save, the homes you build stay with the crew flight. If you host from a solo journey, the crew shares your homes. The ships land near home if all four fit. Check for “Homes are kept with this session” or “Homes are kept in your solo flight”.\nFriends can rejoin after you reload a flight saved during a tripod pour.\nAs a guest, you keep ore mined just before a disconnect. When you rejoin with a full pack, check your ship stores. If those are full too, make room there for the rest.\nJoin a flight already in progress and you’ll see trees the crew felled and ground they trampled before you arrived. The crew remembers animal deaths even when the host is on another planet or moon.\nJoin mega server can use your launcher sign-in. On Windows the game reads it directly from the launcher. If asked, sign in through your browser. Check your account page for the connected Discord handle. On Windows${windowsAndLinux ? "" : " and Mac"}, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in.${windowsAndLinux ? "" : " On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts."} Choose Sign in to open the browser again.`,
       picture: {
         src: "/0500-join.webp",
         alt: "Join a session shows where to type the host’s address and when both pilots need a private network tool.",
@@ -512,7 +535,7 @@ export default {
       // HomeLedger.cs (Hose), CrewParked.cs (AtParkedDoor), Expedition.cs and CrewSession.cs.
       heading: "Switch between parked ships",
       keywords: ["switch ships", "guest aboard", "rejoining crew", "change ships at home"],
-      body: "Park both ships on dry ground within 60 m of the same home. If you placed either ship through Creative, you can switch away from home too.\nStop the engines, unplug your ship from home and put down anything you’re carrying. Aim at the other ship’s door from within 4.25 m. Press E when you see “Board” and the ship’s name. The new cabin loads faster now.\nIn a crew, only the host can switch ships. Wait for guests to leave your ship first. They’ll see “The host is changing ships. Rejoining crew.” and rejoin automatically in their own ships.",
+      body: "Park both ships on dry ground within 60 m of the same home. If you placed either ship through Creative, you can switch away from home too.\nStop the engines, unplug your ship from home and put down anything you’re carrying. Aim at the other ship’s door from within 2 m. Press E when you see “Board” and the ship’s name. The new cabin loads faster now.\nIn a crew, only the host can switch ships. Wait for guests to leave your ship first. They’ll see “The host is changing ships. Rejoining crew.” and rejoin automatically in their own ships.",
       picture: {
         src: "/swift.webp",
         alt: "Swift’s side door sits above two folding steps just behind the cockpit.",
@@ -558,11 +581,21 @@ export default {
       },
     },
     {
+      // Outfit.cs, Expedition.cs (StartingOutfit), SuitVoice.cs, OutsideAir.cs, WorldAtmosphere.cs.
+      heading: "Everyday clothes",
+      keywords: ["bare hands", "day pack", "canvas jacket"],
+      body: "You start aboard Swift in a canvas jacket, boots and a day pack with eight belt slots and 20 pack slots. Your hands are bare. You hear Vesper without the rustle of a suit. On Vesper you breathe easily up to 3 km. If your breaths get short, descend or put on the cabin suit.",
+      picture: {
+        src: "/0536-pack.webp",
+        alt: "Three pilots in brown canvas jackets and boots stand in tall grass on Vesper.",
+      },
+    },
+    {
       // Runtime/SuitVoice.cs (Exposure), Expedition.cs (StartingOutfit), Dressing.cs (AimCloset, TurnOut), Outfit.cs.
       // Runtime/SessionDisplay.cs (LifeDisplay).
       heading: "Your suit",
       keywords: ["refill suit air", "recharge oxygen"],
-      body: "You start aboard Swift in everyday clothes with eight belt slots and 20 pack slots. For air, aim at the cabin suit beside the bunk and tap E or Square. It has four slots on the belt and four in the pack. Extra gear stays in closed slots. Aim at an empty hanger and tap again to hang up the suit and use those slots again.\nIn cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. On a dark spacewalk, lights in the neck ring come on as you float. Move close to see the hull at arm’s length. If gear from an older journey is still there, hold E and choose Recover gear. Check the temperature range on the cabin suit card before heading outside. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
+      body: "For air, aim at the cabin suit beside the bunk and tap E or Square. It has four slots on the belt and four in the pack. Extra gear stays in closed slots. Aim at an empty hanger and tap again to hang up the suit and use those slots again.\nIn cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. On a dark spacewalk, lights in the neck ring come on as you float. Move close to see the hull at arm’s length. If gear from an older journey is still there, hold E and choose Recover gear. Check the temperature range on the cabin suit card before heading outside. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",

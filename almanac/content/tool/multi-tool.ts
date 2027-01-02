@@ -8,6 +8,8 @@ export default {
     "multitool",
     "tool ring",
     "claw",
+    "Upgrade multi-tool",
+    "Hand lamp",
     "Soil hose",
     "cutter",
     "Builder",
@@ -20,7 +22,8 @@ export default {
   ],
   since: "0279",
   // Runtime/Hands.cs (CanResume), GroundHand.cs (lastChip), HomeBoard.cs (HoldBar).
-  changed: "0534",
+  // Runtime/HandsTools.cs (Function), Items.cs.
+  changed: "0536",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary: "The claw digs, scans and magnifies. The Builder sits beside it on your belt.",
   action:
@@ -31,7 +34,7 @@ export default {
   },
   facts: [
     ["Up", "Dig", "Soil hose"],
-    ["Right", "Scan", "Life detector"],
+    ["Right", "Scan", "Handheld life detector"],
     ["Left", "Look", "Field monocular"],
   ],
   sections: [
@@ -74,12 +77,21 @@ export default {
       },
     },
     {
-      // Runtime/Crafting.cs (Knows, UpgradeSlot, TakeBox), Substance.cs (Print.Table), GroundOre.cs (Beat), OreAudio.cs, Inventory.cs (UpgradedTool).
+      // Runtime/Items.cs (ItemStack.Of), GroundOre.cs (Beat), GroundHand.cs (CutSpeed, Opening).
+      heading: "Basic multi-tool",
+      body: "In a new journey, look for six dark blades close together. Hold Dig on exposed ore and the gold bar fills in 0.57 seconds per lump. Keep digging into soft soil and the claw cuts at up to 2.60 m/s.\nA tool saved before build 0531 already cuts ore in 0.40 seconds. You can still upgrade it to dig faster.",
+      picture: {
+        src: "/0533-basic.webp",
+        alt: "Soil streams between the closely spaced dark blades of the basic multi-tool.",
+      },
+    },
+    {
+      // Runtime/Crafting.cs (Knows, UpgradeSlot, Hand), Substance.cs (Print.Table), MakerDisplay.cs, Inventory.cs (UpgradedTool), OreAudio.cs.
       heading: "Upgrade multi-tool",
-      body: "Finish “A light to carry”. Bring your multi-tool and one steel bar to Swift’s printer. Choose “Upgrade multi-tool”. When printing finishes, choose “Upgrade multi-tool” again. Look for a + on your belt and “Upgraded multi-tool” in your pack. The upgrade fits your existing tool. In Dig the amber blades open wider, the hum drops in pitch and each lump comes free sooner.",
+      body: "Finish “A light to carry”. Bring your multi-tool and one steel bar to Swift’s printer. Select “Upgrade multi-tool” and press Print. When the print finishes, press “Upgrade multi-tool” to fit the new blades. The tool stays in its slot. You can upgrade it once. Look for a + on your belt and “Upgraded multi-tool” in your pack.\nIn Dig, the amber blades spread wider and the hum drops in pitch. The gold bar fills in 0.40 seconds per lump. The claw cuts through ground 25% faster, up to 3.25 m/s in soft soil.",
       picture: {
         src: "/0533-upgrade.webp",
-        alt: "Amber blades spread around the upgraded claw’s blue beam.",
+        alt: "Amber blades spread wide around a stream of soil. A bright ring circles the upgraded claw.",
       },
     },
     {

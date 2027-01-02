@@ -82,6 +82,16 @@ namespace Heliopause
         {
             var p=body.position;
             if(game.ObservedHull!=ShipType.Swift) return step;
+            // Under the stern cover the shoulders flare out towards the centre.
+            // Follow the flare until the boots clear the lip, then cross it.
+            if(p.y is >-1.5f and <0 && p.z is >-4.95f and <-4.1f && Mathf.Abs(p.x)<1.25f &&
+                desired.x*p.x<0 && Mathf.Abs(desired.x)>Mathf.Abs(desired.z) &&
+                step.x*p.x<0 && game.Feet.Crouched)
+            {
+                float aft=Mathf.Clamp(p.z+4.85f,0,Mathf.Abs(step.x));
+                return Vector3.ProjectOnPlane(new Vector3(step.x,0,Mathf.Min(step.z,-aft)),Up)
+                    .normalized*step.magnitude;
+            }
             // At the outer corner of the bottom tread, alternating between
             // rounding an engine arm and pressing into the stair walks in place.
             // Take the crosswise part of an approach until both boots line up.
@@ -92,6 +102,11 @@ namespace Heliopause
             if(Mathf.Abs(step.z)<=Mathf.Abs(step.x) ||
                 Mathf.Abs(p.x) is <1.8f or >3f || Mathf.Abs(p.z)>4.5f || p.y>0) return step;
             var along=Vector3.ProjectOnPlane(Vector3.forward*Mathf.Sign(step.z),Up).normalized;
+            // Landing under the fore arm, an inward stride can undo the last
+            // step around it whenever the probe just clears the yoke.
+            if(p.y> -1.5f && p.z is >1.2f and <2f && Mathf.Abs(p.x)<2.65f && desired.z>0 &&
+                step.z>0 && step.x*p.x<0 && game.Feet.Crouched)
+                step=along*step.magnitude;
             // Leave the floor and the wall beside the shoulder out of the probe.
             if(!Physics.CapsuleCast(p+Up*(Radius+.1f),p+Up*(Height-Radius),Radius-.025f,along,out var hit,
                 Radius+step.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||

@@ -190,7 +190,7 @@ h2,
   max-width: 42ch;
   margin: auto;
 }
-.chapter:nth-of-type(even) img {
+.chapter:nth-of-type(even) > a {
   order: 2;
 }
 .hero {
@@ -288,7 +288,7 @@ footer,
   .hero:before {
     background: linear-gradient(0deg, #0a131a 26%, transparent 56%);
   }
-  .chapter:nth-of-type(even) img {
+  .chapter:nth-of-type(even) > a {
     order: 0;
   }
   .climate-labels {
@@ -345,11 +345,6 @@ a:focus-visible,
 }
 .fleet a {
   color: var(--gold);
-}
-.fleet th:first-child {
-  position: sticky;
-  left: 0;
-  background: #0a131a;
 }
 .button {
   display: inline-block;
@@ -520,9 +515,8 @@ kbd {
 }
 .keyboard div {
   margin-right: 5px;
-  height: 68px;
+  min-height: 68px;
   padding: 4px 6px;
-  overflow: hidden;
   border: 1px solid var(--rule);
   border-radius: 6px;
   color: #6f8794;
@@ -582,7 +576,7 @@ kbd {
 }
 @media (max-width: 900px) {
   .keyboard div {
-    height: 38px;
+    min-height: 38px;
     margin-right: 2px;
     padding: 3px 1px;
     text-align: center;

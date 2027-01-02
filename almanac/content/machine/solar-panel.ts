@@ -6,11 +6,12 @@ export default {
   name: "Solar panel",
   keywords: ["solar power", "sunlight", "photovoltaic", "folding solar array"],
   since: "0047",
-  changed: "0482",
+  // Runtime/HomeBuild.cs (Forecast), HomeSources.cs (DayOf).
+  changed: "0536",
   hero: photos.solar,
   summary: "A solar panel tracks the sun and turns daylight into power.",
   action:
-    "Print a Solar panel aboard Swift. Choose Take and equip it from your belt. Compare the next 12 hours of sunlight at several spots before placing it.",
+    "Print a Solar panel aboard Swift. Choose Take and equip it from your belt. Move the preview between sunny spots. Compare the kW average over one local day before placing it.",
   facts: [
     fitting("Solar", "Single panel"),
     ["Glass included", "6", "kg"],

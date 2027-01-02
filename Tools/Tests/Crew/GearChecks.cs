@@ -38,8 +38,55 @@ namespace Heliopause
             gear.Write(writer);
             var bytes=buffer.ToArray();
             if(!Read(bytes,out var restored) || !gear.Same(restored) || restored[31]!=Tool.Detector ||
-                restored[2]!=Tool.Cartridge || restored[0]!=Tool.Monocular || restored.Reserve!=8.125 || restored.Pack[3].Count!=3 || restored.Pack[3].Charge!=1.375 || bytes.Length>48)
+                restored[2]!=Tool.Cartridge || restored[0]!=Tool.Monocular || restored.Reserve!=8.125 || restored.Pack[3].Count!=3 || restored.Pack[3].Charge!=1.375 || bytes.Length>59)
                 throw new InvalidOperationException("Gear lost slots, tool pose or suit reserves on the wire");
+            var flight=gear;
+            flight.Pending=new[]{Stuff.Lump(Matter.Iron,.75f)};
+            flight.PendingReport=12;
+            flight.Mined=7;
+            var manifest=new CourierManifest();
+            if(!manifest.Box(1)) throw new InvalidOperationException("Missing ore box");
+            flight.CaptureBoxes(manifest);
+            var empty=flight;
+            manifest[0].Take(Stuff.Lump(Matter.Iron,.625f));
+            flight.CaptureBoxes(manifest);
+            if(!flight.News(empty,0)) throw new InvalidOperationException("Box landing did not publish Gear");
+            buffer.SetLength(0);
+            flight.Write(writer);
+            if(!Read(buffer.ToArray(),out restored) || restored.PendingReport!=12 || restored.Pending?.Length!=1 ||
+                restored.Boxes?.Length!=1 || restored.Boxes[0].id!=manifest[0].Id || restored.Boxes[0].lumps[0].Charge!=.625 ||
+                restored.News(flight,0))
+                throw new InvalidOperationException("Lost the pending ore report on resume");
+            var checkpoint=new JourneyRecord();
+            checkpoint.Stay.Guest=GuestSave.Checkpoint;
+            foreach(uint award in new uint[]{0,7})
+            {
+                restored.Mined=award;
+                checkpoint.Stay.PendingReport=11;
+                if(CrewGear.Superseded(restored,checkpoint,award))
+                    throw new InvalidOperationException("An old checkpoint swallowed a new cut");
+                checkpoint.Stay.PendingReport=12;
+                if(!CrewGear.Superseded(restored,checkpoint,award))
+                    throw new InvalidOperationException("A saved box and a pending lump paid the same cut twice");
+            }
+            // hp-puitr. Saved in the air, landed in the box, nothing left pending.
+            flight.Pending=null;
+            flight.PendingReport=13;
+            foreach(uint award in new uint[]{0,7})
+            {
+                flight.Mined=award;
+                buffer.SetLength(0);
+                flight.Write(writer);
+                if(!Read(buffer.ToArray(),out restored) || restored.PendingReport!=13 || restored.Pending!=null ||
+                    restored.Boxes?.Length!=1 || restored.Boxes[0].lumps[0].Charge!=.625)
+                    throw new InvalidOperationException("A landing without pending ore lost its box or number");
+                checkpoint.Stay.PendingReport=12;
+                if(CrewGear.Superseded(restored,checkpoint,award))
+                    throw new InvalidOperationException("A checkpoint in the air swallowed the landing");
+                checkpoint.Stay.PendingReport=13;
+                if(!CrewGear.Superseded(restored,checkpoint,award))
+                    throw new InvalidOperationException("An old landing replaced a later saved box");
+            }
             var dry=gear;
             dry.OnSuit=false;
             var wet=dry;
@@ -84,6 +131,18 @@ namespace Heliopause
             CrewGear.RestoreOre(kept,saved);
             if(!saved.Stores[0].Empty || kept.Pack[27].Item!=Tool.Steel)
                 throw new InvalidOperationException("A checkpoint replayed spent iron");
+            // hp-l8uba. The save holds an award that the host's copy of the pack
+            // never heard of. The same award in both leaves the host's pack alone.
+            var early=kept;
+            early.Pack=(ItemStack[])kept.Pack.Clone();
+            early.Mined=7;
+            var later=saved.Copy();
+            later.Stores=new ItemStack[ItemStore.Ship];
+            CrewGear.RestoreOre(early,later,7);
+            if(!later.Stores[0].Empty) throw new InvalidOperationException("An award was paid from both copies");
+            CrewGear.RestoreOre(early,later,8);
+            if(later.Stores[0].Item!=Stuff.Item(Matter.Iron) || later.Stores[0].Count!=1)
+                throw new InvalidOperationException("A saved award was lost to an older pack");
             saved.Stay.Guest=GuestSave.Final;
             var full=saved.Copy();
             full.Stores=new ItemStack[ItemStore.Ship];

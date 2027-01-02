@@ -227,9 +227,9 @@ def paint(points, normals, part, noise, cavity):
     # Dark stockings, a little warmer behind the knee.
     c = mix(c, rgb(.060, .034, .022), .85 * leg * smoothstep(.62, .40, y + .04 * fine))
     c = mix(c, dark, .80 * leg * smoothstep(.36, .18, y + .02 * fine))
-    # The flag: white under the tail and between the haunches.
-    behind = smoothstep(.10, -.55, normals[:, 2] + .06 * fine)
-    seat = smoothstep(.085, .050, np.abs(x) + .010 * fine) * smoothstep(-.485, -.540, z) * smoothstep(.70, .76, y) * smoothstep(.995, .965, y)
+    # The flag: white only where the tail faces the body, and between the haunches no wider than the tail covers.
+    behind = smoothstep(.85, .55, normals[:, 2] + .06 * fine)
+    seat = smoothstep(.030, .012, np.abs(x) + .010 * fine) * smoothstep(-.485, -.540, z) * smoothstep(.70, .76, y) * smoothstep(.995, .965, y)
     c = mix(c, white, np.clip(.96 * part('trunk', 'rear') * seat, 0, 1))
     c = mix(c, white, part('tail') * (1 - behind) * smoothstep(.97, .94, y))
     c = mix(c, dark, .90 * part('tail') * behind)
@@ -269,13 +269,15 @@ def paint(points, normals, part, noise, cavity):
 
 
 def flag(names, level, volume, skin):
-    """Long white hair on the under side of the tail, and short dark hair over it that hides it at rest.
+    """Long white hair along the middle of the under side of the tail, and short dark hair that hides it at rest.
+
+    The dark hair reaches round both sides and leans forward there, or the white shows as a stripe from the side.
 
     Many slender hanks end close beside their neighbours, so the raised tail has the outline of a plume."""
     rng, line = np.random.default_rng(11), np.array(TAIL)
     way = np.gradient(line, axis=0)
     tail = [i for i, name in enumerate(names) if name.startswith('tail')]
-    for pale, count, turn, wide in ((1, (320, 120, 44)[level], .95, (.0046, .0066)), (0, (120, 54, 20)[level], 1.9, (.0065, .0100))):
+    for pale, count, turn, wide in ((1, (260, 100, 36)[level], .60, (.0046, .0066)), (0, (190, 80, 30)[level], 2.4, (.0065, .0100))):
         s = .08 + .90 * (np.arange(count) + rng.uniform(size=count)) / count
         a = np.pi * (1 - pale) + rng.uniform(-turn, turn, count)
         along = lambda rows: np.column_stack([np.interp(s * 5, np.arange(6), c) for c in rows.T])
@@ -284,6 +286,8 @@ def flag(names, level, volume, skin):
             roots = volume.settle(roots, 1)
         lie = along(way)
         lie /= np.linalg.norm(lie, axis=1, keepdims=True)
+        if not pale:
+            lie[:, 2] += .40 * np.abs(np.sin(a))  # Over the edge of the white
         bone, weight = skin(roots)
         # Hair bound to the rump as well would stay behind when the tail goes up.
         weight = weight * np.isin(bone, tail)
@@ -292,9 +296,9 @@ def flag(names, level, volume, skin):
         size = np.interp(s, (.08, .25, .60, .85, 1), (.050, .072, .096, .086, .062)) if pale else np.full(count, .062)
         size = size * rng.uniform(.90, 1.08, count) if pale else size * rng.uniform(.75, 1.25, count)
         hair = locks(bone, weight, roots, volume.normal(roots), lie, size, rng.uniform(*wide, count) * (1, 1.6, 2.6)[level],
-                     (3, 2, 1)[level], 6, lift=.30, hang=.10 + .15 * pale, pale=pale)
+                     (3, 2, 1)[level], 6, lift=.10 if pale else .30, hang=.10 + .15 * pale, pale=pale)
         if pale:
-            hair['t'][:, :3] *= .70  # Alarm fluffs the flag without standing its hair on end
+            hair['t'][:, :3] *= .85  # Close to the tail at rest. Alarm fluffs it without standing it on end
         else:
             hair['x'][:, 3] = .012  # Short hair is drawn dark by the shader
         yield hair

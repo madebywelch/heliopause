@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 using Tool=Heliopause.Inventory.Tool;
 
@@ -9,7 +10,7 @@ namespace Heliopause
     // read, friends, walls against furniture, and players who look for a gain.
     public static partial class HomeChecks
     {
-        static void Keeping() => All(Ground,DigUnderFloor,OldPit,Unread,Friends,Furniture,Shelves,Crowded,Charges,Racks,Press,Rotors,Fence,Colours,Mending);
+        static void Keeping() => All(Ground,DigUnderFloor,OldPit,Unread,Friends,Furniture,Shelves,Charges,Racks,Press,Rotors,Fence,Colours,Mending);
 
         static HomeLedger Built(Hill hill,out HomeSite site,int w=2,int d=2)
         {
@@ -217,18 +218,50 @@ namespace Heliopause
             Check(theirs.Owner==0 && ledger.Sites.Count==2,"what a friend built stays with the host when the friend goes");
         }
 
-        // Nobody counts the homes on a world. Only their one byte numbers end somewhere.
-        static void Crowded()
+        static void Crowded(Expedition game,HomeField home)
         {
             var hill=new Hill();
             var ledger=new HomeLedger();
             ledger.Provision(0,100000);
             HomeRefusal Start(int i) => ledger.Commit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Deck, Key=HomeShape.Origin, Anchor=new HomeAnchor { East=40*(i%20), North=40*(i/20), Level=20.4f } },hill,out _);
-            for(int i=0;i<HomeLedger.Homes;i++) Quiet(Start(i)==HomeRefusal.None,$"home {i+1} on one world");
-            var ids=new HashSet<byte>();
+            const int count=301;
+            for(int i=0;i<count;i++) Quiet(Start(i)==HomeRefusal.None,$"home {i+1} on one world");
+            var saved=Saved(HomeRecord.Capture(ledger,0));
+            Check(SchemaOf(saved)==JourneyRecord.WideHomes,"older builds recognise a save with wide home numbers as newer");
+            HomeRecord.Restore(saved,ledger,0,hill);
+            var ids=new HashSet<ushort>();
             foreach(var site in ledger.Sites) ids.Add(site.Id);
-            Check(ids.Count==HomeLedger.Homes && !ids.Contains(0),"255 homes stand on one world, each with its own number");
-            Check(Start(HomeLedger.Homes)==HomeRefusal.Homes,"one more is refused instead of sharing a number");
+            Check(ids.Count==count && !ids.Contains(0) && ids.Contains(256),"301 distinct homes survive Continue");
+
+            using var guest=new CrewHomes(new CrewSession(game),game);
+            foreach(var site in ledger.Sites)
+            {
+                using var packet=new BinaryReader(new MemoryStream(CrewHomes.Encode(site,default,null,null,true)));
+                Quiet(guest.Receive(0,packet)==Verdict.Applied && home.Ledger.Find(site.Id)?.Anchor.Equals(site.Anchor)==true,
+                    $"late join receives home {site.Id} at its own anchor");
+            }
+            Check(home.Ledger.Sites.Count==count,"a late guest keeps all 301 homes");
+
+            // These homes have the same low byte and the same local sockets.
+            var cells=new CellLedger();
+            cells.Issue(0);
+            var cell=cells.All[0];
+            foreach(int id in new[]{45,301,256})
+            {
+                var yard=ledger.Find(id);
+                yard.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.Dock, State=HomeShape.Socket(0,14) };
+                int slot=yard.Slot(15);
+                Quiet(cells.Take(cell.Id,cell.Revision,0),"take the cell back");
+                var ask=new CellRequest { Action=CellAction.Fit, Id=cell.Id, Revision=cell.Revision, Place=CellPlace.Home, Ship=-1, Slot=slot };
+                using var r=new BinaryReader(new MemoryStream(CrewCells.Encode(ask)));
+                r.ReadByte();
+                Check(CrewCells.Decode(r,out var move) && HomeField.Seat(ledger,move.Slot,out var target,out _) && target==yard &&
+                    cells.Commit(0,move)==CellRefusal.None && cell.Slot==slot && cell.Valid,$"the cell reaches home {id}");
+            }
+            Check(new HomeSite { Id=HomeLedger.Homes }.Slot(15)==ushort.MaxValue,"the last socket fits the cell address");
+            while(ledger.Sites.Count+ledger.Unread.Count<HomeLedger.Homes)
+                ledger.Unread.Add(new HomeRecord.SiteRecord { Id=ledger.Sites.Count+ledger.Unread.Count+1 });
+            Check(Start(count)==HomeRefusal.Homes,"unread homes keep their numbers when the ledger fills");
         }
 
         // Shot 29: a shelf had no room well above the units, and none beside the corner.

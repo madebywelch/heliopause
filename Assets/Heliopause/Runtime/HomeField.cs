@@ -445,7 +445,7 @@ namespace Heliopause
         }
 
         // Everyone aboard one party builds together. Strangers come later.
-        public bool HasFounders(byte site,ushort fitting) => game.FoundersAt(site,fitting)!=null;
+        public bool HasFounders(ushort site,ushort fitting) => game.FoundersAt(site,fitting)!=null;
         public bool MayBuild(int peer,int owner) => peer==owner || game.Crew?.Active==true;
 
         public bool Reaches(int peer,HomeSite site,Vector3 local)
@@ -1037,8 +1037,8 @@ namespace Heliopause
                 Tear(view.Site.Id,key);
         }
 
-        internal bool Tear(byte site,ushort key) => Host && Ledger.SetTorn(site,key,true);
-        internal bool Mend(byte site,ushort key) => Host && Ledger.SetTorn(site,key,false);
+        internal bool Tear(ushort site,ushort key) => Host && Ledger.SetTorn(site,key,true);
+        internal bool Mend(ushort site,ushort key) => Host && Ledger.SetTorn(site,key,false);
 
         // Crew drops have no collider. Locate the site even if its shell sleeps on the host.
         internal void Seal(Vector3 at,Vector3 normal,float seconds,Collider surface)

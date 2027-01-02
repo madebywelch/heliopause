@@ -185,11 +185,11 @@ namespace Heliopause
             Refresh(parked[FootSlot(x,z)]);
         }
 
-        // The host checks the generated rock, including for a distant guest
-        // whose tile is outside the host's resident grid.
-        internal GroundJudge.Yield Collect(int world,GroundChange wish)
+        // Generate the tile for a distant guest or a server with no resident grid.
+        internal static GroundJudge.Yield Collect(int world,GroundChange wish)
         {
-            var tile=Find(wish.X,wish.Z,out int x,out int z);
+            int x=(int)Math.Floor(wish.X/Side), z=(int)Math.Floor(wish.Z/Side);
+            var tile=GroundJudge.Islands?.Find(x,z);
             if(tile==null)
             {
                 placement??=new Groundwork(null);
@@ -197,7 +197,7 @@ namespace Heliopause
             }
             foreach(var rock in tile?.blocks??placement.blocks)
             {
-                if(rock.east!=wish.East || rock.north!=wish.North || rock.ore!=wish.Filter || rock.Gone ||
+                if(rock.east!=wish.East || rock.north!=wish.North || rock.ore!=wish.Filter || rock.Collected(world) ||
                     Mathf.Abs(rock.centre.y-wish.Y)>.1f) continue;
                 return new GroundJudge.Yield { best=rock.ore, grade=rock.grade, ore=OreBlock.Lump*(rock.size>.41f?2:1) };
             }

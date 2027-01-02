@@ -416,6 +416,25 @@ def field_wall():
             block(alloy, (-1424, 1424), (y - 14, y + 14), (30, 46), 6, 2)
 
 
+def flue(x, y, out, high):
+    """From the top of the case through a collar in the cloth to a rain cap outside.
+
+    An open leaf reaches 1062 across and 121 inwards, and the rail starts at 2082. The pipe passes
+    before the leaf and goes through the wall beyond it, below the rail.
+    """
+    n = (28, 14)[level]
+    spin(steel, (x, y, 160), up, [(0, 46), (22, 46), (28, 40), (28, 30)], n)
+    hose(alloy, bend([Vector(p) for p in ((x, y, 160), (x, high - 150, 160), (out, high, 160), (out, high, 0))],
+                     70, 15 if level == 0 else 30), 30, n // 2)
+    wall = Vector((out, high, 0))
+    for axis in (forward, front):
+        # The cloth swells to 52, so the flange lies just before it.
+        spin(steel, wall, axis, [(0, 92), (58, 92), (64, 86), (64, 48), (84, 48), (88, 44), (88, 30)], n)
+        heads([wall + axis * 64 + (right * cos(t) + up * sin(t)) * 70 for t in (pi / 4 + i * pi / 2 for i in range(4))], axis, 5)
+    spin(dark, wall, front, [(80, 40), (150, 40)], n)
+    spin(enamel, wall, front, [(126, 40), (112, 78), (118, 84), (144, 80), (160, 56), (166, 16)], n)
+
+
 def field_door():
     half = DOOR / 2
     field_frame(((-1500, -half), (half, 1500)))
@@ -450,8 +469,7 @@ def field_door():
         block(dark, (c - 184, c + 184), (693, 867), (230, 238), 14, 2)
         for i in range(3):
             block(orange, (c - 40 + i * 40 - 9, c - 40 + i * 40 + 9), (980, 1010), (234, 242), 5, 2)
-        hose(rubber, bend([Vector(p) for p in ((x[0] + 80, 1470, 150), (x[0] + 80, 1720, 150), (x[0] + 80, 1900, 60),
-                                               (x[0] + 80, 2300, 56))], 90, 30), 26, 12 if level == 0 else 7)
+        flue(x[1] - 70, 1470, 1200, 1815)
     # Light over the door, inside and out.
     block(alloy, (-250, 250), (HEAD + 150, HEAD + 236), (96, 150), 22, 7)
     block(alloy, (-190, 190), (HEAD + 150, HEAD + 222), (-126, -72), 22, 7)

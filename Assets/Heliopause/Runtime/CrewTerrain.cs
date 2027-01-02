@@ -17,7 +17,8 @@ namespace Heliopause
     // still world sends nothing.
     internal sealed class CrewTerrain : CrewReplica
     {
-        const int Batch=96, Head=6, Receipt=20, Words=80, StrikeBytes=54, WishBytes=GroundStroke.Bytes+6;
+        const int Batch=96, Head=6, Receipt=24, Words=80, StrikeBytes=54, WishBytes=GroundStroke.Bytes+6;
+        const int BalanceBytes=9, SavedBytes=5;
         // Hull strikes can reshape earlier cuts. Keep their replay budget small.
         const int StrikePace=16;
         // One tool makes two strokes a second. The rest is a margin for lag.
@@ -33,6 +34,23 @@ namespace Heliopause
         MemoryStream partialImage;
         int expected, total;
 
+        // Where a receipt keeps what the server's file and a later offer need.
+        // GroundJournal holds these bytes. Change them only with its version.
+        const int AtRequest=1, AtNumber=5, AtDecision=9, AtHead=13, AtOre=20;
+        const byte BlockDig=(byte)GroundKind.Dig|32;
+        internal const int LongestSlip=Receipt+Words;
+        internal static bool Numbered(byte[] slip,uint decision) => slip.Length>=Receipt &&
+            slip[0]==(GroundChange.Version|Slip) && BitConverter.ToUInt32(slip,AtDecision)==decision;
+        internal static bool Pays(byte[] slip) => BitConverter.ToUInt16(slip,AtOre)!=0;
+
+        internal static bool ReadAward(BinaryReader reader,out byte[] slip,out uint id)
+        {
+            slip=reader.ReadBytes(Receipt);
+            id=slip.Length==Receipt ? BitConverter.ToUInt32(slip,AtDecision) : 0;
+            return Numbered(slip,id) && Pays(slip) && slip[Receipt-1]==0 &&
+                (slip[AtHead]&15)<=(int)GroundKind.Fill && slip[AtHead+1]<=(byte)Matter.Diamond;
+        }
+
         sealed class Cursor
         {
             internal int sent, historyEnd, through, offset;
@@ -43,14 +61,27 @@ namespace Heliopause
             // Requests may be missing after a broken line, never repeated.
             internal bool gap;
             internal float credit=Burst, hopper;
+            internal CrewGroundBook.Balance balance;
             // Pours of this pilot that came to nothing, 0 before the first.
             internal byte refusals;
+
+            // An award whose stroke belongs to an earlier seat. Request zero says so.
+            internal byte[] Offer(byte[] slip)
+            {
+                var bytes=(byte[])slip.Clone();
+                BitConverter.TryWriteBytes(bytes.AsSpan(AtRequest),0u);
+                BitConverter.TryWriteBytes(bytes.AsSpan(AtNumber),++issued);
+                receipts.Enqueue((issued,bytes));
+                return bytes;
+            }
         }
 
         readonly Dictionary<int,Cursor> cursors=new();
         // GroundLog only appends. Joins can see a shorter tail before the
         // next publish, so both ends of the range identify a packet.
         readonly Dictionary<(int start,int count),byte[]> batches=new();
+        // Only a temporary server without a book parks unacknowledged blocks on Bye.
+        readonly Dictionary<int,List<byte[]>> unpaid=new();
         readonly Queue<byte[]> pending=new();
         readonly Queue<GroundRecord> arrived=new();
         readonly GroundRecord[] incoming=new GroundRecord[Batch];
@@ -60,6 +91,14 @@ namespace Heliopause
         // a broken line the host may tell it again from the start.
         int Known => GroundLog.Order.Count+arrived.Count;
         uint received, interrupted;
+        // Guest. The last durable award that the inventory of this pilot holds, and
+        // the last one the server was told is in a save. The server keeps the
+        // rest and offers it again to whoever joins with this pilot's secret.
+        internal uint Mined;
+        uint reported;
+        // The last award the server knows of, until the saved inventory is here.
+        uint? issued;
+        readonly Queue<(uint decision,GroundJudge.Yield got,bool block)> offers=new();
         internal uint Submitted { get; private set; }
         // Guest. The host's count of refused pours, as last heard and as it was
         // when he last let go of the hose. A pour that does not know of the last
@@ -88,9 +127,9 @@ namespace Heliopause
             game.Cutter.Interrupted();
         }
 
-        bool Submit(int size,Action<BinaryWriter> body,bool mining=false)
+        bool Submit(int size,Action<BinaryWriter> body)
         {
-            if(Host || crew.Returning || crew.Visiting && !mining || pending.Count>=16) return false;
+            if(Host || crew.Returning || pending.Count>=16) return false;
             using var bytes=new MemoryStream(size);
             using var w=new BinaryWriter(bytes);
             w.Write(++Submitted);
@@ -99,8 +138,9 @@ namespace Heliopause
             return true;
         }
 
+        // The hull of a visitor is parked elsewhere. Only its own pilot may mark the ground with it.
         internal bool Propose(int world,double x,double z,Vector3 velocity,Vector3 normal,
-            float penetration,float impulse,bool gear,bool scrape) => Submit(StrikeBytes,w=>
+            float penetration,float impulse,bool gear,bool scrape) => !crew.Visiting && Submit(StrikeBytes,w=>
         {
             w.Write((byte)world);
             w.Write(x);
@@ -116,7 +156,7 @@ namespace Heliopause
             w.Write((byte)((gear?1:0)|(scrape?2:0)));
         });
 
-        internal bool Propose(int world,GroundStroke stroke) => Submit(WishBytes,w=>
+        internal bool Propose(int world,GroundStroke stroke) => !crew.Visiting && Submit(WishBytes,w=>
         {
             w.Write((byte)world);
             stroke.Write(w);
@@ -125,7 +165,7 @@ namespace Heliopause
 
         internal bool Propose(int world,GroundChange change)
         {
-            // A visitor still carries their own cutter and pack. The host checks
+            // A visitor still carries their own cutter, hose and pack. The host checks
             // reach from their feet on the current deck and replies to the miner.
             // Terrain normally publishes before Gear. Announce a newly drawn tool
             // before numbering its first stroke so that stroke belongs to it.
@@ -135,7 +175,7 @@ namespace Heliopause
                 w.Write((byte)world);
                 change.Write(w);
                 w.Write(known);
-            },mining:change.Filter>=Matter.Quartz);
+            });
         }
 
         // What he pours from here on starts on the ground that he sees now.
@@ -158,9 +198,25 @@ namespace Heliopause
                 // The history of a late join arrives silently.
                 if(record.Crash && !old && listening>3) game.weather.Crash.Echo(game,record.World,record.Stroke);
             }
+            if(!Host && (issued!=null || offers.Count!=0))
+            {
+                bool pendingOffers=offers.Count!=0;
+                Reconcile();
+                if(pendingOffers) Acknowledge();
+            }
             if(!publish) return;
             if(!Host)
             {
+                uint saved=Math.Min(Mined,crew.MinedOnDisk);
+                if(saved>reported && !crew.Returning)
+                {
+                    using var bytes=new MemoryStream(5);
+                    using var w=new BinaryWriter(bytes);
+                    w.Write((byte)GroundChange.Version);
+                    w.Write(saved);
+                    Send(bytes.ToArray(),0);
+                    reported=saved;
+                }
                 // Keep any missing requests at the tail even if this line
                 // breaks again before the host tells us where it stopped.
                 if(interrupted!=0) return;
@@ -177,8 +233,47 @@ namespace Heliopause
                 double r=RadiusOf(f.World);
                 PackIce.Break(pilot.Hull,f.Latitude*r,f.Longitude*r,f.Rotation);
             }
+            // Ice and hull strokes have no award to commit them before broadcast.
+            if(crew.GroundAccounts?.Trail is { } trail)
+            {
+                trail.Commit();
+                if(trail.Broken) return;
+            }
             foreach(var pair in cursors) Flush(pair.Key,pair.Value);
             batches.Clear();
+        }
+
+        // A final repeat before Bye covers a line that broke just after pickup.
+        // Never release a parked block while the previous pack can still replace it.
+        internal void Acknowledge()
+        {
+            if(received!=0 && offers.Count==0) Send(BitConverter.GetBytes(received),0);
+        }
+
+        // Waits for the inventory that the offers go into.
+        void Reconcile()
+        {
+            if(issued==null && offers.Count==0) return;
+            var gear=crew.Get<CrewGear>();
+            if(!gear.Ready || crew.RestoringFlight || crew.Returning) return;
+            // A server on an older copy of its file gives these numbers out again.
+            if(issued is uint last) Mined=Math.Min(Mined,last);
+            issued=null;
+            var lumps=new List<ItemStack>();
+            while(offers.TryDequeue(out var offer))
+            {
+                if(offer.decision==0)
+                {
+                    gear.CollectBlock(offer.got);
+                    continue;
+                }
+                if(offer.decision<=Mined) continue;
+                game.Goods.Recover(offer.got,offer.block,lumps);
+                Mined=offer.decision;
+            }
+            if(lumps.Count==0) return;
+            gear.Owe(lumps);
+            game.CrewNotice("Ore you had mined goes to your ship");
         }
 
         // Also after a broken line. Then all of it goes out again.
@@ -193,7 +288,9 @@ namespace Heliopause
             cursor.image=null;
             // A returning pilot already has a prefix and may have local
             // requests in flight. Keep the usual duplicate-skipping replay.
-            if(!returning && GroundLog.Order.Count>=Threshold)
+            // Paged servers build blocks on demand. Their resident blocks
+            // cannot describe the whole world, so stream the original order.
+            if(!returning && GroundLog.Order.File==null && GroundLog.Order.Count>=Threshold)
             {
                 if(snapshot==null || GroundLog.Order.Count-through>=Threshold)
                 {
@@ -207,16 +304,48 @@ namespace Heliopause
             }
             cursor.gap=returning;
             Send(BitConverter.GetBytes(cursor.request),peer);
+            if(cursor.balance!=null)
+            {
+                // Before the offers, which it limits.
+                SendBalance(peer,cursor.balance);
+                if(!returning) foreach(var award in cursor.balance.Owed) cursor.Offer(award.slip);
+            }
+            else if(!returning && unpaid.Remove(peer,out var blocks))
+                foreach(var block in blocks) cursor.Offer(block);
             foreach(var slip in cursor.receipts) Send(slip.bytes,peer);
             Flush(peer,cursor);
+        }
+
+        internal void Leaving(int peer)
+        {
+            if(!cursors.TryGetValue(peer,out var cursor) || cursor.balance!=null) return;
+            List<byte[]> blocks=null;
+            foreach(var slip in cursor.receipts)
+                if(slip.bytes.Length==Receipt && slip.bytes[AtHead]==BlockDig && slip.bytes[Receipt-1]==0 && Pays(slip.bytes))
+                    (blocks??=new()).Add(slip.bytes);
+            if(blocks!=null) unpaid[peer]=blocks;
         }
 
         internal override void Left(int peer) => cursors.Remove(peer);
 
         Cursor Track(int peer)
         {
-            if(!cursors.TryGetValue(peer,out var cursor)) cursors.Add(peer,cursor=new Cursor());
+            if(!cursors.TryGetValue(peer,out var cursor))
+            {
+                var balance=crew.GroundAccounts?.For(peer);
+                cursors.Add(peer,cursor=new Cursor { balance=balance, hopper=balance?.Available??0 });
+            }
             return cursor;
+        }
+
+        void SendBalance(int peer,CrewGroundBook.Balance balance)
+        {
+            using var bytes=new MemoryStream(BalanceBytes);
+            using var w=new BinaryWriter(bytes);
+            w.Write((byte)GroundChange.Version);
+            w.Write(balance.Available);
+            w.Write(balance.Issued);
+            Send(bytes.ToArray(),peer);
         }
 
         void Flush(int peer,Cursor cursor)
@@ -241,6 +370,7 @@ namespace Heliopause
             }
             int n=Math.Min(Batch,GroundLog.Order.Count-cursor.sent);
             if(n<=0) return;
+            GroundLog.Order.File?.Commit();
             var range=(cursor.sent,n);
             if(!batches.TryGetValue(range,out var packet))
             {
@@ -300,6 +430,21 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             long length=reader.BaseStream.Length-reader.BaseStream.Position;
+            if(!Host && source==0 && length==BalanceBytes)
+            {
+                if(reader.ReadByte()!=GroundChange.Version) return Verdict.Malformed;
+                float held=reader.ReadSingle();
+                if(!(held>=0 && held<=GroundTool.Full)) return Verdict.Malformed;
+                game.Cutter.RestoreHopper(held);
+                issued=reader.ReadUInt32();
+                // The line may have taken the last report with it.
+                reported=0;
+                Reconcile();
+                return Verdict.Applied;
+            }
+            if(Host && length==SavedBytes)
+                return reader.ReadByte()==GroundChange.Version && crew.GroundAccounts is { } book && cursors.ContainsKey(source) &&
+                    book.Save(source,reader.ReadUInt32()) ? Verdict.Applied : Verdict.Malformed;
             // Four bytes alone are a cumulative acknowledgment to the host,
             // or the last request seen on the old line to the returning guest.
             if(length==sizeof(uint))
@@ -411,17 +556,35 @@ namespace Heliopause
             cursor.judging++;
             uint request=cursor.request;
             var kind=c.Kind;
+            bool block=c.Block;
             bool fineFill=kind==GroundKind.Fill && c.Fine;
             void Reply(GroundJudge.Yield got)
             {
                 if(!got.crumb) cursor.judging--;
                 if(fineFill && got.refusal!=null && ++cursor.refusals==0) cursor.refusals=1;
-                if(crew.IsHost && Pilot(source)!=null && cursors.TryGetValue(source,out var active) && active==cursor)
+                if(!crew.IsHost) return;
+                cursors.TryGetValue(source,out var active);
+                bool current=Pilot(source)!=null && active==cursor;
+                if(!current && cursor.balance==null) return;
+                uint number=++cursor.issued;
+                // The wire sequence belongs to the seat. The journal sequence
+                // belongs to the pilot even if the seat expired during judgment.
+                var book=crew.GroundAccounts;
+                var bytes=Write(got,cursor.hopper,kind,block,cursor.refusals,request,number,book?.Next(source)??0);
+                book?.Decide(source,bytes);
+                if(book?.Trail?.Broken==true) return;
+                if(current)
                 {
-                    uint number=++cursor.issued;
-                    var bytes=Write(got,cursor.hopper,kind,cursor.refusals,request,number);
                     cursor.receipts.Enqueue((number,bytes));
                     if(!crew.Absent(source)) Send(bytes,source);
+                }
+                else if(active!=null && active!=cursor)
+                {
+                    active.hopper=cursor.balance.Available;
+                    byte[] offer=Pays(bytes) ? active.Offer(bytes) : null;
+                    if(crew.Absent(source)) return;
+                    SendBalance(source,cursor.balance);
+                    if(offer!=null) Send(offer,source);
                 }
             }
             Verdict Reject()
@@ -442,26 +605,39 @@ namespace Heliopause
             var eye=f.Rotation*(pilot.Frame.Feet+Vector3.up*1.6f);
             var place=new Unity.Mathematics.double3(f.Latitude*RadiusOf(world)+eye.x,f.Altitude+eye.y,f.Longitude*RadiusOf(world)+eye.z);
             if(!GroundTool.Allowed(c,place,cursor.hopper,world)) return Reject();
+            if(!DedicatedServer && !crew.GroundAccounts.Room) return Reject();
             // The load is spent on the way, so two quick pours cannot share it.
             float load=kind==GroundKind.Fill && !c.Fine?GroundJudge.Volume(c.Radius,0):0;
             cursor.hopper-=load;
+            if(cursor.balance!=null) cursor.balance.Reserved+=load;
             GroundJudge.Ask(world,new GroundChange(c,game==null ? (uint)BinarySystem.Time : GroundTool.Clock(game)),got=>
             {
-                cursor.hopper+=load;
-                GroundTool.Bank(ref cursor.hopper,got);
+                if(cursor.balance!=null)
+                {
+                    // Unjudged pours reserve earth only until the process stops.
+                    cursor.balance.Reserved=Math.Max(0,cursor.balance.Reserved-load);
+                    GroundTool.Bank(ref cursor.balance.Hopper,got);
+                    cursor.hopper=cursor.balance.Available;
+                }
+                else
+                {
+                    cursor.hopper+=load;
+                    GroundTool.Bank(ref cursor.hopper,got);
+                }
                 Reply(got);
             },()=>cursor.refusals!=0 && heard!=cursor.refusals?0:cursor.hopper,who:cursor);
             return Verdict.Applied;
         }
 
-        static byte[] Write(in GroundJudge.Yield got,float hopper,GroundKind kind,byte refusals,uint request,uint number)
+        internal static byte[] Write(in GroundJudge.Yield got,float hopper,GroundKind kind,bool block,byte refusals,uint request,uint number,uint decision)
         {
             using var bytes=new MemoryStream(Receipt);
             using var w=new BinaryWriter(bytes);
             w.Write((byte)(GroundChange.Version|Slip));
             w.Write(request);
             w.Write(number);
-            w.Write((byte)((int)kind|(got.crumb?16:0)));
+            w.Write(decision);
+            w.Write((byte)((int)kind|(got.crumb?16:0)|(block && !got.crumb?32:0)));
             w.Write((byte)got.best);
             w.Write((byte)Mathf.RoundToInt(255*Mathf.Clamp01(got.grade)));
             w.Write((ushort)Mathf.Clamp(Mathf.RoundToInt(hopper*100),0,65535));
@@ -476,8 +652,8 @@ namespace Heliopause
 
         bool Read(BinaryReader r,int words)
         {
-            uint request=r.ReadUInt32(), number=r.ReadUInt32();
-            if(request==0 || request>Submitted || number==0 || number>received+1) return false;
+            uint request=r.ReadUInt32(), number=r.ReadUInt32(), decision=r.ReadUInt32();
+            if(request>Submitted || number==0 || number>received+1) return false;
             byte head=r.ReadByte();
             var kind=(GroundKind)(head&15);
             var got=new GroundJudge.Yield { crumb=(head&16)!=0, best=(Matter)r.ReadByte(), grade=r.ReadByte()/255f };
@@ -486,17 +662,25 @@ namespace Heliopause
             byte count=r.ReadByte(), refused=r.ReadByte();
             if(kind>GroundKind.Fill || got.best>Matter.Diamond || refused>1 || refused==0 && words>0) return false;
             if(refused==1) got.refusal=Encoding.ASCII.GetString(r.ReadBytes(words));
+            // Only a successful whole block can be offered without a journal number.
+            if(request==0 && decision==0 && (head!=BlockDig || refused!=0 || got.best<Matter.Quartz || got.ore<=0)) return false;
             if(number<=received)
             {
-                Send(BitConverter.GetBytes(received),0);
+                Acknowledge();
                 return true;
             }
-            refusals=count;
             if(kind==GroundKind.Fill) got.poured=moved;
             else got.rock=Mathf.Max(0,moved-got.ore);
-            game.Cutter.Receipt(got,held,kind,request);
+            if(request==0) offers.Enqueue((decision,got,(head&32)!=0));
+            Reconcile();
+            if(request!=0)
+            {
+                refusals=count;
+                game.Cutter.Receipt(got,held,kind,request);
+                if(decision!=0) Mined=decision;
+            }
             received=number;
-            Send(BitConverter.GetBytes(received),0);
+            Acknowledge();
             return true;
         }
     }

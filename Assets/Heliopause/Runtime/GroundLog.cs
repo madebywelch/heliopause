@@ -81,10 +81,13 @@ namespace Heliopause
     static partial class GroundLog
     {
         // Solo and player hosts share JourneyStore's 2 MiB file with the rest of the flight.
-        // A dedicated server starts fresh and can keep two hours at 180 records/s.
-        const int SavedLimit=32768, ServerLimit=180*60*120;
-        internal static int Limit => Network is { DedicatedServer:true } ? ServerLimit : SavedLimit;
-        [NoAutoStaticsCleanup] internal static readonly List<GroundRecord> Order=new();
+        // A transient server keeps two hours at 180/s. Only the dedicated
+        // server with a journal can page more than a week at 187.6/s.
+        const int SavedLimit=32768, DurableLimit=1<<27;
+        internal const int ServerLimit=180*60*120;
+        internal static int Limit => Order.File!=null ? DurableLimit :
+            Network is { DedicatedServer:true } ? ServerLimit : SavedLimit;
+        [NoAutoStaticsCleanup] internal static readonly GroundOrder Order=new();
         // Even a replacement appends a record. Until the next append or
         // reset, queued and later saves can share one immutable string.
         static string captured;
@@ -102,6 +105,7 @@ namespace Heliopause
             else if(record.Crash) ImpactField.Apply(record.World,record.Slot,record.Stroke);
             else GroundLedger.Apply(record.World,record.Change,settled);
             if(settled) ImpactField.Still();
+            GroundLedger.Pack();
         }
 
         // Publish both receipts before calling either terrain consumer.
@@ -114,6 +118,7 @@ namespace Heliopause
             Order.Add(new GroundRecord(world,fill));
             GroundLedger.Apply(world,cut);
             GroundLedger.Apply(world,fill);
+            GroundLedger.Pack();
             return true;
         }
 

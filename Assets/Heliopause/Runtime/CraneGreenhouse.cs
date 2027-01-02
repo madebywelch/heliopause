@@ -8,7 +8,8 @@ namespace Heliopause
     internal struct RoofLoad
     {
         public HomeAnchor Anchor;
-        public byte Site, State, Yaw;
+        public ushort Site;
+        public byte State, Yaw;
         public short X,Y,Z;
         internal readonly bool Valid => Site!=0 && Anchor.Valid && State is Greenhouse.Closed or Greenhouse.Open && Yaw<24;
         internal readonly HomeFitting Fitting => new() { Kind=HomeKind.Greenhouse, Mount=HomeMount.Ground,

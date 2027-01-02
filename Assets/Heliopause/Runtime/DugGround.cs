@@ -71,7 +71,7 @@ namespace Heliopause
             internal LavaDetail detail;
             internal Mesh trim;
             internal JobHandle handle;
-            internal byte stage;    // 0 contouring, 1 baking, 2 ready, 3 solid
+            internal byte stage;    // 0 contouring, 1 baking, 2 ready, 3 prepared
         }
 
         // The cabin of a wreck stays empty, as ImpactPatch keeps it in the tiles.
@@ -122,7 +122,7 @@ namespace Heliopause
         readonly Dictionary<int3,Piece> pieces=new();
         readonly List<Work> batch=new();
         readonly List<Reading> readings=new();
-        readonly List<(int priority,float distance,int3 key)> queue=new();
+        readonly List<(int priority,float distance,int3 key,int level,uint coarse,GroundLedger.Plot plot,int open)> queue=new();
         readonly Plane[] planes=new Plane[6];
         List<(double x,double z,float reach,bool crash,bool step)> news=new();
         readonly HashSet<(int x,int z)> published=new();
@@ -155,6 +155,8 @@ namespace Heliopause
             this.root=root;
             this.surface=surface;
         }
+
+        bool Pending => batch.Count>0 || queue.Count>0 || readings.Count>0 || news.Count>0;
 
         internal bool Any => published.Count>0;
 
@@ -190,7 +192,7 @@ namespace Heliopause
                 planet=OceanWorld.World;
                 world=current;
             }
-            bool waiting=batch.Count>0 || queue.Count>0 || readings.Count>0;
+            bool waiting=Pending;
             if(world!=null)
             {
                 Place(east,north);
@@ -203,7 +205,7 @@ namespace Heliopause
                     Note(0,before);
                 }
                 Advance(east,north);
-                waiting=batch.Count>0 || queue.Count>0 || readings.Count>0;
+                waiting=Pending;
             }
             Skylight(east,north,height,observer);
             Busy=waiting;
@@ -311,11 +313,16 @@ namespace Heliopause
                     continue;
                 }
                 int level=Level(key,centre);
-                if(known && piece.level==level && piece.coarse==Coarse(key,centre,level) && !world.dirty.Contains(key)) continue;
+                uint coarse=Coarse(key,centre,level);
+                if(known && piece.level==level && piece.coarse==coarse && !world.dirty.Contains(key)) continue;
                 var middle=Offset(key,placed.east,placed.north)+new Vector3(.5f,key.y+.5f,.5f)*Chunk;
                 bool visible=camera && GeometryUtility.TestPlanesAABB(planes,new Bounds(middle,Vector3.one*Chunk));
                 float distance=math.distancesq((float3)key,(float3)centre);
-                queue.Add((level==0?0:visible?1:2,distance,key));
+                // Pin the same revision for both sides of every border. Refresh
+                // retires these plots and later strokes dirty the next batch.
+                var plot=GroundLedger.At(planet,world,key.x,key.z);
+                plot.readers++;
+                queue.Add((level==0?0:visible?1:2,distance,key,level,coarse,plot,OpenMask(world,key)));
             }
             // Pop nearest first. Adjacent pieces still swap together.
             queue.Sort(static (a,b)=>a.priority==b.priority?b.distance.CompareTo(a.distance):b.priority.CompareTo(a.priority));
@@ -340,7 +347,8 @@ namespace Heliopause
             double before=clock.Elapsed.TotalMilliseconds;
             while(queue.Count>0 && before<Budget)
             {
-                Schedule(queue[^1].key);
+                var next=queue[^1];
+                Schedule(next.key,next.level,next.coarse,next.plot,next.open);
                 queue.RemoveAt(queue.Count-1);
                 Note(1,before);
                 before=clock.Elapsed.TotalMilliseconds;
@@ -370,14 +378,14 @@ namespace Heliopause
             }
             JobHandle.ScheduleBatchedJobs();
             if(!ready) return;
-            // Physics takes its time over a new mesh. Give it one at a time, a
-            // few frames before the picture changes in a single one.
+            // Spread object creation across frames. Keep the live collider
+            // on the old mesh until the whole batch can switch together.
             foreach(var work in batch)
             {
                 if(work.stage==3) continue;
                 before=clock.Elapsed.TotalMilliseconds;
                 if(before>Budget) return;
-                Harden(work,east,north);
+                Prepare(work,east,north);
                 Note(3,before);
             }
             before=clock.Elapsed.TotalMilliseconds;
@@ -401,13 +409,11 @@ namespace Heliopause
             readings.Remove(reading);
         }
 
-        void Schedule(int3 key)
+        void Schedule(int3 key,int level,uint coarse,GroundLedger.Plot plot,int open)
         {
             if(!pieces.TryGetValue(key,out var piece)) pieces.Add(key,piece=new Piece { key=key });
-            int level=Level(key,centre);
-            var work=new Work { piece=piece, level=level, coarse=Coarse(key,centre,level) };
-            work.job=Contour(world,key,level,work.coarse,out work.plot);
-            work.plot.readers++;
+            var work=new Work { piece=piece, level=level, coarse=coarse, plot=plot };
+            work.job=Contour(plot,key,level,coarse,open);
             work.handle=work.job.Schedule();
             if(Wreck.Near(key.x*(double)Chunk,key.z*(double)Chunk,Chunk))
                 work.handle=new Hollow { vertices=work.job.vertices, indices=work.job.indices,
@@ -427,12 +433,23 @@ namespace Heliopause
 
         internal static GroundContour Contour(GroundLedger.World world,int3 key,int level,uint coarse,out GroundLedger.Plot plot)
         {
-            var open=new NativeArray<byte>(16,Allocator.Persistent);
+            plot=GroundLedger.At(OceanWorld.World,world,key.x,key.z);
+            return Contour(plot,key,level,coarse,OpenMask(world,key));
+        }
+
+        static int OpenMask(GroundLedger.World world,int3 key)
+        {
+            int open=0;
             const int squares=Chunk/Spacing;
             for(int k=0;k<4;k++)
-            for(int i=0;i<4;i++) open[k*4+i]=(byte)(world.open.Contains((key.x*squares+i-1,key.z*squares+k-1))?1:0);
+            for(int i=0;i<4;i++)
+                if(world.open.Contains((key.x*squares+i-1,key.z*squares+k-1))) open|=1<<(k*4+i);
+            return open;
+        }
+
+        static GroundContour Contour(GroundLedger.Plot plot,int3 key,int level,uint coarse,int open)
+        {
             int cells=64>>level;
-            plot=GroundLedger.At(OceanWorld.World,world,key.x,key.z);
             return new GroundContour
             {
                 field=plot.field, open=open,
@@ -479,12 +496,11 @@ namespace Heliopause
         const MeshColliderCookingOptions Cooking=MeshColliderCookingOptions.CookForFasterSimulation|
             MeshColliderCookingOptions.UseFastMidphase;
 
-        void Harden(Work work,double east,double north)
+        void Prepare(Work work,double east,double north)
         {
             work.stage=3;
             if(work.job.indices.Length==0) return;
             if(!work.piece.shape) Create(work.piece,east,north);
-            work.piece.solid.sharedMesh=work.piece.spare;
         }
 
         void Swap()
@@ -500,6 +516,7 @@ namespace Heliopause
                 if(visible)
                 {
                     (piece.mesh,piece.spare)=(piece.spare,piece.mesh);
+                    piece.solid.sharedMesh=piece.mesh;
                     piece.shape.sharedMesh=piece.mesh;
                     piece.skin.enabled=true;
                 }
@@ -520,7 +537,7 @@ namespace Heliopause
                 const int squares=Chunk/Spacing;
                 for(int k=0;k<squares;k++)
                 for(int i=0;i<squares;i++)
-                    if(work.job.open[(k+1)*4+i+1]!=0 && published.Add((piece.key.x*squares+i,piece.key.z*squares+k)))
+                    if(work.job.IsOpen(i+1,k+1) && published.Add((piece.key.x*squares+i,piece.key.z*squares+k)))
                         edges.Add((piece.key.x*squares+i,piece.key.z*squares+k));
                 Free(work);
             }
@@ -555,7 +572,6 @@ namespace Heliopause
 
         internal static void Free(in GroundContour job)
         {
-            job.open.Dispose();
             job.vertices.Dispose();
             job.indices.Dispose();
         }
@@ -589,6 +605,7 @@ namespace Heliopause
             batch.Clear();
             for(int i=readings.Count-1;i>=0;i--) Finish(readings[i]);
             news.Clear();
+            foreach(var next in queue) next.plot.readers--;
             queue.Clear();
             GroundLedger.Release();
             foreach(var piece in new List<Piece>(pieces.Values)) Remove(piece);

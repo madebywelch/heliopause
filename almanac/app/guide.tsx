@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { currentRequirements, macHelp, windowsAndLinux } from "../lib/platforms.mjs";
 import { system } from "../lib/source";
 import { deeds, keyboard, label, limits, type Place, suits } from "../lib/start";
 
@@ -8,14 +9,16 @@ export const shotReview =
   "Press U or Create on a PlayStation controller. Middle-click or press Create again while the shot number is visible. You can also choose Report a problem in the pause menu. If you have no picture, the game takes one. When flying with friends, close chat first. Crew pictures hide chat and instrument text. Select Read everything to see the full report, including your position and frame times. Add a note if you like. Nothing leaves your computer until you press Send. Look for “Arrived” to confirm delivery. We store reports privately and delete them when we no longer need them. To finish later, add a note and choose Close.";
 
 // Runtime/FlightOptions.cs, SettingsTable.cs and RenderScale.cs.
-export const refresh =
-  "In Display, Match the screen times each frame to the screen refresh. On Mac it switches on when you update older settings. You can turn it off again. On Mac you can keep Match the screen on and set Picture size to Automatic in Graphics. When the graphics chip falls behind, the scene softens to keep motion smooth. Instruments stay sharp. Raise Smallest automatic size to keep more detail.";
+export const refresh = windowsAndLinux
+  ? "In Display, Match the screen times each frame to the screen refresh."
+  : "In Display, Match the screen times each frame to the screen refresh. On Mac it switches on when you update older settings. You can turn it off again. On Mac you can keep Match the screen on and set Picture size to Automatic in Graphics. When the graphics chip falls behind, the scene softens to keep motion smooth. Instruments stay sharp. Raise Smallest automatic size to keep more detail.";
 
 const Key = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 
 // README.md and Tools/Windows/build.sh describe the public download.
-export const requirements =
-  "The download is for Windows only. There is no download for Mac, Linux, consoles or phones. You need a PC with 64-bit Windows 10 or 11, an up-to-date driver for a graphics card that supports Direct3D 12 (level 12.1) or Vulkan, and internet for the first download.";
+export const requirements = windowsAndLinux
+  ? `${currentRequirements} ${macHelp}`
+  : "The download is for Windows only. There is no download for Mac, Linux, consoles or phones. You need a PC with 64-bit Windows 10 or 11, an up-to-date driver for a graphics card that supports Direct3D 12 (level 12.1) or Vulkan, and internet for the first download.";
 
 // Runtime/SessionDisplay.cs (confirmNew) and Journey.cs (Start, Keep).
 export const replaceSave =
@@ -31,7 +34,7 @@ function Install() {
       </a>
       <ol className="steps grid md:grid-cols-2 gap-8">
         <li>
-          <h3>Open the file</h3>
+          <h3>{windowsAndLinux ? "Open the Windows installer" : "Open the file"}</h3>
           <p>
             In your Downloads folder, double-click <b>HeliopauseSetup.exe</b>.
           </p>
@@ -199,9 +202,9 @@ function Flight() {
 }
 
 const names = { vesper: "Vesper", ochre: "Ochre", lumen: "Lumen", rime: "Rime" } as const;
-// docs/flight-guide.md, The visor. The two worlds with enough oxygen, and how high it lasts.
+// OutsideAir.cs, Squall.cs, WorldAtmosphere.cs and docs/flight-guide.md, The visor. The two worlds with enough oxygen, and how high it lasts.
 const open: Record<string, string> = {
-  vesper: "Yes, up to about 700 m in fair weather",
+  vesper: "Yes, up to about 4.6 km in clear weather",
   lumen: "Yes, up to about 1,800 m in fair weather",
   ochre: "No, and the rain is acid",
   rime: "No",
@@ -385,11 +388,11 @@ function Keys() {
         ))}
       </div>
       <p className="mt-6">
-        <Key>Esc</Key> opens the menu. Under <b>Keys</b> you can move every key in these lists. On a
-        Mac, Alt is Option. A PlayStation or Xbox controller works as soon as you press a button on
-        it. You can leave it connected while you walk with the keyboard. Choose{" "}
-        <b>Swap buttons on foot</b> and select two buttons in turn. The hints follow your layout.
-        Select the same button twice to cancel.
+        <Key>Esc</Key> opens the menu. Under <b>Keys</b> you can move every key in these lists.
+        {windowsAndLinux ? "" : " On a Mac, Alt is Option."} A PlayStation or Xbox controller works
+        as soon as you press a button on it. You can leave it connected while you walk with the
+        keyboard. Choose <b>Swap buttons on foot</b> and select two buttons in turn. The hints
+        follow your layout. Select the same button twice to cancel.
       </p>
       <p>
         With a PlayStation controller, open the menu during flight. Select <b>Quit</b> and press

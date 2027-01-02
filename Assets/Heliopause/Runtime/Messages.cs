@@ -36,13 +36,15 @@ namespace Heliopause
         public string Message => Answer.Length>0?Answer:
             advice?.Seen==true && advice.Live()?advice.Text:"";
 
-        // Older callers give wall-clock durations. Every action now gets three visible seconds.
-        void Notify(string text,float duration=3)
+        // Legacy wall-clock durations still map to three visible seconds.
+        void Notify(string text,float duration=3) => NotifyVisible(text,3);
+
+        internal void NotifyVisible(string text,float seconds)
         {
             cabinOnly=false;
             notice=text??"";
             if(advice?.Text==notice) advice=null;
-            remaining=3;
+            remaining=seconds;
             pickup=Tool.None;
             AnswerAt=ScreenNow;
             if(AnswerAt!=Surface.World) AnswerPoint=Hands.Point;

@@ -36,6 +36,7 @@ namespace Heliopause
             var cut=new GroundChange(GroundKind.Dig,GroundForm.Round,at,default,ChipRadius,
                 block?GroundChange.BlockMark:0,Clock(game),only:ore);
             if(!GroundLedger.Submit(cut)) return false;
+            aim=Scene(at);
             owed.Add((0,cut,at,GroundLog.Network.Submitted));
             GroundLog.Network.LetGo();
             return true;
@@ -80,6 +81,13 @@ namespace Heliopause
                     Verify(balance.Issued==2 && balance.Saved==0 && balance.Owed.Count==2,"two paying decisions before save");
                     foreach(var award in balance.Owed) File.WriteAllBytes(Marker("slip-"+award.id),award.slip);
                     File.WriteAllText(Marker("issued"),"");
+                    if(OreCase=="boxed")
+                    {
+                        yield return Wait("last landing reached server Gear",()=>
+                            crew.Get<CrewGear>().For(1) is { Mined:2, Pending:null, Boxes:{ Length:1 } } gear &&
+                            gear.Boxes[0].lumps.Length>0,60);
+                        File.WriteAllText(Marker("boxed"),"");
+                    }
                 }
                 yield return Wait("guest reported the saved inventory",()=>balance.Saved==2,240);
                 Verify(balance.Owed.Count==0,"saved awards retired");
@@ -108,7 +116,7 @@ namespace Heliopause
             }
             uint expected=legacy?0u:2u;
             Verify(terrain.Mined==expected,"last award "+terrain.Mined);
-            if(Visit=="0" && (OreCase is "before" or "live"))
+            if(Visit=="0" && (OreCase is "before" or "live" or "boxed"))
             {
                 Verify(crew.MinedOnDisk==0,"no award in guest save");
                 // Do not let an autosave race the runner's SIGKILL.
@@ -143,11 +151,26 @@ namespace Heliopause
                 yield return new WaitForSecondsRealtime(1);
                 Verify(game.Outside && crew.Me.Frame.Outside,"at the reef");
                 DrawDigTool();
+                if(OreCase=="boxed")
+                {
+                    var spot=Perch.Capture(game,Spot(x,z+2),Quaternion.identity);
+                    Verify(game.Manifest.Box(crew.LocalPeer) &&
+                        game.Manifest.Act(game,0,FreightAction.SetDown,crew.LocalPeer,-1,spot,default),
+                        "set down an empty box within reach of both cuts");
+                }
                 Verify(crew.Keep(true),"checkpoint before the first cut");
+                if(OreCase=="boxed")
+                {
+                    Verify(crew.OreSave.Cargo.Single().Filled==0,"checkpoint has the empty box");
+                    File.WriteAllText(Marker("box-id"),game.Manifest[0].Id);
+                }
                 Verify(game.Cutter.TakeOre(new double3(stone.east*.01,stone.centre.y,stone.north*.01),stone.ore,true),"take whole stone");
                 yield return Wait("stone receipt",()=>terrain.Mined==1);
+                if(OreCase=="boxed") yield return Wait("stone landed in box",()=>
+                    game.Manifest[0].Filled>0 && crew.Get<CrewGear>().Pending()==null);
                 Verify(game.Cutter.TakeOre(new double3(x,y,z),ore,false),"cut seam");
                 yield return Wait("seam receipt and journal",()=>terrain.Mined==2 && File.Exists(Marker("issued")));
+                if(OreCase=="boxed") yield return Wait("server saw the filled box",()=>File.Exists(Marker("boxed")),60);
                 yield break;
             }
             throw new InvalidOperationException("No accessible reef with a stone");
@@ -181,15 +204,20 @@ namespace Heliopause
                 expected[ore]=(prior.count+paid,prior.grade+paid*(slip[15]/255f));
                 total+=paid;
             }
-            var slots=(data.Pack??Array.Empty<ItemStack>()).Concat(data.Stores??Array.Empty<ItemStack>()).Concat(data.Stay.WaitingOre??Array.Empty<ItemStack>());
+            var boxes=(data.Cargo??Array.Empty<Shipment>()).Where(c=>c.Kind==FreightKind.Ore).ToArray();
+            var boxed=boxes.SelectMany(c=>c.Lumps??Array.Empty<ItemStack>()).ToArray();
+            if(OreCase=="boxed" && awards>0)
+                Verify(boxes.Single().Id==File.ReadAllText(Marker("box-id")) && Count(boxed)==total,
+                    "all awards returned to the original box");
+            var slots=(data.Pack??Array.Empty<ItemStack>()).Concat(data.Stores??Array.Empty<ItemStack>()).Concat(data.Stay.WaitingOre??Array.Empty<ItemStack>()).Concat(boxed);
             foreach(var pair in expected)
             {
                 var stacks=slots.Where(s=>s.Item==Stuff.Item(pair.Key));
                 Verify(stacks.Sum(s=>s.Count)==pair.Value.count && Math.Abs(stacks.Sum(s=>s.Charge)-pair.Value.grade)<.0001,
                     $"journal count and grade for {pair.Key}");
             }
-            Debug.Log($"CREW ORE {OreCase} visit {Visit} pack {pack} ship {ship} waiting {waiting} expected {total} seam {data.Stay.Seam}");
-            Verify(pack+ship+waiting==total && Mathf.Abs(data.Stay.Seam-seam)<.0001f,"each award once");
+            Debug.Log($"CREW ORE {OreCase} visit {Visit} pack {pack} ship {ship} waiting {waiting} boxed {Count(boxed)} expected {total} seam {data.Stay.Seam}");
+            Verify(pack+ship+waiting+Count(boxed)==total && Mathf.Abs(data.Stay.Seam-seam)<.0001f,"each award once");
         }
     }
 }

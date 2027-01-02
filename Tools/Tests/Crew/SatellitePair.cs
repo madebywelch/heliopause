@@ -25,7 +25,7 @@ namespace Heliopause
         {
             double radius=OceanWorld.RadiusOf(0)+145000+5000*(id-1);
             var path=new Orbit(0,new double3(0,radius,0),new double3(0,0,Math.Sqrt(BinarySystem.Mu(0)/radius)),0);
-            var s=new Satellite(id,2,path,Vector3.up,false).Capture();
+            var s=new Satellite(id,301,path,Vector3.up,false).Capture();
             // Keep the impact epoch fixed for the flight comparison across reconnects.
             if(id==2) s.GasUsed=Satellite.Tank;
             if(id==1) s.Packet=new HomePacket {
@@ -51,7 +51,7 @@ namespace Heliopause
             Verify(Satellite.ReleaseHome(new[]{cleared,standing,later},0,1)==standing &&
                 Satellite.ReleaseHome(new[]{later,cleared,standing},0,1)==standing,
                 "guest and host skip dismantled site and agree after a site refresh");
-            const int empty=146+11, report=187+11, night=221+11;
+            const int empty=147+11, report=188+11, night=222+11;
             var bodies=game.Satellites;
             var channel=crew.Get<CrewSatellites>();
             int slot=CrewMeter.Channels+channel.Channel;

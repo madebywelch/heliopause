@@ -1078,18 +1078,18 @@ namespace Heliopause
         }
 
         // The stroke is done. Its owner writes it down and says what it gave.
-        void Hand(Track t)
+        bool Hand(Track t)
         {
             if(math.distance(t.now,t.pushed)>1e-4) Root(t);
             var change=t.Record(t.now,Clock(game));
             t.on=false;
-            if(!change.On(World)) { moved=0; return; }
+            if(!change.On(World)) { moved=0; return false; }
             bool guest=GroundLog.Guest;
             if(guest && !GroundLedger.Submit(change))
             {
                 moved=0;
                 Send(); // Remove the unfinished preview but keep earlier requests.
-                return;
+                return false;
             }
             if(t.Preview && !change.Block)
             {
@@ -1099,14 +1099,19 @@ namespace Heliopause
             owed.Add((moved,change,anchor,guest?GroundLog.Network.Submitted:0));
             moved=0;
             Send();
-            if(guest) return;
+            if(guest) return true;
             var kind=change.Kind;
             GroundJudge.Ask(World,change,got=>
             {
                 Bank(ref hopper,got);
+                var trail=game.Crew?.GroundAccounts?.Trail;
+                int before=trail==null?0:game.Goods.Flight.Queued;
                 Answer(got,kind);
+                // Count only lumps that fitted the flight queue, including crumbs.
+                trail?.Credit(got,game.Goods.Flight.Queued-before,game.Goods);
             // Nor may a stroke stay that was asked for on top of a refused one.
             },()=>fillRefused?0:hopper);
+            return true;
         }
 
         // Show the ground what the hand has done, as often as it can follow.

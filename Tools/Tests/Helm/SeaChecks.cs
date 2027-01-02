@@ -20,6 +20,7 @@ namespace Heliopause
             LocalShower(game);
             FullLift(false);
             yield return DryWash(game);
+            SinkToLand();
 
             Reset(Quaternion.identity,East+beachRange*Math.Sin(beachCourse*Mathf.Deg2Rad),
                 North+beachRange*Math.Cos(beachCourse*Mathf.Deg2Rad),15,Vector3.zero);
@@ -27,7 +28,8 @@ namespace Heliopause
             yield return new WaitForSeconds(2);
             CheckSeaFloor(game,true,shoal:true);
 
-            SinkToWater();
+            SinkToWater(0);
+            SinkToWater(10);
 
             Reset(Quaternion.identity,East,North,.3f,Vector3.down*.3f);
             Sky(gale);
@@ -93,15 +95,16 @@ namespace Heliopause
             air.Seek(departure,e.Local.Position.y,origin);
         }
 
-        // C held through the automatic stop must reach the water with the legs up too.
-        static void SinkToWater()
+        // Only an incoming dive should need the automatic stop.
+        static void SinkToWater(float initialSink)
         {
             var gear=game.damage.skin.GetComponent<LandingGear>();
             bool safe=game.Settings.safeAutopilot,stopped=false;
             Put(game.Settings,"safeAutopilot",true);
             Put(game,"GearDown",false);
             gear.Restore(false);
-            Reset(Quaternion.identity,East,North,50,Vector3.zero);
+            Reset(Quaternion.identity,East,North,50,Vector3.down*initialSink);
+            Step(); // ManualEntry clears Offshore until the first surface sample.
             Press(Key.C);
             float speed=0;
             for(int i=0;i<40/Dt && !game.Afloat;i++)
@@ -110,11 +113,41 @@ namespace Heliopause
                 Step();
                 stopped|=game.SafeBraking;
             }
-            Check(stopped && game.Afloat && speed<=HullDamage.WaterLimit,
-                $"C held with the legs up, autopilot stop {stopped}, afloat {game.Afloat} at {speed:F1} m/s from 50 m");
+            Check(stopped==(initialSink>0) && game.Afloat && speed<=HullDamage.WaterLimit,
+                $"C held with the legs up from {initialSink} m/s down, autopilot stop {stopped}, afloat {game.Afloat} at {speed:F1} m/s from 50 m");
             Press();
             Put(game,"GearDown",true);
             gear.Restore(true);
+            Put(game.Settings,"safeAutopilot",safe);
+        }
+
+        // One press of C must also set her down on two legs, and without any with the gear left up.
+        static void SinkToLand()
+        {
+            var pad=LandingSite.Current;
+            bool safe=game.Settings.safeAutopilot;
+            Put(game.Settings,"safeAutopilot",true);
+            foreach(int lost in new[]{2,4})
+            {
+                Reset(pad.Pose,pad.East,pad.North,pad.Deck+20,Vector3.zero);
+                for(int i=0;i<lost;i++) game.damage.Contact(LandingGear.Feet[i],Vector3.up,8,i+2);
+                Put(game,"GearDown",lost<4);
+                Press(Key.C);
+                float speed=0;
+                int n=0;
+                for(;n<60/Dt && game.Hovering;n++)
+                {
+                    speed=-game.Local.Velocity.y;
+                    Step();
+                }
+                Check(game.damage.LegsIntact==4-lost && !game.Hovering && speed<=HullDamage.GearLimit && game.damage.Integrity==100,
+                    $"C held with {4-lost} legs lands in {n*Dt:F1} s at {speed:F1} m/s, hull {game.damage.Integrity:F0}%");
+            }
+            Press();
+            game.damage.Service();
+            Put(game,"GearDown",true);
+            game.damage.skin.GetComponent<LandingGear>().Restore(true);
+            game.Local.Park(pad);
             Put(game.Settings,"safeAutopilot",safe);
         }
 

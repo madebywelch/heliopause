@@ -21,6 +21,7 @@ namespace Heliopause
             Records();
             Readers();
             Newcomers();
+            Comings();
             Limits();
             Loss();
             Drafts();
@@ -275,6 +276,20 @@ namespace Heliopause
             room.Say(0,P,"not for Cleo");
             p[2].Leader=0;
             verify(Read(2)=="old blocked","a newcomer does not read somebody who blocked them");
+        }
+
+        // Three hundred who join within a minute are one line, not three hundred.
+        static void Comings()
+        {
+            var tally=new ChatTally(" joined.");
+            string[] few=Enumerable.Range(0,4).Select(i=>tally.Add("P"+i,i)).ToArray();
+            string last="";
+            for(int i=4;i<300;i++) last=tally.Add("P"+i,i*.19);
+            tally.Line=new ChatLine();
+            string next=tally.Add("Late",ChatTally.Span);
+            verify(few.SequenceEqual(new[]{"P0 joined.","P0 and P1 joined.","P0, P1 and P2 joined.","P0, P1 and 2 more joined."}) &&
+                last=="P0, P1 and 298 more joined." && next=="Late joined." && tally.Line==null,
+                "300 who come within a minute share one line, the next minute starts another");
         }
 
         static void Limits()

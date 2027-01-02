@@ -21,7 +21,7 @@ namespace Heliopause
         internal string Meter => KeeperCase.Status(Reserve,suppliedW,HoldW);
         public uint town;
         public FounderBed bed;
-        public byte site;
+        public ushort site;
         public ushort fitting;
         // Channel order stays fixed when the case changes hands or beds.
         public string first,second;
@@ -139,7 +139,7 @@ namespace Heliopause
                 }
         }
 
-        internal string FoundersAt(byte site,ushort fitting)
+        internal string FoundersAt(ushort site,ushort fitting)
         {
             foreach(var cargo in FounderCases.Values)
                 if(cargo.fitting!=0 && cargo.site==site && (cargo.fitting==fitting || cargo.Awake && cargo.tray==fitting)) return cargo.bed.id;
@@ -164,7 +164,7 @@ namespace Heliopause
 
         internal bool CanTag => Crew is not {Active:true,IsHost:false} && Crew?.Visiting!=true;
 
-        internal void TagFounders(string id,byte site,ushort fitting,string first,string second)
+        internal void TagFounders(string id,ushort site,ushort fitting,string first,string second)
         {
             if(!CanTag || !FounderCases.TryGetValue(id,out var cargo) || cargo.fitting!=fitting ||
                 fitting==0 || cargo.site!=site || FoundersAt(site,fitting)!=id)

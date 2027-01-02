@@ -84,6 +84,18 @@ namespace Heliopause
             if(Crew==null) return false;
             bool wasMenu=Crew.MenuOpen;
             Crew.Tick();
+            // A remote removal can arrive while the Almanac covers the
+            // machine and Pack.Handle won't run before the next draw.
+            if(Pack.Open && Pack.LockerSite is { } site && !site.Lockers.ContainsKey(Pack.Locker))
+            {
+                Pack.Close(this);
+                if(Reading)
+                {
+                    pointerBeforeBook=false;
+                    SetPointer(true);
+                }
+                return true;
+            }
             if(wasMenu && !Crew.MenuOpen) return true;
             bool toggle=k?.Down(Act.Crew)==true;
             if(Crew.MenuOpen)

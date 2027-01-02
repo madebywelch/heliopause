@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -13,26 +14,12 @@ namespace Heliopause
         struct Record
         {
             internal MakerState State;
-            // The last wish that was answered, and whether it came true.
-            internal int Peer;
-            internal byte Answered;
-            internal bool Granted;
-            // What this pilot would like of which ship: a row to print, or the thing in the tray.
-            internal int Ship;
-            internal byte Wish, Number, Tray;
-            internal ushort Can; // The canister he puts on the printer for it, as in MakerState.
             // The printer draws from these two stores. Send only their mass, when it changes.
             internal float PackKg, StoreKg;
-            internal readonly bool Same(in Record o) => State.Same(o.State) && Peer==o.Peer && Answered==o.Answered && Granted==o.Granted &&
-                Ship==o.Ship && Wish==o.Wish && Number==o.Number && Tray==o.Tray && Can==o.Can && PackKg==o.PackKg && StoreKg==o.StoreKg;
+            internal readonly bool Same(in Record o) => State.Same(o.State) && PackKg==o.PackKg && StoreKg==o.StoreKg;
         }
         readonly Dictionary<int,Record> records=new();
-        readonly Dictionary<int,byte> served=new();
-        Record mine=new() { Peer=-1, Ship=-1 }, sent=new() { Peer=-2, Ship=-1 };
-        int hoped; // The row that is paid for and not answered yet, or Fetch.
-        int taking, pocket=-1;
-        internal bool Asking => hoped!=0;
-
+        Record mine, sent=new() { PackKg=-1 };
         internal CrewMakers(CrewSession crew,Expedition game):base(crew,game) {}
 
         internal MakerState? Seen(int ship) => records.TryGetValue(ship,out var r)?r.State:null;
@@ -49,19 +36,6 @@ namespace Heliopause
             return kg;
         }
 
-        internal void Ask(int wish,ushort can=0,int caseSlot=-1)
-        {
-            hoped=wish;
-            pocket=caseSlot;
-            if(pocket>=0) game.Pack.Store.Reserved=pocket;
-            taking=Seen(crew.Me.Aboard)?.Recipe??0;
-            mine.Ship=crew.Me.Aboard;
-            mine.Wish=(byte)wish;
-            mine.Tray=wish==Fetch?(byte)taking:(byte)0;
-            mine.Can=can;
-            mine.Number++;
-        }
-
         internal override void Tick(float dt,bool publish)
         {
             // A friend's machine works on between two of its reports.
@@ -73,6 +47,12 @@ namespace Heliopause
                 records[peer]=r;
             }
             if(!publish) return;
+            if(Asking && !crew.RestoringFlight && !crew.Returning && Time.unscaledTime>=retry)
+            {
+                retry=Time.unscaledTime+3;
+                if(answer.HasValue) Settle(answer.Value);
+                else if(Pilot(order.Ship) is { Away:false }) Orders.SendOrder(order,true);
+            }
             mine.State=game.Goods.Own;
             mine.PackKg=game.Pack.Store.Kg;
             mine.StoreKg=game.Stores.Kg;
@@ -81,9 +61,7 @@ namespace Heliopause
             using var stream=new MemoryStream(32);
             using var w=new BinaryWriter(stream);
             mine.State.Write(w);
-            w.Write(mine.Peer); w.Write(mine.Answered); w.Write(mine.Granted);
-            w.Write(mine.Ship); w.Write(mine.Wish); w.Write(mine.Number);
-            w.Write(mine.Tray); w.Write(mine.Can); w.Write(mine.PackKg); w.Write(mine.StoreKg);
+            w.Write(mine.PackKg); w.Write(mine.StoreKg);
             Send(stream.ToArray());
         }
 
@@ -91,53 +69,204 @@ namespace Heliopause
         {
             var next=new Record();
             if(!MakerState.Read(r,out next.State) || next.State.Kind!=MakerState.Printer) return Verdict.Malformed;
-            next.Peer=r.ReadInt32(); next.Answered=r.ReadByte(); next.Granted=r.ReadBoolean();
-            next.Ship=r.ReadInt32(); next.Wish=r.ReadByte(); next.Number=r.ReadByte();
-            if(next.Peer is < -1 or >65535 || next.Ship is < -1 or >65535 || next.Wish>Print.Table.Length && next.Wish!=Fetch) return Verdict.Malformed;
-            next.Tray=r.ReadByte(); next.Can=r.ReadUInt16(); next.PackKg=r.ReadSingle(); next.StoreKg=r.ReadSingle();
-            if(next.Tray>Print.Table.Length || next.Can>ItemStack.OilCapacity+1 || next.Can>0 && (next.Wish is 0 or Fetch || Print.Table[next.Wish-1].OilGrams==0) || !(next.PackKg>=0 && next.PackKg<=100000 && next.StoreKg>=0 && next.StoreKg<=100000)) return Verdict.Malformed;
+            next.PackKg=r.ReadSingle(); next.StoreKg=r.ReadSingle();
+            if(!(next.PackKg>=0 && next.PackKg<=100000 && next.StoreKg>=0 && next.StoreKg<=100000)) return Verdict.Malformed;
             if(source==crew.LocalPeer) return Verdict.Ignored;
             records[source]=next;
-            if(hoped!=0 && source==mine.Ship && next.Peer==crew.LocalPeer && next.Answered==mine.Number) Settle(next.Granted);
-            if(next.Ship==crew.LocalPeer) Serve(source,next);
             return Verdict.Applied;
         }
 
-        // Only somebody who is aboard, and every number once.
-        void Serve(int source,in Record r)
+        internal override void Left(int peer) => records.Remove(peer);
+
+        [Serializable]
+        internal struct Order
         {
-            if(r.Wish==0 || served.TryGetValue(source,out byte last) && last==r.Number) return;
-            served[source]=r.Number;
-            bool aboard=Pilot(source) is { Away:false } p && p.Aboard==crew.LocalPeer && !p.Frame.Outside;
-            mine.Peer=source;
-            mine.Answered=r.Number;
-            int recipe=r.Wish==Fetch?game.Goods.Own.Recipe:r.Wish;
-            mine.Granted=aboard && (r.Wish!=Fetch || r.Tray==recipe) && recipe!=Print.Row(Inventory.Tool.Box) && recipe!=Print.Row(Inventory.Tool.Satellite) &&
-                (r.Wish==Fetch?game.Goods.Clear(out _):(game.Creative || Print.Table[r.Wish-1].Blocks==0) && game.Goods.Start(r.Wish,r.Can));
+            public long Number;
+            public int Ship, Product, Pocket;
+            public bool Fetch;
+            public ushort Can;
+            public int[] Oil;
+
+            internal readonly bool Valid
+            {
+                get
+                {
+                    int row=Print.SavedRow(Product);
+                    if(Number<=0 || Ship is <0 or >65535 || !Print.Aboard(row)) return false;
+                    var print=Print.Table[row-1];
+                    if(!print.Real || print.Makes is Inventory.Tool.Box or Inventory.Tool.Satellite) return false;
+                    if(Fetch) return (uint)Pocket<ItemStore.Pack && Can==0 && !(Oil?.Length>0);
+                    if(Pocket!=-1 || Can>ItemStack.OilCapacity+1) return false;
+                    if(Can==0) return !(Oil?.Length>0);
+                    if(Oil?.Length!=ItemStore.Pack || print.OilGrams==0) return false;
+                    int total=0;
+                    foreach(int grams in Oil)
+                    {
+                        if(grams<0 || grams>ItemStack.OilCapacity) return false;
+                        total+=grams;
+                    }
+                    return total==print.OilGrams;
+                }
+            }
         }
 
-        // There is always an answer, however late a slow machine reads it. Giving the
-        // goods back after some seconds once made them twice.
+        [Serializable]
+        internal struct Receipt
+        {
+            public int Pilot;
+            public long Number;
+            public bool Granted;
+        }
+
+        readonly Dictionary<int,Receipt> served=new();
+        long serial;
+        Order order;
+        bool? answer;
+        float retry;
+        CrewPrinterOrders Orders => crew.Get<CrewPrinterOrders>();
+        internal bool Asking => order.Number!=0;
+
+        internal void Save(JourneyRecord state)
+        {
+            if(Asking || served.Count>0) state.Stay.PrinterPilot=crew.LocalPeer;
+            state.Stay.PrinterSerial=serial;
+            state.Stay.PrinterOrder=order;
+            if(served.Count>0) state.Stay.PrinterReceipts=new List<Receipt>(served.Values).ToArray();
+        }
+
+        internal void Restore(StayRecord stay)
+        {
+            served.Clear();
+            foreach(var receipt in stay.PrinterReceipts??Array.Empty<Receipt>()) served[receipt.Pilot]=receipt;
+            serial=stay.PrinterSerial;
+            answer=null;
+            order=stay.PrinterOrder;
+            if(!Asking) return;
+            if(order.Fetch) game.Pack.Store.Reserved=order.Pocket;
+            else game.Goods.RestoreOil(order.Oil);
+            retry=0;
+        }
+
+        internal void Ask(int wish,ushort can=0,int caseSlot=-1)
+        {
+            int ship=crew.Me.Aboard;
+            int row=wish==Fetch?records[ship].State.Recipe:wish;
+            serial=Math.Max(serial+1,DateTime.UtcNow.Ticks);
+            order=new Order { Number=serial, Ship=ship, Fetch=wish==Fetch,
+                Product=Print.Table[row-1].ProductId, Pocket=caseSlot, Can=can, Oil=game.Goods.SaveOil() };
+            if(order.Fetch) game.Pack.Store.Reserved=caseSlot;
+            retry=Time.unscaledTime+3;
+            // Save the paid pack before any other pilot can act on it.
+            if(!crew.Keep(true)) { Settle(false); return; }
+            Orders.SendOrder(order,false);
+        }
+
+        // A check for an unseen number closes it as refused. Even a late
+        // original request then gets the same answer without touching the tray.
+        internal void Serve(int source,long number,int wish,int tray,ushort can)
+        {
+            if(crew.RestoringFlight || crew.Me==null) return;
+            if(!served.TryGetValue(source,out var receipt) || number>receipt.Number)
+            {
+                bool aboard=Pilot(source) is { Away:false } p && p.Aboard==crew.LocalPeer && !p.Frame.Outside;
+                int recipe=wish==Fetch?tray:wish;
+                bool granted=aboard && Print.Aboard(recipe) &&
+                    Print.Table[recipe-1].Makes is not (Inventory.Tool.Box or Inventory.Tool.Satellite) &&
+                    (wish==Fetch?game.Goods.Own.Recipe==tray && game.Goods.Clear(out _):
+                        (game.Creative || Print.Table[recipe-1].Blocks==0) && game.Goods.Start(recipe,can));
+                served[source]=receipt=new Receipt { Pilot=source, Number=number, Granted=granted };
+            }
+            if(number==receipt.Number && crew.Keep(true)) Orders.Reply(receipt);
+        }
+
+        internal void Answer(int source,long number,bool granted)
+        {
+            if(Asking && source==order.Ship && number==order.Number) Settle(granted);
+        }
+
         void Settle(bool granted)
         {
-            int wish=hoped;
-            hoped=0;
-            if(wish==Fetch)
+            bool first=!answer.HasValue;
+            answer=granted;
+            int row=Print.SavedRow(order.Product);
+            if(order.Fetch)
             {
-                if(pocket>=0 && game.Pack.Store.Reserved==pocket) game.Pack.Store.Reserved=-1;
-                if(granted && taking!=0) game.Goods.Hand(taking,pocket);
-                pocket=-1;
+                var pack=game.Pack.Store;
+                if(pack.Reserved==order.Pocket) pack.Reserved=-1;
+                if(granted && !game.Goods.Hand(row,order.Pocket))
+                {
+                    pack.Reserved=order.Pocket;
+                    if(first) game.CrewNotice("No room in the pack");
+                    return;
+                }
             }
-            else game.Goods.Settle(wish,granted);
+            else if(!game.Goods.Settle(row,granted))
+            {
+                if(first) game.CrewNotice("No room in the pack");
+                return;
+            }
+            order=default;
+            answer=null;
+            crew.Keep(true);
         }
 
-        internal override void Left(int peer)
+        public override void Dispose()
         {
-            records.Remove(peer);
-            served.Remove(peer);
-            // Her captain is gone and will never say.
-            if(hoped!=0 && peer==mine.Ship) Settle(false);
+            if(Asking && order.Fetch && game.Pack.Store.Reserved==order.Pocket) game.Pack.Store.Reserved=-1;
         }
-        public override void Dispose() { if(hoped!=0) Settle(false); }
+    }
+
+    // Printer state is only sent nearby. Receipts must reach even a visitor
+    // who came back on another world, and two visitors can ask in one tick.
+    internal sealed class CrewPrinterOrders : CrewReplica
+    {
+        enum Kind : byte { Ask, Check, Answer }
+        internal CrewPrinterOrders(CrewSession crew,Expedition game):base(crew,game) {}
+
+        internal void SendOrder(CrewMakers.Order order,bool check)
+        {
+            using var stream=new MemoryStream();
+            using var w=new BinaryWriter(stream);
+            w.Write((byte)(check?Kind.Check:Kind.Ask));
+            w.Write(order.Ship); w.Write(order.Number);
+            if(!check)
+            {
+                w.Write(order.Fetch); w.Write((byte)Print.SavedRow(order.Product)); w.Write(order.Can);
+            }
+            Send(stream.ToArray());
+        }
+
+        internal void Reply(CrewMakers.Receipt receipt)
+        {
+            using var stream=new MemoryStream();
+            using var w=new BinaryWriter(stream);
+            w.Write((byte)Kind.Answer); w.Write(receipt.Pilot); w.Write(receipt.Number); w.Write(receipt.Granted);
+            Send(stream.ToArray());
+        }
+
+        internal override Verdict Receive(int source,BinaryReader r)
+        {
+            var kind=(Kind)r.ReadByte();
+            int target=r.ReadInt32();
+            long number=r.ReadInt64();
+            if(target is <0 or >65535 || number<=0 || source==target) return Verdict.Malformed;
+            bool granted=false, fetch=false;
+            int row=0;
+            ushort can=0;
+            if(kind==Kind.Answer) granted=r.ReadBoolean();
+            else if(kind==Kind.Ask)
+            {
+                fetch=r.ReadBoolean(); row=r.ReadByte(); can=r.ReadUInt16();
+                if(!Print.Aboard(row) || can>ItemStack.OilCapacity+1 ||
+                    can>0 && (fetch || Print.Table[row-1].OilGrams==0)) return Verdict.Malformed;
+            }
+            else if(kind!=Kind.Check) return Verdict.Malformed;
+            if(r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
+            if(target!=crew.LocalPeer) return Verdict.Ignored;
+            var makers=crew.Get<CrewMakers>();
+            if(kind==Kind.Answer) makers.Answer(source,number,granted);
+            else makers.Serve(source,number,fetch?CrewMakers.Fetch:row,row,can);
+            return Verdict.Applied;
+        }
     }
 }

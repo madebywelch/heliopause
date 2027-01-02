@@ -335,6 +335,8 @@ namespace Heliopause
             try
             {
                 OceanWorld.FloorProbe=(double east,double north,out float y)=>{ y=20; return true; };
+                Crowded(game,home);
+                home.Ledger.Clear();
                 RetiredFittings(game,home);
                 home.Ledger.Clear();
                 LargeHome(game,home);
@@ -489,6 +491,7 @@ namespace Heliopause
             string yard=pair?"a mixed yard":waits?"a solo with an order that waits":"a solo";
             using var guest=new CrewHomes(new CrewSession(game),game);
             var ledger=SoloYard(out var site,pair);
+            if(waits) site.Id=301;
             Quiet(Send(ledger,site,SoloFace)==HomeRefusal.None,"the solo takes a frame");
             if(waits) Quiet(Send(ledger,site,PairFace)==HomeRefusal.None && site.Queued.HasValue,"another order waits");
             var parts=site.Parts.ToDictionary(p=>p.Key,p=>p.Value);
@@ -503,7 +506,7 @@ namespace Heliopause
             }
             HomeSite Far() => home.Ledger.Sites.Single();
             string State(HomeSite s) => $"{s.Revision} {s.Stock} {s.StandingKg} {s.Queued?.Key} {string.Join(",",s.Fittings.Values.OrderBy(f=>f.Id).Select(f=>f.Id+":"+f.State))} {Convert.ToBase64String(RobotCode.Write(s))}";
-            bool Same() => State(Far())==State(site);
+            bool Same() => Far().Id==site.Id && State(Far())==State(site);
             var old=Word(true);
             Quiet(Hear(old)==Verdict.Applied && Same() && Far().Crews[1].Solo,yard+" arrives whole");
             var crew=site.Crews[1];

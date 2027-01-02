@@ -25,7 +25,7 @@ namespace Heliopause
         public Vector3 SpinAxis;
         public bool BrokenLeaf, BrokenRight;
         public int Id, World;
-        public byte Home;
+        public ushort Home;
         public double Epoch, Charge, SilentSeconds;
         public double3 Position, Velocity;
         public Vector3 Normal;
@@ -33,7 +33,7 @@ namespace Heliopause
         public bool Open, Lost;
         public HomePacket Packet;
 
-        internal bool Valid => Id>0 && (uint)World<OceanWorld.WorldCount &&
+        internal bool Valid => Id>0 && Home<=HomeLedger.Homes && (uint)World<OceanWorld.WorldCount &&
             GasUsed is >=0 and <=Satellite.Tank &&
             (SpinAxis.sqrMagnitude==0 || SpinAxis.sqrMagnitude is >.999f and <1.001f) &&
             Spin is >=0 and <=360 && SpinStart>=0 && SpinStart<=Epoch &&
@@ -52,7 +52,7 @@ namespace Heliopause
         internal const double Radio=12;
         internal static double Output(double incidence,SolarLight sun) => 36*incidence*sun.Irradiance*sun.Visibility;
         internal readonly int Id;
-        internal readonly byte Home;
+        internal readonly ushort Home;
         internal readonly Orbit Path;
         internal Vector3 Normal; // Leaf normal at SpinStart, in inertial axes.
         // Long axis in inertial coordinates and the left, right and tilt stops.
@@ -86,7 +86,7 @@ namespace Heliopause
         internal bool Lost { get; private set; }
         internal bool Transmitting => !Lost && Charge>0;
 
-        internal Satellite(int id,byte home,Orbit release,Vector3 normal,bool open)
+        internal Satellite(int id,ushort home,Orbit release,Vector3 normal,bool open)
         {
             (Id,Home,Path,Normal,Open,Charge)=(id,home,release.Preview(),normal.normalized,open,Capacity);
             Lost=Contact(Path);

@@ -308,7 +308,11 @@ namespace Heliopause
                 if(Folding)
                 {
                     var axis=deck.transform.right;
-                    return (deck.transform.TransformPoint(deck.center),axis.y>0 ? -axis : axis,deck.size.x*.5f);
+                    var center=deck.transform.TransformPoint(deck.center);
+                    // FloraPress clears upwards from this plane. The back of
+                    // Swift's upper tread sits 248 mm below the walking slope.
+                    if(game.ObservedHull==ShipType.Swift) center-=deck.transform.up*.27f;
+                    return (center,axis.y>0 ? -axis : axis,deck.size.x*.5f);
                 }
                 float half=.5f*Mathf.Max(.2f,ladder.Hinge.y-ladder.Tip.y);
                 var run=new Vector3(.02f*game.Hull.Entry.Out,-1,0).normalized;

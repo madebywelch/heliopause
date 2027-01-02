@@ -16,6 +16,44 @@ namespace Heliopause
             // The orders that the host has still to settle in this pack, or zero.
             internal int Building, Dipping, PaidPrint;
             internal bool BuyingPrint;
+            // The last durable ore award in this pack, the lumps still on their way
+            // to a store and the part of the next one that is already cut.
+            internal uint Mined;
+            internal float Seam;
+            internal GroundJudge.Sample[] Cuts;
+            internal ItemStack[] Pending;
+            // Shipment.Hold replaces the array on every change. Keep that exact
+            // version with the pack until a save holds the award at its destination.
+            internal (string id,ItemStack[] lumps)[] Boxes;
+
+            internal void CaptureBoxes(CourierManifest cargo)
+            {
+                List<(string,ItemStack[])> boxes=null;
+                for(int i=0;i<cargo.Capacity;i++)
+                    if(cargo[i] is { Kind:FreightKind.Ore } box)
+                        (boxes??=new()).Add((box.Id,box.Lumps??Array.Empty<ItemStack>()));
+                Boxes=boxes?.ToArray();
+            }
+
+            readonly bool SameBoxes(in State other)
+            {
+                if(Boxes==other.Boxes) return true;
+                if(Boxes==null || other.Boxes==null || Boxes.Length!=other.Boxes.Length) return false;
+                for(int i=0;i<Boxes.Length;i++)
+                {
+                    var a=Boxes[i];
+                    var b=other.Boxes[i];
+                    if(a.id!=b.id || a.lumps.Length!=b.lumps.Length) return false;
+                    if(a.lumps==b.lumps) continue;
+                    for(int j=0;j<a.lumps.Length;j++)
+                        if(a.lumps[j].Item!=b.lumps[j].Item || a.lumps[j].Count!=b.lumps[j].Count ||
+                            a.lumps[j].Charge!=b.lumps[j].Charge) return false;
+                }
+                return true;
+            }
+            internal uint PendingReport;
+            // Ore that a checkpoint can hold too. The number tells which is later.
+            internal readonly bool Numbered => Pending is { Length:>0 } || Boxes is { Length:>0 };
             // Last terrain request made before this selection, even if he switched back to Dig.
             internal uint BeforeSelection;
             // Host only. Returning to Build cannot revive the same pending edit.
@@ -68,7 +106,8 @@ namespace Heliopause
                 {
                     if(Equipped==Tool.Fitting && (Selected>=Inventory.BeltSize || this[Selected]!=Tool.Fitting)) return false;
                     if(Selected>=Inventory.SlotCount || !Outfits.Known(Outfit) || !(Suit>=0 && Suit<=Outfits.Of(Outfit).Tank) || OnSuit && !Outfits.Suited(Outfit) || OnSuit && Refilling ||
-                        !ItemStore.Valid(Pack,ItemStore.Pack) || Equipped==Tool.Cartridge || Equipped!=Tool.None && !Items.Known(Equipped) ||
+                        !ItemStore.Valid(Pack,ItemStore.Pack) || !(Seam is >=0 and <1) ||
+                        Pending!=null && (Pending.Length>255 || Array.Exists(Pending,s=>!Stuff.IsOre(s.Item) || !s.Valid)) || Equipped==Tool.Cartridge || Equipped!=Tool.None && !Items.Known(Equipped) ||
                         Held!=Tool.None && Held!=Tool.Cartridge && Held!=Equipped ||
                         Scoped && Held!=Tool.Monocular && !(Held==Tool.Grip && Mode==GripMode.Look)) return false;
                     long belt=1;
@@ -97,7 +136,7 @@ namespace Heliopause
 
             public readonly bool News(in State told,double since,int breathing=0)
             {
-                if(!Same(told,false) || LowAir(breathing)!=told.LowAir(breathing)) return true;
+                if(Mined!=told.Mined || Seam!=told.Seam || !SameBoxes(told) || !Same(told,false) || LowAir(breathing)!=told.LowAir(breathing)) return true;
                 bool turned=Suit>told.Suit!=told.Filling && Suit!=told.Suit;
                 return (Suit!=told.Suit || Reserve!=told.Reserve) && (turned || since>=AirEvery);
             }
@@ -114,6 +153,19 @@ namespace Heliopause
                 writer.Write((byte)Held);
                 writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|((int)Outfit&3)<<3|(OnBack?32:0)|(VisorNeeded?64:0)|(FirstIron?128:0)));
                 writer.Write(Suit);
+                writer.Write(Mined);
+                writer.Write(Seam);
+                WriteCuts(writer,Cuts);
+                writer.Write((byte)(Pending?.Length??0));
+                writer.Write((byte)(Boxes?.Length??0));
+                if(Numbered) writer.Write(PendingReport);
+                if(Pending!=null) foreach(var s in Pending) Write(writer,s);
+                if(Boxes!=null) foreach(var box in Boxes)
+                {
+                    writer.Write(Guid.ParseExact(box.id,"N").ToByteArray());
+                    writer.Write((byte)box.lumps.Length);
+                    foreach(var lump in box.lumps) Write(writer,lump);
+                }
                 int filled=0;
                 foreach(var s in Pack) if(!s.Empty) filled++;
                 writer.Write((byte)filled);
@@ -123,6 +175,34 @@ namespace Heliopause
                     writer.Write((byte)i);
                     Write(writer,Pack[i]);
                 }
+            }
+
+            // Only unfinished minerals travel. Air ends the list.
+            internal static void WriteCuts(BinaryWriter writer,GroundJudge.Sample[] cuts)
+            {
+                for(int i=(int)Matter.Quartz;i<(cuts?.Length??0);i++)
+                {
+                    if(cuts[i].volume<=0) continue;
+                    writer.Write((byte)i);
+                    writer.Write(cuts[i].volume);
+                    writer.Write(cuts[i].assay);
+                }
+                writer.Write((byte)0);
+            }
+
+            internal static bool ReadCuts(BinaryReader reader,out GroundJudge.Sample[] cuts)
+            {
+                cuts=null;
+                int last=(int)Matter.Quartz-1;
+                for(int i=reader.ReadByte();i!=0;i=reader.ReadByte())
+                {
+                    if(i<=last || i>(int)Matter.Diamond) return false;
+                    last=i;
+                    cuts??=new GroundJudge.Sample[(int)Matter.Diamond+1];
+                    cuts[i]=new GroundJudge.Sample { volume=reader.ReadDouble(), assay=reader.ReadDouble() };
+                    if(!Crafting.ValidCut(cuts[i])) return false;
+                }
+                return true;
             }
 
             internal static void Write(BinaryWriter writer,in ItemStack stack)
@@ -165,6 +245,37 @@ namespace Heliopause
                 state.OnBack=(flags&32)!=0;
                 state.Outfit=(Outfit)(((flags>>3)&3)|((selection>>3)&4));
                 state.Suit=reader.ReadDouble();
+                state.Mined=reader.ReadUInt32();
+                state.Seam=reader.ReadSingle();
+                if(!ReadCuts(reader,out state.Cuts)) return false;
+                int pending=reader.ReadByte(), count=reader.ReadByte();
+                if(count>CourierManifest.Limit) return false;
+                if(pending+count>0) state.PendingReport=reader.ReadUInt32();
+                if(pending>0) state.Pending=new ItemStack[pending];
+                for(int i=0;i<pending;i++) state.Pending[i]=Stack(reader);
+                if(count>0)
+                {
+                    state.Boxes=new (string,ItemStack[])[count];
+                    var seen=new HashSet<string>();
+                    for(int i=0;i<count;i++)
+                    {
+                        var bytes=reader.ReadBytes(16);
+                        if(bytes.Length!=16) return false;
+                        string id=new Guid(bytes).ToString("N");
+                        int n=reader.ReadByte();
+                        if(!seen.Add(id) || n>8) return false;
+                        var lumps=new ItemStack[n];
+                        int filled=0;
+                        for(int j=0;j<n;j++)
+                        {
+                            var lump=lumps[j]=Stack(reader);
+                            if(!Stuff.IsOre(lump.Item) || !lump.Valid || lump.Empty) return false;
+                            filled+=lump.Count;
+                        }
+                        if(filled>Shipment.Most) return false;
+                        state.Boxes[i]=(id,lumps);
+                    }
+                }
                 state.Pack=new ItemStack[ItemStore.Pack];
                 int last=-1;
                 for(int n=reader.ReadByte();n>0;n--)
@@ -190,9 +301,37 @@ namespace Heliopause
         readonly Queue<int> order=new();
         bool ready;
         internal bool Ready => ready;
+        double retryStow;
         ItemStack[] waiting;
         int? triedStores;
-        internal ItemStack[] Waiting => waiting;
+        // Last published flight or box covered by the next guest checkpoint.
+        internal uint PendingReport { get; private set; }
+        // Everything a save has to hold beside the pack. Equal lumps share a stack.
+        internal ItemStack[] Pending()
+        {
+            var all=new List<ItemStack>();
+            game.Goods.Flight.Pending(all);
+            return Pile(all);
+        }
+        internal void Owe(List<ItemStack> ore)
+        {
+            waiting=Pile(ore);
+            triedStores=null;
+        }
+        ItemStack[] Pile(List<ItemStack> ore)
+        {
+            var all=new List<ItemStack>(waiting??Array.Empty<ItemStack>());
+            foreach(var one in ore)
+            {
+                int at=all.FindIndex(s=>s.Item==one.Item && s.Count+one.Count<=Stuff.Lumps);
+                if(at<0) { all.Add(one); continue; }
+                var stack=all[at];
+                stack.Count+=one.Count;
+                stack.Charge+=one.Charge;
+                all[at]=stack;
+            }
+            return all.Count==0?null:all.ToArray();
+        }
         // The host remembers settled orders even if their replies never arrived.
         internal State Kept { get; private set; }
         State told;
@@ -232,16 +371,33 @@ namespace Heliopause
             return data.ToArray();
         }
 
+        // A gear update can outlive this process. Only drop the host's
+        // pending copy once the guest has committed the matching ship stores.
+        internal bool StowWaiting(ItemStore ship,Func<bool> commit)
+        {
+            var pending=waiting;
+            var before=(ItemStack[])ship.Slots.Clone();
+            int revision=ship.Revision;
+            waiting=Stow(pending,ship);
+            if(ship.Revision==revision || commit()) return true;
+            waiting=pending;
+            ship.Load(before);
+            return false;
+        }
+
         internal override void Tick(float dt,bool publish)
         {
             if(!ready || !publish || crew.RestoringFlight) return;
-            if(waiting is { Length:>0 } && !crew.Visiting && triedStores!=game.Stores.Revision)
+            if(waiting is { Length:>0 } && !crew.Visiting && triedStores!=game.Stores.Revision &&
+                UnityEngine.Time.unscaledTimeAsDouble>=retryStow)
             {
-                waiting=Stow(waiting,game.Stores);
-                triedStores=game.Stores.Revision;
+                if(StowWaiting(game.Stores,crew.KeepStow)) triedStores=game.Stores.Revision;
+                else retryStow=UnityEngine.Time.unscaledTimeAsDouble+20;
             }
             var state=game.Pack.CaptureGear(game);
             if(!state.Valid) return;
+            if(!crew.IsHost) (state.Mined,state.Seam,state.Pending)=(crew.Get<CrewTerrain>().Mined,game.Goods.Seam,Pending());
+            if(!crew.IsHost && !crew.OreOnDisk(state.Mined)) state.CaptureBoxes(game.Manifest);
             var homes=crew.Get<CrewHomes>();
             state.Building=homes.Building;
             state.BuyingPrint=homes.BuyingPrint;
@@ -254,6 +410,8 @@ namespace Heliopause
             double now=UnityEngine.Time.unscaledTimeAsDouble;
             if(state.Building==told.Building && state.PaidPrint==told.PaidPrint && state.Dipping==told.Dipping && !state.News(told,now-toldAt,game.PilotRanks().breathing)) return;
             state.Filling=state.Suit>told.Suit;
+            if(!crew.IsHost) state.Cuts=game.Goods.Cuts;
+            if(state.Numbered) state.PendingReport=++PendingReport;
             told=state;
             toldAt=now;
             Send(Encode(Kind.Update,state,homes.Overflow));
@@ -276,18 +434,77 @@ namespace Heliopause
             else crew.Publish(this,crew.Endpoint,new[]{(byte)Kind.Begin},peer);
         }
 
-        // Only a final save can supersede the host's ore. A checkpoint
-        // may still contain material spent since the last autosave.
+        // A checkpoint may still contain material spent since the last autosave.
         internal void Return(JourneyRecord data)
         {
+            PendingReport=Math.Max(PendingReport,data.Stay.PendingReport);
+            uint mined=data.Stay.Miner==crew.LocalPeer?data.Stay.Mined:0;
             // A pending move needs the exact saved pocket for its refund or withdrawal.
-            if(!data.Stay.PocketPending) RestoreOre(Kept,data);
+            bool pocket=data.Stay.LockerOrder!=0 || data.Stay.PrinterOrder.Number!=0;
+            // The awards, the lumps on their way and the pack come from one source.
+            // With parts of both an award would count twice or not at all.
+            if(Kept.Pack!=null && !pocket && !Superseded(Kept,data,mined))
+            {
+                // At an equal award too. The checkpoint may hold the lump in the air.
+                if(Kept.Boxes!=null)
+                {
+                    // JourneyRecord.Copy is shallow. Leave the committed checkpoint intact.
+                    data.Cargo=(Shipment[])data.Cargo.Clone();
+                    foreach(var box in Kept.Boxes)
+                    {
+                        int i=Array.FindIndex(data.Cargo,c=>c.Kind==FreightKind.Ore && c.Id==box.id);
+                        if(i<0)
+                        {
+                            // The box itself was printed after the checkpoint.
+                            if(box.lumps.Length>0) Owe(new List<ItemStack>(box.lumps));
+                            continue;
+                        }
+                        var restored=data.Cargo[i]=data.Cargo[i].Copy();
+                        restored.Hold(new List<ItemStack>(box.lumps));
+                    }
+                }
+                data.Stay.Seam=Kept.Seam;
+                data.Cuts=Kept.Cuts;
+                return;
+            }
+            if(!pocket) RestoreOre(Kept,data,mined);
             waiting=data.Stay.WaitingOre;
+            crew.Get<CrewTerrain>().Mined=mined;
         }
 
-        internal static void RestoreOre(in State kept,JourneyRecord data)
+        // Even with the same award, a checkpoint taken
+        // after a numbered report already accounts for its lumps in cargo, pack
+        // or WaitingOre. A later flight or landing still belongs to the host's snapshot.
+        internal static bool Superseded(in State kept,JourneyRecord data,uint mined) =>
+            data.Stay.Guest==GuestSave.Final || mined>kept.Mined ||
+            mined==kept.Mined && kept.PendingReport!=0 && kept.PendingReport<=data.Stay.PendingReport;
+
+        // There is no longer a contact point for a nearby box. Credit the pack
+        // directly and keep any overflow with the pilot's other displaced ore.
+        internal void CollectBlock(in GroundJudge.Yield block)
         {
-            if(kept.Pack==null || data.Stay.Guest!=GuestSave.Final || !ItemStore.Valid(data.Pack,ItemStore.Pack)) return;
+            var lump=Stuff.Lump(block.best,block.grade);
+            int count=block.ore>1.5f*IslandStream.OreBlock.Lump?2:1;
+            for(int i=0;i<count;i++)
+            {
+                if(game.Pack.Store.Add(lump,Inventory.BeltSize))
+                {
+                    game.Collected(lump.Item,null,false);
+                    game.Goods.Flight.Landed?.Invoke(lump.Item);
+                }
+                else
+                {
+                    int n=waiting?.Length??0;
+                    Array.Resize(ref waiting,n+1);
+                    waiting[n]=lump;
+                    triedStores=null;
+                }
+            }
+        }
+
+        internal static void RestoreOre(in State kept,JourneyRecord data,uint mined=0)
+        {
+            if(kept.Pack==null || !Superseded(kept,data,mined) || !ItemStore.Valid(data.Pack,ItemStore.Pack)) return;
             var pack=new ItemStore(ItemStore.Pack);
             pack.Load(kept.Pack);
             int bags=0;
@@ -344,6 +561,10 @@ namespace Heliopause
                     {
                         game.RestoreGear(saved);
                         Kept=saved;
+                        waiting=saved.Pending;
+                        PendingReport=saved.PendingReport;
+                        game.Goods.RestoreCuts(saved.Seam,saved.Cuts);
+                        crew.Get<CrewTerrain>().Mined=saved.Mined;
                     }
                 }
                 else if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;

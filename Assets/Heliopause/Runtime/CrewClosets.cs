@@ -37,7 +37,7 @@ namespace Heliopause
 
         internal override void Tick(float dt,bool publish)
         {
-            if(!publish || told==game.Closet.Revision) return;
+            if(!publish || game.Hull==ShipType.Swift || told==game.Closet.Revision) return;
             told=game.Closet.Revision;
             var say=Pack(w=> { w.Write((byte)Kind.Hang); for(int i=0;i<Hangers;i++) CrewGear.State.Write(w,game.Closet.Slots[i]); });
             last[crew.LocalPeer]=say;
@@ -59,7 +59,7 @@ namespace Heliopause
             {
                 w.Write((byte)Kind.Ask); w.Write(serial);
                 w.Write(closet.Site!=null?Homes:closet.Ship);
-                w.Write((byte)(closet.Site?.Id??0)); w.Write(closet.Fitting);
+                w.Write((ushort)(closet.Site?.Id??0)); w.Write(closet.Fitting);
                 w.Write((byte)place); w.Write((byte)wanted.Item);
                 CrewGear.State.Write(w,given);
             }));
@@ -89,7 +89,7 @@ namespace Heliopause
                 {
                     byte number=r.ReadByte();
                     int ship=r.ReadInt32();
-                    byte site=r.ReadByte();
+                    ushort site=r.ReadUInt16();
                     ushort fitting=r.ReadUInt16();
                     int place=r.ReadByte();
                     var wanted=(Inventory.Tool)r.ReadByte();
@@ -97,7 +97,7 @@ namespace Heliopause
                     if(place>=Hangers || !given.Valid || !given.Empty && !Outfits.Is(given.Item) || wanted!=Inventory.Tool.None && !Outfits.Is(wanted)) return Verdict.Malformed;
                     ItemStore store=null;
                     if(ship==Homes) { if(crew.IsHost && game?.Home.Ledger.Find(site) is HomeSite home) home.Lockers.TryGetValue(fitting,out store); else if(!crew.IsHost) return Verdict.Ignored; }
-                    else if(game!=null && ship==crew.LocalPeer) store=game.Closet;
+                    else if(game!=null && ship==crew.LocalPeer && game.Hull!=ShipType.Swift) store=game.Closet;
                     else return Verdict.Ignored;
                     bool ok=store!=null && store.Hangers>0 && store.Slots[place].Item==wanted && (ship==Homes || Pilot(source)?.Aboard==ship);
                     var out_=ok?store.Slots[place]:default;

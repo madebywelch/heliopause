@@ -8,6 +8,7 @@ namespace Heliopause
     // ship. The hull shader still puts dirt, rain, frost and damage on it.
     static class SwiftPaint
     {
+        internal const string Titanium="Swift treads  /  Gear  /  Satin titanium";
         const string Hull="Swift hull  /  Gear  /  Enamel";
         // How far the picture reaches aft and in all, and the height of the axis over her floor, as in bake.py.
         const float Aft=5, Length=9.5f, Axis=.75f;
@@ -41,14 +42,13 @@ namespace Heliopause
         // Gives back the finish it made.
         internal static Material Beams(KestrelModel level)
         {
-            const string bare="Swift treads  /  Gear  /  Satin titanium";
             Material blasted=null;
             foreach(var part in level.Parts)
             {
                 // From 13 m the whole ship is one group, and neither arms nor rings must turn bright there.
                 if(!part.Path.StartsWith("Swift/Belly",StringComparison.Ordinal) && !part.Path.StartsWith("Swift/Engines",StringComparison.Ordinal)
                     && part.Path!="Swift/Afar") continue;
-                if(part.Material!=bare) continue;
+                if(part.Material!=Titanium) continue;
                 if(!blasted)
                 {
                     blasted=new Material(part.Paint);

@@ -1,3 +1,4 @@
+import { windowsAndLinux } from "../lib/platforms.mjs";
 import { download } from "./guide";
 
 export default function SiteLinks() {
@@ -21,7 +22,7 @@ export default function SiteLinks() {
           <a href="https://account.playheliopause.com/">Sign in</a>
         )}
         <a className="button" href={download} aria-label="Download for Windows">
-          Download
+          {windowsAndLinux ? "Windows download" : "Download"}
         </a>
       </div>
       <div className="flex">

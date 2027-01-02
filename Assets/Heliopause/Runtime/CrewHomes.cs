@@ -75,14 +75,14 @@ namespace Heliopause
             }
         }
 
-        readonly Dictionary<byte,Told> told=new();
-        readonly Dictionary<byte,HomeLedger.HomeChange> dirty=new();
+        readonly Dictionary<ushort,Told> told=new();
+        readonly Dictionary<ushort,HomeLedger.HomeChange> dirty=new();
         readonly Dictionary<int,int> stock=new();
-        readonly List<byte> gone=new();
+        readonly List<ushort> gone=new();
         // Taken down during this session. Somebody may have had no line then.
-        readonly HashSet<byte> razed=new();
+        readonly HashSet<ushort> razed=new();
 
-        readonly Dictionary<byte,HomeLink> links=new();
+        readonly Dictionary<ushort,HomeLink> links=new();
         const float Every=1, Report=.5f, Range=2000;
         readonly Dictionary<int,(int world,double latitude,double longitude)> decks=new();
         readonly List<CrewPilot> movedDecks=new();
@@ -926,7 +926,7 @@ namespace Heliopause
 
         internal static bool Decode(BinaryReader r,out HomeEdit e)
         {
-            e=new HomeEdit { Action=(HomeAction)r.ReadByte(), Site=r.ReadByte(), Revision=r.ReadInt32(), Amount=r.ReadInt32(),
+            e=new HomeEdit { Action=(HomeAction)r.ReadByte(), Site=r.ReadUInt16(), Revision=r.ReadInt32(), Amount=r.ReadInt32(),
                 Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
                 Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
             var spot=r.ReadBytes(HomeCode.FittingBytes);
@@ -1036,6 +1036,7 @@ namespace Heliopause
                 if(Building!=0 && !crew.Returning && Time.unscaledTime>=retry) SendBuild();
                 return;
             }
+            PublishLockerAnswers();
             TrackDecks();
             for(int i=0;i<sites.Count;i++)
             {
@@ -1093,7 +1094,7 @@ namespace Heliopause
             Broadcast();
             gone.Clear();
             foreach(var id in told.Keys) if(Ledger.Find(id)==null) gone.Add(id);
-            foreach(var id in gone) { told.Remove(id); razed.Add(id); Send(new[]{(byte)Kind.Gone,id}); }
+            foreach(var id in gone) { told.Remove(id); razed.Add(id); Send(Gone(id)); }
             if(game!=null && Time.unscaledTime-kept>Keep)
             {
                 if(kept>0) Journey.KeepHomes(game,true);
@@ -1108,6 +1109,8 @@ namespace Heliopause
                 Send(Holding(pilot.Peer,kg));
             }
         }
+
+        static byte[] Gone(ushort id) => Pack(w=> { w.Write((byte)Kind.Gone); w.Write(id); });
 
         internal static byte[] Robots(HomeSite site,RobotCrew crew) => Pack(w=>
         {
@@ -1143,7 +1146,7 @@ namespace Heliopause
 
         internal static bool Await(HomeLedger ledger,BinaryReader r)
         {
-            var site=ledger.Find(r.ReadByte());
+            var site=ledger.Find(r.ReadUInt16());
             var delay=(HomeRefusal)r.ReadByte();
             var barred=new (ushort key,HomeRefusal why)[r.ReadByte()];
             bool fits=delay<=HomeRefusal.Cells;
@@ -1165,7 +1168,7 @@ namespace Heliopause
 
         internal static bool Hears(HomeLedger ledger,BinaryReader r)
         {
-            var site=ledger.Find(r.ReadByte());
+            var site=ledger.Find(r.ReadUInt16());
             ushort id=0;
             PadWork pad=null;
             if(r.ReadBoolean() && !PadWork.Read(r.ReadBytes(PadWork.Bytes),out id,out pad)) return false;
@@ -1230,7 +1233,7 @@ namespace Heliopause
             }
             Send(WorkshopMessage(Kind.WorkshopHistory,Ledger.Workshop),peer);
             ForgetListener(peer);
-            foreach(var old in razed) if(Ledger.Find(old)==null) Send(new[]{(byte)Kind.Gone,old},peer);
+            foreach(var old in razed) if(Ledger.Find(old)==null) Send(Gone(old),peer);
             foreach(var site in Ledger.Sites)
             {
                 Send(Encode(site,default,null,null,true),peer);
@@ -1244,6 +1247,7 @@ namespace Heliopause
         {
             stock.Remove(peer);
             if(!crew.IsHost) return;
+            if(awaitingDisk.Count>0) awaitingDisk.Remove(crew.LockerPilot(peer));
             Recall(peer);
             packCredit.Remove(peer);
             early.Remove(peer);
@@ -1282,14 +1286,14 @@ namespace Heliopause
             Send(ChargeMessage(Kind.ChargeRobot,site.Id,bay.Id,i,u.Ticket,u.Requested),bay.Source);
         }
 
-        static byte[] ChargeMessage(Kind kind,byte site,ushort bay,int i,int ticket,double amount) => Pack(w=>
+        static byte[] ChargeMessage(Kind kind,ushort site,ushort bay,int i,int ticket,double amount) => Pack(w=>
         {
             w.Write((byte)kind); w.Write(site); w.Write(bay); w.Write((byte)i); w.Write(ticket); w.Write(amount);
         });
 
         bool ChargeRobot(int source,BinaryReader r)
         {
-            byte id=r.ReadByte();
+            ushort id=r.ReadUInt16();
             ushort key=r.ReadUInt16();
             int i=r.ReadByte(), ticket=r.ReadInt32();
             double amount=r.ReadDouble();
@@ -1332,13 +1336,13 @@ namespace Heliopause
             link.At=Time.unscaledTime;
             Send(Moved(site.Id,link.Count,link.Given,link.Taken,game.Power.Room),0);
         }
-        internal static byte[] Moved(byte site,byte count,double given,double taken,double room) =>
+        internal static byte[] Moved(ushort site,byte count,double given,double taken,double room) =>
             Pack(w=> { w.Write((byte)Kind.Moved); w.Write(site); w.Write(count); w.Write(given); w.Write(taken); w.Write(room); });
 
         // Books what the other ship says it gave, as fast as a cable can carry it.
         bool Book(int source,BinaryReader r)
         {
-            var site=Ledger.Find(r.ReadByte());
+            var site=Ledger.Find(r.ReadUInt16());
             byte count=r.ReadByte();
             double given=r.ReadDouble(), taken=r.ReadDouble(), room=r.ReadDouble();
             if(!double.IsFinite(given) || !double.IsFinite(taken) || !(room is >=0 and <=PowerSupply.CapacityKWh)) return false;
@@ -1492,7 +1496,7 @@ namespace Heliopause
 
         bool Glow(BinaryReader r)
         {
-            var site=Ledger.Find(r.ReadByte());
+            var site=Ledger.Find(r.ReadUInt16());
             ushort id=r.ReadUInt16();
             if(!MakerState.Read(r,out var state) || state.Kind is not (MakerState.Furnace or MakerState.HomePrinter)) return false;
             if(site?.Lockers.ContainsKey(id)!=true) return true;
@@ -1501,7 +1505,7 @@ namespace Heliopause
             return true;
         }
 
-        const int Head=3+8, Flows=14;
+        const int Head=4+8, Flows=14;
 
         // Compare against each guest's last delivery. Small changes accumulate until
         // they matter, and a change after a quiet spell goes out on the next publish.
@@ -1580,7 +1584,7 @@ namespace Heliopause
 
         bool Hear(BinaryReader r)
         {
-            var site=Ledger.Find(r.ReadByte());
+            var site=Ledger.Find(r.ReadUInt16());
             byte flags=r.ReadByte();
             double sent=r.ReadDouble();
             Span<float> v=stackalloc float[Flows];
@@ -1635,12 +1639,12 @@ namespace Heliopause
             checkLocker=0;
             if(!state.Stay.PocketPending)
             {
-                // The box came back with the manifest. Its ore waits for the
-                // answer, the pack has no part in it.
+                // The saved pack and box share an award cursor. Restoring a
+                // different pack before replaying the tip loses or repeats ore.
                 for(int i=0;i<game.Manifest.Capacity && tipping==null;i++)
                     if(game.Manifest[i]?.Id==state.Stay.LockerBox) tipping=game.Manifest[i];
                 if(tipping!=null) tipping.TippingPending=true;
-                return false;
+                return true;
             }
             game.Pack.Store.Reserved=pocket=state.Stay.LockerPocket;
             deposit=state.Stay.LockerDeposit;
@@ -1716,7 +1720,7 @@ namespace Heliopause
         // with exactly what was left over, even if the player sets it down.
         // The order is numbered like a move of the pocket, and only one is open.
         Shipment tipping;
-        (byte site,ushort fitting) tipTarget;
+        (ushort site,ushort fitting) tipTarget;
         internal void Tip(HomeSite site,ushort locker,Shipment box)
         {
             if(LockerBusy) return;
@@ -1724,6 +1728,13 @@ namespace Heliopause
             tipTarget=(site.Id,locker);
             box.TippingPending=true;
             NumberLocker();
+            // Save the full box and its award cursor before the host can spend it.
+            if(!crew.KeepTip())
+            {
+                box.TippingPending=false;
+                tipping=null;
+                return;
+            }
             Send(Pack(w=>
             {
                 w.Write((byte)Kind.TipBox); w.Write(lockerOrder);
@@ -1731,10 +1742,21 @@ namespace Heliopause
             }),0);
         }
 
+        internal static HomeRecord.LockerReceipt Deposit(HomeLedger ledger,ItemStore store,Shipment box,
+            string pilot,long number)
+        {
+            int moved=Expedition.Unload(ledger,store,box,out var rest);
+            if(moved>0) box.Hold(rest);
+            var receipt=new HomeRecord.LockerReceipt { Pilot=pilot, Order=number, Accepted=moved>0,
+                Tip=true, Moved=moved, Rest=rest?.ToArray() };
+            ledger.LockerReceipts[pilot]=receipt;
+            return receipt;
+        }
+
         bool ServeTip(int source,BinaryReader r)
         {
             long number=r.ReadInt64();
-            var site=Ledger.Find(r.ReadByte());
+            var site=Ledger.Find(r.ReadUInt16());
             ushort locker=r.ReadUInt16();
             string id=r.ReadString();
             int revision=r.ReadInt32();
@@ -1742,22 +1764,17 @@ namespace Heliopause
             string pilot=crew.LockerPilot(source);
             if(Ledger.LockerReceipts.TryGetValue(pilot,out var last) && last.Order==number) return Grant(source,last);
             var box=Pilot(source)?.Mirror?.CarriedBy(source);
-            int moved=-1;
-            List<ItemStack> rest=null;
+            HomeRecord.LockerReceipt receipt;
             if(box is { Kind:FreightKind.Ore, Filled:>0 } && box.Id==id && box.Revision==revision &&
                 site!=null && site.Fittings.TryGetValue(locker,out var oven) && oven.Kind==HomeKind.Furnace &&
                 site.Lockers.TryGetValue(locker,out var store) && world.Reaches(source,site,oven.Position))
             {
-                moved=Expedition.Unload(Ledger,store,box,out rest);
-                if(moved>0)
-                {
-                    box.Hold(rest);
-                    game?.Home.Touch();
-                }
+                receipt=Deposit(Ledger,store,box,pilot,number);
+                if(receipt.Accepted) game?.Home.Touch();
                 Send(Contents(site,locker,store),source);
             }
-            var receipt=new HomeRecord.LockerReceipt { Pilot=pilot, Order=number, Accepted=moved>0, Tip=true, Moved=moved, Rest=rest?.ToArray() };
-            Ledger.LockerReceipts[pilot]=receipt;
+            else Ledger.LockerReceipts[pilot]=receipt=new HomeRecord.LockerReceipt {
+                Pilot=pilot, Order=number, Tip=true, Moved=-1 };
             return Grant(source,receipt);
         }
 
@@ -1790,14 +1807,51 @@ namespace Heliopause
             var box=tipping;
             tipping=null;
             box.TippingPending=false;
-            if(moved>0) game.FinishTip(box,moved,rest,tipTarget.site,tipTarget.fitting);
+            if(moved>0 && tipTarget.fitting==0) box.Hold(rest);
+            else if(moved>0) game.FinishTip(box,moved,rest,tipTarget.site,tipTarget.fitting);
             else game.CrewNotice(moved==0?"The furnace tray is full.":"Hold the box near the furnace and try again.");
             crew.LockerSettled(lockerOrder);
+        }
+
+        // A successful answer releases the guest's reserved pocket or box.
+        // Until the tray and receipt are committed together, even a repeat
+        // request must leave that reservation open. Batch moves per host tick.
+        readonly Dictionary<string,int> awaitingDisk=new();
+        bool saveLockers;
+        float retrySave;
+
+        void PublishLockerAnswers()
+        {
+            if(awaitingDisk.Count==0) return;
+            if(crew.CommittedHomes?.LockerReceipts is { } saved)
+                foreach(var receipt in saved)
+                    if(receipt.Accepted && receipt.Valid && awaitingDisk.TryGetValue(receipt.Pilot,out int peer) &&
+                        Ledger.LockerReceipts.TryGetValue(receipt.Pilot,out var live) && live.Order==receipt.Order)
+                    {
+                        awaitingDisk.Remove(receipt.Pilot);
+                        SendGrant(peer,receipt);
+                    }
+            if(awaitingDisk.Count==0 || !saveLockers && Time.unscaledTime<retrySave) return;
+            saveLockers=false;
+            retrySave=Time.unscaledTime+Patience;
+            Journey.KeepHomes(game,true);
         }
 
         // One outstanding move per pilot on the ordered Homes channel. A
         // check after a break never tries the move against a newer tray.
         bool Grant(int source,HomeRecord.LockerReceipt receipt)
+        {
+            if(receipt.Accepted && game!=null && crew.SavesHomes)
+            {
+                if(awaitingDisk.TryAdd(receipt.Pilot,source)) saveLockers=true;
+                return true;
+            }
+            awaitingDisk.Remove(receipt.Pilot);
+            SendGrant(source,receipt);
+            return true;
+        }
+
+        void SendGrant(int source,HomeRecord.LockerReceipt receipt)
         {
             Send(Pack(w=>
             {
@@ -1813,7 +1867,6 @@ namespace Heliopause
                 w.Write(receipt.Accepted);
                 if(!receipt.Withdrawal.Empty) CrewGear.State.Write(w,receipt.Withdrawal);
             }),source);
-            return true;
         }
 
         bool Serve(int source,BinaryReader r,bool check)
@@ -1831,7 +1884,7 @@ namespace Heliopause
                 Ledger.LockerReceipts[pilot]=receipt;
                 return Grant(source,receipt);
             }
-            byte id=r.ReadByte();
+            ushort id=r.ReadUInt16();
             ushort locker=r.ReadUInt16();
             int seen=r.ReadInt32(), slot=r.ReadByte(), count=r.ReadByte();
             bool put=r.ReadBoolean();
@@ -1957,7 +2010,7 @@ namespace Heliopause
                     return true;
                 case Kind.Grant: return Granted(r);
                 case Kind.Gone:
-                    byte removed=r.ReadByte();
+                    ushort removed=r.ReadUInt16();
                     if(!End(r)) return false;
                     if(Ledger.Find(removed) is HomeSite old) Ledger.Drop(old);
                     return true;
@@ -1989,7 +2042,7 @@ namespace Heliopause
 
         bool Fill(BinaryReader r)
         {
-            var site=Ledger.Find(r.ReadByte());
+            var site=Ledger.Find(r.ReadUInt16());
             ushort locker=r.ReadUInt16();
             int revision=r.ReadInt32();
             var fresh=new ItemStack[ItemStore.Locker];
@@ -2026,7 +2079,7 @@ namespace Heliopause
 
         bool Follow(BinaryReader r)
         {
-            byte id=r.ReadByte();
+            ushort id=r.ReadUInt16();
             bool whole=r.ReadBoolean();
             int revision=r.ReadInt32(), kg=r.ReadInt32(), owner=r.ReadInt32();
             var anchor=Anchor(r);
@@ -2034,7 +2087,7 @@ namespace Heliopause
             var cable=new HomeCable { Carrier=r.ReadInt32(), Ship=r.ReadInt32(), Lever=(HomeLever)r.ReadByte(), Count=r.ReadByte(), Lies=r.ReadBoolean(),
                 Spot=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) };
             var change=new HomeLedger.HomeChange { Action=(HomeAction)r.ReadByte(), Key=r.ReadUInt16(), Fitting=r.ReadUInt16(), Kind=(HomeKind)r.ReadByte(), State=r.ReadByte() };
-            if(id==0 || kg<0 || !anchor.Valid || name.Length>HomeSite.NameLimit || cable.Lever>HomeLever.ToShip || cable.Carrier<-1 || cable.Ship<-1 || !(cable.Spot.sqrMagnitude<1e6f)) return false;
+            if(id is 0 or >HomeLedger.Homes || kg<0 || !anchor.Valid || name.Length>HomeSite.NameLimit || cable.Lever>HomeLever.ToShip || cable.Carrier<-1 || cable.Ship<-1 || !(cable.Spot.sqrMagnitude<1e6f)) return false;
             var current=Ledger.Find(id);
             bool fresh=current==null;
             if(fresh && !whole) return false;

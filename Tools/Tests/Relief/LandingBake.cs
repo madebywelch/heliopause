@@ -69,7 +69,10 @@ namespace Heliopause
             var sites = new LandingSite[FirstBerths];
             sites[0] = host;
             (range, cell, survey) = (NearRange, 0, seed);
-            return SurveyGroup(sites, 1) == sites.Length && DryBerth(sites[1]);
+            if (SurveyGroup(sites, 1) != sites.Length) return false;
+            for (int i=1;i<sites.Length;i++)
+                if (!DryBerth(sites[i])) return false;
+            return true;
         }
 
         // Check the actual list, without SurveyHome silently choosing the
@@ -77,24 +80,23 @@ namespace Heliopause
         internal static void CheckListedStarts()
         {
             var room = new FirstRoom();
-            int failures = 0;
+            // The quick runner stops on the first error log. Finish the
+            // whole list before emitting a single report.
+            var failures = new List<string>();
             for (int i=0;i<places.Length;i++)
             {
                 var (x,z) = places[i];
+                void Require(bool ok,string what)
+                {
+                    if (!ok) failures.Add($"Landing {i+1} at {x},{z} fails {what}");
+                }
                 Reserve(null);
                 if (!Fits(x,z,out var site))
                 {
-                    Debug.LogError($"Landing {i+1} at {x},{z} fails Swift touchdown");
-                    failures++;
+                    Require(false,"Swift touchdown");
                     continue;
                 }
                 Current = site;
-                void Require(bool ok,string what)
-                {
-                    if (ok) return;
-                    Debug.LogError($"Landing {i+1} at {x},{z} fails {what}");
-                    failures++;
-                }
                 Require(DryBerth(site),"dry ship and port");
                 Require(FitsCrew(site,(uint)i+1),"crew berths");
                 var ore = Strata.AroundLanding(x,z);
@@ -102,7 +104,13 @@ namespace Heliopause
                 if (ore.Iron<=150) Require(room.PoweredStart(site),"iron and powered shelter");
                 Require(LandingReach.Serves(site,out string fault),fault);
             }
-            if (failures>0 || places.Length==0) throw new InvalidOperationException($"{failures} faults in {places.Length} Swift landings");
+            if (failures.Count>0 || places.Length==0)
+            {
+                string report = $"{failures.Count} faults in {places.Length} Swift landings on terrain {ReliefMap.Revision}\n" +
+                    string.Join("\n",failures);
+                Debug.LogError(report);
+                throw new InvalidOperationException(report);
+            }
             Debug.Log($"PASS {places.Length} Swift landings, shelter, crew, ore and oil");
         }
 

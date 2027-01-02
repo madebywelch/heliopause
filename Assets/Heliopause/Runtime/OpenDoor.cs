@@ -322,7 +322,7 @@ namespace Heliopause
         internal void Face(float heading) => yaw=Mathf.DeltaAngle(0,heading);
 
         // The picture is black while it happens, and a line says what did.
-        internal void Rescue(string why=null,bool aboard=false)
+        internal void Rescue(string why=null,bool aboard=false,bool cold=false)
         {
             bool visiting=Crew?.Visiting==true;
             Recovery=1.5f;
@@ -331,7 +331,37 @@ namespace Heliopause
             // may be standing where the visitor would normally wake up.
             var captain=visiting ? Crew.Pilot(Crew.Me.Aboard) : null;
             EnterAisle(captain?.Frame.Feet??default,visiting);
-            Notify((why==null ? "" : why+" ")+(aboard ? "Back aboard." : "Ship picked you up."),6);
+            string result=aboard ? "Back aboard." : "Ship picked you up.";
+            string help=cold && !visiting && Hull==ShipType.Swift && !Choking ? ColdRecovery() : null;
+            string line=(why==null ? "" : why+" ")+(help??result);
+            // What helps goes before the cause when a notice cannot hold both.
+            Notify(help!=null && !Instruments.ValidNotice(line) ? help : line,6);
+        }
+
+        // EnterAisle has moved us, but Elements.Felt still describes where we fell.
+        // Every line has to fit a notice, or its end is cut off.
+        string ColdRecovery()
+        {
+            var room=AirRoom;
+            float air=Atmosphere.Celsius(room);
+            if(Outfits.Beyond(Outfit,air)>=0 || Outfits.Suited(Outfit) && !Elements.Loses(Outfit,air)) return null;
+            bool open=Atmosphere.Exposed(room);
+            if(!open && systems.IsOn("Heater") && !Atmosphere.Leaking(room)) return null;
+
+            // The rail and the manual cabin door still work with an empty battery.
+            foreach(var stack in Closet.Slots)
+            {
+                var suit=Outfits.Worn(stack.Item);
+                if(Outfits.Suited(suit) && !Elements.Loses(suit,air))
+                    return $"Put on {Outfits.Of(suit).Name} by bunk";
+            }
+
+            bool reactor=!Power.Live && Power.Reactor?.Enabled==false;
+            bool heaterOff=(systems.SwitchState & (1u<<CabinSystems.SwitchIndex("Heater")))==0;
+            string opening=SideHatchOpen ? "door" : "window";
+            if(!reactor && !heaterOff) return open ? $"Shut {opening}" : null;
+            string switches=!reactor ? "Heating" : heaterOff ? "Reactor + Heating" : "Reactor";
+            return open ? $"Shut {opening}, switch on {switches}" : $"Switch on {switches}, helm left";
         }
 
         // Only the call needs a hold. The pickup and fade finish on their own.

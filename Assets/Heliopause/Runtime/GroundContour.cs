@@ -30,7 +30,7 @@ namespace Heliopause
     struct GroundContour : IJob
     {
         [ReadOnly] public GroundField field;
-        [ReadOnly] public NativeArray<byte> open;   // 4 x 4 squares, from one square outside the chunk
+        public int open;   // 4 x 4 squares, from one square outside the chunk
         public double x, z;
         public float y, cell;
         public int cells;
@@ -57,10 +57,12 @@ namespace Heliopause
         float Y(int j) => y+j*cell;
         int At(int3 p) => ((p.y+Apron)*side+p.z+Apron)*side+p.x+Apron;
 
+        internal bool IsOpen(int i,int k) => (open & (1<<(k*4+i)))!=0;
+
         bool Opened(double east,double north)
         {
             int i=(int)Math.Floor((east-x)/GroundField.Spacing)+1, k=(int)Math.Floor((north-z)/GroundField.Spacing)+1;
-            return (uint)i<4 && (uint)k<4 && open[k*4+i]!=0;
+            return (uint)i<4 && (uint)k<4 && IsOpen(i,k);
         }
 
         public void Execute()
