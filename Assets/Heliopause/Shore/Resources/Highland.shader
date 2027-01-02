@@ -235,6 +235,8 @@ Shader "Heliopause/Highland"
                 // Highland.hlsl lays the bare ribs and wet floors on them.
                 float hill = smoothstep(350,650,dist)*(1-smoothstep(10,30,footprint))
                     *smoothstep(15,50,u.rise)*(1-smoothstep(.965,.992,up.y))*(1-smoothstep(.20,.42,rock.g));
+                // Preview cliffs already carry their own exposed mineral and wet joints.
+                if (_SunFloor>.5) { face = 0; hill = 0; }
                 // Use the four metre survey before ReadUpland starts to
                 // blend in the coarser map, and before the shore meets the mesh.
                 float near = smoothstep(328,640,UplandEdge(arc,0))*(1-smoothstep(2,5,footprint));

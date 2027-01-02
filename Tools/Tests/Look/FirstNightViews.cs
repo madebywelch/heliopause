@@ -6,6 +6,26 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("vesper-stars")]
+        static IEnumerator VesperStars(Vector3 spot,Vector3 light)
+        {
+            game.enabled=true;
+            yield return Home();
+            Helmet(false);
+            game.GetComponent<Instruments>().enabled=false;
+            game.Pack.Reset();
+            var land=LandingSite.Current;
+            double epoch=GridHour(-.6f,false);
+            BinarySystem.Reset(epoch);
+            game.weather.Airflow.Seek((float)epoch,land.Deck,OceanWorld.Point(land.Latitude,land.Longitude));
+            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+            if(!game.weather.DebugPanel.Set(game,WeatherPreset.Clear))
+                throw new InvalidOperationException("Cannot set clear night");
+            Stand(Ground(new Vector3(6,0,-5))+Vector3.up*.05f,-76,-23);
+            yield return Frames(180);
+            Save("vesper-stars");
+        }
+
         [LookView("first-night")]
         static IEnumerator FirstNight(Vector3 spot,Vector3 light)
         {

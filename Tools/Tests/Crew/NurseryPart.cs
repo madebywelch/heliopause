@@ -9,6 +9,8 @@ namespace Heliopause
 {
     public sealed partial class TwoPilots
     {
+        static readonly ushort NurseryFloor=HomeShape.Key(HomeShape.First,HomeShape.First+1,HomeShape.Ground,HomeShape.Floor);
+
         // Start with one ripe portion in a two-bed room. The guest still
         // needs to stand inside it and collect through the numbered order.
         void BreadRoom()
@@ -25,14 +27,17 @@ namespace Heliopause
                 var no=Land.Commit(edit,yard,out site);
                 Verify(no==HomeRefusal.None,$"nursery {kind} {no}");
             }
-            ushort a=HomeShape.Origin,b=HomeShape.Key(HomeShape.First+1,HomeShape.First,HomeShape.Ground,HomeShape.Floor);
-            Put(a,HomeKind.Deck);
-            Put(b,HomeKind.Deck);
-            foreach(var cell in new[]{a,b})
+            // The two beds leave only 12 cm between them. Give both pilots
+            // a clear deck beside the first bed, inside the same room.
+            var cells=new[] { HomeShape.Origin,
+                HomeShape.Key(HomeShape.First+1,HomeShape.First,HomeShape.Ground,HomeShape.Floor),
+                NurseryFloor };
+            foreach(var cell in cells) Put(cell,HomeKind.Deck);
+            foreach(var cell in cells)
                 for(int side=0;side<4;side++)
-                    if(!HomeShape.Next(cell,side,out var next) || next!=a && next!=b)
+                    if(!HomeShape.Next(cell,side,out var next) || !cells.Contains(next))
                         Put(HomeShape.Edge(cell,side,HomeShape.Ground),HomeKind.Wall);
-            foreach(var cell in new[]{a,b}) Put((ushort)(cell+(1<<10)),HomeKind.Roof);
+            foreach(var cell in cells) Put((ushort)(cell+(1<<10)),HomeKind.Roof);
             Put(0,HomeKind.SandBed);
             Put(0,HomeKind.SandBed,60);
             var beds=site.Fittings.Keys.OrderBy(id=>id).ToArray();
@@ -73,7 +78,9 @@ namespace Heliopause
             Verify(Portions()==0,"empty hands before collection");
             if(game.Seat!=Expedition.Station.Walking) yield return Tap(Key.E);
             yield return Wait("on foot",()=>game.Seat==Expedition.Station.Walking && !game.ChangingSeat);
-            StandBy(site.Anchor,new Vector3(1.5f,.2f,IsHost?-.6f:.6f));
+            yield return Wait("nursery floor solid",()=>
+                game.Home.Of(site) is { Awake:true } view && view.Standing.Any(block=>block.Key==NurseryFloor));
+            StandBy(site.Anchor,HomeShape.Centre(NurseryFloor)+new Vector3(IsHost?-.6f:.6f,.2f,-.6f));
             if(IsHost) yield return Wait("both within reach of sand bed",()=>
                 game.Home.AtBed(guest,site,site.Fittings[cargo.fitting]) && game.Home.AtBed(host,site,site.Fittings[cargo.fitting]));
             yield return Sync("at-bed");

@@ -22,7 +22,7 @@ namespace Heliopause
             Quest.SuitWorkshop=>true,
             Quest.Vacuum=>true,
             Quest.Orbit=>true,
-            Quest.Nose=>false,
+            Quest.Nose=>true,
             Quest.Horizon=>true,
             Quest.Breath=>true,
             _=>(uint)quest<=(uint)Quest.Copper
@@ -108,6 +108,7 @@ namespace Heliopause
             wasLanded=false;
             lumenWalk=saved?.LumenWalk==true;
             lumenSearch=default;
+            sawSwift=saved?.SawSwift==true;
             QuestPin=saved!=null && QuestBits.Available((Quest)saved.PinnedQuest)?(Quest)saved.PinnedQuest:Quest.Iron;
             QuestResultUntil=0;
             QuestsHidden=saved?.QuestsHidden==true;
@@ -144,7 +145,7 @@ namespace Heliopause
             AdvanceQuestPin();
         }
 
-        void AdvanceQuestPin()
+        internal void AdvanceQuestPin()
         {
             if(QuestsHidden || QuestBits.Optional(QuestPin) || !QuestDone(QuestPin)) return;
             for(int i=Array.IndexOf(QuestBits.Order,QuestPin)+1;i<QuestBits.Order.Length;i++)
@@ -163,6 +164,7 @@ namespace Heliopause
         {
             state.HasQuestHistory=true;
             state.SplitQuests=true;
+            state.SawSwift=sawSwift;
             state.PinnedQuest=(int)QuestPin;
             state.QuestsHidden=QuestsHidden;
             state.PersonalQuests=personalQuests;
@@ -198,6 +200,13 @@ namespace Heliopause
         {
             TrackHomeLanding();
             CheckSuitHaul();
+            if(!QuestDone(Quest.Nose) && !Lost && Hull==ShipType.Swift && Crew?.Visiting!=true)
+            {
+                if(!sawSwift && LookingAtSwift && !ChangingSeat && !Halted && !Reading && !Map.Open && !QuestsOpen && !Pack.Open)
+                    sawSwift=true;
+                if(sawSwift && !Walk.Floating && !Outside && !DoorOpen && Outfits.Suited(Outfit) && !OnSuit && (RefillingSuit || Air>=99))
+                    personalQuests|=1<<(int)Quest.Nose;
+            }
             if(!QuestDone(Quest.Ridge) && AtRidge() && LookingBack())
                 personalQuests|=1<<(int)Quest.Ridge;
             TrackLumen();

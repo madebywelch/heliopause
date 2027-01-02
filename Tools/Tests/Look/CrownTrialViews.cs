@@ -204,55 +204,56 @@ namespace Heliopause
             eyes.fieldOfView=38;
             void Pose(float d) => eyes.transform.SetPositionAndRotation(Eye(d),Quaternion.LookRotation(target-Eye(d),up));
             bool measure=Environment.GetEnvironmentVariable("HELIOPAUSE_SHARED")=="0";
-            foreach(string level in new[]{"Low","High"})
+            // render.sh starts a fresh editor per preset so High never inherits
+            // the paused Low camera's render history.
+            string level=Environment.GetEnvironmentVariable("HELIOPAUSE_CROWN_LEVEL");
+            if(level!="High" && level!="Low") throw new InvalidOperationException("Choose High or Low for crown-trial");
+            var settings=FlightSettings.Parse(game.Settings.Write());
+            settings.Choose(level);
+            settings.size=level=="Low"?.7f:1;
+            settings.Revision++;
+            game.Settings=settings;
+            PictureOptions.Forced=true;
+            yield return Frames(4);
+            PictureOptions.Forced=false;
+            var pipeline=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            pipeline.renderScale=settings.size;
+            mat.SetFloat("_FernEnd",120*FloraField.Distance);
+            QualitySettings.vSyncCount=0;
+            Application.targetFrameRate=-1;
+            Debug.Log($"LOOK crown {level} shadows {pipeline.shadowDistance} pixels {eyes.pixelWidth}x{eyes.pixelHeight} scale {pipeline.renderScale}");
+            foreach(int d in new[]{300,1000,3000})
             {
-                var settings=FlightSettings.Parse(game.Settings.Write());
-                settings.Choose(level);
-                settings.size=level=="Low"?.7f:1;
-                settings.Revision++;
-                game.Settings=settings;
-                PictureOptions.Forced=true;
-                yield return Frames(4);
-                PictureOptions.Forced=false;
-                var pipeline=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
-                pipeline.renderScale=settings.size;
-                mat.SetFloat("_FernEnd",120*FloraField.Distance);
-                QualitySettings.vSyncCount=0;
-                Application.targetFrameRate=-1;
-                Debug.Log($"LOOK crown {level} shadows {pipeline.shadowDistance} pixels {eyes.pixelWidth}x{eyes.pixelHeight} scale {pipeline.renderScale}");
-                foreach(int d in new[]{300,1000,3000})
+                Pose(d);
+                Switch(true);
+                for(int i=0;i<150;i++) { game.weather.Simulate(game,1e-6f); yield return Frames(1); }
+                mat.SetVector("_GroundTint",Shader.GetGlobalVector("_GroundLight"));
+                while(ShaderUtil.anythingCompiling) yield return Frames(1);
+                int pass=0;
+                foreach(bool on in measure?new[]{false,true,true,false}:new[]{false,true})
                 {
-                    Pose(d);
-                    Switch(true);
-                    for(int i=0;i<150;i++) { game.weather.Simulate(game,1e-6f); yield return Frames(1); }
-                    mat.SetVector("_GroundTint",Shader.GetGlobalVector("_GroundLight"));
-                    while(ShaderUtil.anythingCompiling) yield return Frames(1);
-                    int pass=0;
-                    foreach(bool on in measure?new[]{false,true,true,false}:new[]{false,true})
+                    Switch(on);
+                    yield return Frames(24);
+                    if(!measure) Save($"crown-{level}-{d}-{(on?"trial":"today")}");
+                    else
                     {
-                        Switch(on);
-                        yield return Frames(24);
-                        if(!measure) Save($"crown-{level}-{d}-{(on?"trial":"today")}");
-                        else
+                        var samples=new List<double>();
+                        var latest=new FrameTiming[1];
+                        for(int i=0;i<120;i++)
                         {
-                            var samples=new List<double>();
-                            var latest=new FrameTiming[1];
-                            for(int i=0;i<120;i++)
-                            {
-                                game.weather.Simulate(game,1e-6f);
-                                FrameTimingManager.CaptureFrameTimings();
-                                yield return Frames(1);
-                                if(i>=16 && FrameTimingManager.GetLatestTimings(1,latest)>0 && latest[0].gpuFrameTime>0)
-                                    samples.Add(latest[0].gpuFrameTime);
-                            }
-                            samples.Sort();
-                            if(samples.Count==0) throw new InvalidOperationException("No GPU timing samples");
-                            Debug.Log($"LOOK crown GPU {level} {d} pass {pass++} trial {on} n {samples.Count} median {samples[samples.Count/2]:F3} mean {samples.Average():F3} p99 {samples[(int)(samples.Count*.99)]:F3} ms");
+                            game.weather.Simulate(game,1e-6f);
+                            FrameTimingManager.CaptureFrameTimings();
+                            yield return Frames(1);
+                            if(i>=16 && FrameTimingManager.GetLatestTimings(1,latest)>0 && latest[0].gpuFrameTime>0)
+                                samples.Add(latest[0].gpuFrameTime);
                         }
+                        samples.Sort();
+                        if(samples.Count==0) throw new InvalidOperationException("No GPU timing samples");
+                        Debug.Log($"LOOK crown GPU {level} {d} pass {pass++} trial {on} n {samples.Count} median {samples[samples.Count/2]:F3} mean {samples.Average():F3} p99 {samples[(int)(samples.Count*.99)]:F3} ms");
                     }
                 }
             }
-            if(!measure)
+            if(!measure && level=="High")
             {
                 Switch(true);
                 Pose(440);

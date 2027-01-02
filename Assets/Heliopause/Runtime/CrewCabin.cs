@@ -34,6 +34,17 @@ namespace Heliopause
         Vector3 lastFeet, walkingVelocity;
         double lastWalkTime=-1;
 
+        double waveUntil;
+        internal string WaveHello()
+        {
+            if(Seat!=Station.Walking || chairView!=null || Feet.Climbing || Walk.Floating || Fall.Loose)
+                return "Stand up on solid ground or deck to wave.";
+            if(Tools.Visible || Feet.OnBack || !Pack.CanDraw(this) || Walk.Line.On!=Lifeline.Rail.None)
+                return "Free your hands to wave.";
+            if(Time.timeAsDouble>=waveUntil) waveUntil=Time.timeAsDouble+CrewSuit.WaveSeconds;
+            return "";
+        }
+
         internal CrewFrame CaptureShip()
         {
             var feet=transform.position;
@@ -80,6 +91,7 @@ namespace Heliopause
                 Hands=Feet.HandsForCrew(Tools?.ClawTuck??0),
                 Floating=Walk.Floating || Fall.Loose, Hauling=Walk.Hauling, Gripping=Walk.Gripping, Rail=(int)Walk.Line.On, Line=Walk.Line.On==Lifeline.Rail.None?0:Mathf.Min(64,Walk.Line.Out)
             };
+            frame.Hands.Wave=now<waveUntil && !frame.Seated && !frame.Floating && frame.Hands.Clasp==0 && frame.Hands.Tuck==0;
             CrewMotion.Normalize(ref frame);
             Route.CapturePassage(ref frame);
             return frame;

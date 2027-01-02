@@ -26,6 +26,7 @@ namespace Heliopause
             x=Math.Round(x);
             z=Math.Round(z);
             silver.Clear();
+            plates.Clear();
             silverEast=x;
             silverNorth=z;
             silverFrame=Time.frameCount;
@@ -40,6 +41,7 @@ namespace Heliopause
                 double e=ex*.01,n=nz*.01;
                 if(!TryFloor(e,n,out float baseY)) continue;
                 float water=Waterline(e,n)-OpenOcean.Draft;
+                if(RiverTree(World)) Raft(e,n,rock.z,baseY,water,SiteSeed(0,ex,nz)|1);
                 if(water-baseY is <.12f or >1.5f || water-baseY>rock.z || Coast(e,n).y>.20f) continue;
                 // Same shore normal as SeaState.Breaker, pointing out to sea.
                 float right=Coast(e+4,n).x,left=Coast(e-4,n).x,top=Coast(e,n+4).x,bottom=Coast(e,n-4).x;
@@ -78,6 +80,7 @@ namespace Heliopause
             double x=east+camera.x,z=north+camera.z;
             if(double.IsNaN(silverEast) || Math.Abs(x-silverEast)>14 || Math.Abs(z-silverNorth)>14 ||
                 Time.frameCount-silverFrame>=30) SurveySilver(x,z);
+            DrawPlates(camera,inv);
             foreach(var plant in silver)
             {
                 var p=new Vector3((float)(plant.x-east),plant.bed-height,(float)(plant.z-north));

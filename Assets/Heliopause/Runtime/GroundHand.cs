@@ -139,9 +139,9 @@ namespace Heliopause
 
         bool ironFace;
 
-        const float CoolTime=2;
+        internal const float CoolTime=2, BasicLimit=8.5f;
         float cutSeconds, cooling;
-        float CutLimit => game.Pack.HeldFit==ClawFit.Upgraded?12.75f:8.5f;
+        float CutLimit => game.Pack.HeldFit==ClawFit.Upgraded?12.75f:BasicLimit;
         internal float HeatGlow => cooling>0 ? Mathf.SmoothStep(0,1,cooling/CoolTime) :
             Mathf.SmoothStep(0,1,1-(CutLimit-cutSeconds)/1.5f);
 

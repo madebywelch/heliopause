@@ -1279,6 +1279,15 @@ namespace Heliopause
                 if(first) { bounds=new Bounds(at,Vector3.zero); first=false; }
                 bounds.Encapsulate(at);
                 float yaw=HomeShape.Yaw(part);
+                // Read the actual door on rebuild, including shelters from older journeys.
+                if(HomeParts.BootPath && part.Kind==HomeKind.FieldFloor)
+                    for(int side=0;side<4;side++)
+                        if(site.Parts.TryGetValue(HomeShape.Edge(part.Key,side,HomeShape.Storey(part.Key)),out var doorPanel)
+                            && doorPanel.Kind==HomeKind.FieldDoor)
+                        {
+                            yaw=HomeShape.Yaw(doorPanel);
+                            break;
+                        }
                 var turn=Quaternion.Euler(0,yaw,0);
                 bool fabric=HomeShape.Fabric(part.Kind);
                 if(HomeShape.Slot(part.Key)==HomeShape.Floor)

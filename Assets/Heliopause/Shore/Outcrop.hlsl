@@ -7,6 +7,7 @@ struct OreSkin
 {
     float3 albedo, bump, metal, facet;
     float gloss, shine, skySpread, fire, resolved;   // Whether a pixel can hold a single face
+    float folded;
 };
 
 float3 Hash3(float3 c)
@@ -44,6 +45,7 @@ float4 Grain(float3 p, float vary, out float edge)
 OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float grade, float weathered, float texel, float footprint)
 {
     OreSkin s;
+    s.folded = 0;
     s.skySpread = 0;
     float4 mid = Masses(p.yzx+.12*(broad.a-.5),1.25,footprint), fine = .5;
     [branch] if (footprint<.03) fine = Mineral(p.yxz+.02*mid.r,.25,footprint);
@@ -54,7 +56,8 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     // Beds come in packets, as the seasons and the centuries laid them down. A rock
     // without beds only has streaks, which straight packets would turn into furrows.
     float phase = warp*o.build.z, fineness = footprint*o.build.z;
-    float thin = smoothstep(.34,.62,abs(frac(phase)*2-1)), packet = smoothstep(.28,.66,abs(frac(phase*.137+lerp(1.7,.4,o.dark.a)*broad.a)*2-1));
+    float packetPhase = phase*.137+lerp(1.7,.4,o.dark.a)*broad.a;
+    float thin = smoothstep(.34,.62,abs(frac(phase)*2-1)), packet = smoothstep(.28,.66,abs(frac(packetPhase)*2-1));
     float hair = smoothstep(.30,.75,abs(frac(phase*3.7)*2-1));
     float band = lerp(.5,.52*thin+.18*lerp(.5,hair,1-saturate(fineness*12)),1-saturate(fineness*4.5))+.42*(packet-.5)*(1-saturate(fineness*1.5));
     band = lerp(band,smoothstep(.36,.58,band),o.dark.a);
@@ -139,17 +142,26 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     rock = lerp(rock,oxide,saturate(rust));
     float patchy = .45*broad.r+.35*mid.a+.20*mid.r-.12*fray;
     float azure = broad.a;
-    // The masses of a hillside would paint a loose stone in one colour. Its
-    // crust sits in patches as wide as a few fingers, on brown rock.
-    [branch] if (o.rubble)
-    {
-        float4 chip = Masses(p.zxy,.55,footprint);
-        patchy = .15*broad.r+.55*chip.r+.30*chip.a-.16*fray;
-        azure = .3*broad.a+.7*chip.g;
-    }
     float bloom = o.bloom.a*weathered*(1-lathed)*(.22+1.5*grade)*saturate(smoothstep(.50,.58,patchy)*1.1+.7*crack*smoothstep(.45,.60,mid.r)
         +.5*hairline*smoothstep(.49,.56,patchy));
     bloom = lerp(bloom,.45*o.bloom.a*weathered*(1-lathed)*(.22+1.5*grade),blur);
+    // Loose copper carries two sets of joints through the stone. Bend each
+    // separately and let the fine grain break up the edges of the crust.
+    [branch] if (o.rubble)
+    {
+        float4 chip = Masses(p.zxy,.55,footprint);
+        float3 along, dip;
+        LodeAxes(axis,along,dip);
+        float2 joints = float2(dot(p,along),dot(p,dip+.32*along));
+        joints += .065*(chip.ra-.5)+.012*(fine.rg-.5);
+        float2 spacing = float2(.17,.23);
+        float2 gaps = abs(frac(joints/spacing)-.5)*spacing;
+        float edge = min(gaps.x-.011,gaps.y-.008)+.004*fray;
+        float soft = .002+footprint*.65;
+        float seams = 1-smoothstep(-soft,soft,edge);
+        bloom = weathered*(.52+.24*grade)*lerp(seams,.19,smoothstep(.009,.035,footprint));
+        azure = .55*chip.g+.45*mid.a+.08;
+    }
     // On a standing body water left the crust in the joints. It thins out over
     // the broken faces, and only few patches lie out there by themselves.
     [branch] if (o.body)
@@ -179,16 +191,27 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
         // sheen before the sheets fall below a pixel.
         float visible = 1-smoothstep(.009,.033,footprint);
         float flake = lerp(.42,sheet,visible);
-        s.facet = normalize(n+.68*visible*(plate-.5));
+        // On a fresh cut several sheets turn together. Follow the same
+        // warped packets as the dark beds, leaving fine chips on each crest.
+        float fresh = 1-smoothstep(.2,.75,weathered);
+        float fold = fresh*(1-smoothstep(.035,.12,footprint));
+        float crest = smoothstep(.38,.90,abs(frac(packetPhase)*2-1));
+        s.folded = fold*crest;
+        float pitch = sin(6.2832*packetPhase);
+        float3 tilt = axis-dot(axis,n)*n;
+        s.facet = normalize(n+lerp(.68,.16,fold)*visible*(plate-.5)+.22*fold*pitch*tilt);
         s.metal = o.metal.rgb;
         s.shine = o.build.x*(.16+.84*flake)*(1-.6*rust);
+        s.shine *= lerp(1,.18+1.65*crest,fold);
+        // Even between bright chips the whole crest reflects the sky.
+        s.shine = max(s.shine,o.build.x*s.folded);
         // Unresolved flakes catch light from across the cloud deck, even
         // when the average face mirrors the ground. Keep the wider beds.
         float beds = lerp(packet,.5,smoothstep(.12,.5,fineness*.137));
         s.skySpread = (1-visible)*(.18+.54*beds)*saturate(.55+.65*n.y);
-        s.resolved = .28*visible;
+        s.resolved = lerp(.28,.07,fold)*visible;
         s.fire = 0;
-        s.gloss = gloss+.18*flake;
+        s.gloss = gloss+.18*lerp(flake,crest,fold);
         s.albedo = rock*relief*(.68+1.35*flake*flake);
         return s;
     }
@@ -232,7 +255,9 @@ float3 OreGlint(OreSkin s, Light lamp, float3 n, float3 facet, float3 view)
     float3 h = SafeNormalize(view+lamp.direction);
     float nl = saturate(dot(n,lamp.direction));
     float3 tint = lerp(s.metal,.55+.55*cos(6.2832*(3.1*dot(facet,view)+dot(facet,float3(1.7,.6,2.3))+float3(0,.33,.67))),s.fire);
-    float spark = 20*s.resolved*(1-.9*s.fire)*pow(saturate(dot(facet,h)),190), sheen = .40*pow(saturate(dot(facet,h)),18)+1.3*s.fire;
+    float spark = 20*s.resolved*(1-.9*s.fire)*pow(saturate(dot(facet,h)),190);
+    // The curved sheets catch the beam across a wider range of angles.
+    float sheen = lerp(.40,1.2,s.folded)*pow(saturate(dot(facet,h)),lerp(18,4,s.folded))+1.3*s.fire;
     return lamp.color*(lamp.distanceAttenuation*lamp.shadowAttenuation*nl*s.shine)*tint*(spark+sheen);
 }
 

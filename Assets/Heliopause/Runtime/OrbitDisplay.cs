@@ -403,7 +403,7 @@ namespace Heliopause
             if(ShowTerrainSwitch)
             {
                 TerrainSwitch(p);
-                p.Text(-232,-135,advice.text,18,advice.tint,false,242);
+                if(standing!=0) p.Text(-232,-135,advice.text,18,advice.tint,false,242);
             }
             else p.Text(0,-135,advice.text,18,advice.tint,true,466);
         }

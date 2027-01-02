@@ -74,12 +74,22 @@ mv "$settings.tmp" "$settings"
 # A misspelt view would draw nothing and still pass. Say so before Unity starts.
 python3 -B "$tools/names.py" "$source_root" "$cache" "${HELIOPAUSE_LOOK_VIEWS:-}" | tee "$out/failure.txt"
 rm "$out/failure.txt"
-log="$out/unity.log"
-echo "Unity $version look views, log at $log"
-status=0
-python3 -B "$tools/../guarded_unity.py" "$editor" -batchmode -projectPath "$cache" -logFile "$log" -executeMethod Heliopause.LookViews.Start || status=$?
-grep -E '^(LOOK |.*error CS[0-9]+:|Shader error)' "$log" || true
-if (( status != 0 )) || ! grep -q '^LOOK PASS$' "$log" || [[ -s "$out/failure.txt" ]]; then
-    echo "Look views failed (Unity exit $status). See $log" >&2
-    exit 1
+run_look_editor() {
+    local log=$1 status=0
+    echo "Unity $version look views, log at $log"
+    python3 -B "$tools/../guarded_unity.py" "$editor" -batchmode -projectPath "$cache" -logFile "$log" -executeMethod Heliopause.LookViews.Start || status=$?
+    grep -E '^(LOOK |.*error CS[0-9]+:|Shader error)' "$log" || true
+    if (( status != 0 )) || ! grep -q '^LOOK PASS$' "$log" || [[ -s "$out/failure.txt" ]]; then
+        echo "Look views failed (Unity exit $status). See $log" >&2
+        exit 1
+    fi
+}
+
+# The paused crown camera lost its sky and distant sea after Low -> High.
+# Keep the same project and slope, but start each preset with fresh render state.
+if [[ ${HELIOPAUSE_LOOK_VIEWS:-} == crown-trial ]]; then
+    HELIOPAUSE_CROWN_LEVEL=High run_look_editor "$out/unity.log"
+    HELIOPAUSE_CROWN_LEVEL=Low run_look_editor "$out/unity-low.log"
+else
+    run_look_editor "$out/unity.log"
 fi

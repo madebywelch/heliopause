@@ -25,7 +25,7 @@ namespace Heliopause
                 return size;
             }
 
-            const float x=653, y=558, wide=544, high=86;
+            const float x=653, y=457, wide=544, high=86;
             Text(x,14,kit.BesideName,25,Ivory,300);
             var store=kit.Beside;
             int used=store.Used, slots=store.Slots.Length;
@@ -33,8 +33,13 @@ namespace Heliopause
                 ovenSpace=(used,slots,$"{used} / {slots}");
             Text(x+Measured(kit.BesideName,25)+18,19,ovenSpace.text,15,SteelText,100);
             Fill(x,68,wide,1,Lip);
-            Text(x,79,"Ore in",19,Ivory,100);
-            Text(x,334,"Bars out",19,Ivory,100);
+            var ore=kit.PageSlot(Inventory.SlotCount);
+            var bars=kit.PageSlot(Inventory.SlotCount+Furnace.Half);
+            var lastOre=kit.PageSlot(Inventory.SlotCount+Furnace.Half-1);
+            var lastBar=kit.PageSlot(Inventory.SlotCount+2*Furnace.Half-1);
+            Text(x,(ore.y+lastOre.yMax)*.5f-16,"Ore in",19,Ivory,100);
+            Fill(x,(lastOre.yMax+bars.y)*.5f,wide,1,Lip);
+            Text(x,(bars.y+lastBar.yMax)*.5f-16,"Bars out",19,Ivory,100);
             var oven=kit.Oven;
             var state=oven.State;
             bool active=state.Recipe!=0;
@@ -44,7 +49,7 @@ namespace Heliopause
                 store.Holds(Stuff.Item(Matter.Copper))==0 && store.Holds(Tool.Wire)==0)
             {
                 if(ovenWire.percent!=percent) ovenWire=(percent,$"Next Wire {percent}%");
-                Text(x+100,334,ovenWire.text,19,Brass,wide-100);
+                Text(x+wide-170,18,ovenWire.text,19,Brass,170,true);
             }
             // During the loading pause use the same choice as Start. An incomplete
             // recipe earlier in the table need not hold up the next batch.

@@ -20,6 +20,21 @@ namespace Heliopause
         // The last pulse stays until the next one has passed over it.
         Ring now,last;
         bool withOre,blind;
+        Vector2 track=Vector2.up;
+
+        // Keep the stripes fixed on the land even if the pilot turns after scanning.
+        void SetTrack(Expedition game)
+        {
+            var v=game.Local.Velocity;
+            track=new Vector2(v.x,v.z);
+            if(track.sqrMagnitude>=1) track.Normalize();
+            else
+            {
+                float heading=TerrainChart.Heading(game)*Mathf.Deg2Rad;
+                track=new Vector2(Mathf.Sin(heading),Mathf.Cos(heading));
+            }
+        }
+
         float wait,look,share;
 
         internal bool Blind => blind;
@@ -32,6 +47,7 @@ namespace Heliopause
         internal bool Send(Expedition game,bool ore,float reach)
         {
             if(now.Running || game.InOrbit || !game.weather.TerrainReady || game.Local.Clearance>reach) return false;
+            SetTrack(game);
             last=now;
             var origin=new Place(OceanWorld.World,game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius,game.Local.Position.y);
             var (descent,travel)=OreSweep.Pace(origin.Level-OceanWorld.Height(origin.East,origin.North),reach);
@@ -64,6 +80,7 @@ namespace Heliopause
                 wait=change?wait+Look:0;
                 if(wait>=(blind?4:2)) (blind,wait)=(!blind,0);
             }
+            if(blind && !Lit) SetTrack(game);
             share=seen?Mathf.MoveTowards(share,blind?1:0,dt/2):0;
             HoldGridForTiming();
         }
@@ -83,6 +100,9 @@ namespace Heliopause
             ink.SetVector("_Ring",Place(game,now));
             ink.SetVector("_LastRing",Place(game,last));
             double r=OceanWorld.Radius;
+            // Project before wrapping so crossing a map tile cannot shift the lines.
+            double along=(game.Latitude*track.x+game.SurfaceAngle*track.y)*r;
+            ink.SetVector("_Track",new Vector4(track.x,track.y,(float)(along%4096),game.ObservedHull==ShipType.Swift?1:0));
             // The ore scan draws its own front.
             ink.SetVector("_Sweep",new Vector4(Mathf.Max(1,now.Reach),Mathf.Max(1,last.Reach),withOre?0:1,share));
             ink.SetFloat("_Below",OceanWorld.Height(game.Latitude*r,game.SurfaceAngle*r)-game.Local.Position.y);

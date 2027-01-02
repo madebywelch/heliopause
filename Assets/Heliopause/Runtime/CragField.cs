@@ -66,6 +66,7 @@ namespace Heliopause
         readonly Transform root;
         readonly Material basalt;
         Material rock;
+        internal readonly FloraCoins Coins = new();
         readonly List<(Crag crag, MeshCollider body)> solid = new();
         readonly Stack<MeshCollider> spare = new();
         readonly List<(float distance, Crag crag)> asked = new();
@@ -337,6 +338,8 @@ namespace Heliopause
                     float metres = Mathf.Sqrt(away), near = (12 + 4.5f * high) * FloraField.Shape, mid = (30 + 16 * high) * FloraField.Shape;
                     float sink = Sunk(high, metres) * high;
                     var pose = Matrix4x4.TRS(at + Vector3.down * sink, crag.turn, Vector3.one * crag.size);
+                    if (metres < FloraCoins.Range && crag.form >= CragShapes.FirstLedge)
+                        Coins.Draw(crag, shapes[crag.form, 0], root.localToWorldMatrix * pose);
                     var foot = new Vector4(crag.grade.x, crag.grade.y, crag.ground, crag.size);
                     float limit = metres < 1.1f * near ? near : mid;
                     int level = metres < 1.1f * near ? 0 : 1;
@@ -389,6 +392,7 @@ namespace Heliopause
         public void Dispose()
         {
             foreach (var square in squares) square.work?.Wait();
+            Coins.Clear();
             shapes?.Dispose();
             if (rock) UnityEngine.Object.Destroy(rock);
         }

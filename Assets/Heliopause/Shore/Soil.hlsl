@@ -22,6 +22,28 @@ float4 Scatter(float2 cell)
     return frac((p.xxyz+p.yzzw)*p.zywx);
 }
 
+// A fallen leaflet fits inside its cell even at a diagonal. Crossing three
+// beds hides the spacing and lets the upper leaves overlap the older ones.
+void CopperLeaf(inout float3 bed, inout float2 tilt, float2 p, float2 axis, float blur)
+{
+    float4 seed = Scatter(floor(p));
+    float2 d = frac(p)-.5+.1*(seed.xy-.5);
+    float2 along = seed.zw-.5;
+    along = dot(along,along)>.00001 ? normalize(along) : float2(1,0);
+    float2 side = float2(-along.y,along.x);
+    float u = dot(d,along)/(.34+.09*seed.y);
+    float v = dot(d,side)+.04*(seed.x-.5)*u*u;
+    float width = (.12+.09*seed.x)*(1-u*u)*(1+.16*clamp(u,-1,1));
+    float edge = width-abs(v);
+    float leaf = smoothstep(-blur,blur,edge);
+    float rib = 1-smoothstep(.004,.009+blur,abs(v));
+    float3 copper = lerp(float3(.105,.027,.009),float3(.48,.186,.036),seed.w);
+    bed *= 1-.36*smoothstep(-.045-blur,0,edge);
+    bed = lerp(bed,copper*(.85+.24*seed.y+.28*rib),leaf);
+    float2 fold = side*(.21*sign(v)-1.8*v)+along*(.16*u);
+    tilt = lerp(tilt,axis*fold.x+float2(-axis.y,axis.x)*fold.y,leaf);
+}
+
 // The stone of one cell, or its shadow. Top is the highest one here so far.
 // Split goes from a worn pebble at 0 to a slab with straight, flat faces at 1.
 void Stone(inout Litter o, inout float top, float2 p, float2 cell, float cover, float2 sun, float seen, float split = 0, float pavement = 0)

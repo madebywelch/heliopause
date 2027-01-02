@@ -96,7 +96,7 @@ Shader "Heliopause/Hull surface"
             #if defined(UNITY_INSTANCING_ENABLED)
             // Homes draw all copies of a part at once, in every finish it has.
             // The mesh numbers the finish and HomeParts writes the table.
-            float4 _HomeFinish[72], _HomePaint[4];
+            float4 _HomeFinish[76], _HomePaint[4];
             float _HomeEvening; // From 0 to 1, how much brighter low sun makes a lit room look from outside.
             static float4 homeColor, homeTint, homeGrain, homeDirt;
             static float3 homeGlow;
@@ -204,7 +204,7 @@ Shader "Heliopause/Hull surface"
                 int row=4*(int)(i.uv.y+.5);
                 // The header is one solid laminate block. Give its inward
                 // face the same lining as the adjacent upright fabric.
-                if(row==8*4 && i.uv.x>0 && i.local.z>0) row=9*4;
+                if((row==8*4 || row==18*4) && i.uv.x>0 && i.local.z>0) row=9*4;
                 homeColor=_HomeFinish[row];
                 homeTint=_HomeFinish[row+1];
                 homeGrain=_HomeFinish[row+2];
@@ -212,6 +212,8 @@ Shader "Heliopause/Hull surface"
                 // Socket hardware uses a private finish row and keeps the
                 // casting number in UV.x. It has no shelter panel occlusion.
                 bool hardware=homeDirt.w<0;
+                // Negative UV.x marks the swept portion of the shelter floor.
+                if(!hardware) homeDirt.x*=saturate(1+i.uv.x);
                 homeDirt.w*=i.uv.x; // Exterior laminate on an upright shelter panel.
                 // One is lamplight and two is off. The small lights of a battery are
                 // teal, amber and red from three to five, six is a dark one and seven a red-hot rod.

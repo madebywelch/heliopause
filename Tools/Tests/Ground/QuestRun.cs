@@ -34,8 +34,8 @@ namespace Heliopause
             typeof(Instruments).GetProperty("ShowFps").SetValue(game.GetComponent<Instruments>(),false);
             Require(game.QuestPin==Quest.Iron && !game.QuestDone(Quest.Iron),"fresh iron pin");
             yield return Dig(Matter.Iron,1);
-            Require(game.QuestDone(Quest.Iron) && game.QuestPin==Quest.Iron &&
-                game.QuestResultUntil>Time.unscaledTime,"first lump holds the tick");
+            Require(game.QuestDone(Quest.Iron) && game.QuestPin==Quest.Room &&
+                game.QuestResultUntil>Time.unscaledTime,"first lump shows the tick above the building goal");
             Snap("02-iron-collected");
             float until=game.QuestResultUntil;
             while(Time.unscaledTime<until) yield return frames(1);

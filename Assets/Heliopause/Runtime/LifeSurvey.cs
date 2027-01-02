@@ -519,7 +519,7 @@ namespace Heliopause
             for(int i=0;i<5;i++)
             {
                 // Only Tidecrown wades here. A river bank is no tidal flat.
-                if(ReliefMap.Revision==4 && Highland(World) && Waterline(east,north)!=0) return false;
+                if(ReliefMap.SurfaceRevision==4 && Highland(World) && Waterline(east,north)!=0) return false;
                 float y=LifeLand.AboveWater(east,north)-level;
                 if(Math.Abs(y)<.12f) return true;
                 float x=(IntactHeight(east+4,north)-IntactHeight(east-4,north))/8,z=(IntactHeight(east,north+4)-IntactHeight(east,north-4))/8,grade=x*x+z*z;

@@ -200,7 +200,7 @@ fn notes(text: &str, build: u32) -> Done<Vec<String>> {
     builds.retain(|b| b.0 <= build);
     builds.sort_by_key(|b| std::cmp::Reverse(b.0));
     let mut lines: Vec<String> = Vec::new();
-    for (number, more) in builds { let room = if number == build { 24 } else { 3usize.saturating_sub(lines.len()) }; lines.extend(more.into_iter().take(room)); }
+    for (number, more) in builds { let room = if number == build { 40 } else { 3usize.saturating_sub(lines.len()) }; lines.extend(more.into_iter().take(room)); }
     if let Some(bad) = lines.iter().find(|l| l.chars().count() > 160 || l.chars().any(char::is_control)) { return stop(format!("This line is too long or not plain: {bad}")); }
     Ok(lines)
 }
@@ -689,7 +689,13 @@ mod tests {
         assert_eq!(notes(text, 73).unwrap(), ["a", "b", "c"]);
         assert_eq!(notes(text, 72).unwrap(), ["c", "d", "e"]);
         assert!(notes(text, 74).is_err());
-        let full = format!("0074\n{}{text}", "- change\n".repeat(24));
-        assert_eq!(notes(&full, 74).unwrap().len(), 24);
+    }
+    #[test]
+    fn current_build_keeps_its_first_forty_changes() {
+        for count in [20, 24, 25, 40, 41] {
+            let changes: Vec<_> = (1..=count).map(|i| format!("Change {i}")).collect();
+            let text = format!("0074\n- {}\n0073\n- older\n", changes.join("\n- "));
+            assert_eq!(notes(&text, 74).unwrap(), changes[..count.min(40)]);
+        }
     }
 }

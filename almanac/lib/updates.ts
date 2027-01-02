@@ -4,7 +4,7 @@ import { entries } from "./entries";
 const buildPictures: Record<string, [string, string]> = {
   "0547": ["getting-started", "/0547-orbit.webp"],
   "0546": ["vesper", "/0518-basalt.webp"],
-  "0545": ["first-flight", "/0478-locker.webp"],
+  "0545": ["first-flight", "/0545-hold.webp"],
   "0544": ["ores", "/0544-copper.webp"],
   "0543": ["first-flight", "/0543-drop.webp"],
   "0542": ["ores", "/0542-quartz.webp"],
@@ -161,7 +161,10 @@ function illustration(id: string, src?: string) {
   if (src === "/0462-graphite.webp")
     return { src, alt: "In build 0462 the quest arrow points to Graphite, 2.7 km away." };
   if (src === "/0416-entrance.webp")
-    return { src, alt: "A shelter on flat grass on Vesper with the light on above the door." };
+    return {
+      src,
+      alt: "To the right of the shelter doors, the round rain cap sits above the power socket.",
+    };
   if (src === "/0459-door.webp")
     return { src, alt: "In build 0459, Swift’s window shows E for Open and F for Auto-close." };
   if (src === "/0431-ore.webp")

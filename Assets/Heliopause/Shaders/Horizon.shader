@@ -360,9 +360,15 @@ Shader "Heliopause/Horizon"
             {
                 float3 lattice = direction*389;
                 float3 delta = frac(lattice)-.5;
-                float light = smoothstep(.994,.99999,Field(floor(lattice)));
+                // Keep the bright points and give dimmer cells a narrower core.
+                // Both follow the same sky direction through ascent.
+                float rank = Field(floor(lattice));
+                float falloff = exp2(-24*dot(delta,delta));
+                float bright = .61*smoothstep(.994,.99999,rank);
+                float faint = .085*smoothstep(.92,.994,rank)*falloff;
+                float light = max(bright,faint)*falloff;
                 float dust = .0011*exp2(-32*abs(dot(direction,float3(.478,.748,-.462))));
-                return float3(.0003,.0006,.0013) + light*exp2(-24*dot(delta,delta))*.61 + dust;
+                return float3(.0003,.0006,.0013) + light + dust;
             }
 
             float3 Limb(float world)

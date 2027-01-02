@@ -349,20 +349,32 @@ def paint(points, normals, part, noise, cavity):
     edge = smoothstep(width + .42, width + .18, stem) * bars.clip(0, 1)
     c = mix(c, dark, .86 * bars)
     c = mix(c, cream, .30 * edge * (1 - bars))
+    # Join the bars under a brown saddle. Follow the dip behind the withers
+    # and let the lower edge run a little farther down each dark stem.
+    umber = rgb(.039, .019, .012)
+    hem = np.interp(z, [-.86, -.64, -.26, .12, .44, .64], [1.10, 1.035, 1.055, 1.025, 1.085, 1.19])
+    saddle = smoothstep(-.045, .045, y - hem + .028 * bars + .025 * broad + .009 * fine)
+    saddle *= smoothstep(-.86, -.72, z) * smoothstep(.69, .48, z) * trunk
+    c = mix(c, umber, .94 * saddle)
     # Dark stockings with two pale bands, like cut reeds.
     leg = part('front', 'middle', 'rear')
     c = mix(c, bark, .75 * leg * smoothstep(.72, .50, y + .04 * fine))
     c = mix(c, dark, .85 * leg * smoothstep(.40, .24, y + .02 * fine))
     for at in (.330, .560):  # Off the joints, which a pale ring would turn into balls
         c = mix(c, cream, .30 * leg * bump(y + .012 * noise(points, 60) + .010 * broad, at, .019))
-    # Face: a dark vault, pale cheek, a tear line and bare lips.
+    # Face: a dark vault, pale cheek, an eye mask and bare lips.
     face = part('head', 'jaw', 'earroot')
     c = mix(c, back, .80 * face * smoothstep(-.018, .030, u + .010 * fine) * smoothstep(-.02, .06, h))
     c = mix(c, cream, .62 * face * bump(u, -.050, .030) * smoothstep(.30, .16, h) * smoothstep(-.02, .06, h))
     c = mix(c, cream, .70 * part('jaw') * smoothstep(.36, .28, h))
     d = EYE.distance(points)
     c = mix(c, cream, .60 * face * bump(d, 1.95, .22) * smoothstep(-.3, .5, (u - EYE.at[2]) / EYE.r * -1 + .8))
-    c = mix(c, dark, .90 * face * bump(u + .16 * (h - .10), -.004, .010) * smoothstep(.10, .12, h) * smoothstep(.24, .15, h))
+    # Sweep from the ear root through the eye, tapering above the pale jaw.
+    centre = np.interp(h, [-.026, EYE.at[1], .16, .30], [.034, EYE.at[2], -.006, -.020])
+    span = np.interp(h, [-.055, -.016, .083, .16, .30], [.008, .031, .046, .032, .002])
+    mask = smoothstep(span + .009, span - .008, np.abs(u - centre + .005 * fine))
+    mask *= smoothstep(-.066, -.026, h) * smoothstep(.305, .254, h) * smoothstep(.013, .035, m)
+    c = mix(c, umber, .98 * face * mask)
     rim = face * smoothstep(1.55, 1.36, d + .06 * fine)
     leather = face * smoothstep(.318, .352, h + .010 * fine - .35 * np.abs(u + .03) * (u < -.03) + .02 * bump(u, .005, .02))
     lips = face * smoothstep(.262, .292, h) * bump(u, -.0565, .0125)
@@ -411,7 +423,7 @@ def extras(names, level, volume, skin):
     ridge = np.array([(1.600, .925), (1.560, .865), (1.500, .800), (1.420, .730), (1.340, .660), (1.280, .580), (1.250, .480),
                       (1.240, .380), (1.215, .240), (1.195, .080), (1.185, -.060)])
     ridge = crane(np.column_stack([np.zeros(len(ridge)), ridge]))[:, 1:]
-    size = np.array([.050, .072, .092, .104, .110, .116, .122, .104, .064, .038, .018])
+    size = np.array([.050, .072, .092, .104, .125, .215, .335, .310, .145, .048, .018])
     count = (860, 290, 90)[level]
     s, at = np.sort(rng.uniform(0, len(ridge) - 1, count)), np.arange(len(ridge))
     aside = rng.normal(0, .0110, count)
@@ -422,14 +434,16 @@ def extras(names, level, volume, skin):
     lie = np.gradient(ridge, axis=0)
     lie = np.column_stack([np.zeros(count), np.interp(s, at, lie[:, 0]), np.interp(s, at, lie[:, 1])])
     lie /= np.linalg.norm(lie, axis=1, keepdims=True)
+    # Comb the longest locks aft together, leaving room for the alarm lift.
+    withers = bump(roots[:, 2], .43, .18)
+    lie[:, 2] -= .48 * withers
     lie[:, 0] += 26 * aside + rng.normal(0, .16, count)
     lie /= np.linalg.norm(lie, axis=1, keepdims=True)
     lengths = np.interp(s, at, size) * rng.uniform(.60, 1.20, count)
     widths = rng.uniform(.0030, .0052, count) * (1, 1.7, 3.0)[level]
     # Between the blades it has to stand up to be seen over them.
-    withers = bump(roots[:, 2], .43, .13)
     bone, weight = skin(roots)
-    out.append(locks(bone, weight, roots, n, lie.astype(np.float32), lengths, widths, (3, 3, 2)[level], 5, (.50 + .75 * withers)[:, None], .30 - .18 * withers, .30 * rng.uniform(size=count) ** 3))
+    out.append(locks(bone, weight, roots, n, lie.astype(np.float32), lengths, widths, (3, 3, 2)[level], 5, (.50 + .62 * withers)[:, None], .30 - .18 * withers, .30 * rng.uniform(size=count) ** 3))
     if level > 1:
         return out
     out.append(JAW.tongue(names, level, .190, .172))

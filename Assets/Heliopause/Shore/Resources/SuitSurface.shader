@@ -7,6 +7,7 @@ Shader "Heliopause/Suit"
         _Metallic("Metallic",Range(0,1))=0
         // 0 woven cloth, 1 rubber, 2 enamel, 3 bare metal, 4 webbing, 5 turned alloy, 6 lamp
         _Kind("Kind",Float)=0
+        _CrewColor("Crew colour of the panels, alpha switches them on",Color)=(0,0,0,0)
         [NoScaleOffset] _CrowdSkin("Skin",2D)="white" {}
         [NoScaleOffset] _CrowdLashes("Lashes",2D)="black" {}
     }
@@ -30,7 +31,7 @@ Shader "Heliopause/Suit"
         CBUFFER_START(UnityPerMaterial)
             float4x4 _Rest; // object space to the wearer's rest pose, in metres
             float4 _ChestEye; // first-person eye in world space, collar setback in metres
-            half4 _BaseColor;
+            half4 _BaseColor, _CrewColor;
             half4 _CrowdHair;
             half _Smoothness, _Metallic, _Kind;
         CBUFFER_END
@@ -57,6 +58,22 @@ Shader "Heliopause/Suit"
         #else
             #define TURN(v) mul((float3x3)UNITY_MATRIX_M,v)
         #endif
+
+        // Where a cabin suit wears the colour of its pilot: the chest, the
+        // shoulders down to the arm band, and both sides of the hood. Cut out of
+        // the cloth in the rest pose, so it needs no mesh and no draw of its own.
+        half CrewPanel(float3 p)
+        {
+            float side=abs(p.x);
+            float2 q=abs(p.xy-float2(0,1.195))-float2(.110,.090);
+            float chest=p.z>0?length(max(q,0))-.030:1;
+            // Metres down the upper arm from its joint.
+            float arm=dot(float3(side,p.yz)-float3(.224,1.343,-.008),float3(.2260,-.9588,.1712));
+            float shoulder=max(.205-side,arm-.100);
+            float ear=side>.08?length(p.yz-float2(1.560,-.045))-.036:1;
+            float d=min(chest,min(shoulder,ear)), soft=max(.0008,.5*fwidth(d));
+            return smoothstep(soft,-soft,d);
+        }
 
         // Every part of the suit shares one rest pose, so a pattern crosses the
         // seams between sleeve, cuff and glove without texture coordinates.
@@ -126,7 +143,9 @@ Shader "Heliopause/Suit"
             float4 paint=_CrowdPaint[i.who.y], gloss=_CrowdGloss[i.who.y];
             crowdWorn=i.who.x;
             crowdKind=paint.w;
-            crowdColor=half4(gloss.w>.5?i.tab.rgb:paint.rgb,1);
+            crowdColor=half4(gloss.w>.5 && gloss.w<1.5?i.tab.rgb:paint.rgb,1);
+            // The cloth of the hood has its own mark and takes the colour as well.
+            if(gloss.w>1.5 || gloss.w>-1.5 && gloss.w<-.5 && paint.w<.5) crowdColor.rgb=lerp(crowdColor.rgb,i.tab.rgb,CrewPanel(i.rest));
             crowdSmooth=gloss.x;
             crowdMetal=gloss.y;
             #if CROWD_FACE
@@ -416,6 +435,9 @@ Shader "Heliopause/Suit"
                 Finish f;
                 f.slope=0;
                 f.albedo=_BaseColor.rgb;
+                #if !CROWD
+                    if(_CrewColor.a>0) f.albedo=lerp(f.albedo,_CrewColor.rgb,CrewPanel(p));
+                #endif
                 f.smoothness=_Smoothness;
                 f.metallic=_Metallic;
                 f.cavity=1;

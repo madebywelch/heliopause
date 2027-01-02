@@ -7,6 +7,38 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("quest-first-iron")]
+        static IEnumerator FirstIronCard(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Resize(1920,1080);
+            Helmet(false);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            game.Settings.hud=game.Settings.markers=true;
+            game.Pack.Reset();
+            float yaw=0,pitch=0;
+            yield return AimClawAtIron(spot,hud,(y,p)=>{ yaw=y; pitch=p; });
+
+            // Keep the same footing for all three views, with a fresh journey belt.
+            game.Pack.Reset();
+            game.Equip(true);
+            game.BeginQuests(null);
+            Face(yaw+35,5);
+            yield return Frames(60);
+            Save("iron-1-select");
+            yield return Grip(Inventory.Tool.Grip);
+            yield return Frames(30);
+            Save("iron-2-aim");
+            Face(yaw,pitch);
+            yield return Frames(45);
+            Save("iron-3-dig");
+            Resize(1280,720);
+            yield return Frames(10);
+            Save("iron-3-dig-720");
+        }
+
         // Two quartz reefs, pulsed from nearer to the one and then from nearer
         // to the other. The lamp quest keeps the first it was given.
         [LookView("quest-two-finds")]

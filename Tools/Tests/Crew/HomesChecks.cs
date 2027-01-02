@@ -684,11 +684,29 @@ namespace Heliopause
             int suits=game.Pack.Store.Holds(Tool.FieldSuit);
             if(!IsHost)
             {
-                yield return Wait("the line is free to take it",()=>!homes.Busy);
+                yield return Wait("the line is free to take it",()=>!homes.LockerBusy && game.Pack.Store.Reserved<0);
                 game.Goods.Use(site,id);
-                yield return Wait("the guest has the suit in its pack",()=>game.Pack.Store.Holds(Tool.FieldSuit)==suits+1);
+                Verify(homes.AwaitingLocker,"the guest reserved a pocket for the field suit");
             }
-            yield return Wait("the printer is free for both",()=>site.Lockers[id].Empty && Benches.State(site,id).Recipe==0);
+            else
+            {
+                yield return Wait("the host emptied the printer",()=>site.Lockers[id].Empty && Benches.State(site,id).Recipe==0);
+                string pilot=crew.LockerPilot(guest);
+                Verify(Land.LockerReceipts.TryGetValue(pilot,out var receipt) && receipt.Valid && receipt.Accepted &&
+                    receipt.Withdrawal.Item==Tool.FieldSuit,"the host recorded the guest's field suit withdrawal");
+                yield return Wait("the field suit receipt reached disk",()=>crew.CommittedHomes?.LockerReceipts?.Any(r=>
+                    r.Pilot==pilot && r.Order==receipt.Order && r.Valid && r.Accepted && r.Withdrawal.Item==Tool.FieldSuit)==true);
+            }
+            // The guest can keep ticking while the host stalls during the save.
+            // Start the reply timeout only once the host has a durable answer.
+            yield return Sync("printer-saved");
+            if(!IsHost)
+            {
+                yield return Wait("the guest received the printer answer",()=>!homes.AwaitingLocker,
+                    details:()=>$"tray suits={site.Lockers[id].Holds(Tool.FieldSuit)}, reserved={game.Pack.Store.Reserved}, gear ready={crew.Get<CrewGear>().Ready}");
+                Verify(game.Pack.Store.Holds(Tool.FieldSuit)==suits+1,"the guest has the suit in its pack");
+                yield return Wait("the guest sees the empty printer",()=>site.Lockers[id].Empty && Benches.State(site,id).Recipe==0);
+            }
             Verify(game.Pack.Store.Holds(Tool.FieldSuit)==suits+(IsHost?0:1),"one suit, in one pack");
             yield return Sync("printer-taken");
             if(!IsHost)

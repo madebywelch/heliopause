@@ -7,6 +7,14 @@ namespace Heliopause
     // Copied beside the field by render.sh, whose private rows hold every plant.
     public sealed partial class FloraField
     {
+        internal IEnumerable<(double e,double n,float y,float scale)> WildAntlers()
+        {
+            foreach(var bed in treeLitter.Values)
+                foreach(var plant in bed.scraps)
+                    if(plant.mesh%FloraGeometry.LitterForms==FloraGeometry.AntlerForm)
+                        yield return (bed.x+plant.at.x,bed.z+plant.at.z,plant.at.y,plant.scale);
+        }
+
         internal void SwitchKeepnuts(bool enabledPair)
         {
             KeepnutPair.Arrived=enabledPair;

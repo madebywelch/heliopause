@@ -115,7 +115,7 @@ namespace Heliopause
             {
                 // The pilot can be over a dry bank while the lens dips into a river.
                 // Use the water under the lens for both height limits.
-                bool rivers=ReliefMap.Revision==4 && ReliefMap.Covers(OceanWorld.World);
+                bool rivers=ReliefMap.SurfaceRevision==4 && ReliefMap.Covers(OceanWorld.World);
                 var ship=rivers ? game.Underfoot : game.Stance;
                 var lens=ship.turn*transform.position;
                 float standing=rivers ? OceanWorld.Waterline(ship.latitude*OceanWorld.Radius+lens.x,
@@ -167,14 +167,15 @@ namespace Heliopause
             if (cut) discard = true;
             bool still = cut || game.Halted || game.Lost || game.ChangingSeat || game.pointer.Free ||
                 Mathf.Abs(fov-previousFov) > .05f || dt <= 0 || dt > .15f;
-            float haze = game.Lost || game.Paused || game.Exterior ? 0 : game.Elements.Haze;
+            bool restart = game.ShowingRestart;
+            float haze = restart ? 1 : game.Lost || game.Paused || game.Exterior ? 0 : game.Elements.Haze;
             float grey = game.Lost || game.Paused || game.Exterior ? 0 : game.Grey;
             grade.saturation.overrideState = graded || grey > 0;
             grade.saturation.value = Mathf.Lerp(saturation, -100, grey);
             if (haze > 0 && !swim && !volume.TryGet(out swim)) swim = volume.Add<DepthOfField>();
             if (swim)
             {
-                float focus = 1-haze*(.75f+.25f*Mathf.Sin(Time.time*1.3f));
+                float focus = restart ? 0 : 1-haze*(.75f+.25f*Mathf.Sin(Time.time*1.3f));
                 swim.active = haze > 0;
                 swim.mode.Override(haze > 0 ? DepthOfFieldMode.Gaussian : DepthOfFieldMode.Off);
                 swim.gaussianStart.Override(Mathf.Lerp(0,14,focus*focus));

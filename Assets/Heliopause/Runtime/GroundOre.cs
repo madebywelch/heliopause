@@ -27,7 +27,8 @@ namespace Heliopause
         double3 anchor, centre, survey, previous, corner;
         int surveyed=-1;
         const float ChipRadius=.41f;
-        float Beat => game.Pack.HeldFit==ClawFit.Basic?.57f:.4f;
+        internal const float BasicBeat=.57f;
+        float Beat => game.Pack.HeldFit==ClawFit.Basic?BasicBeat:.4f;
         float retry;
         bool advance;
         readonly List<Vector3> bends=new(1);

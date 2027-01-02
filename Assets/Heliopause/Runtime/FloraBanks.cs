@@ -26,6 +26,31 @@ namespace Heliopause
         static float BankPocket(double x,double z) =>
             Mathf.InverseLerp(.39f,.58f,Noise(Point(x/Radius,z/Radius)*.093f));
 
+        // Fill gaps along the contour of a bench or the dry side of a
+        // winding channel. InGrove still breaks each run into groups.
+        static float ShelfTrees(double east,double north,in Habitat h,in ReliefShelf shelf,float chance)
+        {
+            float hold=Mathf.InverseLerp(.32f,.72f,shelf.Retention);
+            float wet=Mathf.InverseLerp(.58f,.82f,shelf.Wetness);
+            float ledge=shelf.Form==ReliefShelf.Shape.Ledge ? 1 : 0;
+            float bank=shelf.Form==ReliefShelf.Shape.WetGully ? 1 : 0;
+            // A buried water surface falls back to sea datum. Do not trace
+            // that contour inland or run a ring of trees round the sea.
+            if(h.Ground>h.Clearance)
+                bank=Mathf.Max(bank,Mathf.InverseLerp(6,2,h.Clearance));
+            float band=Mathf.Max(ledge,bank*wet);
+            // Thin the exposed shoulder between shelves without clearing
+            // the sheltered valley woods.
+            chance*=1-.55f*shelf.Exposure*(1-hold)*(1-band);
+            if(band<=0 || hold<=0) return chance;
+
+            double radius=RadiusOf(0);
+            var point=PointOn(0,east/radius,north/radius);
+            float warmth=PlantLine.Hold(0,PlantLine.Warmth(0,h.Zone,point));
+            float fill=hold*band*(.75f+.25f*shelf.Shelter)*(1-.94f*h.Glade);
+            return Mathf.Lerp(chance,Mathf.Max(chance,warmth),fill);
+        }
+
         static float BankCover(double x,double z,int species,in Habitat h,float abundance)
         {
             if(h.Clearance>2.4f || abundance<=0) return abundance;

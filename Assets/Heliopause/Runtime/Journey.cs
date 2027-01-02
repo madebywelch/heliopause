@@ -156,6 +156,7 @@ namespace Heliopause
             Strata.BaySchist=poor && ReliefMap.Revision is 2 or 3;
             game.ClearScan();
             game.RestoreSatellites(null);
+            game.Rocks.Load(null);
             game.LoadPiles(null);
             game.Foam.Restore(null);
             LifeLedger.Clear();
@@ -368,6 +369,7 @@ namespace Heliopause
                 StandingSchist=Strata.StandingSchist, GravityRevision=BinarySystem.GravityRevision,
                 Parked=game.Crew?.Active==true ? null : parked,
                 Satellites=game.Satellites.ConvertAll(s=>s.Capture()).ToArray(),
+                Rocks=game.Rocks.Save(),
                 Placement=game.Crew?.Active==true?null:placement,
                 Piles=game.SavePiles(), Ship=ship.Id, Ground=GroundLog.Capture(), Tripod=game.Cutter.SaveTripod(),
                 Credits=game.Manifest.Credits,
@@ -460,6 +462,7 @@ namespace Heliopause
             bool here=flight.Present && !ashore;
             ClearScan();
             RestoreSatellites(state.Satellites);
+            Rocks.Load(state.Rocks);
             LoadPiles(state.Piles);
             GroundLog.Restore(state.Ground);
             RestoreDung(state.Dung);

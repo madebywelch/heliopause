@@ -375,7 +375,11 @@ void Willow(float3 eye, float3 normal, float2 delta, float2 probe, float4 site, 
     // Overlapping probes can see the same tree. Count its opacity once.
     shadow = max(shadow,shade*standing);
     opacity = max(opacity,crown);
-    foliage += float4(leaves,1)*(crown*crown);
+    // Keep RGB between sampled leaf colours even at faint crown edges.
+    // Alpha carries the total weight across all nine probes.
+    float sampleWeight = crown*crown;
+    foliage.a += sampleWeight;
+    foliage.rgb = lerp(foliage.rgb,leaves,saturate(sampleWeight/max(1e-6,foliage.a)));
 }
 
 float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float distanceToEye,
@@ -517,7 +521,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
                 }
             }
         }
-        float3 tree = lerp(undergrowth*(1-.38*shadow),foliage.rgb/max(1e-6,foliage.a),opacity);
+        float3 tree = lerp(undergrowth*(1-.38*shadow),foliage.rgb,opacity);
         color = lerp(color,tree,detail);
     }
     else if (detail>0)

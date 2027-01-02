@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using System.Linq;
 using UnityEngine;
 
@@ -8,21 +9,62 @@ namespace Heliopause
     public static partial class LookViews
     {
         [LookView("vesper-sunroof")]
-        static IEnumerator VesperSunroof(Vector3 spot,Vector3 light)
+        static IEnumerator VesperSunroof(Vector3 spot,Vector3 light) => WildTree("Sunroof","sunroof-plain",13);
+
+        [LookView("vesper-skirtleaf")]
+        static IEnumerator VesperSkirtleaf(Vector3 spot,Vector3 light) => WildTree("Skirtleaf","skirtleaf-gap",9);
+
+        [LookView("vesper-bowfall")]
+        static IEnumerator VesperBowfall(Vector3 spot,Vector3 light) => WildTree("Bowfall","bowfall-edge",12);
+
+        [LookView("vesper-rushbrush")]
+        static IEnumerator VesperRushbrush(Vector3 spot,Vector3 light) => WildTree("Rushbrush","rushbrush-bank",9);
+
+        [LookView("vesper-knifefan")]
+        static IEnumerator VesperKnifefan(Vector3 spot,Vector3 light) => WildTree("Knifefan","knifefan-ridge",13);
+
+        [LookView("vesper-stairpine")]
+        static IEnumerator VesperStairpine(Vector3 spot,Vector3 light) => WildTree("Stairpine","stairpine-slope",13);
+
+        [LookView("vesper-needlekeep")]
+        static IEnumerator VesperNeedlekeep(Vector3 spot,Vector3 light) => WildTree("Needlekeep","needlekeep-valley",13);
+
+        [LookView("vesper-burrowbush")]
+        static IEnumerator VesperBurrowbush(Vector3 spot,Vector3 light) => WildTree("Burrowbush","burrowbush-meadow",13);
+
+        static IEnumerator WildTree(string name,string label,float clearance)
         {
             Helmet(false);
             HideShip(true);
-            bool Plain(double x,double z)
+            bool Site(double x,double z)
             {
                 if(!OceanWorld.TryLand(x,z,out float deck,out var normal)) return false;
                 var bed=Habitat.Sample(x,z,deck+LandingGear.Feet[0].y,normal);
+                if(name=="Rushbrush")
+                    return bed.Suitable(0) && bed.Wooded is >.22f and <.74f && bed.Grass>.25f &&
+                        bed.Zone.Celsius>3 && bed.Soil>.48f && bed.Moisture>.72f && bed.Elevation<18 && normal.y>.96f;
+                if(name=="Knifefan")
+                    return bed.Suitable(0) && bed.Elevation>=14 && bed.Wind<.36f &&
+                    bed.Wooded is >.20f and <.66f && bed.Soil>.42f && bed.Moisture is >.54f and <.84f;
+                if(name=="Stairpine")
+                    return bed.Suitable(0) && bed.Up is >.94f and <.995f && bed.Elevation<35 &&
+                    bed.Moisture is >.54f and <.91f && bed.Zone.Celsius>0 && bed.Soil>.32f && bed.Wooded>.25f;
+                if(name=="Needlekeep")
+                    return bed.Suitable(0) && bed.Elevation<18 && bed.Moisture>.68f &&
+                    bed.Up>.965f && bed.Zone.Celsius>1 && bed.Soil>.39f;
+                if(name=="Bowfall")
+                    return normal.y>.95f && bed.Suitable(0) && bed.Wooded is >.22f and <.68f &&
+                        bed.Zone.Celsius>3 && bed.Grass>.30f && bed.Soil>.42f && bed.Moisture is >.45f and <.62f;
+                if(name=="Skirtleaf")
+                    return bed.Suitable(0) && bed.Wooded is >.28f and <.72f && bed.Grass>.27f &&
+                        bed.Zone.Celsius>3 && bed.Soil>.48f && bed.Moisture is >.62f and <.92f;
                 return normal.y>.98f && bed.Suitable(0) && bed.Wooded is >.22f and <.70f &&
-                    bed.Zone.Celsius>3 && bed.Grass>.3f && bed.Soil>.45f && bed.Moisture<.86f;
+                    bed.Zone.Celsius>3 && bed.Grass>.3f && bed.Soil>.45f && bed.Moisture<(name=="Burrowbush" ? .69f : .86f);
             }
             var field=game.weather.GetComponent<FloraField>();
             for(int attempt=0;attempt<6;attempt++)
             {
-                yield return Settle(171+attempt,Plain,0,6,(x,z)=>{});
+                yield return Settle(171+attempt,Site,0,6,(x,z)=>{});
                 for(int frame=0;frame<90;frame++)
                 {
                     game.weather.Simulate(game,1f/60);
@@ -31,9 +73,9 @@ namespace Heliopause
                 }
                 field.Refresh(true);
                 var wood=field.Portraits(0,Vector3.zero,270);
-                Log($"Vesper terrain {ReliefMap.Revision}, mature trees {wood.Count}, Sunroofs {wood.Count(t=>t.name=="Sunroof")}");
-                var tree=wood.Where(t=>t.name=="Sunroof")
-                    .OrderByDescending(t=>t.tall-wood.Count(w=>(w.at-t.at).sqrMagnitude<13*13))
+                Log($"Vesper terrain {ReliefMap.Revision}, mature trees {wood.Count}, {name}s {wood.Count(t=>t.name==name)}");
+                var tree=wood.Where(t=>t.name==name)
+                    .OrderByDescending(t=>t.tall-wood.Count(w=>(w.at-t.at).sqrMagnitude<clearance*clearance))
                     .FirstOrDefault();
                 if(tree.tall<=0) continue;
                 double e=game.Latitude*OceanWorld.Radius+tree.at.x;
@@ -50,21 +92,55 @@ namespace Heliopause
                 var up=inv*Vector3.up;
                 var root=Place(e,n,y);
                 var sun=Vector3.ProjectOnPlane(SolarSystem.Observe(game).Direction,Vector3.up).normalized;
-                float distance=Mathf.Clamp(1.95f*tree.tall,12,28);
+                float distance=name switch
+                {
+                    "Skirtleaf" or "Rushbrush" => Mathf.Clamp(1.95f*tree.tall,5,28),
+                    "Knifefan" => Mathf.Clamp(2.05f*tree.tall,3.8f,7),
+                    "Stairpine" => 1.53f*tree.tall,
+                    "Needlekeep" => 1.42f*tree.tall,
+                    "Burrowbush" => Mathf.Clamp(2.35f*tree.tall,4,8),
+                    _ => Mathf.Clamp(1.95f*tree.tall,12,28)
+                };
+                // Check the whole sight line for trees hanging over the smaller plant.
+                float Clearance(Vector3 offset,Vector3 direction)
+                {
+                    if(name=="Sunroof") return (offset-direction*distance*.68f).magnitude;
+                    offset.y=0;
+                    float along=Mathf.Clamp(Vector3.Dot(offset,direction),0,distance);
+                    return (offset-direction*along).magnitude;
+                }
                 var way=Enumerable.Range(-4,9).Select(k=>Quaternion.AngleAxis(21*k,Vector3.up)*sun)
                     .OrderByDescending(d=>wood.Where(w=>w.at!=tree.at)
-                        .Select(w=>Vector3.Distance(w.at,tree.at+d*distance*.68f)).DefaultIfEmpty(30).Min()
+                        .Select(w=>Clearance(w.at-tree.at,d)).DefaultIfEmpty(30).Min()
                         +3*Vector3.Dot(d,sun)).First();
                 double x=e+distance*way.x,z=n+distance*way.z;
                 if(!Bare(x,z,out float floor)) continue;
-                Log($"Sunroof at {e:F1},{n:F1}, height {tree.tall:F1} m, view {way}");
-                yield return Still("sunroof-plain",Place(x,z,floor+1.7f),root+up*(tree.tall*.49f),up,48);
-                yield return Still("sunroof-300m",root+inv*(way*288+Vector3.up*84),root+up*4,up,38);
+                Log($"{name} at {e:F1},{n:F1}, height {tree.tall:F1} m, view {way}");
+                yield return Still(label,Place(x,z,floor+1.7f),root+up*(tree.tall*.49f),up,48);
+                if(name!="Burrowbush" && name!="Knifefan" && name!="Rushbrush" && name!="Skirtleaf") yield return Still(name.ToLowerInvariant()+"-300m",root+inv*(way*288+Vector3.up*84),root+up*4,up,38);
+                if(name=="Needlekeep")
+                {
+                    // Retrace the 300 m sightline through the last mesh and the
+                    // painted canopy. Keep the surveyed root at the centre.
+                    var eyes=game.eyes;
+                    var home=(eyes.transform.localPosition,eyes.transform.localRotation,eyes.fieldOfView);
+                    using var film=File.Create(Path.Combine(Folder,"needlekeep-edge.mjpeg"));
+                    eyes.fieldOfView=38;
+                    for(int frame=-24;frame<=90;frame++)
+                    {
+                        float range=230+2*Mathf.Max(0,frame);
+                        var eye=root+inv*(way*288+Vector3.up*84)*(range/300);
+                        eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(root+up*4-eye,up));
+                        yield return Frames(1);
+                        if(frame>=0) film.Write(Jpeg());
+                    }
+                    (eyes.transform.localPosition,eyes.transform.localRotation,eyes.fieldOfView)=home;
+                }
                 HideShip(false);
                 game.enabled=true;
                 yield break;
             }
-            throw new InvalidOperationException("No mature Sunroof on the surveyed plains.");
+            throw new InvalidOperationException($"No mature {name} at the surveyed sites.");
         }
     }
 }

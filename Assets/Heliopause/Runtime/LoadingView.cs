@@ -3,8 +3,8 @@ using static Heliopause.Instruments;
 
 namespace Heliopause
 {
-    // What stands between the menu and the cabin. The picture stays, the menu
-    // leaves and a short list says what is being made ready and how far it is.
+    // What stands between the menu and the cabin. The menu
+    // gives way to Vesper and a short list says what is being made ready and how far it is.
     // The title outlives a change of scene, so the list does too.
     public sealed partial class TitleView
     {
@@ -48,6 +48,8 @@ namespace Heliopause
         internal void Present(WayIn next)
         {
             StopOrbit();
+            // Returning after a loss can skip the menu entirely.
+            landing=landscape.isDone ? (Texture2D)landscape.asset : Resources.Load<Texture2D>("Title/Landing");
             way=next;
             stage=Stage.Loading;
             black=held=orphaned=0;

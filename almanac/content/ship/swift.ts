@@ -210,7 +210,7 @@ export default {
       body: "Walk around to Swift’s stern. The main engine sits deep inside an oval frame. Four ribs hold the engine bell in place. Look between them for the curved pipes that feed coolant into a ring around the bell. Under power, the inside of the bell glows. Cut the engines and it goes dark.",
       picture: {
         src: "/0503-coast.webp",
-        alt: "Four curved pipes meet a metal ring around Swift’s dark engine bell between two orange lights.",
+        alt: "Four metal ribs support Swift’s dark engine bell between two orange lights.",
       },
     },
     {

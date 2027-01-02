@@ -13,7 +13,7 @@ namespace Heliopause
         // Where a surface lives decides how it ages.
         internal enum Place { Skin, Gear, Drive, Entry, Cabin, Hold, Case, Home, Machine, Bulkhead }
 
-        internal const int Lozenges=4, Studs=5;
+        internal const int Lozenges=4, Ribs=5;
         const int Peel=0, Brushed=1, Leather=2, Weave=3;
         // Pressed once and shared by every ship, like a packaged texture.
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -307,17 +307,17 @@ namespace Heliopause
                             Brushed=>Noise(u*5,v*200,5,200,23)+.8f*Noise(u*11,v*128,11,128,29)+.7f*Noise(u*3,v*54,3,54,31),
                             Leather=>1.4f*Mathf.SmoothStep(0,1,Cell(u*88+.35f*Noise(u*20,v*20,20,20,3),v*88,88,37)*3)
                                 +.5f*Cloud(u,v,26,2,.6f,41),
-                            Lozenges=>Lozenge(u,v), Studs=>Stud(u,v),
+                            Lozenges=>Lozenge(u,v), Ribs=>Rib(u,v),
                             _=>Thread(u,v)
                         };
                     }
                 });
-                // Lozenges and studs are either there or not.
-                if(slice is not (Lozenges or Studs)) Level(height,.2f);
+                // Keep the full height range of the two tread profiles.
+                if(slice is not (Lozenges or Ribs)) Level(height,.2f);
                 var hairlines=slice switch
                 {
                     Peel=>Strokes(size,210,230,6.283f,53), Brushed=>Strokes(size,520,300,.10f,59),
-                    Leather=>Strokes(size,50,60,6.283f,61), Lozenges or Studs=>Strokes(size,160,120,6.283f,79), _=>new float[size*size]
+                    Leather=>Strokes(size,50,60,6.283f,61), Lozenges or Ribs=>Strokes(size,160,120,6.283f,79), _=>new float[size*size]
                 };
                 float gain=slice switch { Peel=>7, Brushed=>2.4f, Leather=>3, _=>2.6f };
                 var pixels=new Color32[size*size];
@@ -349,14 +349,13 @@ namespace Heliopause
             return Mathf.SmoothStep(0,1,(1-Mathf.Abs(a)/.40f-Mathf.Abs(b)/.15f)*3.2f);
         }
 
-        // Rubber floor with small round studs.
-        static float Stud(float u,float v)
+        // Swift's floor projects Z along u and X along v. Leave a ceramic
+        // margin at the aisle joints (x = -.34 and .46 in swift/ship.py).
+        static float Rib(float u,float v)
         {
-            const int count=16;
-            float x=u*count, y=v*count;
-            x-=Mathf.Floor(x)+.5f;
-            y-=Mathf.Floor(y)+.5f;
-            return Mathf.SmoothStep(0,1,(.31f-Mathf.Sqrt(x*x+y*y))/.07f+.5f);
+            float across=Mathf.Abs(Mathf.Repeat(v*.8f+.34f,.8f)-.4f);
+            float along=Mathf.Abs(Mathf.Repeat(u*.8f,.10f)-.05f);
+            return Mathf.SmoothStep(0,1,Mathf.Min(.345f-across,.022f-along)/.005f);
         }
 
         // Plain weave with slubs. Each thread dives under its neighbour.

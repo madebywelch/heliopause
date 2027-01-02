@@ -10,6 +10,7 @@ namespace Heliopause
     public sealed partial class Instruments
     {
         const float SettingsWidth=844, RowsLeft=212, RowsWidth=592, RowHeight=56, KeyRow=38, ControlWidth=214;
+        internal const float VolumeWidth=370;
         const float KeepSeconds=12;
         static readonly Color backdrop=CabinLight.Alpha(CabinLight.Hull,.975f), rail=CabinLight.Rule, chosenRow=CabinLight.Focus;
 
@@ -483,15 +484,18 @@ namespace Heliopause
             var s=game.Settings;
             string idle=option.Idle?.Invoke(s);
             float text=RowsWidth-24;
-            Text(12,r.y,option.Title,16,idle==null?frost:muted,text-ControlWidth);
+            bool volume=option.Page==SettingsTable.Sound && option.Levels==null;
+            float width=volume?VolumeWidth:ControlWidth;
+            var titleTint=volume && index==row && foot<0?amber:frost;
+            Text(12,r.y,option.Title,16,idle==null?titleTint:muted,text-width);
             string note=idle ?? option.Note?.Invoke(s);
             if(string.IsNullOrEmpty(note)) note=option.Line;
             Line(12,r.y+25,note,idle!=null?amber:muted,text-104);
             Plain(12+text-100,r.y+25,option.Cost,12,option.Cost.StartsWith("Big")?amber:water,100,TextAnchor.MiddleRight);
             bool enabled=GUI.enabled;
             GUI.enabled=enabled && idle==null;
-            var box=new Rect(r.xMax-ControlWidth-12,r.y+2,ControlWidth,24);
-            if(option.Levels==null) Bar(option,index,box);
+            var box=new Rect(r.xMax-width-12,r.y+2,width,24);
+            if(option.Levels==null) Bar(option,index,box,volume?titleTint:water);
             else Levels(option,box);
             GUI.enabled=enabled;
         }
@@ -520,7 +524,11 @@ namespace Heliopause
             return GUI.Button(r,GUIContent.none,GUIStyle.none);
         }
 
-        void Bar(Option option,int index,Rect r)
+#if UNITY_EDITOR
+        // Hardware pointers are absent from Game View captures.
+        internal System.Action<Vector2> captureEnginePointer;
+#endif
+        void Bar(Option option,int index,Rect r,Color tint)
         {
             var e=Event.current;
             var track=new Rect(r.x+6,r.y,r.width-70,r.height);
@@ -536,10 +544,16 @@ namespace Heliopause
                 }
             }
             float amount=track.width*Mathf.InverseLerp(option.Min,option.Max,option.Get(game.Settings));
-            var tint=GUI.enabled?water:muted;
+            if(!GUI.enabled) tint=muted;
             Fill(track.x,track.center.y-1,track.width,3,line);
             Fill(track.x,track.center.y-1,amount,3,tint);
-            Fill(track.x+amount-3,track.center.y-7,6,15,tint);
+            if(option.Page==SettingsTable.Sound)
+                Plate(new Rect(track.x+amount-7,track.center.y-7,14,14),tint,7);
+            else Fill(track.x+amount-3,track.center.y-7,6,15,tint);
+#if UNITY_EDITOR
+            if(option.Id=="engine" && e.type==EventType.Repaint)
+                captureEnginePointer?.Invoke(new Vector2(track.x+amount,track.center.y));
+#endif
             Plain(r.xMax-60,r.y-1,option.Text(game.Settings),15,tint,60,TextAnchor.MiddleRight);
         }
 

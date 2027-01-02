@@ -6,6 +6,9 @@ namespace Heliopause
     {
         internal bool OreMode {get;private set;}
         internal OreSweep Minerals => game.weather.Minerals;
+        float rocksMissed=float.NegativeInfinity;
+        // For a while after a scan from orbit that found nothing.
+        internal bool NoRocks => game.InOrbit && Time.time-rocksMissed<8;
         bool CanPulse => OreSweep.AtHelm(game) && CanSurvey && MapMount;
         internal void ResetScan()
         {
@@ -72,7 +75,7 @@ namespace Heliopause
             if(focus==WorldFocus)
             {
                 if(click) Pulse();
-                return "Scan ore and underground liquids";
+                return game.InOrbit?"Scan for rocks":"Scan ore and underground liquids";
             }
             var sweep=Minerals;
             if(sweep.Count==0) return null;
@@ -98,9 +101,12 @@ namespace Heliopause
         void OreDisplay(Panel p)
         {
             var sweep=Minerals;
-            bool high=game.InOrbit || game.Local.Clearance>game.ObservedHull.OreRange;
+            bool orbit=game.InOrbit;
+            bool high=!orbit && game.Local.Clearance>game.ObservedHull.OreRange;
+            string reach=orbit?Distance((float)RockFinds.Reach):$"{game.ObservedHull.OreRange:0} M";
+            var rock=game.Debris.Beacon??game.Debris.Great;
             bool waiting=!game.Drill.Store.SurveyReady;
-            string status=high?"OUT OF RANGE":waiting?"SYNCING":sweep.Failed?"RETRY":sweep.Running?"SCANNING":
+            string status=orbit?rock.HasValue?"FOUND":NoRocks?"NO ROCKS":"READY":high?"OUT OF RANGE":waiting?"SYNCING":sweep.Failed?"RETRY":sweep.Running?"SCANNING":
                 !sweep.Active?"READY":sweep.Count==0?"NO DEPOSITS":sweep.Count==1?"1 DEPOSIT":$"{sweep.Count} DEPOSITS";
             NavigationHeader(p,status,high || sweep.Failed);
             float heading=TerrainChart.Heading(game),span=OreScale;
@@ -112,7 +118,7 @@ namespace Heliopause
             Bow(p,Scope);
             p.Bar(-235,-108,470,1.5f,Grid);
             Tab(p,ModeTab,ModeFocus,"ORE");
-            p.Text(-62,Swift?-144:-135,$"{span:0} M",Swift?SwiftReading:16,White,false,Swift?90:60,keepHeight:Swift);
+            p.Text(-62,Swift?-144:-135,orbit?reach:$"{span:0} M",Swift?SwiftReading:16,White,false,Swift?90:60,keepHeight:Swift);
 
             // Swift starts with the scanner open on NAV. Keep the pulse results
             // selectable, but steer home once the sample is aboard.
@@ -127,8 +133,8 @@ namespace Heliopause
                 if(returning)
                 {
                     RangeReadout(p,55,StarMap.ShortName(home.Name,14)+"   /   "+$"{Bearing(offset):000}°",Distance(offset.magnitude),Landmark.Tint(home.Kind));
-                    RangeReadout(p,-8,"SCAN REACH",$"{game.ObservedHull.OreRange:0} M",White);
-                    Readout(p,-71,"SURFACE PULSE",status,White);
+                    RangeReadout(p,-8,"SCAN REACH",reach,White);
+                    Readout(p,-71,orbit?"SPACE PULSE":"SURFACE PULSE",status,White);
                 }
             }
             // Mining the first lamp ingredient advances the pin without a new pulse.
@@ -142,7 +148,14 @@ namespace Heliopause
             if(sweep.Count==0 && lamp==null)
             {
                 if(returning) return;
-                RangeReadout(p,55,"SCAN REACH",$"{game.ObservedHull.OreRange:0} M",White);
+                RangeReadout(p,55,"SCAN REACH",reach,White);
+                if(orbit)
+                {
+                    Readout(p,-8,"LOOKS FOR","ROCKS",Cyan);
+                    Readout(p,-71,game.Debris.Beacon.HasValue?"RUBBLE BELT":rock.HasValue?"GREAT ROCK":"SPACE PULSE",
+                        rock is { } at?Distance(at.magnitude):NoRocks?"NO ROCKS":"READY",White);
+                    return;
+                }
                 Readout(p,-8,"RESOURCES","ORE + LIQUIDS",Cyan);
                 Readout(p,-71,high?"DESCEND TO SCAN":"SURFACE PULSE",
                     high?$"BELOW {game.ObservedHull.OreRange:0} M":waiting?"SYNCING":sweep.Running?"SCANNING":"READY",high?Gold:White);

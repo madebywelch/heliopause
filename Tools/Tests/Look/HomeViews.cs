@@ -287,6 +287,15 @@ namespace Heliopause
             game.QuestPin=Quest.Room;
             place(Yard1,90);
             yield return Settle(70);
+            if(only=="home-crate-opening")
+            {
+                if(hud.StarterRock(out var rock)) yield return Aim(rock+Vector3.up*.65f);
+                resizeBoard(1920,1080);
+                yield return Pair("crate-opening");
+                resizeBoard(2560,1080);
+                yield return Pair("crate-opening-wide");
+                yield break;
+            }
             Require(hud.CrateGround(out var ground,out var anchor),"clear ground beside Swift");
             yield return Aim(ground+Vector3.up*.75f);
             if(only=="home-placement") yield return Pair("crate");
@@ -340,6 +349,49 @@ namespace Heliopause
             else yield return Pair("furnace-floor");
         }
 
+        static IEnumerator IronTick()
+        {
+            StartQuestViews();
+            place(Yard1,135);
+            yield return Settle(60);
+            var hud=game.GetComponent<Instruments>();
+            if(hud.StarterRock(out var point)) yield return Aim(point+Vector3.up*.65f);
+            else face(135,15);
+            yield return frames(15);
+            game.Pack.Store.Add(Stuff.Lump(Matter.Iron,.75f),Inventory.BeltSize);
+            yield return frames(3);
+            Require(game.QuestPin==Quest.Room && game.QuestResultUntil>Time.unscaledTime,"building goal with iron tick");
+            keepsake("iron-tick");
+        }
+
+        static IEnumerator LevelViews()
+        {
+            StartQuestViews();
+            resizeBoard(1920,1080);
+            place(Yard1,135);
+            yield return Settle(60);
+            if(game.GetComponent<Instruments>().StarterRock(out var point)) yield return Aim(point+Vector3.up*.65f);
+            else face(135,15);
+            var lump=Stuff.Lump(Matter.Iron,.75f);
+            Require(game.Pack.Store.Add(lump,8),"first iron goes to pack");
+            game.Collected(lump.Item,null,false);
+            foreach(bool wide in new[]{false,true})
+            {
+                if(wide) resizeBoard(2560,1080);
+                typeof(Hands).GetProperty("OnPad").SetValue(game.Hands,wide);
+                yield return frames(10);
+                Require(game.Outside && Inventory.OnFoot(game) && game.LevelUp && game.ExperienceLeft>0 &&
+                    game.LevelBeforeNotice==0 && game.Attributes.Level==1,"first iron changes level on foot");
+                keepsake(wide?"level-wide-pad":"level-mouse");
+                if(!wide)
+                {
+                    resizeBoard(1280,720);
+                    yield return frames(4);
+                    keepsake("level-mouse-720");
+                }
+            }
+        }
+
         static IEnumerator FirstIronViews()
         {
             StartQuestViews();
@@ -373,6 +425,126 @@ namespace Heliopause
             if(hud.StarterRock(out var point)) yield return Aim(point+Vector3.up*.65f);
             else face(135,15);
             yield return Pair("first-rock");
+        }
+
+        static IEnumerator PackAttributes()
+        {
+            StartQuestViews();
+            Stand(new Vector3(-.2f,.04f,.24f));
+            face(126,10);
+            yield return Settle(45);
+            var pack=game.Pack;
+            var test=new PilotProgress();
+            Require(!test.Award((Experience)255,0) && !test.Earn(1<<30) &&
+                !test.Award(Experience.Ore,(int)Matter.Soil) && test.XP==0,"unknown rewards and soil pay nothing");
+            foreach(int total in new[]{6,9,10})
+                Require(test.Award(Experience.Ore,(int)Matter.Iron) && test.XP==total,"repeat mining falls off");
+            test.Earn(PilotProgress.Iron);
+            test=JsonUtility.FromJson<PilotProgress>(JsonUtility.ToJson(test));
+            Require(!test.Award(Experience.Ore,(int)Matter.Iron) && !test.Earn(PilotProgress.Iron) &&
+                test.XP==50 && test.Free==1,"no duplicate XP after reload");
+            var guest=JsonUtility.FromJson<PilotProgress>("{\"Paid\":33,\"Running\":1}");
+            Require(guest.Valid,"legacy guest record accepted");
+            guest.Upgrade(guest.Paid);
+            Require(guest.Valid && guest.Value(PilotAttribute.Running)>=6.6f && guest.Free==1,"legacy guest keeps speed and unspent point");
+            var old=JsonUtility.FromJson<JourneyRecord>("{\"PersonalQuests\":1,\"Attributes\":{\"Paid\":1,\"Strength\":1}}");
+            game.BeginQuests(old);
+            Require(game.Attributes.Valid && game.AttributeValue(PilotAttribute.Strength)==90 && game.FreePoints==0,
+                "legacy journey keeps strength");
+            game.BeginQuests(null);
+            resizeBoard(1920,1080);
+            yield return frames(12);
+            var lump=Stuff.Lump(Matter.Iron,.75f);
+            Require(pack.Store.Add(lump,8),"first iron goes to pack");
+            game.Collected(lump.Item,null,false);
+            yield return frames(6);
+            Require(game.Attributes.XP==46 && game.LevelUp && game.FreePoints==1,"ore and quest earn level one");
+            keepsake("first-iron-level");
+            var hud=game.GetComponent<Instruments>();
+            Require(Instruments.AttributeLine(PilotAttribute.Reach).yMax-Instruments.AttributeLine(PilotAttribute.Strength).yMin<=574/3f,
+                "five attribute lines fit one third of the former height");
+            IEnumerator Pages(string where)
+            {
+                yield return Tap(Key.Tab);
+                yield return frames(10);
+                Require(pack.Open && pack.Beside!=null && pack.Racks!=null,where+" storage");
+                foreach(var (width,height) in new[]{(1280,720),(1600,1000),(3456,2168)})
+                {
+                    resizeBoard(width,height);
+                    yield return frames(15);
+                    var frame=pack.PageRect(Screen.width/pack.PageScale,Instruments.WindowHeight/pack.PageScale);
+                    var pane=pack.RightPane;
+                    var belt=pack.ScreenSlot(0);
+                    foreach(string page in new[]{"attributes","craft","storage"})
+                    {
+                        if(page=="storage") pack.ReturnToStock(game);
+                        else pack.SelectPackPage(page=="craft");
+                        yield return frames(10);
+                        Require(pack.Open && (pack.Beside!=null)==(page=="storage") && pack.CraftTab==(page=="craft") &&
+                            frame.Equals(pack.PageRect(Screen.width/pack.PageScale,Instruments.WindowHeight/pack.PageScale)) &&
+                            pane.Equals(pack.RightPane) && belt.Equals(pack.ScreenSlot(0)),where+" "+width+" "+page+" frame and belt");
+                        keepsake($"pack-{where}-{width}-{page}");
+                    }
+                }
+                yield return Tap(Key.Tab);
+            }
+            Require(!game.Outside,"inside Swift");
+            yield return Pages("aboard");
+            var hatch=game.Hull.Side;
+            var nearby=hatch.Sill+hatch.Out*4.1f;
+            place(new Vector3(nearby.x,0,nearby.z),135);
+            yield return Settle(60);
+            Require(game.Outside,"beside Swift");
+            yield return Pages("outside");
+            place(new Vector3(18,0,4),135);
+            yield return Settle(60);
+            game.Collected(lump.Item,null,false);
+            yield return frames(4);
+            keepsake("mining-xp");
+            game.BeginQuests(new JourneyRecord { PersonalQuests=PilotProgress.Iron, WorkshopQuests=PilotProgress.Steel,
+                SplitQuests=true, Attributes=new PilotProgress { Paid=PilotProgress.Iron|PilotProgress.Steel } });
+            resizeBoard(1280,720);
+            yield return frames(12);
+            yield return Tap(Key.Tab);
+            yield return frames(10);
+            Require(game.Outside && pack.Open && pack.Beside==null && !pack.CraftTab && game.FreePoints==2,"Tab outside");
+            yield return Choose(Instruments.PointButton(PilotAttribute.Running).center,attribute:PilotAttribute.Running);
+            Require(game.FreePoints==1 && game.Rank(PilotAttribute.Running)==1,"mouse spends once");
+            resizeBoard(2560,1080);
+            yield return frames(10);
+            var pad=DualSense();
+            IEnumerator Button(UnityEngine.InputSystem.Controls.ButtonControl button)
+            {
+                for(float down=1;down>=0;down--)
+                {
+                    using(StateEvent.From(pad,out var ev))
+                    {
+                        button.WriteValueIntoEvent(down,ev);
+                        InputSystem.QueueEvent(ev);
+                    }
+                    InputSystem.Update();
+                    yield return frames(2);
+                }
+                yield return frames(6);
+            }
+            // Triangle has nothing to transfer in a lone pack. A DualSense
+            // D-pad direction cannot be written as an individual button.
+            yield return Button(pad.buttonNorth);
+            float scale=pack.PageScale;
+            var at=Instruments.PointButton(PilotAttribute.Strength).center;
+            game.Hands.Put(new Vector2(Screen.width*.5f+(at.x-Inventory.Width*.5f)*scale,
+                Screen.height-Instruments.WindowHeight*.5f-(at.y-Inventory.Height*.5f)*scale));
+            yield return frames(8);
+            Require(hud.ExplainedAttribute==PilotAttribute.Strength,"controller explains Strength");
+            int before=game.FreePoints;
+            keepsake("pack-pad-wide");
+            yield return Button(pad.buttonSouth);
+            Require(game.Hands.OnPad && game.FreePoints==before-1 && game.Rank(PilotAttribute.Strength)==1,"Cross spends one point");
+            resizeBoard(1920,1080);
+            yield return frames(12);
+            keepsake("pack-spent-1080");
+            pack.Close(game);
+            InputSystem.RemoveDevice(pad);
         }
 
         static IEnumerator RoofSwitch()
@@ -432,13 +604,15 @@ namespace Heliopause
             }
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,Detached,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
-            if(only is "home-placement" or "home-crafting") { yield return PlacementViews(); yield break; }
+            if(only is "home-placement" or "home-crafting" or "home-crate-opening") { yield return PlacementViews(); yield break; }
             if(only=="home-short") { yield return ShortBlocks(); yield break; }
             game.gameObject.AddComponent<Painter>();
             if(only is "home-quest" or "home-minute-15" or "home-helm-proof" || only is "home-hour-robert" or "home-hour-oil") { yield return QuarterHour(); yield break; }
             if(only is "home-graphite-helm" or "home-swift-boarding") { yield return GraphiteHelm(); yield break; }
             if(only=="home-quest-keys") { yield return QuestKeys(); yield break; }
             if(only=="home-attributes") { yield return PackAttributes(); yield break; }
+            if(only=="home-iron-tick") { yield return IronTick(); yield break; }
+            if(only=="home-level") { yield return LevelViews(); yield break; }
             if(only=="home-first-iron") { yield return FirstIronViews(); yield break; }
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
             if(only=="home-suit-supply") { yield return SuitSupplyCards(); yield break; }
@@ -491,10 +665,11 @@ namespace Heliopause
             if(Wanted("home-ghost") || Wanted("home-refused")) yield return Ghosts();
             if(only is "home-grip" or "home-thread") { yield return GripPack(); yield break; }
             if(Wanted("home-pack")) yield return Pack();
+            // Take the bank picture before Evening or Shelter wets the visor.
+            if(Wanted("home-shelter-bank")) yield return ShelterBank();
             if(only.StartsWith("home-board-power") || Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") || Wanted("home-lee") ||
                 Wanted("home-night") || Wanted("home-day") || Wanted("home-tower") || Wanted("home-far")) yield return Evening();
             if(only.StartsWith("home-dray") || only=="home-leak" || Wanted("home-shelter-socket") || Wanted("home-shelter") || Wanted("home-shelter-open") || Wanted("home-shelter-inside") || Wanted("home-shelter-night") || Wanted("home-shelter-storm")) yield return Shelter();
-            if(Wanted("home-shelter-bank")) yield return ShelterBank();
             if(Wanted("home-cost")) yield return Cost();
             if(Wanted("home-keep")) yield return Keeping();
             if(Wanted("home-lamps")) yield return Lamps();

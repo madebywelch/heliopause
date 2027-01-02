@@ -556,8 +556,8 @@ namespace Heliopause
                 ore = reefs.Find(desert);
                 if (fresh && stream != null) Turn();
                 if (ore && reefs.Hill()) clearing = Clearing();
-                SeaStack();
-                Outcrops();
+                var pocket = ShoreRocks();
+                Outcrops(pocket);
                 vein.from = seats.Count;
                 if (ore) reefs.Raise();
                 vein.to = seats.Count;
@@ -1217,8 +1217,11 @@ namespace Heliopause
                 return best;
             }
 
-            void Outcrops()
+            void Outcrops(Vector2 pocket)
             {
+                // Cull after generation so rocks away from the inlet keep their seed.
+                bool Blocked(float x, float z, float radius) => Taken(x,z,radius) ||
+                    (pocket != default && Vector2.Distance(pocket,new Vector2(x,z)) < 11 + radius);
                 var random = new System.Random(unchecked((int)SiteSeed(Planet, x0, z0)));
                 float Unit() => (float)random.NextDouble();
                 var geology = Geology(Planet);
@@ -1280,7 +1283,7 @@ namespace Heliopause
                         footprint.Add(new Vector3(x, size * 1.23f, z));
                         fractures.Stack(random, centre, size * .63f, rise * 1.8f, yaw);
                         spent += fractures.Count - before.Rock;
-                        if (Taken(x, z, size * 1.23f)) Recall(before);
+                        if (Blocked(x, z, size * 1.23f)) Recall(before);
                         continue;
                     }
 
@@ -1306,7 +1309,7 @@ namespace Heliopause
                         fractures.Rock(random, basePoint, radius, radius * breadth, height,
                             yaw + .38f * (Unit() - .5f), k == 0 ? 10 : 7);
                         spent += fractures.Count - before.Rock;
-                        if (Taken(px, pz, radius * 1.72f)) Recall(before);
+                        if (Blocked(px, pz, radius * 1.72f)) Recall(before);
                     }
                 }
             }

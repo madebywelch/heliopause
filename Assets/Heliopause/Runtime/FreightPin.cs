@@ -131,7 +131,7 @@ namespace Heliopause
             }
         }
 
-        // Leads up to the belt of a moon, then to its nearest great rock.
+        // Leads to a belt that a scan has found, then to its nearest great rock.
         void Rock(float w,float h,float scale,(Rect icon,Rect caption) freight)
         {
             var belt=game.Debris;

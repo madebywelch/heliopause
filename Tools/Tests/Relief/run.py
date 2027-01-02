@@ -27,6 +27,12 @@ def run():
         check = "LandingBake"
         files[Path("Assets/Heliopause/Runtime/FirstRoom.cs")] = (HERE.parent / "Home/FirstRoom.cs").read_bytes()
         files[Path("Assets/Heliopause/Runtime/LandingReach.cs")] = (HERE.parent / "Ores/LandingReach.cs").read_bytes()
+    if sys.argv[1:] == ["--cliffs"]:
+        check = "CliffChecks"
+        # StartLife supplies the scene-free FaunaField constructor.
+        for item in (HERE / "StartLife.cs", HERE / "LandingBake.cs",
+                     HERE.parent / "Home/FirstRoom.cs", HERE.parent / "Ores/LandingReach.cs"):
+            files[Path("Assets/Heliopause/Runtime") / item.name] = item.read_bytes()
     if sys.argv[1:] == ["--start-life"]:
         check = "StartLife"
     if sys.argv[1:] == ["--rocks"]:
@@ -75,13 +81,15 @@ def run():
             cmd.append("-quit")
         env = dict(os.environ, HELIOPAUSE_SHIP="Swift" if flights else "Dray" if traffic else "Kestrel", HELIOPAUSE_SITE_SEED="1",
                    HELIOPAUSE_SAVE_ROOT=str(root), HELIOPAUSE_OLD_SAVES=str(HERE.parent / "Journey/Saves"))
-        if sys.argv[1:] == ["--check-landings"]:
+        # CliffChecks samples existing clearings. Keep their ramp counts and
+        # log thin views for review even when a fresh bake would reject them.
+        if sys.argv[1:] in (["--check-landings"], ["--cliffs"]):
             env["VESPER_CHECK_LIST"] = "1"
-        if check in ("LandingBake", "LandingReach", "StartLife", "TreelineSurvey"):
+        if check in ("LandingBake", "LandingReach", "StartLife", "TreelineSurvey", "CliffChecks"):
             env["HELIOPAUSE_SHIP"] = "Swift"
         if check == "TreelineSurvey":
             env["TREELINE_SITES"] = str(source / "TreelineSites.csv")
-        if check == "LandingReach":
+        if check in ("LandingReach", "CliffChecks"):
             env["HELIOPAUSE_VARIED_LANDINGS"] = "1"
         try:
             code = verify.unity(cmd, env, int(os.getenv("UNITY_TIMEOUT", "600")))

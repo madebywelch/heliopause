@@ -80,7 +80,7 @@ namespace Heliopause
                 "backsilver" or "backsilver-marsh" or "pipereed" or "pipereed-cut" or "pipereed-walk" or
                 "pipereed-cost" or "stitchcase-wader" or "stitchcase-near" or "stitchcase-cost" or
                 "stitchcase-emerge" or "stitchcase-leaves" or "stitchcase-wings" => 1,
-                "ores-vesper-graphite" or "stitchcase-bed" or "vesper-landings" or "plant-wheel" or "pasture-glove" or "foldray-paid" or "heap-flight" or "landing-hooves" => ReliefMap.Current,
+                "shore-shelves" or "ores-vesper-graphite" or "stitchcase-bed" or "vesper-landings" or "plant-wheel" or "pasture-glove" or "foldray-paid" or "heap-flight" or "landing-hooves" => ReliefMap.Current,
                 _ when name.StartsWith("cave-",StringComparison.Ordinal) => ReliefMap.Current,
                 _ => null
             };
@@ -90,12 +90,13 @@ namespace Heliopause
         {
             if(string.IsNullOrEmpty(Folder)) return;
             if(Only=="suit-gauge") Environment.SetEnvironmentVariable("HELIOPAUSE_SHIP","Dray");
+            LavaTubes.PreviewPools=Only=="cave-pool";
             IslandStream.PreviewBeach=Only switch { "shore-sand"=>1, "shore-wrack"=>2, "shore-cove"=>3, _=>0 };
             // Batch mode has no save folder. Pass this run's profile as
             // HELIOPAUSE_SAVE_ROOT to continue the quest in the next run.
-            if(Only=="home-quest" && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")))
+            if(Only=="restart" || Only=="home-quest" && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")))
                 Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",Path.Combine(Folder,"profile"));
-            if(Only is "quest-fifty" or "claw-progress" or "claw-upgrade" or "home-first-iron" or "power-shelter-cable" or "power-shelter-stow" or "home-graphite-helm" or "home-swift-boarding" or "vesper-bay" or "vesper-water" or "vesper-water-cost") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
+            if(Only is "quest-first-iron" or "quest-fifty" or "claw-progress" or "claw-upgrade" or "home-first-iron" or "home-level" or "home-iron-tick" or "home-crate-opening" or "power-shelter-cable" or "power-shelter-stow" or "home-graphite-helm" or "home-swift-boarding" or "vesper-bay" or "vesper-water" or "vesper-water-cost") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
             if(Only=="river-mountains")
             {
                 ReliefMap.NewFlight=2;
@@ -1835,7 +1836,7 @@ namespace Heliopause
         // The star map away from the helm, and the places it leaves behind.
         static IEnumerator Chart(Vector3 start,float sunward)
         {
-            string[] labels={"map-closed","map-foot","map-name","map-places","map-near","map-full","map-you","place-ground","place-far","map-trike","place-trike","map-helm","place-helm"};
+            string[] labels={"map-closed","map-foot","map-path","map-name","map-places","map-near","map-full","map-you","place-ground","place-far","map-trike","place-trike","map-helm","place-helm"};
             if(!Array.Exists(labels,Wanted)) yield break;
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
@@ -1874,6 +1875,23 @@ namespace Heliopause
             yield return Frames(20);
             Expect(map.Open && map.FocusedWorld==OceanWorld.World && !game.Paused,"M opens it on foot over a running world");
             yield return Hold("map-foot");
+            if(Only=="map-path")
+            {
+                yield return Mousing(Box("PlacesButton").center,MouseButton.Left);
+                yield return Mousing(Box("WorldPathButton").center,MouseButton.Left);
+                yield return Mousing(new Vector2(Screen.width*.8f,Screen.height*.3f));
+                for(float t=0;t<5 && !Mathf.Approximately(map.Zoom,1);t+=Time.unscaledDeltaTime)
+                    yield return Frames(1);
+                Expect(map.Open && map.FocusedWorld==OceanWorld.World && Mathf.Approximately(map.Zoom,1),"planet row returns to globe");
+                yield return Tap(Key.Escape); // Dismiss the planet card once the globe has arrived.
+                yield return Hold("map-path");
+                yield return Mousing(Box("SystemPathButton").center,MouseButton.Left);
+                for(float t=0;t<3 && (map.FocusedWorld>=0 || !Mathf.Approximately(map.Zoom,1));t+=Time.unscaledDeltaTime)
+                    yield return Frames(1);
+                Expect(map.Open && map.FocusedWorld<0 && Mathf.Approximately(map.Zoom,1),"system row returns to full system");
+                yield return Tap(Key.M);
+                yield break;
+            }
             // A hand is never exact. A few pixels off still means this spot.
             var here=(Vector2)Call(map,"HerePixel",game);
             yield return Mousing(here+new Vector2(6,-4),MouseButton.Right);

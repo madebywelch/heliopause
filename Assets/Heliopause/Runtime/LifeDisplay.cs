@@ -22,9 +22,18 @@ namespace Heliopause
         public void Pulse()
         {
             var sensor=Detector;
-            if(!CanPulse || !OreMode && sensor==null) return;
+            if(!CanPulse || !OreMode && sensor==null && !game.InOrbit) return;
             if(AirOnNav) LeaveAir();
             LifeMap=true;
+            if(game.InOrbit)
+            {
+                // Out here one scan looks for rocks, whatever it sought below.
+                OreMode=true;
+                rocksMissed=game.ScanRocks()?float.NegativeInfinity:Time.time;
+                game.SwitchSound(true);
+                next=0;
+                return;
+            }
             bool sent=false;
             if(OreMode) sent=Minerals.Start(game);
             else if(!sensor.Pulsing && !game.InOrbit && game.Local.Clearance<=WildlifeRange)

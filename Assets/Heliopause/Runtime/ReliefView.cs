@@ -20,7 +20,7 @@ namespace Heliopause
         const int Rings = 9;
         // Keep the 8 to 64 m surveys in geometry half as far again. The
         // inner rim is always half the previous radius in this ring's cells.
-        readonly bool beds = ReliefMap.Revision == 4;
+        readonly bool beds = ReliefMap.SurfaceRevision == 4;
         int Radius(int level) => beds && level >= 1 && level <= 4 ? 192 : 128;
         // Use larger blocks where both rims divide evenly, to limit draw calls.
         int Block(int level) => beds && level >= 2 && level <= 4 ? 48 : 32;
@@ -78,8 +78,8 @@ namespace Heliopause
             kernel = fill.FindKernel("Fill");
             shade = fill.FindKernel("Shade");
             fill.SetKeyword(new LocalKeyword(fill, "RELIEF_SPURS"), ReliefMap.Revision is 2 or 3);
-            fill.SetKeyword(new LocalKeyword(fill, "RELIEF_BEDS"), ReliefMap.Revision == 4);
-            if (ReliefMap.Revision == 4)
+            fill.SetKeyword(new LocalKeyword(fill, "RELIEF_BEDS"), ReliefMap.SurfaceRevision == 4);
+            if (ReliefMap.SurfaceRevision == 4)
             {
                 fill.SetVector("_BedDomain", OceanWorld.Domain(0));
                 fill.SetFloat("_BedMean", ReliefMap.Mean);

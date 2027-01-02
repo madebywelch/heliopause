@@ -61,7 +61,7 @@ namespace Heliopause
         // Positive on dry land. Keep the original arithmetic for older journeys.
         internal static float AboveWater(double east,double north,float? height=null)
         {
-            if(ReliefMap.Revision!=4 || !Highland(World))
+            if(ReliefMap.SurfaceRevision!=4 || !Highland(World))
                 return (height??IntactHeight(east,north))+OpenOcean.Draft-Waterline(east,north);
 
             // IslandStream.Probe and Triangle, before impacts and digging. Round

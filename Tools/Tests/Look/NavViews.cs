@@ -11,6 +11,67 @@ namespace Heliopause
     // lined up, in warp and just arrived. HELIOPAUSE_LOOK_VIEWS=nav runs it.
     public static partial class LookViews
     {
+        // Use the player's camera, walk input and real button events. Aim each
+        // shot in glass coordinates so a change of screen mount travels with it.
+        [LookView("walk-glass")]
+        static IEnumerator WalkGlass(Vector3 spot,Vector3 light)
+        {
+            Resize(1280,720);
+            game.enabled=true;
+            game.Settings.music=0;
+            yield return Home();
+            Set("Exterior",false);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            Set(hud,"ShowFps",false);
+            Time.captureDeltaTime=1f/30;
+            var pad=InputSystem.AddDevice<Gamepad>();
+            foreach(bool controller in new[]{false,true})
+            {
+                string label=controller?"glass-pad":"glass-mouse";
+                game.avionics.RestorePages(default);
+                game.Map.DropCourse(game);
+                if(game.systems.IsOn("Landing")) game.systems.Toggle("Landing");
+                Stand(new Vector3(-.06f,.05f,1.59f),0,23);
+                game.Feet.Reset();
+                yield return Frames(45);
+                var glass=game.avionics.MapMount;
+                if(!glass) throw new InvalidOperationException("No powered navigation glass");
+                using var film=System.IO.File.Create(System.IO.Path.Combine(Folder,label+".mjpeg.txt"));
+                yield return Minute(label,7,t=>
+                {
+                    int f=Mathf.RoundToInt(t*30);
+                    film.Write(Jpeg());
+                    int move=f<18 && game.transform.position.z<2.08f?1:f>=177 && game.transform.position.z>1.54f?-1:0;
+                    bool press=f is 54 or 86 or 116 or 149;
+                    Vector2 aim=new(-163,-129);
+                    aim=Vector2.Lerp(aim,new(-8,-129),Mathf.SmoothStep(0,1,(f-62)/15f));
+                    aim=Vector2.Lerp(aim,new(-95,48),Mathf.SmoothStep(0,1,(f-94)/15f));
+                    aim=Vector2.Lerp(aim,new(0,-115),Mathf.SmoothStep(0,1,(f-123)/16f));
+                    var at=glass.TransformPoint((Vector3)aim*.001f);
+                    var angles=Quaternion.LookRotation(at-game.eyes.transform.position).eulerAngles;
+                    float lean=Mathf.SmoothStep(0,1,(f-10)/25f)*Mathf.SmoothStep(0,1,(190-f)/20f);
+                    Face(Mathf.LerpAngle(0,angles.y,lean),Mathf.LerpAngle(23,angles.x,lean));
+                    if(controller)
+                    {
+                        var state=new GamepadState { leftStick=Vector2.up*move };
+                        InputSystem.QueueStateEvent(pad,press?state.WithButton(GamepadButton.West):state);
+                        InputSystem.Update();
+                    }
+                    else
+                    {
+                        if(move!=0) Press(move>0?Key.W:Key.S);
+                        else Press();
+                        Rub(Vector2.zero,false,left:press);
+                    }
+                    if(press || f==170 || f==205)
+                        Debug.Log($"LOOK {label} {f} {game.Prompt} seat={game.Seat} lights={game.systems.IsOn("Landing")} course={game.Route.DestinationSet} glass={game.avionics.ReadingGlass}");
+                    if(f==76 || f==143) Save(label+"-"+f);
+                });
+            }
+            InputSystem.RemoveDevice(pad);
+        }
+
         // HELIOPAUSE_SHIP=Swift. Look down enough to include both lower rows.
         [LookView("helm-glass")]
         static IEnumerator HelmGlass(Vector3 spot,Vector3 light)
@@ -105,6 +166,22 @@ namespace Heliopause
             Set("Holding",false);
             Set("Path",path);
             Set("InOrbit",true);
+        }
+
+        [LookView("alongside-vesper")]
+        static IEnumerator AlongsideVesper(Vector3 spot,Vector3 light)
+        {
+            Resize(1920,1080);
+            game.enabled=true;
+            SitMinute(Expedition.Station.Helm);
+            Set(game.GetComponent<Instruments>(),"ShowFps",false);
+            Fly(new Orbit(game.SurfaceAngle-.04,game.Latitude-.02,0));
+            game.StopTurn(Quaternion.identity);
+            Set("Exterior",true);
+            typeof(Expedition).GetField("elevation",Instance).SetValue(game,24f);
+            typeof(Expedition).GetField("azimuth",Instance).SetValue(game,-90f);
+            yield return Frames(120);
+            Save("alongside-vesper");
         }
 
         [LookView("swift-vesper-bank")]

@@ -460,7 +460,7 @@ namespace Heliopause
 
         void DrawReeds(Vector3 camera,Quaternion inv)
         {
-            if(ReliefMap.Revision==4 && PipereedPair.Arrived) DrawMargins(camera,inv);
+            if(ReliefMap.SurfaceRevision==4 && PipereedPair.Arrived) DrawMargins(camera,inv);
             const float range=PipereedBed.Gone+24;
             if(!PipereedPair.Arrived || Math.Abs(east+camera.x-ReedEast)>range ||
                 Math.Abs(north+camera.z-ReedNorth)>range || Abs(height+camera.y)>range ||

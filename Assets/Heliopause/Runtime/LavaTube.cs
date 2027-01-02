@@ -23,6 +23,7 @@ namespace Heliopause
         internal float floor, length;   // Height of the sill, metres walked to the far wall
         internal float3 hole;           // Middle of the fallen roof, at the height of the vault
         internal float shaft, heap;     // Its radius, and that of the rubble below
+        internal float4 pool;           // Water centre from the sill, and extent including the bank
         internal float3 low, high;      // Of everything, from the sill
         internal FixedList512Bytes<Ring> rings;
         internal FixedList512Bytes<Slab> slabs;
@@ -36,6 +37,15 @@ namespace Heliopause
         readonly float Vault(float3 p,out float bed)
         {
             float best=1e3f;
+            // Follow the grade outside the lip. Only the sill changes, so
+            // the arch and the benches still bound the hollow on both sides.
+            float basin=0, bottom=0;
+            if(pool.w>0)
+            {
+                float r=distance(p.xz,pool.xz)/pool.w;
+                basin=1-smoothstep(.96f,1.28f,r);
+                bottom=pool.y-.36f+.57f*smoothstep(.38f,.97f,r);
+            }
             bed=0;
             for(int i=0;i+1<rings.Length;i++)
             {
@@ -50,6 +60,7 @@ namespace Heliopause
                 float crown=.66f*tall;
                 float wall=(length(float2(side/half,max(0,up-tall+crown)/crown))-1)*min(half,crown);
                 float sill=.34f*smoothstep(.6f,1,side/half);
+                if(basin>0) sill=lerp(sill,bottom-(p.y-up),basin);
                 float d=max(wall,(sill-up)*.9f);
                 if(d>=best) continue;
                 best=d;
@@ -89,7 +100,7 @@ namespace Heliopause
         // What fell lies under the hole, big slabs on a heap of small ones.
         readonly float Rubble(float3 p)
         {
-            float2 q=p.xz-hole.xz;
+            float2 q=p.xz-slabs[0].at.xz;
             float bed=slabs[0].at.y, wide=heap;
             float best=(p.y-bed-1.25f*(1-smoothstep(0,wide,length(q))))*.7f+.06f*GroundField.Facets(x+p.x*2,p.y*2,z+p.z*2,1);
             best=max(best,length(q)-wide);
@@ -129,7 +140,7 @@ namespace Heliopause
                 float area=Area(u.xz,v.xz);
                 if(abs(area)<1e-6f || area*area<.20f*lengthsq(cross(u,v))) continue;
                 bool drip=area>0;
-                if(!drip && length(p.xz-tube.hole.xz)>tube.heap+2) continue;
+                if(!drip && length(p.xz-tube.slabs[0].at.xz)>tube.heap+2) continue;
                 float step=drip?.32f:.22f;
                 int2 low=(int2)floor((p.xz+min(0,min(u.xz,v.xz)))/step);
                 int2 high=(int2)floor((p.xz+max(0,max(u.xz,v.xz)))/step);
@@ -147,7 +158,7 @@ namespace Heliopause
                     }
                     else
                     {
-                        float radius=length(at.xz-tube.hole.xz);
+                        float radius=length(at.xz-tube.slabs[0].at.xz);
                         if(radius>tube.heap+1 || abs(at.y-tube.slabs[0].at.y-.8f)>1.25f) continue;
                         if(rand.NextFloat()>lerp(.66f,.08f,smoothstep(tube.heap-.6f,tube.heap+1,radius))) continue;
                     }
@@ -216,6 +227,7 @@ namespace Heliopause
         [ReadOnly] internal NativeArray<Relief.Terrain> ground;
         internal double x, z;
         internal uint seed;
+        internal bool pools;
         internal NativeArray<LavaTube> tube;
         internal NativeList<LavaSquare> squares;
 
@@ -361,14 +373,25 @@ namespace Heliopause
             float2 centre=path[bestWay*steps+(int)((middle+Before)*2)], drift=random.NextFloat2(-.7f,.7f);
             shape.hole=float3(Fixed(centre.x+drift.x),Fixed(rise*middle+roof),Fixed(centre.y+drift.y));
             float bed=Fixed(rise*middle);
-            shape.slabs.Add(new LavaTube.Slab { at=float3(shape.hole.x,bed,shape.hole.z) });
+            float2 fall=shape.hole.xz;
+            if(pools)
+            {
+                // Leave the benches dry. The largest pieces came down on
+                // the far side, where the floor rises behind the water.
+                float2 along=normalize(centre-shape.rings[way.Length-4].at.xz);
+                float2 basin=centre-along*1.25f;
+                shape.pool=float4(Fixed(basin.x),bed-.125f,Fixed(basin.y),Fixed(shape.heap-.25f));
+                fall=round((centre+along*1.48f+drift*.5f)*256)/256;
+                shape.heap=Fixed(shape.heap*.66f);
+            }
+            shape.slabs.Add(new LavaTube.Slab { at=float3(fall.x,bed,fall.y) });
             for(int n=0;n<9;n++)
             {
                 float turned=n*2.4f+random.NextFloat(.8f), out_=(shape.heap-.6f)*sqrt((n+.4f)/9);
                 var bulk=float3(random.NextFloat(.4f,.95f),random.NextFloat(.16f,.38f),random.NextFloat(.35f,.75f));
                 var lean=mul(Unity.Mathematics.quaternion.RotateY(random.NextFloat(6.28f)),Unity.Mathematics.quaternion.RotateX(random.NextFloat(-.6f,.6f)));
                 shape.slabs.Add(new LavaTube.Slab { half=round(bulk*256)/256, turn=quaternion(round(lean.value*4096)/4096),
-                    at=float3(Fixed(shape.hole.x+out_*sin(turned)),Fixed(bed+1.1f*(1-out_/shape.heap)+.18f),Fixed(shape.hole.z+out_*cos(turned))) });
+                    at=float3(Fixed(fall.x+out_*sin(turned)),Fixed(bed+1.1f*(1-out_/shape.heap)+.18f),Fixed(fall.y+out_*cos(turned))) });
             }
             shape.low-=float3(1,.6f,1);
             shape.high+=float3(1,.8f,1);
@@ -423,6 +446,11 @@ namespace Heliopause
 
         static readonly Dictionary<(int x,int z),Cave> known=new();
         static Hunt hunt;
+#if UNITY_EDITOR
+        internal static bool PreviewPools;
+#else
+        const bool PreviewPools=false;
+#endif
 
         // The first two lands of Vesper stay as they were flown.
         internal static bool Grow(int world) => world==0 && ReliefMap.Revision>=2 && Highland(world);
@@ -440,7 +468,8 @@ namespace Heliopause
             var points=new NativeArray<double2>(row*row,Allocator.Persistent,NativeArrayOptions.UninitializedMemory);
             var ground=new NativeArray<Relief.Terrain>(row*row,Allocator.Persistent,NativeArrayOptions.UninitializedMemory);
             var lattice=new Lattice { points=points, x=x, z=z+ReliefMap.Turn*ReliefMap.Radius }.Schedule();
-            var job=new LavaSeek { ground=ground, x=x, z=z, seed=hash(int3(key.x,key.z,(int)Seed(0))),
+            // Never recut a hall in an existing flight.
+            var job=new LavaSeek { pools=ReliefMap.Revision>4 || PreviewPools, ground=ground, x=x, z=z, seed=hash(int3(key.x,key.z,(int)Seed(0))),
                 tube=new NativeArray<LavaTube>(1,Allocator.Persistent), squares=new NativeList<LavaSquare>(256,Allocator.Persistent) };
             return new Hunt { key=key, points=points, job=job, handle=job.Schedule(ReliefMap.Schedule(points,ground,lattice)) };
         }

@@ -27,6 +27,8 @@ namespace Heliopause
         readonly Dictionary<ShipType,TitlePlate> plates=new();
         readonly Dictionary<ShipType,(ResourceRequest colour,ResourceRequest depth)> coming=new();
         TitlePlate plate, leaving;
+        ResourceRequest landscape;
+        Texture2D landing;
         ShipType wanted;
         float cross=1, clock, shown;
         int drawn;
@@ -105,6 +107,8 @@ namespace Heliopause
             data.SetRenderer(1);
             paint=CoreUtils.CreateEngineMaterial(shader);
             picture=new Picture(this);
+            // Read alongside the menu, before a journey is chosen.
+            landscape=Resources.LoadAsync<Texture2D>("Title/Landing");
             score=new TitleScore(gameObject);
             RenderPipelineManager.beginCameraRendering+=Begin;
         }
@@ -214,9 +218,21 @@ namespace Heliopause
             Now=Shader.PropertyToID("_TitlePlate"), NowDepth=Shader.PropertyToID("_TitleDepth"), Before=Shader.PropertyToID("_TitleBefore"),
             BeforeDepth=Shader.PropertyToID("_TitleBeforeDepth"), Flip=Shader.PropertyToID("_TitleFlip");
 
+        static readonly int Landing=Shader.PropertyToID("_TitleLanding"), LandingFit=Shader.PropertyToID("_TitleLandingFit");
+
         void Begin(ScriptableRenderContext context,Camera camera)
         {
-            if(camera==lens && plate!=null) lens.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(picture);
+            if(camera!=lens || plate==null) return;
+            // Present can come after Update. Select the photograph on the very
+            // first render, and keep it until the camera goes dark.
+            if(Loading && landing)
+            {
+                float ratio=lens.aspect*landing.height/landing.width;
+                paint.SetTexture(Landing,landing);
+                paint.SetVector(LandingFit,new Vector4(Mathf.Min(1,ratio),Mathf.Min(1,1/ratio),0,0));
+            }
+            else paint.SetVector(LandingFit,Vector4.zero);
+            lens.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(picture);
         }
 
         sealed class Picture : ScriptableRenderPass
@@ -256,6 +272,7 @@ namespace Heliopause
             RenderPipelineManager.beginCameraRendering-=Begin;
             foreach(var ship in plates.Values) ship.Dispose();
             CoreUtils.Destroy(paint);
+            if(landscape!=null && landscape.isDone && landscape.asset) Resources.UnloadAsset(landscape.asset);
             score?.Dispose();
             if(Current==this) Current=null;
         }

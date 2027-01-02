@@ -68,13 +68,14 @@ export default {
       // Expedition.cs (StartingOutfit), Dressing.cs (FurnishCloset), Outfit.cs.
       // PlaceMarks.cs and QuestWindow.cs (FirstIronMark, StarterRock).
       // Runtime/QuestText.cs (LeaveShip, SideDoor, LandingStep), QuestWindow.cs (AnswerMissedUse).
+      // JourneyStart.cs (WakeInSwift), Berth.cs (Morning, FinishWake), Expedition.cs (Use.CargoDoor).
       heading: "Step outside Swift",
-      keywords: ["side hatch", "First iron", "Door marker"],
+      keywords: ["bunk", "cabin door", "side hatch", "First iron", "Door marker"],
       picture: {
-        src: "/0451-door.webp",
-        alt: "From Swift’s bunk, a gold arrow points left to the side door, 3 m away.",
+        src: "/0544-cabin-door.webp",
+        alt: "The “E Open” prompt appears on Swift’s wood-panelled cabin door beside the light switch.",
       },
-      body: "Move or press E or Square to leave the bunk. You start in a canvas jacket and boots, with a day pack and bare hands. You can breathe outside here on Vesper, so leave the cabin suit on the rail by the bunk. Follow the “Door” arrow with the mouse or right stick. Walk to the gold diamond with WASD or the left stick.\nIf the side door is closed, face it and tap E or Square. Holding also opens an intact door while Swift is landed. If you see “Step closer to the door” or “Aim at the door”, walk up to the mark and face it. Press E or Square when the door prompt appears. At “Close door”, the way is open. Walk out with W or the left stick. Outside, the marker changes to “Iron”. On a friend’s Swift, you can open the locked side door from inside once you’ve landed. Follow the Iron mark outside. What you dig goes into your own pack.\nAlready at the helm? If you’re airborne, follow the descent cues to flat, dry ground. Release thrust and tap X or Circle once when prompted. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Follow the visor for a tap or a hold on C or L2. Once Swift settles, press F or Triangle to stand.",
+      body: "You stand up automatically, facing the cabin door. When you see “Open”, tap E or Square.\nWalk through with WASD or the left stick. Turn with the mouse or right stick to follow the gold “Door” marker to Swift’s side door.\nIf the side door is shut, face it and tap E or Square. At “Step closer to the door” or “Aim at the door”, walk up to the mark and face it. At “Close door”, the way is open.\nYou can breathe on Vesper in your canvas jacket and boots. Leave the cabin suit by the bunk. Walk outside with W or the left stick. The marker changes to “Iron”.\nOn a friend’s Swift, you can open the locked side door from inside once you’ve landed. What you dig goes into your own pack.\nAlready at the helm? If you’re airborne, follow the descent cues to flat, dry ground. Release thrust and tap X or Circle once when prompted. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Follow the visor for a tap or a hold on C or L2. Once Swift settles, press F or Triangle to stand.",
     },
     {
       // QuestWindow.cs (ApproachReach), Groundwork.cs (IronApproach).

@@ -470,6 +470,39 @@ namespace Heliopause
             yield return Frames(90);
             foreach(var skin in ship.GetComponentsInChildren<Renderer>())
                 if(skin.enabled && skin.sharedMaterial && skin.sharedMaterial.shader.name.Contains("Error")) { Debug.Log("LOOK swift bad shader on "+skin.name); failed=true; }
+            if(Only=="swift-worklights")
+            {
+                if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Swift required");
+                var chosen=FlightSettings.Parse(game.Settings.Write());
+                chosen.Choose("Low");
+                chosen.Revision++;
+                game.Settings=chosen;
+                PictureOptions.Forced=true;
+                BinarySystem.Reset(BinarySystem.Time+SolarSystem.Period*.35);
+                yield return Frames(90);
+                var response=game.eyes.GetComponent<CameraResponse>();
+                // Stop taking readings, drain the last readback and hold the film exposure.
+                Set(response,"nextSample",double.MaxValue);
+                response.Release();
+                yield return Frames(8);
+                Set(response,"target",Part<float>(response,"baseline")+.35f);
+                foreach(string mode in new[]{"dim","full"})
+                {
+                    string circuit=mode=="dim" ? "Night" : "Cabin";
+                    for(int i=0;i<3 && !game.systems.IsOn(circuit);i++) game.systems.Toggle(TouchBoard.Room);
+                    if(!game.systems.IsOn(circuit)) throw new InvalidOperationException("No "+mode+" light");
+                    yield return Frames(100);
+                    game.enabled=false;
+                    rig.Set("parked");
+                    rig.Pose();
+                    yield return Photograph("swift-door-"+mode,At(.38f,2.55f,-.33f),At(1.26f,2.23f,.94f),63,true);
+                    yield return Photograph("swift-printer-"+mode,At(.34f,2.55f,-.42f),At(-1.25f,2.05f,.52f),61,true);
+                    yield return Photograph("swift-bed-"+mode,At(.14f,2.56f,-3.35f),At(-1.1f,2.04f,-2.12f),72,true);
+                    yield return Photograph("swift-helm-"+mode,At(-.28f,2.6f,1.32f),At(-.74f,1.92f,2.88f),68,true);
+                    Debug.Log($"LOOK Swift {mode} sun {game.weather.daylight.intensity} EV {response.ExposureEV}");
+                }
+                yield break;
+            }
             if(Only=="swift-approach")
             {
                 if(game.Model.Works is not SwiftModel swift) throw new InvalidOperationException("Swift required");
@@ -535,7 +568,7 @@ namespace Heliopause
             }
             // By day, from all sides.
             yield return Look("swift-day",At(10.1f,1.75f,11.3f),At(.3f,1.7f,-.05f),25,Open);
-            yield return Look("swift-day-port",At(-10.1f,1.75f,10.3f),At(-.3f,1.7f,-.05f),25);
+            yield return Look("swift-day-port",At(-6.2f,1.75f,6.2f),At(-.3f,1.7f,-.05f),44);
             yield return Look("swift-day-stern",At(9.3f,2.35f,-11.6f),At(.15f,1.72f,-.25f),25,Open);
             yield return Look("swift-close",At(4.6f,1.72f,3.9f),At(1.75f,1.5f,1.35f),37,Open);
             yield return Look("swift-leg",At(4.4f,1.0f,5.6f),At(1.4f,.5f,3.5f),36);

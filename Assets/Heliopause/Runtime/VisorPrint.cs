@@ -59,15 +59,15 @@ namespace Heliopause
             foreach(var old in new[]{visorTurn,visorRun,visorSide,visorArc}) if(old) Destroy(old);
             bakedCurve=VisorCurve;
             const float round=Corner-Brim;
-            // Light falls on the corner and fades along both lines away from it.
+            // Keep the rim even across both corners.
             visorTurn=Bake(Corner*Fine,Corner*Fine,"Visor corner",(i,j)=>
                 Stroke(Mathf.Abs(Vector2.Distance(new(i/Fine,j/Fine),new(Corner,Corner))-round),1));
             int tall=Mathf.CeilToInt((VisorCurve+2*Brim)*Fine);
             float unit=(VisorCurve+2*Brim)/tall;
-            Texture2D Along(string name,float core,Func<float,float> light) => Bake(256,tall,name,(i,j)=>
-                Stroke(Mathf.Abs(j*unit-Brim-Fall(i/256)),light(i/256),core));
-            visorRun=Along("Visor line",.7f,u=>Mathf.Lerp(1,.5f,Mathf.SmoothStep(0,1,u*2)));
-            visorArc=Along("Visor gauge",1.9f,_=>1);
+            Texture2D Along(string name,float core,float light) => Bake(256,tall,name,(i,j)=>
+                Stroke(Mathf.Abs(j*unit-Brim-Fall(i/256)),light,core));
+            visorRun=Along("Visor line",.7f,.5f);
+            visorArc=Along("Visor gauge",1.9f,1);
             visorSide=Bake(2*Brim*Fine,64,"Visor side",(i,j)=>
                 Stroke(Mathf.Abs(i/Fine-Brim),1-Mathf.SmoothStep(0,1,j/64)));
         }
@@ -131,7 +131,7 @@ namespace Heliopause
                 float edge=bottom?r.yMax+lift:r.y-lift;
                 float x=far?r.xMax+Brim-Corner:r.x-Brim, side=(far?r.xMax:r.x)-Brim;
                 float length=r.height*(end==0?.9f:.6f)-Corner+Brim+lift;
-                GUI.color=CabinLight.Alpha(line,line.a*(end==0?1:.5f));
+                GUI.color=CabinLight.Alpha(line,line.a*.5f);
                 Slice(visorTurn,x,bottom?edge+Brim-Corner:edge-Brim,Corner,Corner,far,bottom);
                 Slice(visorSide,side,bottom?edge+Brim-Corner-length:edge-Brim+Corner,2*Brim,length,far,bottom);
             }
@@ -153,7 +153,7 @@ namespace Heliopause
         }
 
         // Nine-slice each finish once. The upper wall shades the well, the lower
-        // lip catches light and a short stroke at the corner locates an empty slot.
+        // lip catches light.
         enum Finish { Empty, Vacant, Loaded, Held, Selected, Hover, Running, Count }
         static readonly GUIStyle[] wells=new GUIStyle[(int)Finish.Count];
 
@@ -180,8 +180,7 @@ namespace Heliopause
                 float depth=6-Mathf.Sqrt(u*u+v*v);
                 float shadow=.68f*Mathf.Exp(-y*.32f)+.22f*Mathf.Exp(-dx*.42f);
                 var face=Color.Lerp(fill,Color.black,shadow);
-                float glint=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(8,margin,Mathf.Max(x,y)));
-                var edge=focus?line:Color.Lerp(line,CabinLight.Sounding,glint);
+                var edge=line;
                 if(!focus && y>side-2) edge=Color.Lerp(edge,SteelText,.14f);
                 var pixel=Color.Lerp(face,edge,Mathf.Clamp01((focus?2.5f:1.6f)-depth));
                 pixel.a=Mathf.Clamp01(depth+.5f);

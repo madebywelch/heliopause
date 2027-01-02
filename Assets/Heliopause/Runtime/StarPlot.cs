@@ -101,13 +101,34 @@ namespace Heliopause
         int beaconSide;
         bool dragging;
         Material material;
-        RenderTexture frame;
+        RenderTexture frame,portrait;
+        int portraitWorld=-1;
         GUIStyle label;
 
         public void ReleaseFrame()
         {
             if(frame) { frame.Release(); Object.Destroy(frame); }
             frame=null;
+            if(portrait) { portrait.Release(); Object.Destroy(portrait); }
+            portrait=null;
+        }
+
+        public void DrawPortrait(int world,Rect box)
+        {
+            if(!material) return;
+            if(!portrait) portrait=new RenderTexture(96,96,0) { name="Chart planet" };
+            if(portraitWorld!=world || !portrait.IsCreated())
+            {
+                var saved=RenderTexture.active;
+                material.SetFloat("_Portrait",world+1);
+                material.SetFloat("_GroundMap",0);
+                material.SetVector("_Approach",Vector4.zero);
+                Graphics.Blit(Texture2D.whiteTexture,portrait,material);
+                material.SetFloat("_Portrait",0);
+                RenderTexture.active=saved;
+                portraitWorld=world;
+            }
+            GUI.DrawTexture(box,portrait);
         }
 
         public void Dispose()

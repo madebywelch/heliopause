@@ -239,12 +239,21 @@ namespace Heliopause
             {
                 Fill(x,top-2,MenuWidth,2,CabinLight.Flare);
                 Text(x,top+14,"Replace your saved flight?",23,frost,MenuWidth);
-                TitleDetail(x,top+58,Journey.Summary,water,MenuWidth);
-                Text(x,top+100,"It ends here, with its cargo and its homes.",16,frost,MenuWidth);
-                Text(x,top+122,"A copy stays beside your saves.",16,frost,MenuWidth);
-                Text(x,top+148,journey?"Begin a journey on Vesper with little?":$"Start Creative in {Fleet.Starter.Name}?",16,frost,MenuWidth);
-                if(KitButton(new Rect(x,top+190,ChoiceWidth,44),BackKey+"   Keep save",first:true)) { confirmNew=false; return; }
-                if(KitButton(new Rect(x+ChoiceWidth+6,top+190,ChoiceWidth,44),"Replace & start",true,warn:true,first:false))
+                if(journey)
+                {
+                    TitleDetail(x,top+64,"Your cargo and homes stay in the old save.",frost,MenuWidth,16);
+                    Text(x,top+90,"A copy stays beside your saves.",16,water,MenuWidth);
+                }
+                else
+                {
+                    TitleDetail(x,top+58,Journey.Summary,water,MenuWidth);
+                    Text(x,top+100,"It ends here, with its cargo and its homes.",16,frost,MenuWidth);
+                    Text(x,top+122,"A copy stays beside your saves.",16,frost,MenuWidth);
+                    Text(x,top+148,$"Start Creative in {Fleet.Starter.Name}?",16,frost,MenuWidth);
+                }
+                float actions=top+(journey?136:190);
+                if(KitButton(new Rect(x,actions,ChoiceWidth,44),BackKey+"   Keep save",first:true)) { confirmNew=false; return; }
+                if(KitButton(new Rect(x+ChoiceWidth+6,actions,ChoiceWidth,44),"Replace & start",true,warn:true,first:false))
                 {
                     confirmNew=false;
                     StartNew();

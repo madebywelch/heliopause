@@ -51,7 +51,7 @@ namespace Heliopause
         {
             Quest.Room or Quest.Furnace or Quest.Graphite or Quest.Power or Quest.Steel or Quest.Lamp or
                 Quest.Copper or Quest.Canister or Quest.Oil => pin,
-            _ when pin>Quest.Ridge && QuestBits.Available(pin) => pin,
+            _ when pin>Quest.Ridge && pin!=Quest.Nose && QuestBits.Available(pin) => pin,
             _ => Quest.Iron
         };
 

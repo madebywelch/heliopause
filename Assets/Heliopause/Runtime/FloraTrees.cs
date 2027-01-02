@@ -11,12 +11,18 @@ namespace Heliopause
             internal readonly float Crown, Trunk, Lifetime, Browse, Litter, Shade;
             readonly float warmth, water, wet, up, ceiling, soil, woodland, grass;
             readonly int spacing;
+            readonly float minElevation, minWind, maxWind, maxUp;
+            internal readonly bool Swept;
             readonly Action<FloraGeometry,WillowPart> model;
 
             internal TreeKind(string name,string habitat,string traits,Action<FloraGeometry,WillowPart> model,
                 float warmth,float water,float wet,float up,float ceiling,float soil,float woodland,float grass,int spacing,
-                float crown,float trunk,float lifetime,float browse,float litter,float shade)
+                float crown,float trunk,float lifetime,float browse,float litter,float shade,
+                float minElevation=float.NegativeInfinity,float maxWind=float.PositiveInfinity,float maxUp=1,
+                float minWind=0,bool swept=false)
             {
+                (this.minWind,Swept)=(minWind,swept);
+                (this.minElevation,this.maxWind,this.maxUp)=(minElevation,maxWind,maxUp);
                 (Name,Habitat,Traits,this.model)=(name,habitat,traits,model);
                 (this.warmth,this.water,this.wet,this.up,this.ceiling)=(warmth,water,wet,up,ceiling);
                 (this.soil,this.woodland,this.grass,this.spacing)=(soil,woodland,grass,spacing);
@@ -25,10 +31,13 @@ namespace Heliopause
 
             internal void Grow(FloraGeometry tree,WillowPart part) => model(tree,part);
 
+            // The model points along +X. Gusts move leaves, never the trunk.
+            internal static Quaternion Downwind => Quaternion.LookRotation(Vector3.Cross(Squall.Flow(0),Vector3.up));
+
             internal bool Fits(in Habitat h,int x,int z,int cellWidth)
             {
-                if(h.Zone.Celsius<warmth || h.Moisture<water || h.Moisture>wet || h.Up<up ||
-                    h.Elevation>ceiling || h.Soil<soil || h.Grass<grass || h.Wooded>woodland) return false;
+                if(h.Zone.Celsius<warmth || h.Moisture<water || h.Moisture>wet || h.Up<up || h.Up>maxUp ||
+                    h.Elevation<minElevation || h.Wind<minWind || h.Wind>maxWind || h.Elevation>ceiling || h.Soil<soil || h.Grass<grass || h.Wooded>woodland) return false;
                 // One possible host per block, jittered within its central cells.
                 // Negative cells and patch boundaries use the same world grid.
                 int block=(spacing+cellWidth-1)/cellWidth;
@@ -45,7 +54,37 @@ namespace Heliopause
                 -100,0,1,0,49,0,1,0,1, 2.85f,.5f,21600,.40f,1,.90f),
             new("Sunroof","Open plains","Five arched limbs carry a broad, flat crown",(g,p)=>g.Sunroof(p),
                 warmth:2,water:.45f,wet:.87f,up:.975f,ceiling:38,soil:.43f,woodland:.72f,grass:.24f,spacing:5,
-                crown:10,trunk:.65f,lifetime:28800,browse:.32f,litter:1.2f,shade:.76f)
+                crown:10,trunk:.65f,lifetime:28800,browse:.32f,litter:1.2f,shade:.76f),
+            new("Skirtleaf","Damp woodland gaps","Broad leaves overlap in low skirts",(g,p)=>g.Skirtleaf(p),
+                warmth:3,water:.62f,wet:.92f,up:.95f,ceiling:43,soil:.48f,woodland:.76f,grass:.26f,spacing:3,
+                crown:2.65f,trunk:.34f,lifetime:14400,browse:.58f,litter:.65f,shade:.73f),
+            new("Bowfall","Sunny woodland edges","Long sprays arch out and fall in curtains",(g,p)=>g.Bowfall(p),
+                warmth:3,water:.45f,wet:.78f,up:.95f,ceiling:40,soil:.42f,woodland:.68f,grass:.30f,spacing:4,
+                crown:6.2f,trunk:.375f,lifetime:21600,browse:.38f,litter:.95f,shade:.71f),
+            new("Rushbrush","Wet banks","Thin rods fan into upright tufts",(g,p)=>g.Rushbrush(p),
+                warmth:3,water:.72f,wet:1,up:.96f,ceiling:18,soil:.48f,woodland:.74f,grass:.25f,spacing:2,
+                crown:1.95f,trunk:.16f,lifetime:14400,browse:.63f,litter:.46f,shade:.52f),
+            new("Cairnwood","Dry lee slopes","Crooked arms carry separate rounded clusters of leaves",(g,p)=>g.Cairnwood(p),
+                warmth:1,water:.40f,wet:.66f,up:.93f,ceiling:46,soil:.32f,woodland:.78f,grass:.13f,spacing:3,
+                crown:5.6f,trunk:.65f,lifetime:26400,browse:.18f,litter:.62f,shade:.48f,
+                minElevation:10,maxWind:.37f),
+            new("Knifefan","Ridge hollows","Stiff folded blades spread from one woody base",(g,p)=>g.Knifefan(p),
+                warmth:0,water:.54f,wet:.84f,up:.94f,ceiling:44,soil:.42f,woodland:.68f,grass:.16f,spacing:2,
+                crown:1.82f,trunk:.18f,lifetime:14400,browse:.12f,litter:.24f,shade:.57f,
+                minElevation:14,maxWind:.36f),
+            new("Stairpine","Lower slopes","Shelves of leaves with daylight between them",(g,p)=>g.Stairpine(p),
+                warmth:0,water:.54f,wet:.91f,up:.92f,maxUp:.995f,ceiling:35,soil:.32f,woodland:1,grass:0,spacing:3,
+                crown:7,trunk:.5f,lifetime:32400,browse:.36f,litter:1.1f,shade:.72f),
+            new("Needlekeep","Wet valley floors","A tight spire of rising green sprays",(g,p)=>g.Needlekeep(p),
+                warmth:1,water:.68f,wet:1,up:.965f,ceiling:18,soil:.39f,woodland:1,grass:0,spacing:2,
+                crown:4.5f,trunk:.55f,lifetime:32400,browse:.18f,litter:1.1f,shade:.94f),
+            new("Windhook","Windy ridges","Two low tiers of leaves sweep downwind",(g,p)=>g.Windhook(p),
+                warmth:0,water:.40f,wet:.93f,up:.92f,ceiling:49,soil:.26f,woodland:.81f,grass:0,spacing:3,
+                crown:7.6f,trunk:.35f,lifetime:25200,browse:.24f,litter:.72f,shade:.53f,
+                minWind:.30f,minElevation:12,swept:true),
+            new("Burrowbush","Dry meadow margins","Arching stems leave a hollow under a low dome",(g,p)=>g.Burrowbush(p),
+                warmth:2,water:.53f,wet:.69f,up:.96f,ceiling:43,soil:.4f,woodland:.60f,grass:.32f,spacing:3,
+                crown:2.9f,trunk:.16f,lifetime:14400,browse:.22f,litter:.35f,shade:.66f)
         };
     }
 
@@ -67,9 +106,19 @@ namespace Heliopause
 
         static int TreeKindAt(in Habitat habitat,int x,int z,int rows)
         {
-            for(int kind=1;kind<FloraGeometry.Trees.Length;kind++)
-                if(FloraGeometry.Trees[kind].Fits(in habitat,x,z,2*TreeRows/rows)) return kind;
-            return 0;
+            int width=2*TreeRows/rows;
+            // Preserve Sunroof sites. Equal spacing can nominate identical cells
+            // for several new kinds. Rank them per root in both field and survey.
+            if(FloraGeometry.Trees[1].Fits(in habitat,x,z,width)) return 1;
+            int winner=0;
+            uint best=0, seed=OceanWorld.SiteSeed(0,x,z);
+            for(int kind=2;kind<FloraGeometry.Trees.Length;kind++)
+            {
+                if(!FloraGeometry.Trees[kind].Fits(in habitat,x,z,width)) continue;
+                uint score=FloraLineage.Branch(seed,kind);
+                if(winner==0 || score>best) (winner,best)=(kind,score);
+            }
+            return winner;
         }
     }
 }

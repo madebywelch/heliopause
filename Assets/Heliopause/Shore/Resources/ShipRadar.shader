@@ -16,7 +16,7 @@ Shader "Heliopause/Terrain radar"
             TEXTURE2D_FLOAT(_RadarDepth);
             TEXTURE2D(_Pane);
             float4x4 _Deck;
-            float4 _Origin, _Limits;
+            float4 _Origin, _Limits, _Track; // track direction, distance along it, ribbons enabled
             float4 _Ring, _LastRing; // centre, seconds since the pulse met the ground, seconds to the rim
             float4 _Sweep;           // reach of both, draws its own front, share without a pulse
             float _Caution, _Below;  // _Below: height of the ground under the ship
@@ -36,6 +36,12 @@ Shader "Heliopause/Terrain radar"
                 ink*=1-smoothstep(.08,.19,pixel/pitch);
                 if(wet) ink*=1-smoothstep(.32,.42,d.yx);
                 return max(ink.x,ink.y);
+            }
+
+            float Ribbon(float along,float pixel,float pitch,float weight)
+            {
+                float d=abs(frac(along/pitch+.5)-.5)*pitch/pixel;
+                return saturate(.5+.5*weight-d)*(1-smoothstep(.09,.17,pixel/pitch));
             }
 
             // Match GroundGrid.Shown.
@@ -95,7 +101,6 @@ Shader "Heliopause/Terrain radar"
                 bool own=radius<9;
                 if(own && p.y>_Below+1) ground=0;
 
-                float2 pixel=max(.0001,sqrt(dx.xz*dx.xz+dy.xz*dy.xz));
                 float tide=p.y+_Origin.y-_Limits.y;
                 float coast=abs(tide)/max(.001,abs(dx.y)+abs(dy.y));
                 // Only the footprint below the ship has a four-leg reading.
@@ -103,14 +108,31 @@ Shader "Heliopause/Terrain radar"
                 bool wet=tide<0 || (feet && _Limits.w>0);
                 // Blades of grass and leaves lean every way. A steep slope is smooth.
                 bool caution=feet ? _Caution>0 : up<_Limits.x && bend*drop<.12;
-                float weight=(caution && !wet?1.2:.8)*scale;
                 float lod=clamp(log2(max(1,range/56)),0,7);
                 float pitch=4*exp2(floor(lod));
-                float2 cell=p.xz+_Origin.xz;
-                float stroke=lerp(Grid(cell,pixel,pitch,weight,wet),Grid(cell,pixel,pitch*2,weight,wet),
-                    smoothstep(0,1,frac(lod)));
+                float blend=smoothstep(0,1,frac(lod));
+                float stroke;
+                if(_Track.w>0)
+                {
+                    float along=dot(p.xz,_Track.xy)+_Track.z;
+                    float pixel=max(.0001,length(float2(dot(dx.xz,_Track.xy),dot(dy.xz,_Track.xy))));
+                    float width=4*scale;
+                    stroke=lerp(Ribbon(along,pixel,pitch,width),Ribbon(along,pixel,pitch*2,width),blend);
+                }
+                else
+                {
+                    float2 pixel=max(.0001,sqrt(dx.xz*dx.xz+dy.xz*dy.xz));
+                    float weight=(caution && !wet?1.2:.8)*scale;
+                    float2 cell=p.xz+_Origin.xz;
+                    stroke=lerp(Grid(cell,pixel,pitch,weight,wet),Grid(cell,pixel,pitch*2,weight,wet),blend);
+                }
                 float alpha=stroke*ground*(wet?.45:caution?.5:.4);
                 half3 ink=wet?_Water.rgb:caution?_Steep.rgb:_Dry.rgb;
+                if(_Track.w>0 && !wet && !caution)
+                {
+                    ink=_Wave.rgb;
+                    alpha=stroke*ground*.8;
+                }
                 if(coast<1.3 && ground>.5)
                 {
                     ink=_Water.rgb;

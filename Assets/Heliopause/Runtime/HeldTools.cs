@@ -249,11 +249,12 @@ namespace Heliopause
                 t.localPosition=center;
                 return new Panel(t,game.avionics.Typeface,ink);
             }
-            display=Face(Tool.Detector,ScreenCenter,"Field receiver");
+            // The backing ends at 33.7 mm and the bezel rises to 36.6 mm.
+            display=Face(Tool.Detector,ScreenCenter+Vector3.back*.0023f,"Field receiver");
             // Just the lower rim and the gripping fingers. The receiver shares
             // the tool's lifetime, including stowing it and switching hands.
             var spill=Child(display.Mount,"Receiver light");
-            spill.localPosition=new(0,-.043f,-.038f);
+            spill.localPosition=new(0,-.043f,-.0357f);
             var light=spill.gameObject.AddComponent<Light>();
             light.type=LightType.Point;
             light.color=Cyan.gamma;
@@ -1082,53 +1083,88 @@ namespace Heliopause
             var p=display;
             var fix=scan.Focus>=0?scan[scan.Focus]:default;
             Reading=scan.Aiming?scan.Name:fix.Name;
-            if(scan.Aiming && Reading!=null)
-            {
-                Specimen(p,scan);
-                p.Present();
-                return;
-            }
-            if(scan.Notice!=null)
-            {
-                Unread(p,scan);
-                p.Present();
-                return;
-            }
+            bool identified=scan.Aiming && Reading!=null;
+            bool sweep=!identified && scan.Notice==null;
+            bool reflections=game.Settings.reflections;
+            float sun=InverseLerp(-.1f,.3f,game.Sun.Direction.y);
+            float light=Lerp(.55f,1,sun);
             var center=new Vector2(-50,-4);
             const float radius=30;
             static Vector2 Axis(float angle) => new(Sin(angle*Deg2Rad),Cos(angle*Deg2Rad));
-            p.Bar(-83,31,166,.49f,Grid);
+
+            int rear=p.VertexCount;
+            p.Bar(-87,0,174,89,CabinLight.Alpha(CabinLight.Hull,.58f));
+            if(sweep)
+            {
+                p.Circle(center,radius*.5f,.55f,Grid);
+                if(reflections && scan.Operating)
+                    p.Circle(center,radius*.5f,radius,CabinLight.Alpha(Cyan,.13f*light),42,scan.Bearing-42);
+                p.Line(center,center+Axis(scan.Bearing)*radius,.85f,Cyan);
+                for(int i=0;i<scan.Count;i++)
+                {
+                    // Draw the focused fix last when the herd is tightly grouped.
+                    int slot=(scan.Focus+i+1)%scan.Count;
+                    var track=scan[slot];
+                    var pos=center+Axis(track.Bearing)*(radius*track.Range/HandheldScanner.Range);
+                    p.Circle(pos,.84f,1.68f,track.Animal?.Predator==true?CabinLight.Flare:Cyan);
+                    if(!scan.Aiming && slot==scan.Focus) p.Circle(pos,3.1f,.68f,White);
+                }
+            }
+            else if(scan.State==HandheldScanner.Verdict.Steady)
+            {
+                p.Bar(-60,-20,120,4,Grid);
+                p.Bar(-60,-20,120*scan.Steadiness,4,Cyan);
+            }
+            else if(identified && scan.Assay is float grade && !scan.Leached)
+            {
+                p.Bar(-36,-33,118,5,Grid);
+                p.Bar(-36,-33,118*Clamp01(grade),5,Amber);
+            }
+            // Retraction scales the tool, including the clearance behind the ink.
+            p.Recess(rear,.0018f*p.Mount.lossyScale.z);
+            if(reflections)
+            {
+                var eye=p.Mount.InverseTransformPoint(game.eyes.transform.position);
+                float x=Clamp(eye.x/Max(.1f,-eye.z)*80,-54,54);
+                p.Line(new(x-19,40),new(x+19,-40),20,CabinLight.Alpha(CabinLight.Rain,.012f+.028f*sun));
+            }
+            p.Bar(-83,30,166,.6f,Grid);
+            if(scan.Operating)
+            {
+                var edge=scan.State switch {
+                    HandheldScanner.Verdict.Blocked or HandheldScanner.Verdict.TooFar=>Amber,
+                    _ when scan.Animal?.Predator==true=>CabinLight.Flare,
+                    _=>Cyan
+                };
+                if(reflections) p.Bar(-83,30,64,3,CabinLight.Alpha(edge,.13f*light));
+                p.Bar(-83,30,64,1,CabinLight.Alpha(edge,light));
+            }
+            if(!sweep)
+            {
+                if(identified) Specimen(p,scan);
+                else Unread(p,scan);
+                p.Present();
+                return;
+            }
             p.Text(-82,35,scan.Aiming?"FIELD ID":"LIFE SCAN",8,Cyan);
             p.Text(-12,35,scan.Count==1?"1 FIX":$"{scan.Count} FIXES",7.8f,White,false,scan.Aiming?34:51);
             if(scan.Aiming) p.Text(26,35,SweepLabel,7.8f,White,false,57);
             else p.Text(57,35,SweepRange,7.8f,White,false,26);
-            p.Circle(center,radius,.7f,Grid);
-            p.Circle(center,radius*.5f,.48f,Grid);
+            p.Circle(center,radius,.75f,CabinLight.Alpha(Cyan,.65f*light));
             for(int i=0;i<24;i++)
             {
                 var dir=Axis(i*15);
                 p.Line(center+dir*radius,center+dir*(i%6==0?26:28.5f),.55f,i%6==0?Cyan:Grid);
             }
-            p.Line(center,center+Axis(scan.Bearing)*radius,.62f,Cyan);
             p.Circle(center,.58f,1.16f,White);
-            for(int i=0;i<scan.Count;i++)
-            {
-                // Draw the focused fix last when the herd is tightly grouped.
-                int slot=(scan.Focus+i+1)%scan.Count;
-                var track=scan[slot];
-                var pos=center+Axis(track.Bearing)*(radius*track.Range/HandheldScanner.Range);
-                bool focus=!scan.Aiming && slot==scan.Focus;
-                p.Circle(pos,.84f,1.68f,track.Animal?.Predator==true?CabinLight.Flare:Cyan);
-                if(focus) p.Circle(pos,3.1f,.68f,White);
-            }
             if(Reading!=null)
             {
                 var accent=fix.Animal?.Predator==true?CabinLight.Flare:Cyan;
                 p.Text(-12,10,Reading,12.5f,accent,false,95);
                 p.Text(-12,-5,fix.Activity,9.8f,White,false,95);
-                p.Text(-12,-26,$"{fix.Range:0.0} m",12,Amber,false,48);
+                p.Text(-12,-26,$"{fix.Range:0.0} m",17,White,false,48,true);
                 float angle=Mathf.DeltaAngle(0,fix.Bearing);
-                p.Text(41,-26,$"{angle:R 000;L 000;000}°",10,White,false,42);
+                p.Text(41,-26,$"{angle:R 000;L 000;000}°",10,CabinLight.Rain,false,42);
             }
             else
             {
@@ -1142,15 +1178,9 @@ namespace Heliopause
         {
             p.Text(-82,35,"FIELD ID",8.4f,Cyan,false,66);
             p.Text(63,35,$"{scan.Away:0} m",8.4f,White,true,38);
-            p.Bar(-82,30,164,.7f,Grid);
             bool steady=scan.State==HandheldScanner.Verdict.Steady;
             p.Text(0,2,scan.Notice,22,steady?Cyan:Amber,true,158);
             if(!steady) p.Text(0,-22,scan.Reason,11,White,true,158);
-            else
-            {
-                p.Bar(-60,-20,120,4,Grid);
-                p.Bar(-60,-20,120*scan.Steadiness,4,Cyan);
-            }
         }
 
         // With a positive sightline the entire glass belongs to this one
@@ -1162,7 +1192,6 @@ namespace Heliopause
                 p.Text(-82,35,family,8.4f,accent,false,66);
                 p.Text(10,35,stage,8.4f,White,true,51);
                 p.Text(63,35,$"{scan.Distance:0.0} m",8.4f,White,true,38);
-                p.Bar(-82,30,164,.7f,Grid);
                 if(scan.Assay.HasValue)
                 {
                     DepositSigns.Plot(p,new Vector2(-74,12),7,2,accent,PlaceKind.Ore,name);
@@ -1244,8 +1273,6 @@ namespace Heliopause
                 p.Text(-82,-6,scan.Detail,10,Cyan,false,164);
                 p.Bar(-82,-14,164,.7f,Grid);
                 p.Text(-82,-33,"GRADE",9,White,false,40);
-                p.Bar(-36,-33,118,5,Grid);
-                p.Bar(-36,-33,118*Clamp01(grade),5,Amber);
             }
             else
             {

@@ -12,7 +12,7 @@ Add a partial `FloraGeometry` with a method like `void Sunroof(WillowPart part)`
 
 ## Append a row
 
-Copy the Sunroof entry in `FloraGeometry.Trees`. Set the name, place, traits and model delegate. For a temporary stand-in, point the new row at an existing model of similar dimensions. Keep row order stable. The first matching added kind wins and row zero remains the original Tidewillow fallback. The row index seeds the ages and variants.
+Copy the Sunroof entry in `FloraGeometry.Trees`. Set the name, place, traits and model delegate. For a temporary stand-in, point the new row at an existing model of similar dimensions. Keep row order stable. Sunroof keeps its sites. Where several other rows fit, the highest score from the root seed and row index wins. Row zero remains the original Tidewillow fallback. The row index seeds the ages and variants.
 
 | Fields | Meaning |
 | --- | --- |

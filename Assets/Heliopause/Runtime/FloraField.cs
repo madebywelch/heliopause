@@ -261,7 +261,7 @@ namespace Heliopause
 
         internal const int TreeSide=64,TreeRows=7,ShrubSide=32,ShrubRows=8,BedSide=16,BedRows=11,GrassSide=8,GrassRows=22;
         internal static int RowsForTrees(int planet) =>
-            planet==0 && ReliefMap.Revision==4 ? 2*TreeRows : TreeRows;
+            planet==0 && ReliefMap.SurfaceRevision==4 ? 2*TreeRows : TreeRows;
 
         // Four possible roots per old cell. A continuous field across patch
         // seams leaves half on average, from sunlit gaps to full thickets.
@@ -1108,13 +1108,20 @@ namespace Heliopause
                 // Keep the meadow open away from the sheltered wood edge.
                 if(species==0 && RowsForTrees(world)!=TreeRows)
                     chance*=Mathf.Lerp(.5f,1,Mathf.InverseLerp(.12f,.43f,habitat.Wooded));
-                else if(world==0 && ReliefMap.Revision==4 && species>0)
+                else if(world==0 && ReliefMap.SurfaceRevision==4 && species>0)
                 {
                     chance=BankCover(e,b,species,habitat,chance);
                     chance=BrushCover(e,b,species,habitat,chance);
                 }
                 if(species<=2 && Habitat.SlopeBands(world))
+                {
                     chance=Mathf.Lerp(chance,1,.65f*habitat.SlopeRecruitment(species));
+                    if(species==0 && ReliefShelf.TrySample(world,e,b,normal,habitat,out var shelf))
+                    {
+                        if(shelf.Form is ReliefShelf.Shape.SheerFace or ReliefShelf.Shape.Rubble) return false;
+                        chance=ShelfTrees(e,b,habitat,shelf,chance);
+                    }
+                }
                 vacant=Draw(ref selection)>chance;
                 if(vacant && !nuts) return false;
             }
@@ -1129,6 +1136,8 @@ namespace Heliopause
             if(lichen) scale=(habitat.Zone.Celsius< -7?.34f:.96f+.2f*vigour)*(1-.55f*poison);
             else if(world==2 && species==0) scale=Wickwood.Stature(habitat.Zone.Celsius);
             else scale*=habitat.Stature(species)*(1-.55f*poison);
+            if(species==0 && Habitat.SlopeBands(world))
+                scale*=Mathf.Lerp(1,.58f,Mathf.InverseLerp(.26f,.47f,habitat.Wind));
             return scale;
         }
 
@@ -1244,7 +1253,7 @@ namespace Heliopause
                     if(census!=null ? !NutGround(e,b,out y,out normal) : !Ground(e,b,species,out y,out normal)) continue;
                     if(!Recruit(world,species,e,b,y,normal,state,lodes,nuts,out habitat,out variant,out poison,out vacant))
                     {
-                        if(species==2 && world==0 && ReliefMap.Revision==4 && habitat.Clearance<0)
+                        if(species==2 && world==0 && ReliefMap.SurfaceRevision==4 && habitat.Clearance<0)
                             BankReed(patch,e,b,u,v,habitat,state);
                         continue;
                     }
@@ -1278,7 +1287,7 @@ namespace Heliopause
                     // A thicket spans several four metre root cells. Damp, sheltered
                     // ground extends its margin, where the fronds stay short.
                     float open=Mathf.InverseLerp(0,.55f,habitat.Region.Meadow);
-                    if(world==0 && ReliefMap.Revision==4 && habitat.Clearance>2.4f)
+                    if(world==0 && ReliefMap.SurfaceRevision==4 && habitat.Clearance>2.4f)
                         open*=1-BrushEdge(habitat);
                     float pocket=Noise(RotateBand(point)*.11f)
                         +.24f*(habitat.Moisture-.62f)-.18f*(habitat.Wind-.25f);
@@ -2295,6 +2304,8 @@ namespace Heliopause
             ClearBeds();
             foreach(var mesh in silverFans) if(mesh) Destroy(mesh);
             if(silverSkin) Destroy(silverSkin);
+            if(plateLeaf) Destroy(plateLeaf);
+            if(plateSkin) Destroy(plateSkin);
             ClearHeath();
             if(flowerSites) Destroy(flowerSites);
             if(canopy) Destroy(canopy);

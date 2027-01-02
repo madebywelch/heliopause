@@ -66,8 +66,8 @@ namespace Heliopause
 
         public bool CanUse(RaycastHit hit) => !game.Outside && game.Feet.Grounded && Contact(hit);
 
-        internal bool Aim(Ray ray) => Physics.Raycast(ray,out var hit,Reach,
-            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && Contact(hit);
+        internal bool Aim(Ray ray,float reach=Reach) => Physics.Raycast(ray,out var hit,reach,
+            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && rig.Target(hit.collider);
 
         bool byHand;
         public void Toggle()

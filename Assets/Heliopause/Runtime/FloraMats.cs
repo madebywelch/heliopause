@@ -20,7 +20,7 @@ namespace Heliopause
                 matSpans.Add(FloraGeometry.MatSpan(lines[2*LinesPerSpecies+i]));
         }
 
-        static bool Matted(int planet,int species) => planet==0 && species==2 && ReliefMap.Revision==4;
+        static bool Matted(int planet,int species) => planet==0 && species==2 && ReliefMap.SurfaceRevision==4;
 
         // A pure function of the address, so guests and saved bites agree.
         // Mats of neighbouring squares may merge, but all stay in their bed.

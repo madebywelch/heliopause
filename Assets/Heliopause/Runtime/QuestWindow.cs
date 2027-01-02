@@ -9,6 +9,9 @@ namespace Heliopause
         internal bool PointingAtHelm => focus==Use.Chair;
         internal bool PointingAtTank => focus==Use.Home && promptMachine==HomeKind.OilTank;
         internal bool PointingAtDoor => focus==Use.Hatch;
+        internal bool PointingAtCabinDoor => focus==Use.CargoDoor;
+        internal bool CabinExitClosed => Hull==ShipType.Swift && !Outside && Seat==Station.Walking &&
+            AirRoom==ShipAir.Room.Cargo && Bay.CargoDoor is { Open:false };
         internal HomeSite ShelterCableInReach => focus==Use.Home && atShelter && !Full &&
             homeView?.Site is HomeSite site && site.Cable.Carrier<0 && !site.Cable.Lies && !site.Cable.Plugged ? site : null;
         internal HomeSite LooseCableInReach => focus==Use.Home && atPlug && !Full && Prompt.Length>0 ? homeView?.Site : null;
@@ -38,6 +41,7 @@ namespace Heliopause
         bool MeetsMark(Ray ray)
         {
             if(useMark.name=="printer") return !Full && Goods.Aim(ray,MarkNear);
+            if(useMark.name=="cabin door") return CabinExitClosed && Feet.Grounded && Bay.CargoDoor.Aim(ray,MarkNear);
             if(useMark.helm) return !Outside && Feet.Grounded && Bay.Door.Aim(ray,MarkNear);
             bool solid=Physics.Raycast(ray,out var hit,MarkNear,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             float clear=solid?hit.distance:MarkNear;
@@ -247,16 +251,16 @@ namespace Heliopause
             {
                 Quest.Iron=>Stuff.Item(Matter.Iron), Quest.Graphite=>Stuff.Item(Matter.Graphite),
                 Quest.Room=>Tool.Kit, Quest.Steel=>Tool.Steel, Quest.Canister=>Tool.Canister,
-                Quest.Vacuum or Quest.Linger=>Tool.FieldSuit, Quest.Lamp=>Tool.Lamp, Quest.Copper=>Tool.Box, Quest.Ridge or Quest.Breath=>Tool.CabinSuit, _=>Tool.Builder
+                Quest.Vacuum or Quest.Linger=>Tool.FieldSuit, Quest.Lamp=>Tool.Lamp, Quest.Copper=>Tool.Box, Quest.Ridge or Quest.Nose or Quest.Breath=>Tool.CabinSuit, _=>Tool.Builder
             },RowIcon(box));
         }
 
-        void QuestSign(float x,float y,bool done,float scale=1)
+        void QuestSign(float x,float y,bool done,float scale=1,Color? tick=null)
         {
             // Stay in the local GUI group, including inside the inventory panes.
             if(done)
             {
-                for(int i=-5;i<=10;i++) Fill(x-2+i,y+4-Mathf.Abs(i),2.5f,2.5f,water);
+                for(int i=-5;i<=10;i++) Fill(x-2+i,y+4-Mathf.Abs(i),2.5f,2.5f,tick??water);
                 return;
             }
             for(int i=-8;i<=8;i++)
@@ -593,6 +597,8 @@ namespace Heliopause
         int resultFrame=-1;
         Quest resultQuest;
         HomeKind resultPlace;
+        string resultTitle;
+        static readonly Color QuestGreen=new Color(.57f,.94f,.74f).linear;
 
         int replyFrame=-1;
 
@@ -621,6 +627,7 @@ namespace Heliopause
         {
             done=game.QuestDone(game.QuestPin);
             if(!game.Settings.hud || game.QuestsHidden || game.Danger!=null || TitleView.Covers) return false;
+            if(!done && game.QuestPin==Quest.Nose && game.LookingAtSwift && !game.LineAirLow) return false;
             if(!done) return true;
             if(resultQuest!=game.QuestPin || Event.current.type!=EventType.Repaint) return false;
             if(resultFrame==Time.frameCount)
@@ -833,7 +840,7 @@ namespace Heliopause
         Quest visorQuest;
         float refreshQuest;
         bool visorPad;
-        (Expedition.Station seat,bool flying,bool door,bool open,bool outside,HomeSite socket,HomeSite looseCable,HomeSite connect,string ore,Tool tool) questExit;
+        (Expedition.Station seat,bool flying,bool door,bool cabin,bool cabinAim,bool open,bool outside,HomeSite socket,HomeSite looseCable,HomeSite connect,string ore,Tool tool) questExit;
 
         Rect questCard;
         // A long binding or an unbroken place name can need more than half
@@ -859,13 +866,23 @@ namespace Heliopause
             return pinWidth;
         }
 
+        static readonly Almanac.Picture buildingCrate=new() { src="building-crate.webp" };
+
         void DrawQuestPin()
         {
             if(!QuestVisible(HomeKind.None,out bool done)) return;
+            // The visor can show both rows. Machine panels and the last quest
+            // keep their full result when there is no next card to draw here.
+            if(done)
+            {
+                game.AdvanceQuestPin();
+                done=game.QuestPin==resultQuest;
+                if(!done) resultTitle=QuestBits.Name(resultQuest)+" complete";
+            }
             var quest=game.QuestPin;
             var site=game.Home.Carried??(game.Build.Active?game.Build.WheelSite(game.Build.Kind):null)??game.Home.Here??game.Home.NearestOwn(120);
             bool pad=game.Hands.OnPad;
-            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.SideHatchOpen,game.Outside,game.ShelterCableInReach,game.LooseCableInReach,game.CableReadyToConnect,game.Pack.ScannedOre,game.Pack.Function);
+            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.CabinExitClosed,game.PointingAtCabinDoor,game.SideHatchOpen,game.Outside,game.ShelterCableInReach,game.LooseCableInReach,game.CableReadyToConnect,game.Pack.ScannedOre,game.Pack.Function);
             if(questExit!=exit || visorPlan.Name==null || quest!=visorQuest || site!=visorSite || visorPad!=pad || Time.unscaledTime>=refreshQuest)
             {
                 questExit=exit;
@@ -896,24 +913,53 @@ namespace Heliopause
             float height=LayoutVisorRow(visorStep,message,16,width-80,pin:true);
             float range=lead.Length>0?LayoutVisorRow(visorLead,lead,14,width-80):0;
             float below=detail.Length>0?LayoutVisorRow(visorDetail,detail,14,width-80):0;
-            questCard=new Rect(x,y,width,Mathf.Max(110,61+height+range+below));
+            bool tick=!done && resultPlace==HomeKind.None && Time.unscaledTime<game.QuestResultUntil;
+            float extra=tick?32:0;
+            questCard=new Rect(x,y,width,extra+Mathf.Max(110,61+height+range+below));
             VisorCard(questCard,false,false,SteelText,Graphite);
-            QuestSign(x+22,y+22,done);
+            if(tick)
+            {
+                QuestSign(x+22,y+21,true,tick:QuestGreen);
+                Plain(x+40,y+7,resultTitle,15,QuestGreen,width-52,TextAnchor.MiddleLeft);
+                y+=extra;
+            }
+            bool oreGoal=quest is Quest.Iron or Quest.Graphite;
+            if(oreGoal) QuestImage(quest,new Rect(x+6,y+5,32,32),bare:true);
+            else QuestSign(x+22,y+22,done);
             LayoutVisorRow(visorTitle,plan.Name,15,190,wrap:false);
             PaintVisorRow(visorTitle,x+40,y+7,done?water:Brass);
             Plain(x+238,y+8,route,13,SteelText,width-250,TextAnchor.MiddleRight);
             Fill(x+14,y+43,width-28,1,CabinLight.Alpha(SteelText,.35f));
+            float textX=x+69,textY=y+48;
             var icon=new Rect(x+14,y+54,46,46);
-            if(loading) KitImage(plan.Ingredient,RowIcon(icon));
+            if(!done && quest==Quest.Room && !plan.Checked(0))
+            {
+                // Centre the square crop on the orange straps in the freight photo.
+                if(game.Book.Texture(buildingCrate) is Texture2D crate)
+                    GUI.DrawTextureWithTexCoords(icon,crate,new Rect(.38f,0,(float)crate.height/crate.width,1));
+                else KitImage(Tool.Kit,RowIcon(icon));
+            }
+            else if(oreGoal)
+            {
+                // The goal stays in the heading even on the way out of Swift.
+                // Only the field steps call for a tool. Keep both lines reserved.
+                textX=x+14;
+                textY+=(questCard.height-extra-61-height-range-below)*.5f;
+                icon.x=x+width-60;
+                if(done) QuestSign(icon.center.x,icon.center.y,true);
+                else if(plan.Checked(0) && plan.Stage!=QuestStage.Stow)
+                    KitImage(game.Pack.Store.Owns(Tool.Grip)?Tool.Grip:Tool.Mover,RowIcon(icon));
+            }
+            else if(loading) KitImage(plan.Ingredient,RowIcon(icon));
             else if(!done && plan.Gather!=Matter.Air) KitImage(Stuff.Item(plan.Gather),RowIcon(icon));
             else if(!done && plan.Stage is QuestStage.Craft or QuestStage.Belt or QuestStage.Select or QuestStage.Place)
                 KitImage(ItemStack.Case(plan.Machine),RowIcon(icon));
             else if(!done && plan.Machine==HomeKind.Printer && quest!=Quest.SuitWorkshop)
                 KitImage(QuestPrint(quest),RowIcon(icon));
             else QuestImage(quest,icon,bare:true);
-            PaintVisorRow(visorStep,x+69,y+48,Ivory);
-            if(range>0) PaintVisorRow(visorLead,x+69,y+48+height,Ivory);
-            if(below>0) PaintVisorRow(visorDetail,x+69,y+48+height+range,water);
+            PaintVisorRow(visorStep,textX,textY,Ivory);
+            if(range>0) PaintVisorRow(visorLead,textX,textY+height,Ivory);
+            if(below>0) PaintVisorRow(visorDetail,textX,textY+height+range,water);
             if(!done && (plan.Machine==HomeKind.PowerPost && plan.Stage is QuestStage.Place or QuestStage.Connect or QuestStage.Stow || plan.OvenId!=0))
                 questWorkshop=plan.Stage==QuestStage.Stow?game.Home.Carried:site;
         }
@@ -955,10 +1001,21 @@ namespace Heliopause
         // door or seat prompt takes over from the mark on foot.
         bool QuestBoarding(float w,float h,float scale)
         {
-            if(questCard.width>0 && visorQuest==Quest.Ridge && !game.QuestDone(Quest.Ridge) &&
-                !game.InOrbit && !game.Crew.Visiting && CanShowPin(allowBunk:true))
+            if(questCard.width>0 && (visorQuest==Quest.Ridge && !game.InOrbit || visorQuest==Quest.Nose) &&
+                !game.QuestDone(visorQuest) && !game.Crew.Visiting && CanShowPin(allowBunk:true))
             {
                 if(visorPlan.Helm) { if(!game.PointingAtHelm) HelmMark(w,h,scale); return true; }
+                if(visorQuest==Quest.Nose && visorPlan.Door)
+                {
+                    if(!game.PointingAtDoor) DoorMark(w,h,scale);
+                    return true;
+                }
+                if(visorPlan.Stage is QuestStage.Nose or QuestStage.Swift)
+                {
+                    bool drift=visorPlan.Stage==QuestStage.Nose;
+                    DrawPin(w,h,scale,drift?game.NoseMark:Expedition.SwiftBow,drift?"Past the nose":"Swift",Brass);
+                    return true;
+                }
                 if(visorPlan.Stage==QuestStage.Rail && game.RidgeHanger() is int peg)
                 {
                     var tips=game.Model.Rig.Plan.suits.pegs;
@@ -997,6 +1054,10 @@ namespace Heliopause
             if(board && !game.Outside)
             {
                 if(!game.PointingAtHelm) HelmMark(w,h,scale);
+            }
+            else if(visorQuest==Quest.Iron && game.CabinExitClosed)
+            {
+                if(!game.PointingAtCabinDoor) DoorMark(w,h,scale,cabin:true);
             }
             else if(board && !game.InOrbit) SideDoorApproach(w,h,scale);
             else if(!game.PointingAtDoor) DoorMark(w,h,scale);
@@ -1111,17 +1172,19 @@ namespace Heliopause
             placeTags.Add(mark.caption);
         }
 
-        void DoorMark(float w,float h,float scale)
+        void DoorMark(float w,float h,float scale,bool cabin=false)
         {
             var point=game.steps.HatchBounds.center;
-            if(!game.SideHatchOpen)
+            if(cabin)
+                point=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Cargo)).center;
+            else if(!game.SideHatchOpen)
             {
                 var hatch=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Hatch));
                 foreach(var panel in hatch.panels)
                     if(visorQuest==Quest.Orbit && game.Outside ? panel.normal.x>0 : panel.normal.x<0) { point=panel.position; break; }
             }
-            game.MarkForUse(point,"door");
-            var mark=DrawPin(w,h,scale,point,"Door",Brass);
+            game.MarkForUse(point,cabin?"cabin door":"door");
+            var mark=DrawPin(w,h,scale,point,cabin?"Cabin door":"Door",Brass);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }

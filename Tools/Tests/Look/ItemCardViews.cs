@@ -13,6 +13,47 @@ namespace Heliopause
         static IEnumerator FixedPrinter(Vector3 spot,Vector3 light) =>
             PlayerViews.FixedPrinter(game,Frames,Lit,Stand,Save,Resize);
 
+        [LookView("sound-sliders")]
+        static IEnumerator SoundSliders(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            Lit(48,121);
+            Stand(new Vector3(-.31f,.05f,.72f),270,14);
+            yield return Frames(90);
+            var s=game.Settings;
+            s.volume=.9f; s.music=.4f; s.engine=.7f;
+            s.weather=.6f; s.nature=.8f; s.cabin=.7f;
+            s.breath=.4f; s.steps=.6f; s.warnings=.9f;
+            var pad=InputSystem.AddDevice<Gamepad>();
+            game.SetPaused(true);
+            foreach(var (width,height) in new[]{(1920,1080),(2560,1080),(1280,720)})
+            {
+                Resize(width,height);
+                InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(12,12) });
+                InputSystem.Update();
+                yield return Frames(12);
+                hud.OpenPage(SettingsTable.Display);
+                hud.OpenPage(SettingsTable.Sound);
+                hud.Do(Instruments.MenuStep.Down);
+                hud.Do(Instruments.MenuStep.Down);
+                yield return Frames(6);
+                Save("sound-"+width);
+                InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(GamepadButton.DpadUp));
+                InputSystem.Update();
+                yield return Frames(3);
+                InputSystem.QueueStateEvent(pad,new GamepadState());
+                InputSystem.Update();
+                yield return Frames(6);
+                Save("sound-pad-"+width);
+                yield return Tap(Key.LeftShift);
+            }
+            game.SetPaused(false);
+            InputSystem.RemoveDevice(pad);
+        }
+
         [LookView("pack-shortcuts")]
         static IEnumerator PackShortcuts(Vector3 spot,Vector3 light) => PackViews(false);
 
@@ -22,7 +63,10 @@ namespace Heliopause
         [LookView("storage-windows")]
         static IEnumerator StorageWindows(Vector3 spot,Vector3 light) => PackViews(true,true);
 
-        static IEnumerator PackViews(bool windows,bool storage=false)
+        [LookView("pack-rows")]
+        static IEnumerator PackRows(Vector3 spot,Vector3 light) => PackViews(true,true,true);
+
+        static IEnumerator PackViews(bool windows,bool storage=false,bool rows=false)
         {
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
@@ -51,16 +95,18 @@ namespace Heliopause
             if(windows)
             {
                 game.Goods.Restore(new JourneyRecord { Learned=new[]{(int)Tool.Steel,(int)Tool.Glass,(int)Tool.Wire} });
-                var pages=storage?new[]{"locker","furnace","hold","printer-storage"}:
+                var pages=rows?new[]{"pack","locker","hold","furnace","printer-storage"}:
+                    storage?new[]{"locker","furnace","hold","printer-storage"}:
                     new[]{"attributes","craft","locker","furnace","printer","map"};
                 if(storage)
                 {
                     if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Storage pictures need Swift");
                     game.Stores.Add(Tool.Cartridge,4);
                 }
-                foreach(var (width,height) in new[]{(1280,720),(1920,1080),(2560,1080)})
+                var sizes=rows?new[]{(1600,1000),(1280,720)}:
+                    storage?new[]{(1920,1080),(2560,1080)}:new[]{(1280,720),(1920,1080),(2560,1080)};
+                foreach(var (width,height) in sizes)
                 {
-                    if(storage && height!=1080) continue;
                     Resize(width,height);
                     yield return Frames(12);
                     foreach(string name in pages)

@@ -259,16 +259,16 @@ namespace Heliopause
             Debug.Log($"LOOK canister film {shot} pictures, there {there}, fill {begun} to {full}, {pack.Slots[0].Charge} g");
         }
 
-        static byte[] Jpeg()
+        static byte[] Jpeg(int width=1280,int height=720)
         {
             var source=GameViewTarget();
-            var small=RenderTexture.GetTemporary(1280,720,0,RenderTextureFormat.ARGB32);
+            var small=RenderTexture.GetTemporary(width,height,0,RenderTextureFormat.ARGB32);
             if(SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(source,small,new Vector2(1,-1),Vector2.up);
             else Graphics.Blit(source,small);
             var prior=RenderTexture.active;
             RenderTexture.active=small;
-            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
-            image.ReadPixels(new Rect(0,0,1280,720),0,0);
+            var image=new Texture2D(width,height,TextureFormat.RGB24,false);
+            image.ReadPixels(new Rect(0,0,width,height),0,0);
             RenderTexture.active=prior;
             RenderTexture.ReleaseTemporary(small);
             var bytes=image.EncodeToJPG(90);
@@ -284,6 +284,9 @@ namespace Heliopause
 
         [LookView("tool-monocular")]
         static IEnumerator ToolMonocular(Vector3 spot,Vector3 light) => ToolSheet("tool-monocular",Tool.Monocular,spot);
+
+        [LookView("scanner-glass")]
+        static IEnumerator ScannerGlass(Vector3 spot,Vector3 light) => ToolSheet("scanner-glass",Tool.Detector,spot,true);
 
         [LookView("tool-scanner")]
         static IEnumerator ToolScanner(Vector3 spot,Vector3 light) => ToolSheet("tool-scanner",Tool.Detector,spot);
@@ -482,7 +485,7 @@ namespace Heliopause
             game.GetComponent<Instruments>().enabled=true;
         }
 
-        static IEnumerator ToolSheet(string label,Tool tool,Vector3 spot)
+        static IEnumerator ToolSheet(string label,Tool tool,Vector3 spot,bool inHandOnly=false)
         {
             yield return Home();
             game.Pack.Reset();
@@ -510,6 +513,7 @@ namespace Heliopause
             Save(label+"-work");
             Squeeze(null);
             Press();
+            if(inHandOnly) yield break;
             Face(yaw,0);
             yield return Frames(60);
 

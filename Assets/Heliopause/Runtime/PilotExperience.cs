@@ -166,6 +166,7 @@ namespace Heliopause
             ExperienceLeft-=UnityEngine.Time.unscaledDeltaTime;
         }
         internal bool LevelUp;
+        internal int LevelBeforeNotice { get; private set; }
         int shownXP;
         float lastAward;
 
@@ -201,7 +202,9 @@ namespace Heliopause
             bool combine=ExperienceLeft>0 && now-lastAward<.4f;
             lastAward=now;
             shownXP=(combine?shownXP:0)+progress.XP-before.XP;
-            LevelUp=progress.Level>before.Level || ExperienceLeft>0 && LevelUp;
+            // Keep the starting level across overlapping awards, including multi-level jumps.
+            if(ExperienceLeft<=0 || !LevelUp) LevelBeforeNotice=before.Level;
+            LevelUp=progress.Level>LevelBeforeNotice;
             string reason=source switch
             {
                 Experience.Ore=>"Mining", Experience.Build=>"Building", Experience.Smelt=>"Smelting",

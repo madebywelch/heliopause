@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // The picture that Tools/Blender/swift/bake.py wraps round her hull: cream over teal with the
-    // chipped edge, what the sun and the engines did to it, the mended dent and the plate of another
+    // The picture that Tools/Blender/swift/bake.py wraps round her hull: cream over rescue orange,
+    // what the sun and the engines did to it, the mended dent and the plate of another
     // ship. The hull shader still puts dirt, rain, frost and damage on it.
     static class SwiftPaint
     {
@@ -19,14 +19,22 @@ namespace Heliopause
         internal static void Apply(KestrelModel level)
         {
             if(level.Finish("K / silica laminate") is Material glass) Crown(glass);
-            // Studs three centimetres apart, paler on top where boots rub.
+            // Stone white ceramic with shallow rubber strips across the aisle.
             if(level.Finish("Entry Swift floor / linoleum") is Material floor)
             {
-                floor.SetFloat("_Grain",HullFinish.Studs);
-                floor.SetFloat("_Pitch",1/(16*.032f));
-                floor.SetFloat("_Relief",.22f);
-                floor.SetColor("_BaseColor",new Color(.17f,.185f,.18f));
-                floor.SetColor("_Tint",new Color(.33f,.35f,.34f));
+                floor.SetFloat("_Grain",HullFinish.Ribs);
+                floor.SetFloat("_Pitch",1/.8f);
+                floor.SetFloat("_Relief",.32f);
+                floor.SetFloat("_Smoothness",.36f);
+                floor.SetColor("_BaseColor",new Color(.87f,.85f,.80f));
+                floor.SetColor("_Tint",new Color(.22f,.235f,.23f));
+            }
+            // BUNK in ship.py spans -3.76 to -1.84. The blanket sits 27 cm aft
+            // of its centre. A negative figure gives the centre of the stripes.
+            if(level.Finish("Swift cabin quilt / Wool") is Material wool)
+            {
+                wool.SetFloat("_Veneer",-3.07f);
+                wool.SetFloat("_Pitch",1.25f);
             }
             // The arms that carry the engines are worn to the metal, but only along their edges.
             if(level.Finish("Swift yoke  /  Gear  /  Enamel") is Material yoke) yoke.SetFloat("_Wear",.42f);

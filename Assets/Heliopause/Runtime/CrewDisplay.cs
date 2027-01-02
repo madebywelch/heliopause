@@ -191,6 +191,8 @@ namespace Heliopause
             internal CrewPilot pilot;
         }
         readonly List<NameTag> names=new();
+        // Names stand over friends this close. Farther off a look at them asks for it.
+        internal const float NamesWithin=10, NamesLooked=60;
         int leader;
 
         internal List<NameTag> NearbyNames(float w,float h)
@@ -199,10 +201,10 @@ namespace Heliopause
             var eye=game.eyes.transform;
             foreach(var view in views)
             {
-                if(!(view.Range<60) || view.Pilot.Away) continue;
+                if(!(view.Range<=NamesLooked) || view.Pilot.Away) continue;
                 var point=view.Head;
                 float distance=Vector3.Distance(point,eye.position);
-                if(distance>60) continue;
+                if(distance>NamesLooked) continue;
                 var p=game.eyes.WorldToViewportPoint(point);
                 if(p.z<=0 || p.x<.04f || p.x>.96f || p.y<.1f || p.y>.93f) continue;
                 // The reticle can rest on the chest as well as the face.
@@ -210,7 +212,12 @@ namespace Heliopause
                 float dx=(p.x-.5f)*w,dy=Mathf.Max(0,Mathf.Max(.5f-p.y,chest.y-.5f))*h;
                 float aim=dx*dx+dy*dy;
                 bool party=view.Pilot.Leader==leader;
-                if(distance>Complete && !party && aim>52*52) continue;
+                // A fixed radius can cover two distant pilots even when looking between them.
+                if(distance>NamesWithin)
+                {
+                    float radius=52*NamesWithin/distance;
+                    if(aim>radius*radius) continue;
+                }
                 var label=game.eyes.WorldToViewportPoint(point+eye.up*.25f);
                 names.Add(new NameTag { head=point,at=new Vector2(label.x*w,(1-label.y)*h),
                     distance=distance,aim=aim,party=party,pilot=view.Pilot });
@@ -366,7 +373,8 @@ namespace Heliopause
             internal bool Rigged => suit!=null;
             // The turn of the last solve, and the time since then.
             long solve;
-            float owed;
+            float owed, waveAge;
+            bool waving;
             readonly CrewMotion replay=new();
             internal Vector3 position;
             internal Quaternion rotation;
@@ -545,7 +553,14 @@ namespace Heliopause
                     (load || item!=Tool.None && item!=Tool.Canister) && hands.Clasp==0 && !gear.OnBack &&
                     touch.Raised<=0 && !plant.field && game.Crew.Get<CrewCrane>()?.Holds(Peer)!=true &&
                     (!frame.Outside || game.Waters.Depth(drawn)<=0);
-                bool whole=detailed || !ladder && busy && range<Holding && !worker;
+                // Start once on the leading edge. Even a stale snapshot cannot
+                // leave an arm raised, and the clock survives suit pooling.
+                if(hands.Wave && !waving) waveAge=0;
+                waving=hands.Wave;
+                if(waving) waveAge+=dt;
+                bool wave=waving && waveAge<CrewSuit.WaveSeconds && range<Holding && !busy &&
+                    !seated && !line && rungs==null && game.Crew.Get<CrewCrane>()?.Holds(Peer)!=true;
+                bool whole=detailed || wave || !ladder && busy && range<Holding && !worker;
                 float behind=ground ? Mathf.Max(0,Vector3.Dot(target-drawn,heading*Vector3.forward)) : 0;
                 glass.Step(dt,game.Crew.Get<CrewGear>()?.Sealed(Peer)!=false);
                 if(!seated && !frame.Floating) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,frame.Outside && !game.InOrbit,!whole && !insideBody,glass.Shut,
@@ -585,7 +600,7 @@ namespace Heliopause
                 // dome shows the room, which only a complete suit does.
                 shared=!line && this!=display.first && this!=display.second && (!seated || deck.external);
                 // Hands on an edge, a rung, a line or a plate stay where those are.
-                float rate=seated || line || rungs!=null || hands.Clasp!=0 || touch.Raised>0 ? 0 : Rate(Range,display.solving,pace.magnitude);
+                float rate=wave || seated || line || rungs!=null || hands.Clasp!=0 || touch.Raised>0 ? 0 : Rate(Range,display.solving,pace.magnitude);
                 long turned=Turn(Time.unscaledTimeAsDouble,rate,Peer);
                 owed+=dt;
                 if(rate>0 && turned==solve && suit.Ease(drawn,heading,frame.Pitch))
@@ -597,7 +612,7 @@ namespace Heliopause
                 solve=turned;
                 ref var ship=ref deck.Pilot.Frame;
                 suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,owed,feet,deck.external,new CrewSuit.Tie {
-                    Hands=hands, Behind=behind,
+                    Hands=hands, Behind=behind, WaveAge=wave?waveAge:0,
                     HomeChair=home, Floating=frame.Floating, Hauling=frame.Hauling && carried==null && cell==null, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
                     Ship=deck.Pilot.Hull, Gate=ship.RampProgress, Tower=TurnstonePlan.Raised(game.Crew,deck.Pilot), Deck=deck.position, Turn=deck.rotation,
                     SwiftLift=seated && deck.external ? deck.ship?.SwiftLift : null,

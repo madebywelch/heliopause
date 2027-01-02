@@ -249,7 +249,9 @@ namespace Heliopause
                 // A shower grows a low head from its existing footprint. Keep the
                 // ground climate intact and taper water inside that head, below its skin.
                 float wet = world == 0 ? Mathf.Sqrt(surface.Rain) : 0;
-                float depth = 1100 + 1250 * wet;
+                // Match HeapColumn as isolated wet cores rise above the fair heaps.
+                float tower = (1 - Fade(.72f, .96f, Storm)) * Fade(.08f, .48f, surface.Rain);
+                float depth = Mathf.Lerp(1100 + 1250 * wet, 2350, tower);
                 float rise = altitude - Heaps.Foot;
                 Rain = surface.Rain * (world == 0 ? 1 - Fade(.48f * depth, .80f * depth, rise)
                     : 1 - Fade(CloudBase, CloudBase + 540, altitude));

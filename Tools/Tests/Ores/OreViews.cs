@@ -118,10 +118,39 @@ namespace Heliopause
             throw new InvalidOperationException($"No {ore} in Swift's pulse");
         }
 
+        static IEnumerator SwiftIronScan()
+        {
+            if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Set HELIOPAUSE_SHIP=Swift");
+            Call(game,"MoveSite",LandingSite.First);
+            var site=SwiftOutcrop(Matter.Iron);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            game.Settings.hud=game.Settings.markers=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            typeof(Expedition).GetMethod("SetStation",Instance).Invoke(game,new object[]{Expedition.Station.Helm});
+            yield return Frames(150);
+            if(!game.EngineOn) game.HelmAction("Engine");
+            for(int i=0;i<1200 && (!game.DriveReady || game.Starting);i++) yield return Frames(1);
+            double level=Math.Max(site.height,OceanWorld.Ground(site.x,site.z-110))+55;
+            void Hover()
+            {
+                game.Local.ManualEntry(site.x/OceanWorld.Radius,(site.z-110)/OceanWorld.Radius,level,Vector3.zero);
+                game.StopTurn(Quaternion.Euler(24,0,0));
+            }
+            for(int i=0;i<150 || i<1800 && !game.weather.TerrainReady;i++) { Hover(); yield return Frames(1); }
+            if(!game.avionics.OreMode) game.avionics.SwitchScan();
+            var sweep=game.avionics.Minerals;
+            if(!sweep.Start(game)) throw new InvalidOperationException("Swift could not scan");
+            for(int i=0;i<1800 && (sweep.Running || sweep.Age<4);i++) { Hover(); yield return Frames(1); }
+            Save("swift-iron-scan");
+        }
+
         static IEnumerator Ores()
         {
             deadline=EditorApplication.timeSinceStartup+2400;
             using var reefs=Unity.Profiling.ProfilerRecorder.StartNew(new Unity.Profiling.ProfilerMarker("Heliopause.Groundwork"),4096);
+            if(Only=="ore-swift-scan") { yield return SwiftIronScan(); yield break; }
             if(Only=="ore-deep") { OreSurvey.ScannerChecks(); yield break; }
             if(Only=="ore-seep") { yield return OilSeep(); yield break; }
             if(Only=="ore-reservoir") throw new ArgumentException("Shot 148 retired. Use ore-swift-liquid for the Swift scanner.");
@@ -159,8 +188,10 @@ namespace Heliopause
             if(Only.Contains("ore-land")) yield return OreLandings();
             bool Asked(string prefix,string label) => Array.IndexOf(Only.Split(','),prefix)>=0 && !label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-any")>=0 && label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-"+label)>=0;
             bool iron=Only=="ore-swift-iron";
-            bool swift=iron || Only=="ore-swift-graphite";
-            foreach(var (world,ore,main) in swift || Only=="ores-vesper-graphite"?new[]{(0,iron?"Iron":"Graphite",false)}:Showpieces)
+            bool copper=Only=="ore-loose-copper";
+            bool swift=iron || copper || Only=="ore-swift-graphite";
+            var mineral=iron?Matter.Iron:copper?Matter.Copper:Matter.Graphite;
+            foreach(var (world,ore,main) in swift || Only=="ores-vesper-graphite"?new[]{(0,mineral.ToString(),false)}:Showpieces)
             {
                 string name=OceanWorld.Name(world).ToLowerInvariant()+"-"+ore.ToLowerInvariant()+(main?"-main":"");
                 bool shoot=swift || Asked("ores",name), cut=Asked("ore-cut",name);
@@ -168,7 +199,7 @@ namespace Heliopause
                 OceanWorld.World=world;
                 bool any=ore.StartsWith("any",StringComparison.Ordinal);
                 OreSurvey.Site site;
-                if(swift) site=SwiftOutcrop(iron?Matter.Iron:Matter.Graphite);
+                if(swift) site=SwiftOutcrop(mineral);
                 else if(!(any?OreSurvey.Any(world,ore[3]-'0',main,out site):OreSurvey.Find(world,ore,main,out site))) continue;
                 if(cut && site.lode==null)
                 {
@@ -177,6 +208,7 @@ namespace Heliopause
                     cut=false;
                 }
                 if(any) name+="-"+site.label;
+                if(copper) BinarySystem.Reset(Hour(new Strand{East=site.x,North=site.z,Out=Vector2.right},.55f,.78f,.4f));
                 game.Local.ManualEntry(site.shipX/OceanWorld.Radius,site.shipZ/OceanWorld.Radius,site.deck+3,Vector3.zero);
                 typeof(Expedition).GetProperty("InOrbit").SetValue(game,false);
                 game.StopTurn(Quaternion.identity);
@@ -199,6 +231,13 @@ namespace Heliopause
                 Place(heart+face*(6.5f+back)+strike*3.5f,0);
                 yield return Frames(150);
                 Vector3 On(Vector3 p,float up) { try { return Ground(p)+Vector3.up*up; } catch(InvalidOperationException) { return p+Vector3.up*up; } }
+                if(copper)
+                {
+                    var stone=LooseCopper(heart,light);
+                    game.transform.position=On(heart-light*70,.05f);
+                    yield return OreStill("loose-copper",stone+light*.36f+Vector3.up*.61f,stone,39);
+                    yield break;
+                }
                 if(iron)
                 {
                     var rock=Nearest(heart,light,back,out _);
@@ -352,6 +391,33 @@ namespace Heliopause
                     foreach(var c in rocks) if(c) c.enabled=true;
                 }
             }
+        }
+
+        // On older terrain only the close display mesh has the quarter tag.
+        // Identify loose stones by their block on the collision mesh.
+        static Vector3 LooseCopper(Vector3 heart,Vector3 light)
+        {
+            bool Loose(Vector3 from,out RaycastHit hit) =>
+                Physics.Raycast(from,Vector3.down,out hit,24,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                GroundBed.Stone(hit.collider) && game.weather.Islands.Block(hit,out var rock) &&
+                rock.ore==Matter.Copper && !rock.rooted && !rock.Gone;
+            float best=float.NegativeInfinity;
+            Vector3 target=default;
+            for(int i=0;i<24000;i++)
+            {
+                float a=i*2.39996f, r=.105f*Mathf.Sqrt(i);
+                var from=heart+Vector3.up*12+new Vector3(Mathf.Cos(a)*r,0,Mathf.Sin(a)*r);
+                if(!Loose(from,out var hit)) continue;
+                if(Physics.Linecast(hit.point+Vector3.up*.015f,hit.point+light*.36f+Vector3.up*.61f)) continue;
+                float score=Vector3.Dot(hit.normal,Vector3.up+light*.55f);
+                for(int j=0;j<8;j++)
+                    if(Loose(from+Quaternion.Euler(0,j*45,0)*Vector3.right*.14f,out _)) score++;
+                if(score<=best) continue;
+                best=score;
+                target=hit.point;
+            }
+            if(float.IsNegativeInfinity(best)) throw new InvalidOperationException("No loose copper in view");
+            return target;
         }
 
         // The block nearest the heart of the outcrop, or the ground itself.

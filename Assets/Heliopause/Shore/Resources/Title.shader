@@ -18,6 +18,8 @@ Shader "Heliopause/Title"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             TEXTURE2D(_TitlePlate); TEXTURE2D(_TitleDepth); TEXTURE2D(_TitleBefore); TEXTURE2D(_TitleBeforeDepth);
+            TEXTURE2D(_TitleLanding);
+            float4 _TitleLandingFit; // centred crop, zero while the menu is up
             float4 _TitleFit;       // scale and offset from the screen to the picture
             float4 _TitleLens;      // half width and height of the picture at one metre, nearest depth, iris
             float4 _TitleMove;      // way of the camera in metres, one over the metres to its pivot
@@ -109,6 +111,14 @@ Shader "Heliopause/Title"
 
             float4 Frag(Varyings i) : SV_Target
             {
+                [branch] if(_TitleLandingFit.x>0)
+                {
+                    float2 photo=(i.uv-.5)*_TitleLandingFit.xy+.5;
+                    float3 land=SAMPLE_TEXTURE2D_LOD(_TitleLanding,sampler_LinearClamp,photo,0).rgb;
+                    // The list stays at the left regardless of the photo crop.
+                    float shade=.92*(1-smoothstep(.25,.65,i.uv.x));
+                    return float4(lerp(land,float3(.012,.025,.04),shade),1);
+                }
                 float2 uv=i.uv*_TitleFit.xy+_TitleFit.zw;
                 float2 ray=(uv-.5)*2*_TitleLens.xy;
                 float3 c=Develop(_TitlePlate,_TitleDepth,ray);

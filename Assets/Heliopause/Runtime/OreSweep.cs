@@ -70,7 +70,8 @@ namespace Heliopause
 
         internal static bool AtHelm(Expedition game) =>
             !game.AtTitle && !game.Lost && !game.Paused && !game.ChangingSeat &&
-            game.Seat==Expedition.Station.Helm && game.Crew?.Visiting!=true && !game.Route.InTransitSpace;
+            (game.Seat==Expedition.Station.Helm || game.avionics && game.avionics.ReadingGlass) &&
+            game.Crew?.Visiting!=true && !game.Route.InTransitSpace;
 
         // Seconds down to the ground and seconds out to the rim.
         internal static (float descent,float travel) Pace(double height,float reach) =>

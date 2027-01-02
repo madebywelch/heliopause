@@ -173,6 +173,8 @@ namespace Heliopause
         public int Worn;
         public HomeRecord Homes;
         public SatelliteRecord[] Satellites;
+        // Belts and great rocks that a scan has found, see RockFinds. Older saves have none.
+        public int[] Rocks;
         public int Selected;
         public double Suit, Oxygen;
         public int Target;
@@ -210,7 +212,7 @@ namespace Heliopause
         // For the text beside the save: seconds played, and one bit for each first that is written down.
         public double Played;
         public int Firsts;
-        public bool HasQuestHistory, SplitQuests;
+        public bool HasQuestHistory, SplitQuests, SawSwift;
         public int PersonalQuests, WorkshopQuests, PinnedQuest;
         public bool LumenWalk;
         public bool QuestsHidden;

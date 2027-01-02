@@ -8,12 +8,24 @@ import { facts } from "../../lib/source";
 // Shore/Regional.hlsl (WindCrust), Runtime/SnowField.cs, FloraBacksilver.cs, Backsilver.cs.
 export default {
   name: "Vesper",
-  keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
+  keywords: [
+    "worlds",
+    "planets",
+    "starting planet",
+    "first planet",
+    "cave",
+    "continents",
+    "Orra",
+    "Selai",
+    "Numa",
+    "Ivalo",
+  ],
   order: 2,
   since: "0008",
-  changed: "0546",
+  changed: "0547",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
-  summary: "Vesper is the green planet where a new journey begins.",
+  summary:
+    "Vesper is a green planet with four continents. You first land on Orra. The other three are Selai, Numa and Ivalo.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
   // Runtime/OceanWorld.cs (CINDER) and WorldShape.cs (Parent 0). 5.60e10 / 400,000².
   facts: [...facts("vesper"), ["Surface gravity on Vesper’s moon Cinder", "0.35", "m/s²"]],

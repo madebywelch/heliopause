@@ -38,7 +38,9 @@ namespace Heliopause
         }
         internal const int Count=(int)Part.FieldSkirt+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
-        const int Laminate=8, Glow=10, Glass=11, Finishes=18;
+        internal const bool BootPath=true;
+        const int Gasket=0, Tread=7;
+        const int Laminate=8, Glow=10, Glass=11, Entrance=18, Finishes=19;
         internal static readonly Color Warm=new(1,.81f,.58f);
 
         // One submesh in all opaque finishes. The number of each finish lies in
@@ -225,7 +227,8 @@ namespace Heliopause
                 Surface("Sand",Kind.Grit,0xb87f4c,0xd7a773,.9f),
                 Surface("Peat",Kind.Grit,0x2b211a,0x58432d,.9f),
                 Surface("Rime",Kind.Grit,0xe6eef2,0xf4f8fa,.8f),
-                Surface("Power post orange",Kind.Paint,0xff9028,0xff9028,.5f)
+                Surface("Power post orange",Kind.Paint,0xff9028,0xff9028,.5f),
+                Surface("Shelter entrance",Kind.Cloth,0xd95618,0xff822e,.8f)
             };
             // Lamps need no dirt of their own.
             finishes[Glow].SetFloat("_Soil",0);
@@ -235,7 +238,7 @@ namespace Heliopause
             for(int i=0;i<Finishes;i++)
             {
                 if(i==Glass) continue;
-                WriteFinish(table,i,finishes[i],i==Glow?7:0,i==Laminate?1:0);
+                WriteFinish(table,i,finishes[i],i==Glow?7:0,i==Laminate || i==Entrance?1:0);
             }
             Shader.SetGlobalVectorArray("_HomeFinish",table);
             // Sand is the cassette's own colour. The others are as dull as earth and stone.
@@ -400,6 +403,7 @@ namespace Heliopause
                 int finish=input.ReadInt32(), n=input.ReadInt32(), first=input.ReadInt32();
                 if(finish<0 || finish>=Finishes || n<=0 || n>500000 || n%3!=0 || first<0 || first>=count)
                     throw new InvalidDataException($"Invalid {part} finish or triangles");
+                if(part==Part.FieldDoor && finish==Laminate) finish=Entrance;
                 used[i]=finishes[finish];
                 var indices=new ushort[n];
                 Buffer.BlockCopy(input.ReadBytes(n*2),0,indices,0,n*2);
@@ -411,6 +415,13 @@ namespace Heliopause
                 for(int k=first;k<count;k++) numbers[k]=number;
                 foreach(var index in indices) all.Add(first+index);
             }
+            // field_floor in home.py has six strips at 492 mm pitch. The distant
+            // mesh is one slab, so it has no seams to separate the middle pair.
+            if(BootPath && part==Part.FieldFloor && level<Levels-1)
+                for(int k=0;k<count;k++)
+                    if(numbers[k].y==Tread && Mathf.Abs(BitConverter.ToSingle(vertices,k*24))<.492f)
+                        // Boots sweep away three quarters of the dust here (HullSurface).
+                        numbers[k]=new Vector2(-.75f,Gasket);
             if(drawing!=null)
             {
                 drawing.RecalculateBounds();

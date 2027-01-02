@@ -48,7 +48,8 @@ namespace Heliopause
                 float fade=Mathf.SmoothStep(1,0,Mathf.InverseLerp(6,OreSweep.GlowSeconds,elapsed));
                 Vector2 top=default;
                 if(Subdued(PlaceKind.Ore,hit.Name)) fade*=.5f;
-                bool glowing=fade>0 && distance<950 && TraceDeposit(hit,w,h,fade*Mathf.Clamp01((950-distance)/250),out top);
+                bool outlineOnly=helm && game.Hull==ShipType.Swift && !game.Exterior && !hit.Liquid;
+                bool glowing=fade>0 && distance<950 && TraceDeposit(hit,w,h,fade*Mathf.Clamp01((950-distance)/250),outlineOnly,out top);
                 // Guidance already names this outcrop. Keep its glow without a second range.
                 if(!hit.Liquid && labeledOre is Landmark pin &&
                     pin.Latitude==hit.Site.Latitude && pin.Longitude==hit.Site.Longitude) continue;
@@ -173,7 +174,7 @@ namespace Heliopause
         static Color DepositInk(OreSweep.Echo hit) => hit.Liquid || string.IsNullOrWhiteSpace(hit.Name)
             ?hit.Tint:OreEye.Tint(hit.Solid.ore).linear;
 
-        bool TraceDeposit(OreSweep.Echo hit,float w,float h,float fade,out Vector2 top)
+        bool TraceDeposit(OreSweep.Echo hit,float w,float h,float fade,bool outlineOnly,out Vector2 top)
         {
             top=default;
             var body=hit.Solid;
@@ -218,6 +219,9 @@ namespace Heliopause
             int n=PulseHull.Outline(veinPixels,count,contour);
             if(n<3 || !VisibleTop(n,w,h,out top)) return false;
             Color ink=DepositInk(hit).gamma;
+            for(int i=0;i<n;i++) GlowEdge(contour[i],contour[(i+1)%n],ink,.86f*fade,1.6f);
+            if(outlineOnly) return true;
+
             var sum=Vector2.zero;
             for(int i=0;i<n;i++) sum+=contour[i];
             var middle=sum/n;
@@ -228,7 +232,6 @@ namespace Heliopause
             {
                 var a=contour[i];
                 var b=contour[(i+1)%n];
-                GlowEdge(a,b,ink,.86f*fade,1.6f);
                 scanFill.Add((middle,ink));
                 scanFill.Add((a,rim));
                 scanFill.Add((b,rim));

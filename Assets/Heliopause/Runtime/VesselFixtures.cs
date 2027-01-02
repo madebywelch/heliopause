@@ -23,9 +23,9 @@ namespace Heliopause
         Expedition vessel;
         // What is left of the lamps of a room at night.
         const float Glimmer=.13f;
-        bool dims, resting;
-        readonly List<bool> dimmed=new();
-        internal float Share(int lamp) => resting && lamp<dimmed.Count && dimmed[lamp] ? Glimmer : 1;
+        bool dims, resting, swiftDim;
+        readonly List<float> nightShares=new();
+        internal float Share(int lamp) => (resting || swiftDim) && lamp<nightShares.Count ? nightShares[lamp] : 1;
         public bool NeedsService { get; private set; }
         public int Count => fixtures.Count;
         public bool Broken(int index) => fixtures[index].broken;
@@ -67,6 +67,13 @@ namespace Heliopause
             int exterior=0,steps=0,active=0,burning=0;
             resting=dims && game.systems.IsOn("Night");
             Shine(game);
+            if(game.Model && game.Model.Works is SwiftModel swift)
+            {
+                // Lock and helm have separate power switches. Leaving the bunk
+                // dark must not turn their overhead floods back up.
+                swiftDim=!game.systems.IsOn("Cabin");
+                swift.WorkLights(swiftDim,game.systems);
+            }
             foreach(var f in fixtures)
             {
                 // The original ship already switches its grouped diffuser
@@ -496,7 +503,12 @@ namespace Heliopause
                 if(f.bounce) cabin.Add(f.bounce);
             }
             dims=!fixtures.Exists(f=>f.circuit=="Night");
-            foreach(var lamp in cabin) dimmed.Add(dims && fixtures.Exists(f=>f.circuit=="Cabin" && (f.lamp==lamp || f.bounce==lamp)));
+            foreach(var lamp in cabin)
+            {
+                var fixture=fixtures.Find(f=>f.lamp==lamp || f.bounce==lamp);
+                nightShares.Add(game.Model.Works is SwiftModel ? SwiftModel.NightShare(fixture.label) :
+                    dims && fixture.circuit=="Cabin" ? Glimmer : 1);
+            }
             game.weather.BindCabin(cabin.ToArray());
             Apply(game);
         }

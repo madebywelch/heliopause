@@ -43,24 +43,87 @@ namespace Heliopause
             return best;
         }
 
+        // A pocket beach has a gently falling bed and shallow shoulders on
+        // both sides. Prefer a recess over a projecting point of the coast.
+        static Vector2 Pocket(System.Func<float,float,float> ground, out Vector2 sea)
+        {
+            Vector2 best = default;
+            sea = default;
+            float score = float.NegativeInfinity;
+            for (int z = 20; z <= Side - 20; z += 4)
+            for (int x = 20; x <= Side - 20; x += 4)
+            {
+                float h = ground(x,z) + OpenOcean.Draft;
+                if (Mathf.Abs(h) > .28f) continue;
+                var down = new Vector2(ground(x-8,z)-ground(x+8,z), ground(x,z-8)-ground(x,z+8));
+                float fall = down.magnitude;
+                if (fall < .55f || fall > 2.4f) continue;
+                down /= fall;
+                float Level(float along, float outward) => ground(x + along*down.y + outward*down.x,
+                    z - along*down.x + outward*down.y) + OpenOcean.Draft;
+                if (Level(0,-8) < .28f || Level(0,12) > -.4f) continue;
+                float left = Level(-8,0), right = Level(8,0);
+                if (Mathf.Min(left,right) < -.22f || Mathf.Max(left,right) > .52f) continue;
+                float rank = Mathf.Min(left,right) - 2*Mathf.Abs(h) - .2f*Mathf.Abs(fall-1.2f);
+                if (rank > score) (score,best,sea) = (rank,new Vector2(x,z),down);
+            }
+            return best;
+        }
+
 #if UNITY_EDITOR
-        internal static Vector2 SurveyHeadland(int x, int z)
+        internal static Vector2 SurveyHeadland(int x, int z, bool pocket = false)
         {
             var heights = new float[Padded*Padded];
             OceanWorld.Survey(0,heights,Padded,x*Side-Spacing,z*Side-Spacing);
-            return Headland((a,b) =>
+            float Bed(float a, float b)
             {
                 float u = a/Spacing+1, v = b/Spacing+1;
                 return Triangle(heights,(int)v*Padded+(int)u,Padded,u-(int)u,v-(int)v);
-            });
+            }
+            return pocket ? Pocket(Bed,out _) : Headland(Bed);
         }
 #endif
 
         sealed partial class Groundwork
         {
+            Vector2 ShoreRocks()
+            {
+                if (!BeachLand(3) || !Highland(Planet) || lowest > -.48f || highest < .32f) return default;
+                if (ReliefMap.Revision < 4)
+                {
+                    SeaStack();
+                    return default;
+                }
+                var at = Pocket(Ground,out var sea);
+                if (at == default || Taken(at.x,at.y,17)) return default;
+                var along = new Vector2(sea.y,-sea.x);
+                var rng = new System.Random(unchecked((int)SiteSeed(Planet,x0,z0) ^ 73117));
+                float Unit() => (float)rng.NextDouble();
+                float gap = 3.4f + 1.6f*Unit();
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float yaw = Mathf.Atan2(along.y,along.x) + .32f*(Unit()-.5f);
+                    float offset = 2*Unit()-1;
+                    // Successive beds step down and reach farther into the surf.
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float width = 3.2f + Unit();
+                        var p = at + along*(side*(gap + width + Unit() - .38f*i))
+                            + sea*(offset + 2.55f*i - 4);
+                        float bed = Ground(p.x,p.y);
+                        float top = Mathf.Max(bed+.22f, .68f-.16f*i-OpenOcean.Draft) + .14f*Unit();
+                        float reach = width*1.65f;
+                        Seat(p.x,p.y,0);
+                        footprint.Add(new Vector3(p.x,reach,p.y));
+                        fractures.Rock(rng,new Vector3(p.x,bed-.18f,p.y),width,1.8f+.55f*Unit(),
+                            top-bed+.18f,yaw,12,.55f,true);
+                    }
+                }
+                return at;
+            }
+
             void SeaStack()
             {
-                if (!BeachLand(3) || !Highland(Planet) || lowest > -.48f || highest < .32f) return;
                 var at = Headland(Ground);
                 if (at == default) return;
                 var rng = new System.Random(unchecked((int)SiteSeed(Planet,x0,z0) ^ 73117));

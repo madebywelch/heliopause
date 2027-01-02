@@ -14,7 +14,12 @@ namespace Heliopause
         readonly Material ink;
         readonly Font type;
         Panel face;
+        Light leftSpill, rightSpill;
+        float brightness;
         string shown;
+        const float GlassDepth=.003f;
+        float sheenX, daylight, edgeLight, supplyLight;
+        bool reflections;
         HomeSite site;
         internal int Page { get; private set; }
         internal const int Pages=5;
@@ -76,6 +81,9 @@ namespace Heliopause
         static Vector3 Glass(HomeKind kind) => kind switch
         {
             HomeKind.Battery=>new(0,.735f,.233f),
+            // The backing ends at 30 mm and the bezel at 44. Keep the rear
+            // ink at 31.5 and bring the touch surface 3 mm towards the hand.
+            HomeKind.Panel=>new(0,0,.0345f),
             HomeKind.Heater or HomeKind.Cooler=>new(0,-.242f,.2245f), HomeKind.Thermometer=>new(0,0,.0345f), _=>new(0,0,.0315f)
         };
 
@@ -325,6 +333,19 @@ namespace Heliopause
             return "No power. Check the ship’s power";
         }
 
+        // Two short throws cover the wide glass. Mount.forward points into the wall.
+        Light Spill(float x)
+        {
+            var lamp=new GameObject("Home panel spill").AddComponent<Light>();
+            lamp.transform.SetParent(face.Mount,false);
+            lamp.transform.localPosition=new Vector3(x,0,-.065f);
+            lamp.type=LightType.Point;
+            lamp.range=.19f;
+            lamp.color=Good.gamma;
+            lamp.shadows=LightShadows.None;
+            return lamp;
+        }
+
         // One panel stands in every home, so one face serves the nearest.
         internal void Draw()
         {
@@ -366,13 +387,25 @@ namespace Heliopause
             if(near==null)
             {
                 forecast=null;
+                brightness=0;
                 site=null;
                 Line="";
                 if(face!=null && face.Mount.gameObject.activeSelf) face.Mount.gameObject.SetActive(false);
                 return;
             }
-            face??=NewFace("Home panel text");
+            if(face==null)
+            {
+                face=NewFace("Home panel text");
+                leftSpill=Spill(-.09f);
+                rightSpill=Spill(.09f);
+            }
             Place(face,near,plate);
+            // Follow live power even when the page mesh is cached. The mount
+            // cuts both lights immediately when the circuit opens.
+            float share=Clamp01(near.Site.Power.Share);
+            if(site!=null && site!=near.Site) brightness=share;
+            brightness=MoveTowards(brightness,share,Time.unscaledDeltaTime*5);
+            leftSpill.intensity=rightSpill.intensity=.045f*brightness;
             if(Page==3)
             {
                 if(forecast==null || site!=near.Site || revision!=near.Site.Revision || Time.time-started>60)
@@ -402,13 +435,24 @@ namespace Heliopause
             bool gauge=power.Batteries.Count>0 || power.Cells.Count>0;
             string charge=gauge?$"{power.Percent}%":power.Reserves.Count>0?$"Shelter  {power.Stored:0.00} kWh":"No battery";
             string air=room==null?figures:Heat(room.Celsius)+"    "+figures;
+            reflections=game.Settings.reflections;
+            daylight=InverseLerp(-.1f,.3f,game.Sun.Direction.y);
+            supplyLight=Clamp01(power.Share/.15f);
+            edgeLight=Lerp(.55f,1,daylight)*Lerp(.4f,1,supplyLight);
+            if(reflections)
+            {
+                var eye=face.Mount.InverseTransformPoint(game.eyes.transform.position);
+                sheenX=Round(Clamp(eye.x/Max(.1f,-eye.z)*120,-104,104));
+            }
             // Recheck live machines even when their combined draw has not changed.
-            string key=$"{Page}/{hot}/{name}/{state}/{air}/{charge}/{Line}/{Time.frameCount/8}/{game.Hands.OnPad}";
+            string key=$"{Page}/{hot}/{name}/{state}/{air}/{charge}/{Line}/{Time.frameCount/8}/{game.Hands.OnPad}/{reflections}/{sheenX}/{edgeLight:F2}";
             if(key==shown) return;
             shown=key;
             type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 °.-'_%/,:+()"+name,64);
             ink.mainTexture=type.material.mainTexture;
             Instruments.KitPane(face,new Rect(-165,-106,330,212));
+            face.Recess(0,GlassDepth);
+            Reflection(-101,101);
             face.Text(-158,85,name,19,Pale,false,157);
             var chargeTint=power.Full<.1f?Warn:Good;
             if(gauge)
@@ -445,7 +489,15 @@ namespace Heliopause
                         Mend=>$"Mend the ship   {game.RepairKg} blocks",
                         _=>Titles[i]
                     };
-                    Instruments.KitButton(face,buttons[i],label,i==hot,i==Page);
+                    var button=buttons[i];
+                    Instruments.KitButton(face,button,label,i==hot,i==Page);
+                    if(i==Page || i==hot)
+                    {
+                        var color=i==Page?Good:Warn;
+                        float y=button.y+1;
+                        if(reflections) face.Bar(button.x,y,button.width,9,CabinLight.Alpha(color,.13f*edgeLight));
+                        face.Bar(button.x,y,button.width,3,CabinLight.Alpha(color,edgeLight));
+                    }
                 }
                 switch(Page)
                 {
@@ -500,12 +552,30 @@ namespace Heliopause
         static string Watts(double kw) => KW(kw)+" kW";
         internal static string KW(double kw) => Math.Abs(kw)<9.95?$"{kw:0.00}":$"{kw:0.0}";
 
-        void Row(int index,string label,string value)
+        // The opaque row plates interrupt the cover reflection. Continue the
+        // same diagonal across each plate before drawing its fixed lettering.
+        void Reflection(float bottom,float top)
+        {
+            if(!reflections) return;
+            face.Line(new(sheenX-.32f*top,top),new(sheenX-.32f*bottom,bottom),30,
+                CabinLight.Alpha(Soft,.012f+.028f*daylight));
+        }
+
+        void Row(int index,string label,string value,double amount=0,double scale=0)
         {
             float y=19-index*25;
+            int rear=face.VertexCount;
             Instruments.KitRow(face,new Rect(-158,y-11,316,22));
-            face.Text(-151,y-5,label,15,Pale,false,187);
-            face.Text(99,y-6,value,17,Good,true,108);
+            if(scale>0 && amount>0)
+            {
+                float width=312*Clamp01((float)(amount/scale));
+                if(reflections) face.Bar(-156,y,width,20,CabinLight.Alpha(Good,.12f*edgeLight));
+                face.Bar(-156,y-9,width,2,CabinLight.Alpha(Good,edgeLight));
+            }
+            face.Recess(rear,GlassDepth);
+            Reflection(y-6,y+6);
+            face.Text(-151,y-5,label,15,Soft,false,187);
+            face.Text(99,y-6,value,18,Color.Lerp(Soft,Pale,supplyLight),true,108,true);
         }
 
         void Note(string words,Color tint) => face.Text(0,-63,words,14,tint,true,314);
@@ -540,16 +610,19 @@ namespace Heliopause
             string supply=count==0?"None fitted":Watts(supplied);
             string cause=batch.Running && (batch.Starved || batch.Heat<=0)?HomeField.PowerTip(site,game.Creative):null;
             double other=Math.Max(0,flow.Heat-supplied)+flow.Press;
+            // Power compares each load to total demand. Furnace shows the
+            // fraction of rated heat printed beside the running batch.
+            double requested=power.Demand??0;
             if(Page==0)
             {
-                Row(0,"Total demand",power.Demand is double demand?Watts(demand):"Unavailable");
-                Row(1,machine+" supplied",supply);
-                Row(2,"Other loads supplied",Watts(other+flow.Air+flow.Lights));
+                Row(0,"Total demand",power.Demand is double demand?Watts(demand):"Unavailable",requested,requested);
+                Row(1,machine+" supplied",supply,supplied,requested);
+                Row(2,"Other loads supplied",Watts(other+flow.Air+flow.Lights),other+flow.Air+flow.Lights,requested);
                 Note(cause??("Power cable   "+Cable()),cause==null?Soft:Warn);
                 face.Text(0,-92,Line,13,Good,true,171);
                 return;
             }
-            Row(0,batch.Running?$"{machine}   {batch.Heat*100:0}% of {Furnace.KW:0} kW":machine+" supplied",supply);
+            Row(0,batch.Running?$"{machine}   {batch.Heat*100:0}% of {Furnace.KW:0} kW":machine+" supplied",supply,supplied,Furnace.KW);
             Row(1,"Other machines",Watts(other));
             Row(2,"Air, heat and lights",Watts(flow.Air+flow.Lights));
             string status=count==0?"No furnace fitted":HomeField.Fire(site,id,creative:game.Creative);
@@ -568,6 +641,7 @@ namespace Heliopause
 
         void Sources(HomeField.View near)
         {
+            var flow=site.Power.Now;
             int solar=0, rotor=0, row=0;
             foreach(ushort id in site.Power.Makers)
             {
@@ -579,10 +653,9 @@ namespace Heliopause
                 float kw=sun?HomeSources.Solar(near.Sky,f,out why):HomeSources.Wind(near.Sky,hidden,ref stopped,out why,site.Power.Room(id));
                 string kind=f.Kind==HomeKind.SolarArray?"Array":sun?"Solar":"Turbine";
                 string reason=HomeSources.Explain(why,near.Sky.Speed*(hidden && !sun?HomeSources.Lee:1));
-                Row(row++,$"{kind} {number}    {reason}",Watts(kw));
+                Row(row++,$"{kind} {number}    {reason}",Watts(kw),kw,flow.Sun+flow.Wind);
             }
             if(row==0) Row(row++,"Sun and wind","None fitted");
-            var flow=site.Power.Now;
             if(row<4 && site.Power.Presses>0)
             {
                 string reason=site.Stock>=HomeLedger.Heap?"Yard is full":flow.Press>.005?$"{flow.Press*HomePower.Pressing:0} kg/h":site.Power.Makers.Count==0?"Needs sun or wind":"Waits for battery";
@@ -601,8 +674,8 @@ namespace Heliopause
             var f=forecast;
             Row(0,"Without ship, workshop idle",f.Occupied?"One person":"No sealed air");
             if(!f.Ready) { Note("Estimating one local day and night",Soft); return; }
-            Row(1,"Stored",$"{f.Stored:0.0} kWh");
-            Row(2,$"Estimated low over {f.Duration/3600:0.#} h",$"{f.Low:0.0} kWh");
+            Row(1,"Stored",$"{f.Stored:0.0} kWh",f.Stored,f.Stored);
+            Row(2,$"Estimated low over {f.Duration/3600:0.#} h",$"{f.Low:0.0} kWh",f.Low,f.Stored);
             Note(f.Cause==null?$"Lasts the day and {f.Night/3600:0.#} h of night":
                 (f.ShortAt<60?"Short now":$"Short in {f.ShortAt/3600:0.##} h")+". "+f.Cause,f.Cause==null?Good:Warn);
         }
@@ -613,7 +686,7 @@ namespace Heliopause
             bool own=cable.Plugged && cable.Ship==game.FreightPeer && game.Crew?.Visiting!=true;
             double kw=site.Power.Now.Ship;
             Row(0,"Cable    "+Cable(),Watts(Math.Abs(kw)));
-            Row(1,"Ship battery",own?$"{game.Power.Percent:0}%":"-");
+            Row(1,"Ship battery",own?$"{game.Power.Percent:0}%":"-",own?game.Power.Percent:0,100);
             Row(2,"Reactor",own?game.Power.Reactor?.Enabled==true?"On":"Off":"-");
             Note(own?$"Hull {game.damage.Integrity:0}%     {site.Stock:N0} blocks":
                 site.CableOutlet(out var outlet) && outlet.Kind==HomeKind.FieldDoor?

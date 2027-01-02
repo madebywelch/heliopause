@@ -311,7 +311,7 @@ namespace Heliopause
             yield return frames(20);
             if(only is "power-look-down" or "power-socket-aim") { yield return PlugIn(); yield break; }
             if(only=="power-pump") { yield return PumpCable(); yield break; }
-            if(only=="power-shelter-dusk") { yield return ShelterCell(); yield break; }
+            if(only=="power-shelter-dusk" || only.StartsWith("power-floor-")) { yield return ShelterCell(); yield break; }
             if(only is "power-shelter-cable" or "power-shelter-stow") { yield return ShelterCable(); yield break; }
             // It ends in the air, so it runs alone.
             if(only=="power-furnace-cable") { yield return FurnaceCable(); yield break; }
@@ -420,7 +420,7 @@ namespace Heliopause
                 }
                 Ledger.Release(site,CableEnd.None);
             }
-            if(Wanted("power-night-battery") || Wanted("power-night"))
+            if(Wanted("power-night-battery") || Wanted("power-night") || Wanted("power-board-night"))
             {
                 BinarySystem.Reset(Dark());
                 Fill(site,4.4);
@@ -539,12 +539,32 @@ namespace Heliopause
             place(World(tent,new Vector3(0,0,-5.5f)),25);
             yield return Settle(300);
             int slot=tent.Slot(HomeShape.Socket(tent.Parts[K(0,0,0,2)].State));
+            var eye=new Vector3(-1,1.6f,1.1f);
+            var floor=new Vector3(.28f,.18f,-1.1f);
+            if(only.StartsWith("power-floor-") && Wanted("power-floor-day"))
+            {
+                HomeEdit Door(byte state) => new() { Action=HomeAction.SetState, Site=tent.Id, Revision=tent.Revision,
+                    Key=K(0,0,0,2), State=state };
+                Require(Ledger.Commit(Door(HomePart.Open),Free,out _)==HomeRefusal.None,"open for daylight");
+                yield return Hurry(2);
+                yield return View("power-floor-day",tent,eye,floor,62,false);
+                Require(Ledger.Commit(Door(0),Free,out _)==HomeRefusal.None,"close for lamplight");
+                if(!Wanted("power-floor-lamp")) yield break;
+            }
             yield return View("power-shelter-empty",tent,new Vector3(.2f,1.5f,.9f),new Vector3(.8f,.9f,-1.3f),56,false);
             game.Cells.Ledger.Issue(0);
             var cell=game.Cells.Ledger.All.First(c=>c.Place is CellPlace.Dock or CellPlace.Bay);
             Require(game.Cells.Ledger.Take(cell.Id,cell.Revision,0) && game.Cells.Ledger.Held(0) is FuelCell held && game.Cells.Ledger.Fit(held.Id,held.Revision,0,CellPlace.Home,-1,slot),"its door takes a cell");
             yield return Settle(90);
             Require(tent.Power.Cells.Count==1 && tent.Power.Capacity>=FuelCell.Capacity,"and runs on it");
+            if(only.StartsWith("power-floor-"))
+            {
+                BinarySystem.Reset(Dark());
+                yield return Settle(90);
+                Require(!tent.Power.Dark,"the shelter lamps are on");
+                yield return View("power-floor-lamp",tent,eye,floor,62,false);
+                yield break;
+            }
             if(only=="power-shelter-dusk")
             {
                 Require(!tent.Power.Dark,"the shelter lamps are on");

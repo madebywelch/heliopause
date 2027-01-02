@@ -154,7 +154,7 @@ const short: Record<string, string> = {
 };
 const cap = (d: (typeof deeds)[number]) => {
   if (d.place !== "Trike" && !short[d.id]) changed(`No short word for ${d.id}`);
-  return { place: d.place, word: short[d.id] ?? d.title };
+  return { id: d.id, place: d.place, word: short[d.id] ?? d.title };
 };
 const printed: Record<string, string> = {
   Period: ".",
@@ -193,7 +193,11 @@ export const keyboard = rows.map((row) =>
     const does = deeds.filter((d) => d.key === key && d.place !== "Trike").map(cap);
     // Hands.cs and GroundHand.Settings use fixed bracket keys in Dig mode.
     if (key === "[" || key === "]")
-      does.push({ place: "Foot", word: key === "[" ? "Narrow" : "Widen" });
+      does.push({
+        id: key === "[" ? "dig.narrow" : "dig.widen",
+        place: "Foot",
+        word: key === "[" ? "Narrow" : "Widen",
+      });
     return {
       key,
       width,

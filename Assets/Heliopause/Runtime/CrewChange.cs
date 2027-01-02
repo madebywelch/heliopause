@@ -76,7 +76,7 @@ namespace Heliopause
                 (f.Altitude>=131072)==(key.Altitude>=131072) :
             // A changing grip needs a fresh key. A steady claw costs
             // nothing in changes, and releasing it replaces the key too.
-            f.Hands.Clasp==0 && key.Hands.Clasp==0 && f.Hands.Tuck==key.Hands.Tuck &&
+            f.Hands.Clasp==0 && key.Hands.Clasp==0 && f.Hands.Tuck==key.Hands.Tuck && f.Hands.Wave==key.Hands.Wave &&
             f.ChairSite==key.ChairSite && f.ChairId==key.ChairId &&
             f.Deck==key.Deck && f.Seated==key.Seated && f.Crouched==key.Crouched && f.Outside==key.Outside && f.Grounded==key.Grounded &&
                 f.Floating==key.Floating && f.Hauling==key.Hauling && f.Gripping==key.Gripping && f.Rail==key.Rail &&

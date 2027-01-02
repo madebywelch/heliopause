@@ -25,8 +25,9 @@ namespace Heliopause
             get { int n=0; foreach(var stack in Stacks) n+=stack.Count; return n; }
         }
 
-        internal readonly bool Matches(ItemStack s) => First.Item==s.Item &&
-            (s.Item!=Tool.Fitting || First.Fitting==s.Fitting);
+        internal readonly bool Matches(ItemStack s) => SameItem(First,s);
+        internal static bool SameItem(ItemStack a,ItemStack b) => a.Item==b.Item &&
+            (a.Item!=Tool.Fitting || a.Fitting==b.Fitting);
 
         internal static bool Valid(DroppedPile[] piles)
         {
@@ -162,6 +163,7 @@ namespace Heliopause
         {
             foreach(var p in piles) p.Hide();
             piles.Clear();
+            Pickups.Clear();
             sharedPiles.Clear();
             aimedPile=null;
             if(saved!=null) foreach(var data in saved) piles.Add(new LoosePile { Data=data });
@@ -311,10 +313,36 @@ namespace Heliopause
             return true;
         }
 
+        internal const string CrateLeft="Crate still on the ground";
+        internal const string CrateRefusal="Pack full. "+CrateLeft;
+
+        internal void PileFull(Tool item) => CrewNotice(item==Tool.Kit?CrateRefusal:"Pack full");
+
+        internal readonly List<(ItemStack item,int count,string label,float until)> Pickups=new(5);
+
+        internal void ShowPickup(ItemStack item,int count)
+        {
+            float now=Time.unscaledTime;
+            for(int i=Pickups.Count-1;i>=0;i--)
+            {
+                var row=Pickups[i];
+                if(row.until<=now) Pickups.RemoveAt(i);
+                else if(DroppedPile.SameItem(row.item,item))
+                {
+                    count+=row.count;
+                    Pickups.RemoveAt(i);
+                }
+            }
+            if(Pickups.Count==5) Pickups.RemoveAt(0);
+            Pickups.Add((item,count,PickupReceipt(item,count),now+4));
+        }
+
         void TakePile()
         {
             if(aimedPile==null) { CrewNotice("That pile has changed"); return; }
             var first=aimedPile.Data.First;
+            // A new attempt retires the old warning even if success goes to the pickup feed.
+            if(first.Item==Tool.Kit && Answer==CrateRefusal) remaining=0;
             if(Crew.Active)
             {
                 Crew.Get<CrewPiles>().Take(aimedPile.Id,first);
@@ -322,7 +350,7 @@ namespace Heliopause
                 return;
             }
             int taken=aimedPile.Data.Take(Pack.Store);
-            if(taken==0) { CrewNotice("Pack full"); return; }
+            if(taken==0) { PileFull(first.Item); return; }
             Pack.Recount();
             if(aimedPile.Data.Stacks.Length==0)
             {
@@ -331,7 +359,7 @@ namespace Heliopause
             }
             else if(first.Item==Inventory.Tool.Grip) aimedPile.Hide();
             Feet?.boots.PickUp();
-            CrewNotice(PickupReceipt(first,taken));
+            ShowPickup(first,taken);
             aimedPile=null;
         }
     }

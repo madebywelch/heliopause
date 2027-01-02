@@ -53,12 +53,15 @@ namespace Heliopause
         }
 
         [LookView("stream-bank")]
-        static IEnumerator StreamBank(Vector3 spot,Vector3 light) => ShowStreamBank(false);
+        static IEnumerator StreamBank(Vector3 spot,Vector3 light) => ShowStreamBank();
 
         [LookView("vesper-moss")]
-        static IEnumerator VesperMoss(Vector3 spot,Vector3 light) => ShowStreamBank(true);
+        static IEnumerator VesperMoss(Vector3 spot,Vector3 light) => ShowStreamBank(lace:true);
 
-        static IEnumerator ShowStreamBank(bool lace)
+        [LookView("trailing-coins")]
+        static IEnumerator TrailingCoins(Vector3 spot,Vector3 light) => ShowStreamBank(coins:true);
+
+        static IEnumerator ShowStreamBank(bool lace=false,bool coins=false)
         {
             deadline+=1800;
             const string flag="HELIOPAUSE_VARIED_LANDINGS";
@@ -69,8 +72,8 @@ namespace Heliopause
             try
             {
                 Environment.SetEnvironmentVariable(flag,"1");
-                game.SelectTerrain(4);
-                CragRule.Trial=(0,0,1e7f);
+                CragRule.Trial=null;
+                game.SelectTerrain(LandingSite.PreviewTerrain);
                 int shown=0;
                 // The last one is a river that earlier pictures know, whatever the starts say.
                 for(uint seed=1;seed<=9 && shown<2;seed++)
@@ -82,6 +85,7 @@ namespace Heliopause
                     shown++;
                     yield return CragStand(ledge.east,ledge.north);
                     var ledges=Crags.All().Where(IsLedge).ToList();
+                    if(ledges.Count==0) throw new InvalidOperationException("No river ledges streamed without a rock trial");
                     Debug.Log($"LOOK bank start {seed} nearest ledge {away:F0} m at {ledge.east:F1},{ledge.north:F1}, {ledges.Count} within reach, water {ledge.ground:F2}");
                     var front=(Vector3)Unity.Mathematics.math.rotate(ledge.turn,new Unity.Mathematics.float3(0,0,1));
                     front.y=0;
@@ -94,6 +98,18 @@ namespace Heliopause
                         yield return Still($"bank-{seed}-{label}",Place(ledge.east+at.x,ledge.north+at.z,ledge.ground+rise),
                             Place(ledge.east+front.x*aim,ledge.north+front.z*aim,ledge.ground+.4f),up,62);
                         Debug.Log($"LOOK bank {label} rocks {string.Join(" ",Crags.Drawn)} triangles {Crags.Triangles}");
+                    }
+                    if(coins)
+                    {
+                        try
+                        {
+                            Crags.Coins.Shown=false;
+                            yield return Look("before-coins",5,1.6f,1.6f,1);
+                            Crags.Coins.Shown=true;
+                            yield return Look("after-coins",5,1.6f,1.6f,1);
+                        }
+                        finally { Crags.Coins.Shown=true; }
+                        yield break;
                     }
                     if(lace)
                     {
@@ -119,7 +135,6 @@ namespace Heliopause
             finally
             {
                 if(lace) Shader.SetGlobalFloat("_HideMossLace",0);
-                CragRule.Trial=null;
                 Environment.SetEnvironmentVariable(flag,previous);
                 HideShip(false);
                 game.enabled=true;

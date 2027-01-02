@@ -110,6 +110,8 @@ namespace Heliopause
         static int Main()
         {
             Run("ChatChecks.Run",()=>ChatChecks.Run(Check));
+            Run("RockFindChecks.Marks",()=>RockFindChecks.Marks(Check));
+            Run("RockFindChecks.Kept",()=>RockFindChecks.Kept(Check));
             NetChecks.Offline();
             TwoPilots.Offline();
             Group("CrewSession",CrewSession.CheckDedicatedJoin);

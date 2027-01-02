@@ -232,6 +232,33 @@ namespace Heliopause
         static readonly int opening=Shader.PropertyToID("_TubeOpening");
         static readonly int thickness=Shader.PropertyToID("_TubeThickness");
         LavaTubes.Cave litTube;
+        MeshRenderer pool;
+        Mesh water;
+        Material still;
+
+        void PlacePool(LavaTubes.Cave cave,Vector4 hole)
+        {
+            ref var tube=ref cave.tube;
+            if(!pool)
+            {
+                var surfaceObject=new GameObject("Sky pool");
+                surfaceObject.transform.SetParent(root,false);
+                water=new Mesh { name="Still water",
+                    vertices=new[]{new Vector3(-1,0,-1),new Vector3(-1,0,1),new Vector3(1,0,1),new Vector3(1,0,-1)},
+                    triangles=new[]{0,1,2,0,2,3} };
+                surfaceObject.AddComponent<MeshFilter>().sharedMesh=water;
+                pool=surfaceObject.AddComponent<MeshRenderer>();
+                pool.shadowCastingMode=ShadowCastingMode.Off;
+                still=new Material(Resources.Load<Shader>("SkyPool"));
+                pool.sharedMaterial=still;
+            }
+            var offset=tube.pool.xyz-tube.hole;
+            if(cave!=litTube || !pool.enabled)
+                still.SetVector("_Basin",new Vector4(offset.x,offset.y,offset.z,tube.pool.w));
+            pool.transform.localPosition=new Vector3(hole.x+offset.x,hole.y+offset.y,hole.z+offset.z);
+            pool.transform.localScale=Vector3.one*tube.pool.w;
+            pool.enabled=true;
+        }
         internal bool InTube { get; private set; }
 
         void Skylight(double east,double north,float height,Vector3 observer)
@@ -253,10 +280,12 @@ namespace Heliopause
             if(nearest!=null && nearest!=litTube)
             {
                 ref var t=ref nearest.tube;
-                Shader.SetGlobalVector("_TubeMouth",new Vector4(-t.hole.x,-t.hole.y,-t.hole.z,0));
+                Shader.SetGlobalVector("_TubeMouth",new Vector4(-t.hole.x,-t.hole.y,-t.hole.z,t.pool.w));
                 Shader.SetGlobalFloat(thickness,Mathf.Max(0,IntactHeight(t.x+t.hole.x,t.z+t.hole.z)-hole.y));
             }
             if(nearest!=null || litTube!=null) Shader.SetGlobalVector(opening,hole);
+            if(nearest!=null && nearest.tube.pool.w>0) PlacePool(nearest,hole);
+            else if(pool) pool.enabled=false;
             InTube=false;
             if(nearest!=null && height+observer.y<=hole.y)
             {
@@ -740,6 +769,9 @@ namespace Heliopause
         public void Dispose()
         {
             Clear();
+            if(pool) Object.Destroy(pool.gameObject);
+            if(water) Object.Destroy(water);
+            if(still) Object.Destroy(still);
             Shader.SetGlobalVector(opening,Vector4.zero);
             GroundLedger.Unload();
         }

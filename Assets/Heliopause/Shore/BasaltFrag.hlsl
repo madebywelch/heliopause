@@ -676,12 +676,24 @@
                 [branch] if (_BiomeLand>.5 && _WorldVariant==0 && bands.x>0 && dist<26)
                     shatter = bands.x*(1-beach)*(1-saturate(scar.a+cutShare))*smoothstep(.18,.62,
                         i.cover.y+.45*WindScour(normalize(i.normal),seaUV,dist/max(1,_ScaledScreenParams.y))+.30*(gritBand.r-.5));
+                float4 cliffStone = 0;
+                float scree = 0;
+                [branch] if (_BiomeLand>.5 && Highland(_WorldVariant) && island>.5 && ground>0
+                    && !lump && i.normal.y<.98 && dist<297)
+                {
+                    Slope lie = SlopeOf(upland,normalize(i.normal));
+                    lie.height = local.y;
+                    float intact = ground*(1-saturate(beach+scar.a+cutShare+abs(tread.packing)));
+                    cliffStone = CliffStone(Domain(ArcPoint(seaUV),0),lie,footprint);
+                    cliffStone.a *= intact;
+                    scree = CliffToe(lie)*cliffStone.a;
+                }
                 // A mixed apron still has whole, close-set stones. On the dry
                 // silt only the coarser streaks carry them. Leave channels bare.
                 float pavement = smoothstep(.035,.32,sorted.x+.45*coarse*sorted.y);
                 // Whatever trod here drove the loose pieces under.
                 if (ground>0 && (cutShare<=0 || n.y>.8))
-                    litter = FindLitter(local.xz,turf,soil,gravel,sunward,dist,saturate(max(tread.packing,-22*tread.height)),beach,shatter,
+                    litter = FindLitter(local.xz,turf,soil,gravel,sunward,dist,saturate(max(tread.packing,-22*tread.height)),beach,max(shatter,scree),
                         pavement*(1-beach)*(1-turf)*(1-scar.a));
                 // A scoured meadow can be wet enough for sedges yet have
                 // almost no soil. Keep larger chips between the loose groups
@@ -720,7 +732,8 @@
                 // Deep soils drain while exposed depressions retain standing water.
                 float catchment = (Dug(i.ground) ? .20+.38*saturate(.6-local.y) : i.weather.g) + (.46-cavities)*.32 + (.46-strata)*.45;
                 float sunk = tide.sunk;
-                float pool = (1-sunk)*(1-beach)*smoothstep(.42,.58,catchment + (gritBand.a-.5)*.31)
+                float basin = smoothstep(.42,.58,catchment + (gritBand.a-.5)*.31);
+                float pool = (1-sunk)*(1-beach)*basin
                            * smoothstep(.86,.99,n.y) * lerp(.34,1,_RainAmount) * (1-.83*blanket);
                 // Rain gathers in the bottom of a deep print.
                 pool = max(pool,smoothstep(.013,.026,-tread.height)*smoothstep(.2,.8,_RainAmount)*.85);
@@ -923,6 +936,37 @@
                         }
                     }
                 }
+                // A dry hollow still has less litter than its rim. Use the
+                // same basin as standing water, before rain and turf scale it.
+                [branch] if (_WorldVariant==0 && island>.5 && ground>0 && !lump && !Dug(i.ground)
+                    && _CanopySpan>0 && dist<32 && i.normal.y>.76)
+                {
+                    CanopySites roots = NearbyRoots(seaUV+_CanopyPatch.xy,1);
+                    float4 radius2 = roots.dx*roots.dx+roots.dz*roots.dz;
+                    float4 under = step(2,roots.sites)*(1-smoothstep(.045,.36,radius2));
+                    float drift = saturate(dot(under,float4(1,1,1,1))*(.75+.55*block.g));
+                    drift *= smoothstep(.76,.94,i.normal.y)*(1-smoothstep(15,32,dist))
+                        *(1-saturate(beach+sunk+glaze+turned+scar.a+cutShare+exposed+litter.stone))
+                        *(1-max(pool,basin*.91));
+                    [branch] if (drift>.002)
+                    {
+                        float3 bed = float3(.155,.052,.014)*(.48+.94*pores);
+                        float2 tilt = 0;
+                        float detail = 1-smoothstep(.009,.026,footprint);
+                        [branch] if (detail>0)
+                        {
+                            float3 leaves = bed;
+                            float blur = max(.003,footprint*3);
+                            CopperLeaf(leaves,tilt,local.xz*4,float2(1,0),blur);
+                            CopperLeaf(leaves,tilt,float2(3*local.x+4*local.z,3*local.z-4*local.x)+.37,float2(.6,.8),blur);
+                            CopperLeaf(leaves,tilt,local.xz*6+.71,float2(1,0),blur);
+                            bed = lerp(bed,leaves,detail);
+                            n = normalize(n+float3(tilt.x,0,tilt.y)*drift*detail);
+                        }
+                        albedo = lerp(albedo,bed*shade*(.72+.56*cavities)*(1-.36*_RainAmount),drift);
+                        gloss = lerp(gloss,.21+.32*_RainAmount,drift);
+                    }
+                }
                 float3 bankLoam = float3(.081,.043,.022)*(.55+.9*strata)*(.55+.9*cavities);
                 albedo = lerp(albedo,bankLoam*shade*(1-.42*_RainAmount),bankEarth*(1-pool));
                 // The same shingle as Highland bars remains as individual chips recede.
@@ -933,6 +977,24 @@
                 float3 basalt = lerp(float3(.092,.099,.104),float3(.235,.198,.154),oxidation);
                 albedo = lerp(albedo*(1-.38*bank*smoothstep(.015,.14,-proud)),basalt*shade*(.70+.57*cavities),hard);
                 gloss = lerp(gloss,.26,hard);
+                [branch] if (cliffStone.a>0)
+                {
+                    // Keep the triplanar grain. At arm's length use the same worn
+                    // edges and broken joints as the rock exposed by digging.
+                    float3 mineralFace = cliffStone.rgb*shade*(.70+.57*cavities);
+                    float pixel = footprint/max(.20,abs(dot(cutFace,v)));
+                    [branch] if (pixel<.085)
+                    {
+                        const float3x3 dip = float3x3(.71,-.09,.69, .125,.98,-.075, -.66,.16,.73);
+                        float3 along = mul(dip,local)+.10*(block.gbr-.5)+.03*(gritBand.rgb-.5);
+                        CutBeds beds = FindCutBeds(along,split.g,pixel);
+                        float3 lean = mul(beds.lean+.30*RockFacets(along,.27,pixel),dip);
+                        n = normalize(n+cliffStone.a*(lean-n*dot(n,lean)));
+                        mineralFace *= beds.tone*(1-.72*beds.crack);
+                    }
+                    albedo = lerp(albedo,mineralFace,cliffStone.a*(1-pool));
+                    gloss = lerp(gloss,.16,cliffStone.a*(1-pool));
+                }
                 albedo *= slabTone;
                 albedo = lerp(albedo,BeachSand[(int)_WorldVariant]*float3(1.05,1.25,.85)*(.6+.8*rockTone),.85*silt);
                 albedo = lerp(albedo,shore.sand,beach*(1-.55*turned));
@@ -1178,7 +1240,8 @@
                     // From the passage the reflected opening falls short of the hall.
                     float water = smoothstep(.78,.96,normalize(i.normal).y)*smoothstep(3,4.4,-vault.y);
                     hall = lerp(hall,1-smoothstep(14,17,radius),water);
-                    pooled = water*hall*wetRock;
+                    // In a pool hall the flat mirror belongs to the water.
+                    pooled = water*hall*wetRock*(_TubeMouth.w>0 ? smoothstep(4,7,radius) : 1);
                     n = normalize(lerp(n,float3(0,1,0),.985*pooled));
                 }
                 #endif

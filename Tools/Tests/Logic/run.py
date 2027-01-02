@@ -70,7 +70,7 @@ def exclusions():
     mixed = {"RunChecks.cs", "Crew/GearChecks.cs", "Crew/WildlifeChecks.cs", "Crew/NetChecks.cs", "Crew/PlacesChecks.cs", "Home/HomeChecks.cs",
              "Home/FrameChecks.cs", "Home/PowerChecks.cs", "Home/PrinterChecks.cs", "Tracks/CrushChecks.cs"}
     mixed.update({"Crew/FuelCellChecks.cs", "Crew/HosePair.cs", "Crew/TouchPair.cs", "Crew/TransportChecks.cs"})
-    covered = {"Crew/ChatChecks.cs", "Crew/MortalityChecks.cs", "Crew/MarineChecks.cs", "Crew/TracksChecks.cs",
+    covered = {"Moon/RockFindChecks.cs", "Crew/ChatChecks.cs", "Crew/MortalityChecks.cs", "Crew/MarineChecks.cs", "Crew/TracksChecks.cs",
                "Home/HearingChecks.cs"}
     print("Left out of mixed fixtures (only the reported checks and their callees run)")
     print("  Crew packet and join checks left out (18, including callees and integration checks)")
@@ -129,6 +129,7 @@ def compile_checks(work, sdk, lib):
             target.write_text(source.read_text().replace('Debug.Log("PASS "+what);', 'Logic.Check(ok,what);'))
             source = target
         files.append(source)
+    files.append(TESTS / "Moon/RockFindChecks.cs")
     driver = work / "Main.cs"
     selected = [*methods(TESTS / "RunChecks.cs", FLIGHT), *methods(TESTS / "Tracks/CrushChecks.cs", TRACKS)]
     driver.write_text((HERE / "Main.cs.in").read_text().replace("// METHODS", "\n".join(selected)))

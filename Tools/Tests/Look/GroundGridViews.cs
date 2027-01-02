@@ -175,6 +175,24 @@ namespace Heliopause
             return found;
         }
 
+        [LookView("grid-ribbons")]
+        static IEnumerator GridRibbons(Vector3 spot,Vector3 light)
+        {
+            yield return GridStart();
+            BinarySystem.Reset(GridHour(-.6f,false));
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            var land=LandingSite.Current;
+            game.StopTurn(Quaternion.Euler(12,30,0));
+            for(int frame=0;frame<240;frame++)
+            {
+                game.Local.ManualEntry(land.Latitude,land.Longitude,land.Deck+12,Vector3.zero);
+                if(frame==150) game.avionics.Pulse();
+                yield return Frames(1);
+            }
+            Log($"ribbons {game.Hull.Name} seen {game.avionics.GroundSeen}");
+            Save("grid-ribbons");
+        }
+
         [LookView("grid-light")]
         static IEnumerator GridLight(Vector3 spot,Vector3 light)
         {

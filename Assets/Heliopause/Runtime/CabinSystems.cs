@@ -62,8 +62,10 @@ namespace Heliopause
             }
         }
 
+        bool switchesRestored;
         internal void FollowSwitches(uint bits,bool refresh)
         {
+            switchesRestored=true;
             if(bits!=SwitchState)
             {
                 for(int i=0;i<Switches.Length;i++)
@@ -277,6 +279,8 @@ namespace Heliopause
         void Start()
         {
             block=new MaterialPropertyBlock();
+            // A fresh Swift starts on the middle setting. A saved or shared switch wins.
+            if(!switchesRestored && game.Hull==ShipType.Swift) disabled.Add("Cabin");
             Board=new TouchBoard(game);
             if(!game.Model) BindLights();
             effects=new Material(galley);

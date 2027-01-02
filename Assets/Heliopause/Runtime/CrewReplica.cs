@@ -123,7 +123,8 @@ namespace Heliopause
             new("Satellites",Flow.Log,Writer.Host,7,(c,g)=>new CrewSatellites(c,g),needsScene:true),
             new("Attributes",Flow.Log,Writer.Host,2,(c,g)=>new CrewAttributes(c,g)),
             new("PrinterOrders",Flow.Log,Writer.Owner,2,(c,g)=>new CrewPrinterOrders(c,g)),
-            new("Piles",Flow.Log,Writer.Host,1,(c,g)=>new CrewPiles(c,g))
+            new("Piles",Flow.Log,Writer.Host,1,(c,g)=>new CrewPiles(c,g)),
+            new("Rocks",Flow.Log,Writer.Host,1,(c,g)=>new CrewRocks(c,g))
         };
 
         const int Header=7;

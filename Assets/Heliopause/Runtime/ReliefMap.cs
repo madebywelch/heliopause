@@ -29,7 +29,11 @@ namespace Heliopause
         // Revision zero is the ground of every journey before schema 14.
         // Keep generation seeds independent of this choice. They determine
         // the identities of trees, ore camps and wind, including in old saves.
-        internal const int Current = 4;
+        // Revision 5 adds solid crags and river ledges to the same river beds.
+        // Keep the full revision in saves and crew messages, even for preview flights.
+        internal const int Crags = 5;
+        internal const int Current = Crags;
+        internal static int SurfaceRevision => Revision == Crags ? 4 : Revision;
         static int DefaultTerrain => LandingSite.Varied ? LandingSite.PreviewTerrain : 2;
         internal static int Revision { get; private set; }
         internal static float Mean { get; private set; }
@@ -49,9 +53,9 @@ namespace Heliopause
             // Read the asset on the main thread before any worker can sample it.
             if (revision != 0) Load(revision);
             else Release();
-            Mean = revision == 4 ? WorldClimate.Base(0) : 0;
-            generation++;
             Revision = revision;
+            Mean = SurfaceRevision == 4 ? WorldClimate.Base(0) : 0;
+            generation++;
             LandingSite.ForgetTerrain();
             LifeAtlas.Forget();
         }
@@ -72,7 +76,7 @@ namespace Heliopause
         internal static bool Covers(int world) => world == 0 && Revision != 0 &&
             !resizing && OceanWorld.Seed(0) == OceanWorld.DefaultSeed(0);
 
-        // Only used under Covers(0) on revision 4. A worker never reads the
+        // Only used under Covers(0) on river beds. A worker never reads the
         // mutable stream. Both a ground job and a miss give the same vertex.
         static int generation;
         [ThreadStatic] static (int x, int z, Vector2 value, int generation)[] vertices;
@@ -114,8 +118,8 @@ namespace Heliopause
 #if UNITY_EDITOR
                 reach = Freshwater.Origin + double3(0,0,Turn * Radius),
 #endif
-                domain = Revision == 4 ? (float4)OceanWorld.Domain(0) : default, mean = Mean,
-                revision = Revision, nodes = nodes, apron = apron, columns = columns, points = points, ground = ground,
+                domain = SurfaceRevision == 4 ? (float4)OceanWorld.Domain(0) : default, mean = Mean,
+                revision = SurfaceRevision, nodes = nodes, apron = apron, columns = columns, points = points, ground = ground,
                 radius = (float)Radius, cell = (float)(Radius * PI_DBL / (2 * Relief.N)), width = max(width, OceanWorld.Spacing) };
         }
 

@@ -46,7 +46,7 @@ namespace Heliopause
 #if UNITY_EDITOR
             if(OldTreeline) return false;
 #endif
-            return world==0 && ReliefMap.Revision==4 && Highland(world);
+            return world==0 && ReliefMap.SurfaceRevision==4 && Highland(world);
         }
 
         // Use long-term warmth at the actual ground altitude. Drainage follows

@@ -364,7 +364,7 @@ namespace Heliopause
             var pack=game.Pack.Store;
             int slot=pack.Room(first.Item,Inventory.BeltSize);
             if(slot>=0 && !pack.Takes(slot,first.Item)) slot=pack.Free(first.Item,Inventory.BeltSize);
-            if(slot<0 || Outfits.Is(first.Item) && pack.Fits(first.Item)<2) { if(!more) game.CrewNotice("Pack full"); return; }
+            if(slot<0 || Outfits.Is(first.Item) && pack.Fits(first.Item)<2) { if(!more) game.PileFull(first.Item); return; }
             taking=first;
             int count=Items.Of(first.Item).Limit-pack.Slots[slot].Count;
             if(!Ask(new CrewRequest.Pile { Slot=slot,Count=count,Seen=id },out reason)) game.CrewNotice(reason);
@@ -428,7 +428,7 @@ namespace Heliopause
                 pack.Revision++;
                 if(ok)
                 {
-                    game.CrewNotice(Expedition.PickupReceipt(stack,stack.Count));
+                    game.ShowPickup(stack,stack.Count);
                     if(!taking.Empty) continueAt=slip.Remainder;
                 }
             }

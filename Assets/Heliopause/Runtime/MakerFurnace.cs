@@ -12,7 +12,7 @@ namespace Heliopause
     // drawer of bars. Castings are in millimetres. The pilot stands at +Z and sees +X on the left.
     internal sealed class MakerFurnace : MakerModel
     {
-        const int Shell=0, Dark=1, Steel=2, Rubber=3, Orange=4, Stone=5, Copper=6, Pit=7, Surfaces=8;
+        const int Shell=0, Dark=1, Steel=2, Rubber=3, Orange=4, Stone=5, Copper=6, Pit=7, Rim=8, Surfaces=9;
         // The pot, its melt when only the heel is left and when it is full, and how far the drawer comes out.
         static readonly Vector3 Pot=new(150,0,20);
         const float Heel=.712f, Brim=.834f, Out=.20f, Fall=.075f;
@@ -76,16 +76,21 @@ namespace Heliopause
             haze=new Material(Resources.Load<Shader>("MakerHaze")){name="Furnace haze"};
             owned.Add(haze);
             var sheet=Own("Furnace haze");
-            sheet.vertices=new Vector3[]{new(-.32f,0,0),new(-.32f,.95f,0),new(.32f,.95f,0),new(.32f,0,0)};
-            sheet.triangles=new[]{0,1,2,0,2,3};
-            sheet.bounds=new(new(0,.47f,0),new(.7f,1,.7f));
-            air=Draw(Node(root,"Haze",new(.150f,.94f,.02f)),sheet,false,haze);
+            // Below the rising air, a horizontal sheet just inside the ceramic lip.
+            const float foot=.94f, lip=.862f-foot, radius=.158f;
+            sheet.vertices=new Vector3[]{
+                new(-.32f,0,0),new(-.32f,.95f,0),new(.32f,.95f,0),new(.32f,0,0),
+                new(-radius,lip,-radius),new(-radius,lip,radius),new(radius,lip,radius),new(radius,lip,-radius)};
+            sheet.triangles=new[]{0,1,2,0,2,3,4,5,6,4,6,7};
+            sheet.bounds=new(new(0,.43f,0),new(.7f,1.06f,.7f));
+            air=Draw(Node(root,"Haze",Pot*.001f+Vector3.up*foot),sheet,false,haze);
             air.enabled=false;
 
             // No lamp casts a shadow here. So one stays inside the bay and the other only
             // shines ahead, or the wall behind the furnace would be lit through its back.
-            bay=Shine(root,"Furnace glow",new(.150f,.98f,.05f),.62f);
-            front=Shine(root,"Furnace light",new(.150f,.95f,.10f),4.5f);
+            // Keep both sources under the steel so the top of the rim faces away from them.
+            bay=Shine(root,"Furnace glow",Pot*.001f+Vector3.up*Heel,.62f);
+            front=Shine(root,"Furnace light",new(.150f,Heel,.10f),4.5f);
             front.type=LightType.Spot;
             front.spotAngle=128;
             front.innerSpotAngle=30;
@@ -126,8 +131,11 @@ namespace Heliopause
         internal void Tell(HomeSite site,ushort id,float dt)
         {
             if(!powered || screen==null || (told-=dt)>0) return;
-            told=.25f;
-            HomeField.DrawFire(screen,type,ink,site,id);
+            var eye=screen.Mount.InverseTransformPoint(game.eyes.transform.position);
+            bool reflections=game.Settings.reflections;
+            told=reflections && eye.sqrMagnitude<9 ? 1f/15 : .25f;
+            float sun=InverseLerp(-.1f,.3f,game.Sun.Direction.y);
+            HomeField.DrawFire(screen,type,ink,site,id,eye,sun,reflections);
         }
 
         // What lies in it, and how much of the sky its place shuts out, from 0 to 1.
@@ -160,6 +168,7 @@ namespace Heliopause
             coat[Stone]=Worn("Furnace ceramic",Kind.Grit,Aged.Entry,0xb7a88f,.8f,0);
             coat[Copper]=Worn("Furnace copper",Kind.Metal,Aged.Entry,0xc07a4c,.32f,0,.9f);
             coat[Pit]=Worn("Furnace gap",Kind.Rubber,Aged.Entry,0x08090a,.8f,0);
+            coat[Rim]=Worn("Furnace rim",Kind.Grit,Aged.Entry,0x211c19,.95f,0);
             return coat;
         }
 
@@ -250,7 +259,9 @@ namespace Heliopause
 
             // The pot on its foot, what holds the coil, and the two bars that feed it.
             c.Turn(Dark,Pot+Vector3.up*372,new Vector2[]{new(250,0),new(250,36),new(240,48),new(0,48)},64,default,.6f);
-            c.Turn(Stone,Pot+Vector3.up*418,new Vector2[]{new(188,0),new(200,14),new(200,440),new(190,456),new(170,456),new(160,444),new(160,262),new(0,260)},64,default,0);
+            c.Turn(Stone,Pot+Vector3.up*418,new Vector2[]{new(188,0),new(200,14),new(200,440)},64,default,0);
+            c.Turn(Rim,Pot+Vector3.up*418,new Vector2[]{new(200,440),new(190,456),new(170,456),new(160,444)},64,default,0);
+            c.Turn(Stone,Pot+Vector3.up*418,new Vector2[]{new(160,444),new(160,262),new(0,260)},64,default,0);
             for(int i=0;i<4;i++)
             {
                 float t=(i*90+45)*Deg2Rad;
@@ -330,17 +341,17 @@ namespace Heliopause
             return s;
         }
 
-        // The inside of the pot over the melt. The third number says how near a spot lies to the fire.
+        // The inside of the pot over the melt. Pass the height of the lip to the shader.
         static MakerShape Lining()
         {
             var s=new MakerShape();
             var stone=new Color(.42f,.31f,.22f,0);
-            var heights=new[]{.680f,.74f,.80f,.862f};
+            var heights=new[]{.680f,.862f};
             for(int k=0;k<heights.Length;k++) for(int i=0;i<=48;i++)
             {
                 float t=i/48f*2*PI;
                 var d=new Vector3(Cos(t),0,Sin(t));
-                s.Add(Pot*.001f+d*.1585f+Vector3.up*heights[k],-d,stone,new(1,.18f,1.1f-.18f*k,0));
+                s.Add(Pot*.001f+d*.1585f+Vector3.up*heights[k],-d,stone,new(1,.18f,heights[1],0));
                 if(k==0 || i==0) continue;
                 int a=k*49+i, b=a-49;
                 s.Face(b-1,b,a-1);
@@ -498,6 +509,7 @@ namespace Heliopause
             float swell=.90f+.10f*Sin(Time.time*.9f)*Sin(Time.time*.37f+1)+.06f*(PerlinNoise(Time.time*2.6f,7)-.5f);
             float glow=fire*swell;
             coil.SetFloat(Warm,.62f*force);
+            lining.SetFloat(High,bath.localPosition.y);
             lining.SetFloat(Warm,fire*(.66f+.18f*force));
             melt.SetFloat(Warm,fire*(1+.28f*force));
             Burn(bay,(.9f+1.3f*force)*glow*glow,Flame);

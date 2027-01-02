@@ -383,18 +383,19 @@ namespace Heliopause
             actionEdge[slot]??=Sector(true,count,rim,51);
             var middle=new Vector2(w*.5f,h*.5f);
             var plain=GUI.matrix;
+            var wheel=plain*Matrix4x4.TRS(middle,Quaternion.identity,Vector3.one*.9f);
             var box=new Rect(-rim-3,-rim-3,2*rim+6,2*rim+6);
             int choice=game.Hands.ActionChoice;
             Fill(0,0,w,h,new Color(0,0,0,.26f));
             for(int i=0;i<count;i++)
             {
                 bool selected=choice==i;
-                GUI.matrix=plain*Matrix4x4.TRS(middle,Quaternion.Euler(0,0,i*360f/count),Vector3.one);
+                GUI.matrix=wheel*Matrix4x4.Rotate(Quaternion.Euler(0,0,i*360f/count));
                 GUI.color=selected?Burnished:WheelPlate;
                 GUI.DrawTexture(box,actionSector[slot]);
                 GUI.color=selected?Brass:CabinLight.Alpha(SteelText,.55f);
                 GUI.DrawTexture(box,actionEdge[slot]);
-                GUI.matrix=plain*Matrix4x4.Translate(middle);
+                GUI.matrix=wheel;
                 float angle=i*360f/count*Deg2Rad;
                 float x=count==2?0:119*Sin(angle), y=count==2?(i==0?-104:104):-138*Cos(angle);
                 GUI.color=selected?Brass:Ivory;

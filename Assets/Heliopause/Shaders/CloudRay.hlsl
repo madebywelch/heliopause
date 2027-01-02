@@ -107,6 +107,10 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
         // Each octave stands for light scattered again. It travels deeper
         // and forgets its direction, so dense towers still glow within.
         beam = dot(lobes,exp(-optical*float3(1,.44,.19)))*(1-.7*rain/extinction);
+        // Vesper's low sun turns exposed rims amber. Fade the tint as
+        // the path into the cloud deepens and scattered light takes over.
+        float amber = world==0 ? (1-smoothstep(.12,.29,slope))*(1-smoothstep(.5,3,optical)) : 0;
+        beam *= lerp(float3(1,1,1),float3(1.38,.68,.22),amber);
     }
     float3 night = float3(.005,.009,.019), tint = SolarTint(solar,dust);
     // Sky from above, dimmed by all the cloud overhead. What still arrives

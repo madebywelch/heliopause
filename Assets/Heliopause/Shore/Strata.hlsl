@@ -4,21 +4,7 @@
 // The ground below the surface, as Strata.cs defines it. Bodies of ore in a cut
 // wall come from Outcrop.hlsl, at the place that they occupy in the planet.
 float _Placer;
-float4 _TubeOpening;
-float _TubeThickness;
-float4 _TubeMouth; // Relative to the opening
-
-// Ray from the hall through both ends of the broken roof. Match LavaTube.Shaft.
-float ThroughRoof(float3 q, float3 ray)
-{
-    float2 slope = ray.xz/max(.04,ray.y);
-    float2 lower = q.xz-q.y*slope;
-    float2 upper = lower+_TubeThickness*slope;
-    // Shaft flares below the surface. At vault height its extra radius
-    // is 1.1 * smoothstep(1.5,-1.2,0). The outer rim stays narrow.
-    float edge = max(length(lower*float2(1,.86))-.642,length(upper*float2(1,.86)));
-    return smoothstep(.04,.18,ray.y)*(1-smoothstep(_TubeOpening.w-.35,_TubeOpening.w+.15,edge));
-}
+#include "TubeRoof.hlsl"
 
 // Integrate the lit part of the sight line in the damp air below the vault.
 float TubeLight(float3 q, float3 view, float dist, float3 sun)

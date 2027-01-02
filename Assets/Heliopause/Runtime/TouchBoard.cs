@@ -85,6 +85,7 @@ namespace Heliopause
             {
                 Room=>(game.Hull.Air.Airy || game.Hull==ShipType.Heron ? "Cab lamps    " : game.Hull.Plan!=null ? "Cell lamps    " : "Cabin lamps    ")+(On(act) ? "FULL" : game.systems.IsOn("Night") ? "NIGHT" : "OFF"),
                 "Drive"=>"Drive circuit    "+(On(act) ? "CLOSED" : "OPEN"),
+                "Engine" when game.Hull==ShipType.Swift && game.Seat==Expedition.Station.Walking=>"Sit to control engines",
                 "Reactor"=>"Reactor    "+state, "Engine"=>game.EngineOn ? "Cut engines" : "Start engines",
                 "Gear"=>game.GearDown ? "Raise landing gear" : "Lower landing gear", "Ramp"=>On(act) ? "Raise the stern ramp" : "Lower the stern ramp",
                 "Wipers"=>"Wipers    "+state,
@@ -104,7 +105,9 @@ namespace Heliopause
         {
             switch(act)
             {
-                case "Engine": case "Gear": if(seated) game.HelmAction(act); break;
+                case "Engine": case "Gear":
+                    if(seated || act=="Gear" && game.Hull==ShipType.Swift) game.HelmAction(act);
+                    break;
                 case "Ramp": if(seated) game.HelmAction(act); else game.ToggleCargoRamp(); break;
                 case "Drive": game.Bay.Isolate(); break;
                 case "Reactor": game.Bay.ToggleReactor(false); break;

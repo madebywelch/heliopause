@@ -56,22 +56,22 @@ namespace Heliopause
 
         // Cut through the same horizontal ring for both halves. The stem
         // below the cut is vertical, so their fluted rims meet exactly.
-        void SunroofBole(WillowPart part, Vector3 fork)
+        void SunroofBole(WillowPart part, Vector3 fork, float cutRadius = .47f, Vector3 bow = default, float girth = 1)
         {
             int sides = collision ? 10 : Pick(24,8,4);
-            int steps = Pick(8,3,1);
-            stout = Max(stout,.5f);
+            int steps = Pick(8,3,bow == zero ? 1 : 2);
+            stout = Max(stout,girth*(cutRadius+.03f));
             int first = points.Count;
             for (int j = part == WillowPart.Log ? 0 : -steps; j <= steps; j++)
             {
                 float t = (float)j/steps;
-                var centre = t < 0 ? up*(1.05f+1.55f*t) : Vector3.Lerp(up*1.05f,fork,t);
+                var centre = t < 0 ? up*(1.05f+1.55f*t) : Vector3.Lerp(up*1.05f,fork,t)+bow*(4*t*(1-t));
                 int row = points.Count;
                 for (int i = 0; i < sides; i++)
                 {
                     float a = 2*PI*i/sides;
                     float rib = Cos(7*a+.8f*t);
-                    float radius = .47f-.06f*t+.023f*rib+Flare(centre.y-Soil,a);
+                    float radius = girth*(cutRadius-.06f*t+.023f*rib)+Flare(centre.y-Soil,a);
                     var offset = Ray(a)*radius;
                     // Negative V marks water droplets in Flora.shader, even on wood.
                     Vertex(centre+offset,bark*(.87f+.1f*rib+.08f*t),a,.5f*(t+1),margin:offset,blade:WillowBark);

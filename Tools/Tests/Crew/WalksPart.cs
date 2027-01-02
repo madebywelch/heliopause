@@ -36,13 +36,17 @@ namespace Heliopause
 
         IEnumerator Depart()
         {
+            // Swift spawns in the lock. Wait on the helm side of the inner
+            // door while the open lock loses its air on the jump to orbit.
+            bool swift=OwnerHull==ShipType.Swift;
+            var station=swift ? OwnerHull.Deck.HelmExit : Freighter ? Forward(OwnerHull) : OwnerHull.Deck.Spawn;
             if(Helper)
             {
                 Place(AtHatch(game.ObservedHull,1.4f));
                 LookAt(game.steps.HatchBounds.center);
                 yield return Wait("guest can vent the cabin",()=>game.OpenHatchOffered);
                 yield return Tap(Key.E);
-                Place(Forward(game.ObservedHull));
+                Place(swift ? station : Forward(game.ObservedHull));
             }
             else
             {
@@ -54,7 +58,6 @@ namespace Heliopause
             }
             // An open hatch can still admit breathable air on the ground.
             yield return Wait("side door open with passenger inside",()=>game.HatchAperture>.96f);
-            var station=Freighter ? Forward(OwnerHull) : OwnerHull.Deck.Spawn;
             if(Helper && !Freighter) Place(station);
             yield return Sync("vented");
             if(!Helper)
@@ -85,7 +88,9 @@ namespace Heliopause
             }
             // Swift's side door vents the lock while the helm stays sealed.
             yield return Wait("crew breathing in orbit",()=>game.InOrbit && game.SideHatchOpen &&
-                game.OnSuit==(Helper || game.ObservedHull.Air.Entry==ShipAir.Room.Cabin) && !game.Choking);
+                game.OnSuit==((Helper && !swift) || game.ObservedHull.Air.Entry==ShipAir.Room.Cabin) && !game.Choking);
+            if(swift && Helper)
+                yield return Wait("lock vented before stepping out",()=>game.Atmosphere.Pressure(OwnerHull.Air.Entry)<5);
             yield return Sync("refused");
         }
 

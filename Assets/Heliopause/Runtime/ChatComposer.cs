@@ -178,6 +178,21 @@ namespace Heliopause
             return key==KeyCode.None && letter is >'\0' and <' '?Press.Used:Press.Text;
         }
 
+        internal bool Wave(Expedition game)
+        {
+            if(!Text.TrimEnd().Equals("/wave",StringComparison.OrdinalIgnoreCase)) return false;
+            Note=game.WaveHello();
+            if(Note.Length==0)
+            {
+                Settle();
+                Leave();
+                Remember("/wave");
+                Put("");
+                late="";
+            }
+            return true;
+        }
+
         // The line to send, or null with the reason in Note. Nothing is ever
         // sent later by itself.
         internal string Send(int listeners,bool hidden,bool off,double every,double now,out bool empty)

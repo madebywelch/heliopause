@@ -6,7 +6,7 @@ Shader "Heliopause/Maker"
     //
     // Colour holds the finish of the real part and in alpha how much of it is
     // metal. The coordinate holds the height at which a spot is made from 0 to
-    // 1, its smoothness, and for linings how near it lies to the fire.
+    // 1, its smoothness, and for linings the height of the lip.
     Properties
     {
         _Kind("Kind",Float)=0
@@ -228,9 +228,12 @@ Shader "Heliopause/Maker"
                     // Bricks hold the heat unevenly. It swells and sinks slowly.
                     float slow=Noise(i.local*7+float3(0,_Time.y*.35,0)), fine=Noise(i.local*46);
                     float lick=Noise(float3(i.local.xz*9,i.local.y*5-_Time.y*1.4));
-                    heat=_Warm*(i.made.z*(.60+.20*slow+.13*lick)+.10*fine-.04);
-                    glow=.6*Glow(heat);
-                    albedo*=lerp(1,.55,saturate(_Warm*1.4)*fine);
+                    // The wash of light recedes with the pool as the pot empties.
+                    float wash=1-smoothstep(_High,i.made.z,i.local.y);
+                    heat=_Warm*(.82+.14*slow+.10*lick+.06*fine);
+                    glow=Glow(heat)*wash;
+                    // Keep the unshadowed bay light from washing out the gradient.
+                    albedo*=lerp(1,.025+.05*wash,saturate(_Warm*3));
                     if(!front) n=-n;
                 }
                 else if(_Kind==3)
@@ -239,8 +242,8 @@ Shader "Heliopause/Maker"
                     float2 q=i.local.xz*13;
                     float t=_Time.y*.11;
                     float skin=Noise(float3(q+float2(t,.6*t)*3+1.6*Noise(float3(q*.7,t)),t*2))*.65+.35*Noise(float3(q*3.1-t*4,t*3));
-                    heat=_Warm*lerp(.76,.44,smoothstep(.42,.64,skin));
-                    glow=.6*Glow(heat);
+                    heat=_Warm*lerp(.76,.53,smoothstep(.42,.64,skin));
+                    glow=Glow(heat);
                     albedo=half3(.09,.08,.075);
                     metal=.4;
                     gloss=.55;

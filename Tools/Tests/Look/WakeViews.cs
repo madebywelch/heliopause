@@ -7,8 +7,7 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
-        [LookView("swift-wake")]
-        static IEnumerator SwiftWake(Vector3 spot,Vector3 light)
+        static IEnumerator PrepareWake()
         {
             yield return Home();
             game.Wear(Outfit.Clothes);
@@ -18,6 +17,40 @@ namespace Heliopause
             hud.enabled=true;
             game.Settings.hud=game.Settings.markers=true;
             typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+        }
+
+        [LookView("swift-cabin-quest")]
+        static IEnumerator SwiftCabinQuest(Vector3 spot,Vector3 light)
+        {
+            yield return PrepareWake();
+            Board(game.Hull.Deck.Spawn,110,0);
+            yield return Frames(8);
+            game.WakeInSwift();
+            Expect(game.Bunk.Waking,"start in the bunk");
+            for(int i=0;i<600 && game.Bunk.Waking;i++) yield return Frames(1);
+            yield return Frames(20);
+            Save("wake-aim");
+            Expect(game.CabinExitClosed && game.PointingAtCabinDoor,"cabin door within reach on waking");
+            var pad=typeof(Hands).GetProperty("OnPad");
+            pad.SetValue(game.Hands,true);
+            yield return Frames(12);
+            Save("wake-pad");
+            pad.SetValue(game.Hands,false);
+            Face(-20,10);
+            yield return Frames(12);
+            Save("wake-mark");
+            Face(6,7);
+            yield return Frames(12);
+            yield return Tap(Key.E);
+            yield return Frames(75);
+            Save("wake-side");
+            Expect(game.Bay.CargoDoor.Open,"opened the cabin door");
+        }
+
+        [LookView("swift-wake")]
+        static IEnumerator SwiftWake(Vector3 spot,Vector3 light)
+        {
+            yield return PrepareWake();
             float step=Time.captureDeltaTime;
             var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
             IEnumerator StartWake(float seconds)

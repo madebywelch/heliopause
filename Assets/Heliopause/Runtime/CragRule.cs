@@ -40,9 +40,9 @@ namespace Heliopause
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         internal static (double east, double north, float half)? Trial;
 
-        // Only a trial grows them. Journeys of 0460 and 0461 already fly on land 3 and
-        // keep it as it is, so that revision alone must not bring rocks.
-        internal static bool Grow(int world) => world == 0 && Highland(world) && Trial != null;
+        // A trial can still preview rocks on older ground without changing its save.
+        internal static bool Grow(int world) => world == 0 && Highland(world) &&
+            (ReliefMap.Revision == ReliefMap.Crags || Trial != null);
 
         static bool Within(double east, double north) => Trial is not { } t ||
             System.Math.Abs(east - t.east) < t.half && System.Math.Abs(north - t.north) < t.half;
@@ -309,7 +309,7 @@ namespace Heliopause
                 // Use the plot's own dice so the shore and stream stones stay put.
                 if (!surf && !stream)
                 {
-                    if (ReliefMap.Revision != 4 || chance > .24f || h < 2.2f ||
+                    if (ReliefMap.SurfaceRevision != 4 || chance > .24f || h < 2.2f ||
                         land.flow > .5f && h - land.floor < 2.5f || length(Slope(x, z)) > .3f ||
                         Field(east + x, north + z, 32, 71) < .46f) continue;
                     double lat = (east + x) / RadiusOf(0), lon = (north + z) / RadiusOf(0);

@@ -578,39 +578,37 @@ namespace Heliopause
             else if(!HeldTools.BeltDraw(equipped)) game.SwitchSound(equipped!=Tool.None);
         }
 
-        // All pages share the furnace's six-column footprint, including hit testing.
+        // All pages share one footprint, including hit testing.
         internal const int Width=1222,Height=740;
         internal int PageWidth => Width;
         internal Rect PageRect(float w,float h) => new((w-PageWidth)*.5f,(h-Height)*.5f,PageWidth,Height);
         internal Rect RightPane => new(628,0,PageWidth-628,Height);
-        const int StoragePitch=92, StorageSide=84;
-        int StorageTop => Printer!=null || Racks!=null?122:60;
-        static int GridBottom(int top,int slots) => top+StoragePitch*((slots+5)/6-1)+StorageSide;
-        internal int StorageHeight => Beside==null || Oven!=null?Height:
-            GridBottom(StorageTop,BesideSlots)+(Yard!=null?18+StorageSide:0)+20;
+        const float SlotPitch=96/1.35f, SlotSide=88/1.35f;
+        const float StorageLeft=925-((BeltSize-1)*SlotPitch+SlotSide)/2;
+        // The fourth row sits opposite the belt, below its label.
+        static float RowTop(int row) => row<3?122+SlotPitch*row:374+SlotPitch*(row-3);
+        static int Rows(int slots) => (slots+BeltSize-1)/BeltSize;
+        internal float StorageHeight => Beside==null || Oven!=null?Height:
+            RowTop(Mathf.Max(0,Rows(BesideSlots)-1+(Yard!=null?1:0)))+SlotSide+20;
         internal float PageScale => Instruments.WindowScale;
 
-        public static Rect SlotRect(int slot,float w,float h) => SlotRect(slot,w,h,false,Width,60,ItemStore.Locker);
-        static Rect SlotRect(int slot,float w,float h,bool oven,int width,int topRow,int slots)
+        public static Rect SlotRect(int slot,float w,float h) => SlotRect(slot,w,h,false,ItemStore.Locker);
+        static Rect SlotRect(int slot,float w,float h,bool oven,int slots)
         {
             if(slot<0 || slot>=Total) return default;
-            float x=(w-width)*.5f, y=(h-Height)*.5f;
-            const float pitch=96/1.35f, side=88/1.35f;
-            if(slot>=StripStart) return new Rect(x+653+StoragePitch*(3+slot-StripStart),y+GridBottom(topRow,slots)+18,StorageSide,StorageSide);
-            if(slot>=SlotCount)
-            {
-                int index=slot-SlotCount;
-                if(oven)
-                {
-                    int top=index<Furnace.Half?122:374;
-                    return new Rect(x+653+StoragePitch*(index%6),y+top+StoragePitch*(index%Furnace.Half/6),StorageSide,StorageSide);
-                }
-                return new Rect(x+653+StoragePitch*(index%6),y+topRow+StoragePitch*(index/6),StorageSide,StorageSide);
-            }
-            return new Rect(x+24+pitch*(slot%BeltSize),y+(slot<BeltSize?374:122+pitch*(slot/BeltSize-1)),side,side);
+            float x=(w-Width)*.5f, y=(h-Height)*.5f;
+            Rect Cell(float left,int col,int row) => new(x+left+SlotPitch*col,y+RowTop(row),SlotSide,SlotSide);
+            if(slot<SlotCount)
+                return Cell(24,slot%BeltSize,slot<BeltSize?3:slot/BeltSize-1);
+            if(slot>=StripStart)
+                return Cell(StorageLeft,BeltSize-Strip+slot-StripStart,Rows(slots));
+            int index=slot-SlotCount;
+            // Two rows each for ore and bars. Leave two columns for their labels.
+            if(oven) return Cell(StorageLeft,2+index%6,index/6);
+            return Cell(StorageLeft,index%BeltSize,index/BeltSize);
         }
 
-        internal Rect PageSlot(int slot) => SlotRect(slot,PageWidth,Height,Oven!=null,PageWidth,StorageTop,slot>=StripStart?BesideSlots:0);
+        internal Rect PageSlot(int slot) => SlotRect(slot,PageWidth,Height,Oven!=null,slot>=StripStart?BesideSlots:0);
         internal Rect ScreenSlot(int slot) => ScreenSlot(slot,PageScale);
         Rect ScreenSlot(int slot,float scale)
         {
@@ -769,6 +767,8 @@ namespace Heliopause
         {
             if(!k.BeltWheel || !OnFoot(game) || Busy || Scoped || game.Stowing || game.damage.Surveying ||
                 game.weather.DebugPanel.Open || !Hands.Awake()) return;
+            if(k.Wheel!=0 && !game.Outside && game.BareHands && game.Build?.Active!=true && game.avionics &&
+                game.avionics.GlassAt(new Ray(game.eyes.transform.position,game.eyes.transform.forward))>=0) return;
             // A partial trackpad gesture cannot cross a menu, pause or direction change.
             if(scrollFrame!=Time.frameCount-1) scroll=0;
             scrollFrame=Time.frameCount;
@@ -1171,6 +1171,27 @@ namespace Heliopause
             toolUntil=Time.unscaledTime+4;
         }
 
+        void DrawPickups(float right,float bottom)
+        {
+            // Oldest first in storage, newest against the bottom edge.
+            for(int i=game.Pickups.Count-1;i>=0;i--)
+            {
+                var row=game.Pickups[i];
+                if(row.until<=Time.unscaledTime)
+                {
+                    game.Pickups.RemoveRange(0,i+1);
+                    break;
+                }
+                face.fontSize=15;
+                float width=StarMap.Measure(face,row.label)+44;
+                float x=right-width;
+                VisorStrip(new Rect(x,bottom-32,width,32));
+                KitImage(row.item,new Rect(x+4,bottom-30,28,28));
+                Text(x+35,bottom-31,row.label,15,Ivory,width-39,literal:true);
+                bottom-=35;
+            }
+        }
+
         void DrawHotbar(float w,float h,float hudScale)
         {
             var kit=game.Pack;
@@ -1194,6 +1215,7 @@ namespace Heliopause
             if(kit.ScannerEquipped && kit.Scanner.Aiming) toolKeys=null;
             float inset=VisorInset(w);
             using var type=Printed();
+            float pickupBottom=h-112;
             if(held!=Inventory.Tool.None)
             {
                 string name=held==Inventory.Tool.Fitting?HomeShape.Name(kit.HeldFitting):
@@ -1207,6 +1229,10 @@ namespace Heliopause
                 var glass=ToolGlass(h,hudScale);
                 if(glass.Overlaps(new Rect(r.x,r.y-30,r.width,r.height+30)))
                     r.y=Mathf.Min(h*.68f,glass.yMin)-r.height;
+                // Keep the reminder space even when the reminder fades.
+                pickupBottom=r.y-36;
+                if(game.Pickups.Count>0 && glass.xMax>w-inset-300 && glass.yMax>pickupBottom-175)
+                    pickupBottom=Mathf.Min(pickupBottom,glass.yMin-6);
                 if(toolKeys!=null && Time.unscaledTime<toolUntil && game.Settings.hints)
                     Text(r.x,r.y-30,toolKeys,14,Ivory,r.width,true);
                 VisorCard(r,true,true,SteelText,Graphite);
@@ -1214,6 +1240,7 @@ namespace Heliopause
                 Text(r.x+66,r.y+(mode.Length>0?4:17),name,16,Ivory,192);
                 if(mode.Length>0) Text(r.x+66,r.y+31,mode,15,Brass,150);
             }
+            DrawPickups(w-inset,pickupBottom);
             if(game.FreePoints==0 && Time.unscaledTime>=beltUntil && !(questCard.width>0 && visorPlan.Stage==QuestStage.Select)) return;
             const float span=91*(Inventory.BeltSize-1)+84;
             float scale=Mathf.Min(65f/84,(w-2*(inset+273))/span);
@@ -1810,7 +1837,8 @@ namespace Heliopause
             if(kit.Yard!=null)
             {
                 var blocks=kit.PageSlot(Inventory.StripStart);
-                Fill(x,blocks.y-10,kit.PageSlot(Inventory.StripStart+Inventory.Strip-1).xMax-x,1,Lip);
+                float divider=(blocks.y+kit.PageSlot(Inventory.SlotCount+kit.BesideSlots-1).yMax)*.5f;
+                Fill(x,divider,kit.PageSlot(Inventory.StripStart+Inventory.Strip-1).xMax-x,1,Lip);
                 Text(x,blocks.center.y-16,kit.YardName+" blocks",17,SteelText,blocks.x-x-12);
             }
         }

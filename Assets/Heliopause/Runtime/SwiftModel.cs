@@ -16,6 +16,54 @@ namespace Heliopause
         internal override IReadOnlyList<(Light light,ChannelPlan.Lamp fitting)> Lights => lamps.Lights;
         internal override void Glow(string circuit,bool on) => lamps.Glow(circuit,on);
 
+        // The two ends of the lock strip cross-light the tools and printer.
+        // Keep a soft skirt on the beams and a low point at each end of the aisle.
+        internal static float NightShare(string label) => label switch
+        {
+            "Hold 1" or "Hold 2"=>1.55f,
+            "Helm 2"=>1.1f,
+            "Cabin 2" or "Cabin 4"=>.65f,
+            "Cabin 1" or "Cabin 3" or "Helm 1"=>.14f,
+            _=>1
+        };
+
+        internal void WorkLights(bool dim,CabinSystems systems)
+        {
+            foreach(var (light,fitting) in lamps.Lights)
+            {
+                // Deck metres, from SwiftPlan and the working faces in ShipType.
+                (Vector3 target,float cone) aim=fitting.label switch
+                {
+                    "Hold 1"=>(ShipType.Swift.Foam.Value.position,48),
+                    "Hold 2"=>(new Vector3(-1.16f,1.14f,.65f),58),
+                    "Helm 2"=>(new Vector3(-.83f,.82f,2.83f),68),
+                    "Cabin 2"=>(new Vector3(-1.16f,.89f,-2.72f),62),
+                    "Cabin 4"=>(new Vector3(-.98f,1.22f,-1.54f),64),
+                    _=>default
+                };
+                if(aim.cone==0) continue;
+                var type=dim ? LightType.Spot : LightType.Point;
+                if(light.type==type) continue;
+                light.type=type;
+                if(!dim) continue;
+                light.transform.localRotation=Quaternion.LookRotation(aim.target-light.transform.localPosition,Vector3.forward);
+                light.spotAngle=aim.cone;
+                light.innerSpotAngle=.34f*aim.cone;
+            }
+            // The strip itself must still be visible over a working beam.
+            uint Bit(string circuit) => 1u<<CabinSystems.SwitchIndex(circuit);
+            float level=dim ? .14f : 1;
+            foreach(var (paint,lens) in Lenses)
+            {
+                bool on;
+                if(lens.bit==Bit("Cabin")) on=systems.IsOn("Cabin") || systems.IsOn("Night");
+                else if(lens.bit==Bit("Deck")) on=systems.IsOn("Deck");
+                else if(lens.bit==Bit("Cab")) on=systems.IsOn("Cab");
+                else continue;
+                paint.SetColor("_EmissionColor",on ? lens.glow*level : Color.black);
+            }
+        }
+
         // Allow a hand's width around the upholstery without widening the
         // walking colliders in the aisle. Both boxes are in deck coordinates.
         Bounds cushion,back;

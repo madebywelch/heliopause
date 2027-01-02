@@ -193,7 +193,7 @@ namespace Heliopause
 
         // Parts that change with the wearer: the crew colour, a soft hood that is
         // gone once it is down, and the face that only shows when it is not shut.
-        const float Tab=1, Hood=-1, Behind=-2;
+        const float Tab=1, Panel=2, Hood=-1, Behind=-2;
         byte Paint(Material m,float part=0,bool face=false)
         {
             if(!m) return Paint(new(.2f,.2f,.2f,2),Vector4.zero);
@@ -305,6 +305,7 @@ namespace Heliopause
                         bool face=bone==SuitPose.Face;
                         source.Add((face?SuitFace(pose):mesh,pose,(byte)bone,Array.ConvertAll(coat,m=>dome?(byte)0:Paint(m,
                             m && (m.name=="Wool" && bone/2==SuitPose.Arm/2 || m.name=="Orange" && part==BubbleHelmet.Ring)?Tab:
+                            m && soft && m.name=="SuitShell" && (bone==SuitPose.Chest || bone/2==SuitPose.Arm/2)?Panel:
                             soft && helmet?Hood:soft && face?Behind:0,face)),dome));
                     }
                     if(outfit==Outfit.Clothes)

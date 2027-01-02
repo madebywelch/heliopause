@@ -1,6 +1,6 @@
 """Finishes. A paint of the drawing becomes one finish of the game. HullFinish.cs reads two things from a name: where it is
 (Gear, Drive, Entry for rooms where boots go, else the cabin) and, last, what class of material it is.
-The hull itself has one finish. Its cream and teal, the chipped edge between them, sun, dust, joints and rivets, the mended dent and the
+The hull itself has one finish. Its cream and rescue orange, sun, dust, joints and rivets, the mended dent and the
 plate of another ship are a picture that bake.py takes from the drawing: SwiftPaint."""
 
 
@@ -29,6 +29,7 @@ FINISH = {
     "chrome": _f("Swift  /  Gear  /  Polished piston", "c9c9c6", .95, .14),
     "rubber": _f("Swift rubber  /  Gear  /  rubber", "17181a", 0, .75),
     "void": _f("Swift recesses  /  Gear  /  air gap", "08090a", 0, .70),
+    "pod": _f("Swift casing  /  Drive  /  Satin titanium", "b2b1aa", .90, .42),
     "throat": _f("Swift  /  Drive  /  Carbon throat", "121110", 0, .70),
     "bell": _f("Swift  /  Drive  /  Thermal oxide", "5a4a3e", .95, .38),
     "blade": _f("Swift  /  Drive  /  Nickel superalloy", "6f7274", .90, .32),
@@ -61,7 +62,7 @@ FINISH = {
     **{f"lamp {room}": _f(f"Swift lamp / {room}", "ffe2b4", 0, .3, 0, 4.2) for room in ("helm", "hold", "cabin", "toilet")},
 }
 BOTH = {k: k for k in FINISH if k.startswith("lamp")} | {k: k for k in ("glass", "screen", "seam", "floor", "wood", "ply", "china", "wool", "quilt", "pillow", "cab", "panel", "leaf", "liner", "cloth", "throat")}
-OUT = dict(BOTH, hull="hull", cream="cream", yoke="yoke", teal2="teal", pod="teal", dark2="frames", arch="arch", orange2="orange", bright="steel", bare="bare", chrome="chrome", rubber="rubber", black="void", bell="bell", blade="blade", screenglass="screen", housing="leaf", fabric="hide", woodx="wood")
+OUT = dict(BOTH, hull="hull", cream="cream", yoke="yoke", teal2="teal", pod="pod", dark2="frames", arch="arch", orange2="orange", bright="steel", bare="bare", chrome="chrome", rubber="rubber", black="void", bell="bell", blade="blade", screenglass="screen", housing="leaf", fabric="hide", woodx="wood")
 OUT["yoke web"] = "yoke web"
 IN = dict(OUT, teal2="cab", dark2="trim", orange2="hand", bright="rail", bare="rail", chrome="rail", black="seam", rubber="grip")
 IN["rubber floor"] = "grip"

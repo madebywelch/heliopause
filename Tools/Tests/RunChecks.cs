@@ -851,7 +851,8 @@ namespace Heliopause
         // they must be as steep on the far side as at the first landing.
         static void CheckSizes()
         {
-            var expected=new[]{(2000,1.80f),(1500,1.45f),(2600,1.92f),(1100,.80f),(400,.35f)};
+            // New journeys include Vesper’s extra 8 m/s² at the shore.
+            var expected=new[]{(2000,9.80f),(1500,1.45f),(2600,1.92f),(1100,.80f),(400,.35f)};
             int origin=OceanWorld.World;
             try
             {

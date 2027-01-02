@@ -120,6 +120,11 @@ namespace Heliopause
         readonly Dictionary<int,int> queued=new();
         readonly Dictionary<int,Known> known=new();
         readonly HashSet<int> muted=new(),blocked=new();
+        // When each pilot was last heard nearby. Their name lights up for a moment.
+        readonly Dictionary<int,double> heard=new();
+        const float Lit=2.5f, Fading=.6f;
+        internal float Glow(int peer) => heard.TryGetValue(peer,out double at) ?
+            Mathf.Clamp01((float)(at+Lit-Time.unscaledTimeAsDouble)/Fading) : 0;
         readonly ChatTally came=new(" joined the session."),went=new(" left the session.");
         readonly CrewWire wire=new();
         readonly ChatComposer composer;
@@ -234,7 +239,10 @@ namespace Heliopause
             if(line.Channel==ChatText.Nearby) shown.Bright=1-.4f*Mathf.InverseLerp(40,100,line.Metres);
             if(line.Channel==ChatText.Nearby && !line.Earlier && !shown.Own &&
                 !Hidden(line.Channel) && !muted.Contains(line.Speaker) && !blocked.Contains(line.Speaker))
+            {
                 CrewHelp.Show(Pilot(line.Speaker),text);
+                heard[line.Speaker]=Time.unscaledTimeAsDouble;
+            }
             Add(shown);
             if(!shown.Own) composer?.Arrived(line.Channel);
         }
@@ -363,6 +371,7 @@ namespace Heliopause
             }
             muted.Remove(peer);
             blocked.Remove(peer);
+            heard.Remove(peer);
             hall?.Left(peer);
         }
 

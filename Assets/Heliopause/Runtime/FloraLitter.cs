@@ -131,15 +131,23 @@ namespace Heliopause
                     InRiver(e,n,y) || OverlapsRock(e,n,.35f) || LandingSite.Clear(world,e,n,room) ||
                     Homes.Occupied(world,e,n,room) || Homes.KeepClear(world,e,n,room) ||
                     LavaTubes.Around(world,e,n,room+2).active) continue;
+                // Share the tree's ground survey and clearance checks. Reserve
+                // only the outer gaps, so young trunks and level woods stay open.
+                bool antler=i is >=1 and <=4 && reach>1.1f && normal.y is >.88f and <.995f &&
+                    AntlerSoil(Habitat.Sample(0,e,n,y,normal));
                 at.y=y;
                 scrapWork.Add(new Scrap {
                     at=at,turn=Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.AngleAxis(yaw,Vector3.up),
-                    scale=scale,
-                    mesh=first+(limb?FloraGeometry.LitterForms-1:(int)(pick*(FloraGeometry.LitterForms-1)))
+                    scale=antler?.76f+.39f*k:scale,
+                    mesh=first+(antler?FloraGeometry.AntlerForm:limb?FloraGeometry.LimbForm:(int)(pick*FloraGeometry.LimbForm))
                 });
             }
             return scrapWork.ToArray();
         }
+
+        // The forest roots in Habitat already retain fines on these slopes.
+        static bool AntlerSoil(in Habitat bed) => bed.Zone.Celsius>=0 && bed.Elevation<=49 &&
+            bed.Soil>.28f && bed.Rock<.65f && bed.Moisture is >=.4f and <=.93f;
 
         // Prepare the whole bed out to LitterAhead, even behind the camera.
         // Start its usual fade only once every form it uses is ready.
@@ -215,19 +223,64 @@ namespace Heliopause
 
     public sealed partial class FloraGeometry
     {
-        // Three mixed handfuls and one broken limb.
-        internal const int LitterForms=4;
+        // Three mixed handfuls, a broken limb and a living shrub.
+        internal const int LimbForm=3, AntlerForm=4, LitterForms=5;
 
         // Lies in the plane of its ground, in the bark and the dried fronds of its own tree.
         internal static Mesh TreeLitter(FloraLineage line,int form)
         {
-            bool limb=form==LitterForms-1;
+            if(form==AntlerForm)
+            {
+                var shrub=new FloraGeometry(line,1,litter:true) { name="Little antlers" };
+                shrub.LittleAntlers();
+                shrub.Clump();
+                return shrub.Finish();
+            }
+            bool limb=form==LimbForm;
             var litter=new FloraGeometry(line,limb?0:1,litter:true) { name=$"Tidewillow litter {form}" };
             if(limb) litter.BrokenLimb();
             else litter.Handful(form);
             // Negative shelter keeps it still in wind, above the value of wet cave litter.
             for(int i=0;i<litter.points.Count;i++) litter.Shelter(i,-.1f,Vector3.up);
             return litter.Finish();
+        }
+
+        // Three low arms fork twice. Keep the middle bare so daylight
+        // separates the copper stems below the fans of folded leaves.
+        void LittleAntlers()
+        {
+            var up=Vector3.up;
+            for(int arm=0;arm<3;arm++)
+            {
+                float a=Turn*arm+.48f*Sample(810+arm);
+                var outwards=Ray(a);
+                var side=Ray(a+Mathf.PI*.5f);
+                var elbow=outwards*.14f+up*(.12f+.08f*Sample(820+arm));
+                Stem(new Shoot(-up*.045f,elbow+up*.045f,default),.025f,.014f,5,1);
+                Stem(new Shoot(up*.012f,outwards*.21f-up*.072f,up*.016f),.021f,.004f,4,2);
+                for(int fork=-1;fork<=1;fork+=2)
+                {
+                    var limb=outwards*.065f+side*(fork*.105f)+up*.13f;
+                    Stem(new Shoot(elbow,limb,default),.015f,.009f,4,1);
+                    for(int tine=-1;tine<=1;tine+=2)
+                    {
+                        int seed=850+8*arm+fork+2*tine;
+                        var twig=outwards*(tine*.083f)+side*(fork*.045f)+up*(.08f+.09f*Sample(seed));
+                        Stem(new Shoot(elbow+limb,twig,default),.01f,.004f,4,1);
+                        var tip=elbow+limb+twig;
+                        for(int leaf=0;leaf<4;leaf++)
+                        {
+                            float angle=a+leaf*Turn+fork;
+                            var blade=Ray(angle)*(.065f+.036f*Sample(seed+40*leaf))+up*(.08f-.025f*leaf);
+                            Blade(new Shoot(tip,blade,up*.017f),Ray(angle+Mathf.PI*.5f),.035f,.32f,.22f,
+                                new Color32(83,97,35,255),new Color32(195,202,94,255),.018f,3,true);
+                        }
+                    }
+                }
+            }
+            for(int i=0;i<points.Count;i++)
+                if(crown[i].w==Wood) colors[i]=Color.Lerp(new Color32(105,58,32,0),
+                    new Color32(219,147,71,0),points[i].y*2+.15f);
         }
 
         void BrokenLimb()

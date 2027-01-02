@@ -40,6 +40,27 @@ namespace Heliopause
                     foreach(int at in new[]{0,40,80,120}) yield return Moment(view,"title-"+Stamp(at),at);
                 else if(part.StartsWith("at-"))
                     foreach(var at in part[3..].Split('-')) yield return Moment(view,"title-"+Stamp(int.Parse(at))+(menu?"-menu":""),int.Parse(at));
+                else if(name=="title-cursor")
+                {
+                    hud.enabled=true;
+                    hud.OpenTitleSettings();
+                    hud.OpenPage(SettingsTable.Sound);
+                    var ring=Expedition.MakeWindowPointer();
+                    hud.captureEnginePointer=point=>
+                    {
+                        float scale=GUI.matrix.m00;
+                        GUI.DrawTexture(new Rect(point-Expedition.PointerCenter/scale,
+                            new Vector2(ring.width,ring.height)/scale),ring);
+                    };
+                    foreach(int width in new[]{1920,2560})
+                    {
+                        Resize(width,1080);
+                        yield return Settle($"title-cursor-{width}");
+                    }
+                    hud.captureEnginePointer=null;
+                    UnityEngine.Object.Destroy(ring);
+                    game.TitleSettings=false;
+                }
                 else if(part=="other")
                 {
                     var home=view.Ship;
@@ -113,6 +134,16 @@ namespace Heliopause
                     game.Crew.CloseMenu();
                 }
                 else if(part=="scale") yield return TitleScale(view);
+                else if(part=="replace")
+                {
+                    hud.enabled=true;
+                    typeof(Instruments).GetField("journey",Instance).SetValue(hud,true);
+                    typeof(Instruments).GetField("confirmNew",Instance).SetValue(hud,true);
+                    var pad=InputSystem.AddDevice<Gamepad>();
+                    yield return TitleList(view,pad,"replace");
+                    InputSystem.RemoveDevice(pad);
+                    typeof(Instruments).GetField("confirmNew",Instance).SetValue(hud,false);
+                }
                 else if(part=="list")
                 {
                     hud.enabled=true;

@@ -510,6 +510,22 @@ namespace Heliopause
                 Save("cabin-suit");
                 yield break;
             }
+            if(Only=="body-wave")
+            {
+                if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Use Swift for the greeting.");
+                game.Wear(Outfit.Field);
+                Helmet(false);
+                Place(start,sunward+38);
+                yield return Frames(60);
+                var facing=Quaternion.Euler(0,sunward+28,0);
+                var stand=Ground(facing*Vector3.forward*7);
+                using var friend=new CrewSuit(game,3);
+                var greeting=new CrewSuit.Tie { WaveAge=.65f, Outside=true };
+                friend.Show(stand,facing,0,Vector3.zero,false,false,1f/30,default,false,greeting,true,1);
+                yield return Still("body-wave",stand+facing*new Vector3(.38f,1.60f,3.1f),
+                    stand+facing*new Vector3(.12f,1.06f,0),Vector3.up,45);
+                yield break;
+            }
             if(Only=="body-draw")
             {
                 Helmet(false);

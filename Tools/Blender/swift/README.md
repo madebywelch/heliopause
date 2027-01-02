@@ -49,7 +49,7 @@ everything shut, engines level, legs standing on level ground, steps out. A turn
 - **A pressing deeper than a level may stray belongs in that level too.** Otherwise it vanishes in front of the player. Plate edges go down to `SwiftMid`, the deep pressings to `SwiftLow`.
 - **Sheet that lies on the hull goes with the hull.** What wears her paint belongs in `SHEET` of `export.py`, or it floats over a dented hull and stays clean. Only the shell itself is in `SHELL`: the game tears it plate by plate, by the way each face looks, and a rail in there curls up on its own.
 - **A bevel wider than half its part leaves faces without width, and their normals are zero.** Thin parts get a `Bit` of their own.
-- **The hull has one finish.** Cream, teal, joints and rivets are in the pictures. Move a joint in `livery.py` and bake again.
+- **The hull has one finish.** Cream, rescue orange, joints and rivets are in the pictures. Move a joint in `livery.py` and bake again.
 - **The mount of a leg stands in three ways at once.** The leg and its strut swing through it, the pod turns beside it and draws its air past it, and the headlight sits in front of the forward one. `check.py legs` asks the drawing for the first, `moves` and `yokes` for the pod.
 - **Bare metal under the belly mirrors the ground.** From 30 m it is gone. What has to be read from there wears enamel.
 - **Touch plates, printer, suits and the load in the slings are not in the files.** The plan says where they belong.

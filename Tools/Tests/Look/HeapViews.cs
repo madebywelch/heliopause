@@ -91,6 +91,31 @@ namespace Heliopause
             UnityEngine.Object.Destroy(image);
         }
 
+        [LookView("offshore-shower")]
+        static IEnumerator OffshoreShower(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+            var air=game.weather.Airflow;
+            // Sight a natural shower from low over the bay. Prefer a shore
+            // behind the rain, with room on either side to see its outline.
+            int candidates=0;
+            var at=Scout("offshore-shower",.19f,.55f,52,(a,b,bearing)=>
+            {
+                var target=Along(a,b,bearing,7400);
+                var cell=air.Front(target.latitude,target.angle);
+                if(cell.Rain<.48f || cell.Storm>.78f || air.Front(a,b).Rain>.01f) return false;
+                foreach(float side in new[]{-2300f,2300f})
+                {
+                    var q=Along(target.latitude,target.angle,bearing+Mathf.PI/2,side);
+                    if(air.Front(q.latitude,q.angle).Rain>.04f) return false;
+                }
+                if(!Sees(a,b,bearing,h=>h<0,0,45,500,1800,3600,5500,7400)) return false;
+                return ++candidates>25 || Sees(a,b,bearing,h=>h>30,14000);
+            });
+            yield return Sky("offshore-shower",at,6,5,10,46,-6);
+        }
+
         [LookView("rain-heads")]
         static IEnumerator RainHeads(Vector3 spot,Vector3 light)
         {

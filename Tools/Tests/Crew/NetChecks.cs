@@ -440,7 +440,7 @@ namespace Heliopause
                 var guest=new CrewWelcome();
                 CrewWelcome.Walk(read,ref guest);
                 check(writer.Ok && read.Finished && guest.QuestPin==(int)pin && CrewWelcome.StartingQuest((Quest)guest.QuestPin)==
-                    (pin is Quest.Seat or Quest.Ridge || !QuestBits.Available(pin)?Quest.Iron:pin),$"fresh Swift guest joining at {pin}");
+                    (pin is Quest.Seat or Quest.Ridge or Quest.Nose || !QuestBits.Available(pin)?Quest.Iron:pin),$"fresh Swift guest joining at {pin}");
             }
             var door=CrewWire.Writer(CrewWelcome.Capacity);
             foreach(int count in new[]{104,304,4095})
@@ -543,7 +543,8 @@ namespace Heliopause
             // Welcome 13 uses another padding bit for gravity. Zero keeps the same bytes.
             // Welcome 14 widens the quest pin to five bits. The sample has zero gravity revision.
             // Request 13 adds a numbered transfer of an exact stack.
-            const string golden="11:066ee86d 13:a1ffb75b 14:4f3a3493 head:251fb4aa";
+            // Frame 12 reserves zero tuck for waving. Idle hands stay the same.
+            const string golden="12:066ee86d 13:a1ffb75b 14:4f3a3493 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

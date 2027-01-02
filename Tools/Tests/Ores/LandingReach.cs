@@ -27,8 +27,10 @@ namespace Heliopause
         readonly List<(float d,int x,int z)> Berths;
 
         // The wide one says how far off Swift stands where she finds no room close by.
-        LandingReach(float search)
+        readonly bool triangles;
+        LandingReach(float search,bool triangles=false)
         {
+            this.triangles=triangles;
             Search=search;
             Half=(int)search+10;
             Side=2*Half+1;
@@ -79,9 +81,16 @@ namespace Heliopause
             for(int z=-Half;z<=Half;z++)
             for(int x=-Half;x<=Half;x++)
             {
-                float y=Y(x,z);
+                bool walkable=true;
+                float y;
+                if(triangles)
+                {
+                    walkable=OceanWorld.TryLand(e+x,n+z,out float deck,out var up) && up.y>=Cos(50*Deg2Rad);
+                    y=deck+LandingGear.Feet[0].y;
+                }
+                else y=Y(x,z);
                 ground[Cell(x,z)]=y;
-                foot[Cell(x,z)]=y>OceanWorld.Waterline(e+x,n+z)+.05f && Free(x,z,.34f);
+                foot[Cell(x,z)]=walkable && y>OceanWorld.Waterline(e+x,n+z)+.05f && Free(x,z,.34f);
             }
         }
 
@@ -223,13 +232,29 @@ namespace Heliopause
             }
             else
             {
-                var ore=name=="copper"?Matter.Copper:name=="graphite"?Matter.Graphite:Matter.Quartz;
+                var ore=name=="iron"?Matter.Iron:name=="copper"?Matter.Copper:name=="graphite"?Matter.Graphite:Matter.Quartz;
                 var veins=new List<Lode>();
                 PulseVeins.Search(0,ship.East,ship.North,reach,veins);
                 foreach(var body in veins) if(body.ore==ore && PulseVeins.Outcrop(0,body,out double x,out double z)) Add(x,z);
             }
             finds.Sort((a,b)=>a.d.CompareTo(b.d));
             return finds;
+        }
+
+        // Report every first mark, including the reason for a failed approach.
+        internal static IEnumerable<string> FirstMarks(LandingSite ship)
+        {
+            var local=new LandingReach(36,true);
+            var outer=new LandingReach(55,true);
+            foreach(var name in Names)
+            {
+                var finds=Finds(ship,name);
+                if(finds.Count==0) { yield return name+",missing"; continue; }
+                var (d,e,n)=finds[0];
+                var result=local.Visit(e,n,name=="seep");
+                if(!result.Ok) result=outer.Visit(e,n,name=="seep");
+                yield return Row(name,1,d,e,n,result);
+            }
         }
 
         // The first mark must be dry even if another find offers a better berth.
@@ -252,6 +277,101 @@ namespace Heliopause
         static string Row(string name,int rank,float away,double e,double n,in Result r) => FormattableString.Invariant(
             $"{name},{rank},{away:F0},{e:F0},{n:F0},{r.Ok},{r.Berth:F1},{r.Tilt:F1},{r.Walk:F0},{r.Lead:F1},{r.Why}");
 
+        // FIRST_ORE=1 python3 Tools/Tests/Relief/run.py --reach
+        // At the exact pulse mark, count one continuous round cut through cover
+        // if needed, then one ore beat. Ignore nearby loose blocks, which can
+        // save that first cut. This measures tool time, not travel or mesh lag.
+        static (float seconds,int rests) Cut(double x,double z,float top,float depth,GroundTool.Profile profile)
+        {
+            bool old=profile==GroundTool.Profile.Today;
+            const float dt=1f/30, radius=.8f;
+            float face=0,hard=0;
+            int ticks=0;
+            while(face<depth)
+            {
+                var layer=GroundLedger.LayerAt(0,x,top-face-.1,z,profile);
+                hard=MoveTowards(hard,layer==GroundTool.Layer.Soil?0:1,dt*4);
+                // GroundHand.Take starts the centre .35 radii inside loose ground.
+                if(ticks==0 && (layer is GroundTool.Layer.Soil or GroundTool.Layer.Broken))
+                    face=radius*1.35f;
+                face+=dt*(old?Lerp(2.6f,1.45f,hard):GroundTool.Rate(layer,hard,false));
+                if(++ticks>1800) throw new InvalidOperationException("No progress through cover");
+            }
+            float time=ticks*dt;
+            int rests=old?0:FloorToInt((time+.0001f)/GroundTool.BasicLimit);
+            return (time+rests*GroundTool.CoolTime+(old?.57f:GroundTool.BasicBeat),rests);
+        }
+
+        static bool Strike(StreamWriter csv,string sample,uint seed,LandingSite ship,Matter ore)
+        {
+            var finds=Finds(ship,ore.ToString().ToLowerInvariant());
+            if(finds.Count==0)
+            {
+                csv.WriteLine($"{sample},{seed},{ore},,,,,,,,,,absent,False");
+                return false;
+            }
+            var (d,x,z)=finds[0];
+            var field=GroundLedger.FaceField(0,x,z);
+            var column=field.At(x,z);
+            float top=field.Top(x,z);
+            var bodies=new List<Lode>();
+            Strata.Near(0,x,z,7,bodies);
+            // GroundOre.Seam tests .055 m inside the face. Follow the same
+            // vertical line as Strata.Ahead out to the hand tool's 6 m reach.
+            for(int i=0;i<=120;i++)
+            {
+                float depth=i*.05f, y=top-depth-.055f;
+                var point=field.Evaluate(x,y,z,column);
+                if(point.spoil || point.distance>.035f) break;
+                foreach(var body in bodies)
+                {
+                    if(body.form!=Form.Blanket && y>column.head) continue;
+                    var p=new Unity.Mathematics.float3((float)(x-body.x),y-body.y,(float)(z-body.z));
+                    if(!body.Holds(p,column.height-y)) continue;
+                    var layer=GroundLedger.LayerAt(0,x,y,z,GroundTool.Profile.Deep);
+                    var (seconds,rests)=Cut(x,z,top,depth,GroundTool.Profile.Deep);
+                    float baseline=Cut(x,z,top,depth,GroundTool.Profile.Today).seconds;
+                    bool ok=body.ore==ore && d<=(ore==Matter.Iron?150:1500) &&
+                        (layer is GroundTool.Layer.Soil or GroundTool.Layer.Broken) && seconds<=baseline*4/3;
+                    csv.WriteLine(FormattableString.Invariant(
+                        $"{sample},{seed},{ore},{d:F1},{x:F2},{z:F2},{top-y:F3},{layer},{(i==0?1:2)},{rests},{baseline:F3},{seconds:F3},{body.ore},{ok}"));
+                    return ok;
+                }
+            }
+            csv.WriteLine(FormattableString.Invariant($"{sample},{seed},{ore},{d:F1},{x:F2},{z:F2},,,,,,,missing,False"));
+            return false;
+        }
+
+        static void FirstOre()
+        {
+            using var csv=File.CreateText(Path.Combine(Environment.GetEnvironmentVariable("OUT")??".","first-ore.csv"));
+            csv.WriteLine("sample,seed,ore,metres,east,north,depth,layer,cuts,rests,seconds0545,seconds,hit,ok");
+            var seeds=new List<uint>();
+            for(uint i=1;i<=LandingSite.Clearings.Length;i++) if(i!=4) seeds.Add(i);
+            if(seeds.Count<12) throw new InvalidOperationException("Need twelve starts plus trial 4");
+            var random=new System.Random(548);
+            int failed=0;
+            for(int i=0;i<=seeds.Count;i++)
+            {
+                if(i<12)
+                {
+                    int j=random.Next(i,seeds.Count);
+                    (seeds[i],seeds[j])=(seeds[j],seeds[i]);
+                }
+                uint seed=i==seeds.Count?4u:seeds[i];
+                var ship=LandingSite.Find(seed);
+                LandingSite.CheckStart(seed,ship);
+                string sample=seed==4?"trial":i<12?"random":"other";
+                foreach(var ore in new[]{Matter.Iron,Matter.Copper,Matter.Graphite})
+                    if(!Strike(csv,sample,seed,ship,ore)) failed++;
+                GroundLedger.Unload();
+                csv.Flush();
+            }
+            Debug.Log($"RELIEF first ore at {seeds.Count+1} starts, {failed} failed marks");
+            if(failed!=0) throw new InvalidOperationException("First ore outside reach or time allowance");
+            Debug.Log("PASS completed");
+        }
+
         public static void Run()
         {
             try
@@ -260,6 +380,7 @@ namespace Heliopause
                 Fleet.Select(ShipType.Swift);
                 ReliefMap.Use(LandingSite.PreviewTerrain);
                 CragRule.Trial=(0,0,200000);
+                if(Environment.GetEnvironmentVariable("FIRST_ORE")=="1") { FirstOre(); return; }
                 using var csv=File.CreateText(Path.Combine(Environment.GetEnvironmentVariable("OUT")??".","reach.csv"));
                 csv.WriteLine("seed,east,north,find,rank,metres,findEast,findNorth,ok,berthM,tiltDeg,walkM,cableM,why");
                 LandingReach far=null;

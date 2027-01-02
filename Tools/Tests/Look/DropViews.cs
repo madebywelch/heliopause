@@ -9,6 +9,37 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("crate-refusal")]
+        static IEnumerator CrateRefusal(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Helmet(false);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=game.Settings.hud=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            game.Pack.Reset();
+            game.LoadPiles(null);
+            var store=game.Pack.Store;
+            store.Clear();
+            var (flat,yaw)=ClawLight();
+            Place(spot-flat*Vector3.forward*2,yaw);
+            yield return Frames(55);
+            store.Slots[0]=ItemStack.Of(Tool.Kit);
+            store.Revision++;
+            if(!game.Pack.GroundDrop(0,1,out string reason)) throw new InvalidOperationException(reason);
+            Array.Fill(store.Slots,ItemStack.Of(Tool.Steel));
+            store.Revision++;
+            game.Pack.Recount();
+            Face(yaw,58);
+            yield return Frames(40);
+            // Keep the real dropped crate targeted even if the slope shifts the reticle.
+            Set(game,"aimedPile",Part<IList>(game,"piles")[0]);
+            Call(game,"TakePile");
+            yield return Frames(5);
+            Expect(game.Answer==Expedition.CrateRefusal && game.SavePiles()[0].Count==1,"full pack leaves the crate");
+            Save("crate-refusal");
+        }
+
         [LookView("dropped-items")]
         static IEnumerator DroppedItems(Vector3 spot,Vector3 light)
         {

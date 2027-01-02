@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0549";
+        public const string BuildNumber="0550";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -497,12 +497,17 @@ namespace Heliopause
             if (game.Paused && !shots.Framing) { SettingsPanel(w,h); return; }
             if (game.Lost)
             {
-                if(game.damage.Debris && Time.time-game.damage.LossTime<4) return;
-                Fill(0,0,w,h,CabinLight.Alpha(CabinLight.Danger,.80f));
-                string cause=string.IsNullOrEmpty(game.damage.Fault)?
-                    "PRESSURE HULL LOST":game.damage.Fault.ToUpperInvariant();
-                Text(0,h/2-60,cause,32,CabinLight.Flare,w,true);
-                Text(0,h/2+4,"Enter    Restart flight       /       Esc    Menu",18,frost,w,true);
+                if(!game.ShowingRestart) return;
+                Fill(0,0,w,h,new Color(.006f,.009f,.014f,.88f));
+                using var type=Printed();
+                string cause=string.IsNullOrEmpty(game.damage.Fault)?"Pressure hull lost":game.damage.Fault;
+                bool landing=!game.TestFlight && !game.Crew.Active && Journey.SavedShip!=null;
+                Plain(0,h/2-(landing?122:87),cause,38,Color.Lerp(CabinLight.Flare,Ivory,.45f),w,TextAnchor.MiddleCenter);
+                if(landing) Plain(0,h/2-53,"Restart at your last landing",28,Ivory,w,TextAnchor.MiddleCenter);
+                bool pad=game.Hands.OnPad;
+                string restart=pad?Hands.Sign(Btn.Cross).ToString():KeyMap.Cap("Enter");
+                string menu=pad?Hands.Sign(Btn.Options).ToString():KeyMap.Cap("Escape");
+                Plain(0,h/2+(landing?48:13),$"{restart}  Restart flight         {menu}  Menu",26,Ivory,w,TextAnchor.MiddleCenter);
                 return;
             }
             if(game.damage.Surveying) { DrawDamageSurvey(w,h); return; }
@@ -529,9 +534,9 @@ namespace Heliopause
             // Under sees Square and Circle as soon as the pointer toggles this frame.
             bool aimingAtHelm=helm && game.Hands.OnPad && game.Hands.Under(game)==Ctx.Aim;
             if(chosen.hud && !game.Exterior && !game.Writing && game.Hands.Line<0 && !game.pointer.MapFocused &&
-                !aimingAtHelm && !game.Walk.Floating && (!game.Hands.ToolRing || game.Pack.ScannedOre!=null) && !game.Build.Choosing)
+                !aimingAtHelm && (!game.Walk.Floating || game.QuestPin==Quest.Nose) && (!game.Hands.ToolRing || game.Pack.ScannedOre!=null) && !game.Build.Choosing)
                 DrawQuestPin();
-            if(chosen.hud && !game.Writing) DrawExperience();
+            if(chosen.hud && !game.Writing) DrawExperience(w,h);
             if(helm) LandedHint(w,h);
             if(chosen.markers) DrawPins(w,h,scale);
             else
@@ -540,6 +545,8 @@ namespace Heliopause
                 if(questCard.width>0) placeTags.Add(questCard);
             }
             if (game.Stuck.Length>0) Banner(game.Stuck,Inventory.OnFoot(game)?h-236:h-128,w);
+            // From outside no panel can say it.
+            else if(helm && game.Exterior && game.avionics.NoRocks) Banner($"NO ROCKS WITHIN {RockFinds.Reach*.001:0} KM",h-128,w);
             if(game.Exterior) return;
             if(game.Pack.Scoped) { AimMode(w,h); return; }
             if(game.Walk.Floating)
@@ -599,6 +606,7 @@ namespace Heliopause
             var aim=new Rect(w*.5f-32,h*.5f-32,64,64);
             var prompt=new Rect(w*.5f-200,h*.5f+8,400,44);
             int drawn=0,checks=0;
+            var chat=game.Crew.Get<CrewChat>();
             using var type=Printed();
             bool TryName(CrewDisplay.NameTag tag)
             {
@@ -618,6 +626,15 @@ namespace Heliopause
                 placeTags.Add(box);
                 VisorStrip(box);
                 Plain(box.x,box.y-2,name,15,help?amber:tag.party?water:frost,width,TextAnchor.MiddleCenter);
+                float glow=chat?.Glow(tag.pilot.Peer)??0;
+                if(glow>0)
+                {
+                    var rim=CabinLight.Alpha(water,glow);
+                    Fill(box.x,box.y,width,2,rim);
+                    Fill(box.x,box.yMax-2,width,2,rim);
+                    Fill(box.x,box.y+2,2,box.height-4,rim);
+                    Fill(box.xMax-2,box.y+2,2,box.height-4,rim);
+                }
                 drawn++;
                 return true;
             }
@@ -630,7 +647,7 @@ namespace Heliopause
             for(int i=0;i<names.Count && drawn<4 && checks<8;i++)
             {
                 var tag=names[i];
-                if(i!=focus && (tag.party || i<2 && tag.distance<14)) TryName(tag);
+                if(i!=focus && tag.distance<=CrewDisplay.NamesWithin && (tag.party || i<2)) TryName(tag);
             }
         }
 
@@ -701,7 +718,34 @@ namespace Heliopause
                 if(game.Stuck.Length>0) above=Mathf.Max(above,276);
             }
             if(game.Walk.Floating && game.RelayHands!=null) above=175;
-            MessagePlate(text,w*.5f,h-above,w,answer?water:frost);
+            if(text==Expedition.CrateRefusal) CrateWarning(w*.5f,h-above+35);
+            else MessagePlate(text,w*.5f,h-above,w,answer?water:frost);
+        }
+
+        static Texture2D warningTriangle;
+
+        void CrateWarning(float center,float bottom)
+        {
+            using var type=Printed();
+            face.fontSize=13;
+            float width=face.CalcSize(new GUIContent(Expedition.CrateLeft)).x+24;
+            var card=new Rect(center-(width+56)/2,bottom-52,width+56,52);
+            VisorStrip(card);
+            Plate(card,Graphite,6);
+            Plate(card,Brass,6,1);
+            float x=card.x,y=card.y;
+            if(!warningTriangle)
+                warningTriangle=Bake(36*Fine,32*Fine,"Pickup warning",(i,j)=>
+                    new Color(1,1,1,Mathf.Clamp01(.5f+j*18/32-Mathf.Abs(i-18*Fine))));
+            GUI.DrawTexture(new Rect(x+11,y+9,36,32),warningTriangle,ScaleMode.StretchToFill,true,0,Brass,0,0);
+            Plate(new Rect(x+27,y+19,4,12),Graphite,2);
+            Plate(new Rect(x+27,y+34,4,4),Graphite,2);
+            Plate(new Rect(x+55,y+9,1,34),CabinLight.Alpha(Brass,.4f),0);
+            var style=face.fontStyle;
+            face.fontStyle=FontStyle.Bold;
+            Plain(x+56,y,"Pack full",17,Brass,width,TextAnchor.MiddleCenter);
+            face.fontStyle=style;
+            Plain(x+56,y+23,Expedition.CrateLeft,13,Ivory,width,TextAnchor.MiddleCenter);
         }
 
         const int NoticeLimit=40;

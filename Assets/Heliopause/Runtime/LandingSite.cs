@@ -156,9 +156,9 @@ namespace Heliopause
         // A preview only. Saved terrain and explicit First replays keep their
         // original paths. The index order is shuffled when the list is baked.
         internal static bool Varied => Environment.GetEnvironmentVariable("HELIOPAUSE_VARIED_LANDINGS") == "1";
-        internal static int PreviewTerrain => PlacesRevision;
+        internal static int PreviewTerrain => ReliefMap.Crags;
         internal static ReadOnlySpan<(int x, int z)> Clearings =>
-            OceanWorld.World == 0 && ReliefMap.Revision == PlacesRevision ? places : default;
+            OceanWorld.World == 0 && ReliefMap.SurfaceRevision == PlacesRevision ? places : default;
 
         static int Axis(uint n) => ((int)(n & 32767) - 16384) * OceanWorld.Spacing;
 
@@ -176,7 +176,7 @@ namespace Heliopause
 
         static LandingSite SurveyHome(uint sessionSeed)
         {
-            if (OceanWorld.World == 0 && ReliefMap.Revision == PlacesRevision && Varied &&
+            if (OceanWorld.World == 0 && ReliefMap.SurfaceRevision == PlacesRevision && Varied &&
                 (sessionSeed != First || ReliefMap.Revision > 3))
             {
                 int start = (int)(unchecked(sessionSeed - 1u) % (uint)places.Length);

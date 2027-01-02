@@ -54,25 +54,28 @@ namespace Heliopause
         internal const int Parts=6;
         // Bump when a walk below changes. The golden packet in the crew
         // checks fails until this does.
-        internal const int Layout=11;
+        internal const int Layout=12;
 
         // Only snapshots carry these gestures. Requests still use Body alone.
         internal HandPose Hands;
         internal struct HandPose
         {
             internal byte Tuck,Clasp;
+            internal bool Wave;
             internal Vector3 Centre;
             internal Quaternion Palm;
 
             internal void Walk(CrewWire w)
             {
-                bool active=Tuck!=0 || Clasp!=0;
+                bool active=Wave || Tuck!=0 || Clasp!=0;
                 w.Flag(ref active);
                 if(!active) { this=default; return; }
                 bool rim=Clasp!=0;
                 w.Flag(ref rim);
                 byte amount=(byte)w.Bits(rim?Clasp:Tuck,4);
-                if(amount==0) w.Refuse();
+                // The formerly unused zero tuck means a greeting.
+                Wave=!rim && amount==0;
+                if(rim && amount==0) w.Refuse();
                 Tuck=rim?(byte)0:amount;
                 Clasp=rim?amount:(byte)0;
                 if(!rim) return;

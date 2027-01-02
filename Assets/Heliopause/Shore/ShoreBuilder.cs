@@ -441,14 +441,14 @@ public static partial class ShoreBuilder
             }
         }
 
-        public void Rock(System.Random random, Vector3 origin, float rx, float rz, float h, float yaw, int count, float tone = 1)
+        public void Rock(System.Random random, Vector3 origin, float rx, float rz, float h, float yaw, int count, float tone = 1, bool shelf = false)
         {
             float Range(float low, float high) => Lerp(low, high, (float)random.NextDouble());
             int first = vertices.Count;
             float c = Cos(yaw), s = Sin(yaw);
             float baseShade = tone * Range(.80f, 1);
-            float slope = Range(-.35f, .35f);
-            float column = InverseLerp(.47f, 2.6f, h / rx);
+            float slope = Range(-.35f, .35f) * (shelf ? .25f : 1);
+            float column = shelf ? 1 : InverseLerp(.47f, 2.6f, h / rx);
             for (int i = 0; i < count; i++)
             {
                 float a = (i + Range(-.21f, .21f)) * 2 * PI / count;

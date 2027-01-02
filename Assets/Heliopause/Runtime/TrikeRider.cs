@@ -35,7 +35,7 @@ namespace Heliopause
             PilotBody.Recline(suit,0);
             shell=helmet.GetComponent<MeshRenderer>();
             SuitRig.SetHelmetView(shell,peer>=0);
-            if(peer>=0) CrewSuit.Mark(body,peer);
+            if(peer>=0) CrewSuit.Mark(body,peer,Outfit.Field);
             // The local rider shares the breath that fogs the player's glass.
             else
             {
@@ -57,7 +57,7 @@ namespace Heliopause
             if(worn==outfit || suits==null) return;
             worn=outfit;
             suits.Dress(body,outfit);
-            if(peer>=0) CrewSuit.Mark(body,peer);
+            if(peer>=0) CrewSuit.Mark(body,peer,outfit);
         }
 
         Quaternion Upright => body.rotation*Quaternion.Euler(0,0,-leaning)*Quaternion.Euler(model.Spec.Seat.Lean,0,0);

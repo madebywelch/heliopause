@@ -293,6 +293,21 @@ namespace Heliopause
         [LookView("cave-tube")]
         static IEnumerator CaveTube(Vector3 spot,Vector3 light) => CaveVisit(false);
 
+        [LookView("cave-pool")]
+        static IEnumerator CavePool(Vector3 spot,Vector3 light)
+        {
+            CaveQuiet();
+            var tube=CaveOf(1,out _);
+            if(tube.pool.w<=0) throw new InvalidOperationException("Missing sky pool");
+            yield return CaveArrive(tube,false);
+            var water=new double3(tube.x+tube.pool.x,tube.floor+tube.pool.y,tube.z+tube.pool.z);
+            var along=math.normalize(tube.rings[tube.rings.Length-3].at.xz-tube.pool.xz);
+            var eye=water-new double3(along.x,0,along.y)*(tube.pool.w*.84);
+            eye.y=GroundLedger.Floor(eye.x,(float)water.y+1,eye.z,(float)water.y+3)+1.65;
+            yield return CavePicture("cave-pool",eye,water+new double3(0,.59,0),92,240);
+            game.enabled=true;
+        }
+
         [LookView("cave-reflection")]
         static IEnumerator CaveReflection(Vector3 spot,Vector3 light)
         {

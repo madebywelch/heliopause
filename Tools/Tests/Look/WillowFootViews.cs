@@ -10,7 +10,12 @@ namespace Heliopause
     public static partial class LookViews
     {
         [LookView("willow-foot")]
-        static IEnumerator WillowFoot(Vector3 spot,Vector3 light)
+        static IEnumerator WillowFoot(Vector3 spot,Vector3 light) => WillowStand(false);
+
+        [LookView("willow-rain")]
+        static IEnumerator WillowRain(Vector3 spot,Vector3 light) => WillowStand(true);
+
+        static IEnumerator WillowStand(bool rain)
         {
             Helmet(false);
             HideShip(true);
@@ -33,6 +38,8 @@ namespace Heliopause
                 }
                 plants.Refresh(true);
             }
+            if(rain && !game.weather.DebugPanel.Set(game,WeatherPreset.Rain))
+                throw new InvalidOperationException("Rain unavailable in the wood.");
             yield return Grow();
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
             var trees=UnityEngine.Object.FindObjectsByType<FloraTrunk>()
@@ -61,6 +68,11 @@ namespace Heliopause
                 for(int frame=0;frame<60;frame++) { plants.Refresh(true); yield return Frames(1); }
                 Log($"{label} root {root:F2} scale {trees[i].transform.lossyScale.y:F2}");
                 yield return Still(label,eye,root+up*aim,up,fov);
+            }
+            if(rain)
+            {
+                yield return Shoot("willow-rain",0,3.4f,-.35f,64);
+                yield break;
             }
             yield return Shoot("willow-foot-near",0,2,.55f,68);
             yield return Shoot("willow-foot-second",Mathf.Min(1,trees.Length-1),2,.9f,68);

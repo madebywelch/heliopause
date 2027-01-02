@@ -6,10 +6,15 @@ namespace Heliopause
     {
         bool awaitingPoint;
 
-        void DrawExperience()
+        void DrawExperience(float w,float h)
         {
             if(game.ExperienceLeft<=0 || game.Exterior || game.Pack.Open || TitleView.Covers) return;
             if(Event.current.type==EventType.Repaint) game.PaintedExperience();
+            if(game.LevelUp && Inventory.OnFoot(game))
+            {
+                DrawLevelChange(VisorInset(w),h-(Outfits.Suited(game.Outfit)?154:90));
+                return;
+            }
             float y=questCard.width>0?questCard.yMax+6:HelmGauge?137:36;
             var line=new Rect(36,y,342,game.LevelUp?76:42);
             KitCard(line,game.LevelUp?Brass:Lip);
@@ -19,6 +24,23 @@ namespace Heliopause
                 y+=32;
             }
             Text(52,y+6,game.ExperienceLine,16,Ivory,310);
+        }
+
+        void DrawLevelChange(float x,float y)
+        {
+            using var type=Printed();
+            VisorStrip(new Rect(x,y-23,263,46));
+            Text(x+10,y-18,$"Level {game.LevelBeforeNotice}",22,SteelText,92);
+            Text(x+166,y-18,$"Level {game.Attributes.Level}",22,Brass,94);
+            Fill(x+102,y-1,50,2,Brass);
+            var matrix=GUI.matrix;
+            var tip=new Vector3(x+152,y);
+            for(int side=-1;side<=1;side+=2)
+            {
+                GUI.matrix=matrix*Matrix4x4.TRS(tip,Quaternion.Euler(0,0,side*40),Vector3.one);
+                Fill(-13,-1.5f,14,3,Brass);
+            }
+            GUI.matrix=matrix;
         }
 
         void AttributeReply() => awaitingPoint=false;

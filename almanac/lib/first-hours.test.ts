@@ -487,7 +487,7 @@ it("compares first journeys with the game source", () => {
   const pair = (id: string, act: string, ctx: string) => `${key(id)} or ${button(act, ctx)}`;
   says(
     first,
-    `${pair("foot.use", "Use", "Foot")} to leave the bunk`,
+    `When you see “Open”, tap ${pair("foot.use", "Use", "Foot")}`,
     `press ${pair("foot.hose", "Even", "Earth")}`,
     `left mouse button or ${button("Dig", "Earth")}`,
     `press ${button("Place", "Kit")} to place the whole shelter`,

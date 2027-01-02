@@ -606,6 +606,11 @@ namespace Heliopause
         internal void Send(bool stay)
         {
             whoUntil=0;
+            if(composer.Wave(game))
+            {
+                if(!stay && composer.Text.Length==0 && composer.Shown==ChatComposer.View.Typing) Close();
+                return;
+            }
             // The word at the front decides who hears it, so count for that one.
             int channel=composer.Aim;
             listeners=chat?.Listeners(channel) ?? 0;

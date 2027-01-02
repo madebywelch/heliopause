@@ -165,7 +165,7 @@ namespace Heliopause
         internal struct Tie
         {
             internal CrewFrame.HandPose Hands;
-            internal float Behind;
+            internal float Behind, WaveAge;
             internal bool Floating, Hauling, Gripping, Outside, HomeChair;
             internal ShipType Ship;
             internal Lifeline.Rail Rail;
@@ -241,15 +241,22 @@ namespace Heliopause
                 SuitRig.SetHelmetView(stool.Find("PilotHelmet").GetComponent<MeshRenderer>(),true);
                 desk=new PilotSeat(game,stool);
             }
-            Mark(body,peer);
+            Mark(body,peer,worn);
             lungs=new Respiration(peer);
             skin=new SuitSkin(body);
         }
 
-        internal static void Mark(Transform body,int peer)
+        internal static void Mark(Transform body,int peer,Outfit outfit)
         {
             var trim=new MaterialPropertyBlock();
             trim.SetColor("_BaseColor",Tab(peer));
+            // SuitSurface cuts the panels of a cabin suit out of its cloth.
+            MaterialPropertyBlock panels=null;
+            if(outfit==Outfit.Cabin)
+            {
+                panels=new MaterialPropertyBlock();
+                panels.SetColor("_CrewColor",Tab(peer));
+            }
             foreach(var mesh in body.GetComponentsInChildren<MeshRenderer>(true))
             {
                 // Match the band on the neck ring to the woven shoulder patches.
@@ -260,10 +267,15 @@ namespace Heliopause
                     BubbleHelmet.Ring=>"Orange",
                     _=>null
                 };
-                if(tab==null) continue;
+                bool cloth=panels!=null && mesh.name is "Chest" or "LeftArm" or "RightArm" or "SuitHelmet" or "PilotHelmet";
+                if(tab==null && !cloth) continue;
                 var layers=mesh.sharedMaterials;
                 for(int i=0;i<layers.Length;i++)
-                    if(layers[i] && layers[i].name==tab) mesh.SetPropertyBlock(trim,i);
+                {
+                    if(!layers[i]) continue;
+                    if(layers[i].name==tab) mesh.SetPropertyBlock(trim,i);
+                    else if(cloth && layers[i].name=="SuitShell") mesh.SetPropertyBlock(panels,i);
+                }
             }
         }
 
@@ -287,7 +299,7 @@ namespace Heliopause
         bool dressed;
         void Dress(Outfit outfit)
         {
-            if(dressed && worn==outfit) { Mark(body,peer); return; }
+            if(dressed && worn==outfit) { Mark(body,peer,worn); return; }
             Reclaim();
             (worn,dressed)=(outfit,true);
             distant=false;
@@ -295,7 +307,7 @@ namespace Heliopause
             game.Suits?.Dress(seatedPilot,outfit);
             if(desk!=null) game.Suits?.Dress(desk.body,outfit);
             game.Suits?.Hands(body,outfit);
-            Mark(body,peer);
+            Mark(body,peer,worn);
         }
 
         // Change only the meshes. The rig still solves every joint, including
@@ -469,6 +481,19 @@ namespace Heliopause
             return eased=true;
         }
 
+        internal const float WaveSeconds=1.5f;
+
+        void Wave(float age)
+        {
+            // Lift the upper arm out beside the head, then rock the open
+            // palm twice. Press takes the normal of the surface facing us.
+            float lift=SmoothStep(0,1,Min(age,WaveSeconds-age)/.35f);
+            float swing=Sin(4*PI*Clamp01((age-.35f)/.8f));
+            var fingers=body.TransformDirection(Quaternion.AngleAxis(22*swing,Vector3.forward)*Vector3.up);
+            var palmAt=body.TransformPoint(.41f-.075f*swing,1.89f-.40f*gait.Stance,.16f);
+            rig.Press(false,palmAt,-body.forward,fingers,lift);
+        }
+
         public void Show(Vector3 feet, Quaternion facing, float pitch, Vector3 velocity,
             bool seated, bool crouched, float dt, Vector3 seat=default, bool externalDeck=false, bool outside=false, float shut=1) =>
             Show(feet,facing,pitch,velocity,seated,crouched,dt,seat,externalDeck,default,outside,shut);
@@ -602,7 +627,8 @@ namespace Heliopause
                 working=true;
                 return;
             }
-            if(reach>0) rig.Press(touch.Left,palm,touch.Outward,fingers,reach);
+            if(tie.WaveAge>0) Wave(tie.WaveAge);
+            else if(reach>0) rig.Press(touch.Left,palm,touch.Outward,fingers,reach);
             if(tie.Rungs is not { } rungs) return;
             // Their boots tell how far up they are, and with that where every limb is.
             float up=rungs.Find((Quaternion.Inverse(tie.Turn)*(feet-tie.Deck)).y);

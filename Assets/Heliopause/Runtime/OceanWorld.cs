@@ -413,7 +413,7 @@ namespace Heliopause
             return Relief(q, r, s, Mix(Mix(ribs, terrace, g.z), elevation, Fade(10, 42, pixel)), pixel, g, basin, ridge);
         }
 
-        internal static bool RiverTree(int world) => ReliefMap.Revision == 4 && ReliefMap.Covers(world);
+        internal static bool RiverTree(int world) => ReliefMap.SurfaceRevision == 4 && ReliefMap.Covers(world);
 
         // Keep double precision until the cell is known, even across the
         // meridian. x is intact ground, y the standing level including draft.
@@ -459,7 +459,7 @@ namespace Heliopause
             // Groundwork uploads these same vertices to SeaBed. Interpolate
             // across the collision diagonal, including on the steep chute.
             if (!RiverArea(world, east, north)) return 0;
-            if (ReliefMap.Revision == 4) return RiverTriangle(east, north).y;
+            if (ReliefMap.SurfaceRevision == 4) return RiverTriangle(east, north).y;
             double x = east - RiverEast, z = north - RiverNorth;
             float i = (float)(Math.Floor(x / Spacing) * Spacing);
             float j = (float)(Math.Floor(z / Spacing) * Spacing);

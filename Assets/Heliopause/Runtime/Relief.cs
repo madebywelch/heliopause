@@ -418,7 +418,7 @@ namespace Heliopause
             double3 q = up * radius, whole = floor(q / 1024);
             Place p = new Place { cell = int3(whole), f = float3(q - whole * 1024) };
             p = Channel(Move(p, Coastline(p, OceanWorld.Spacing)), float3(up), OceanWorld.Spacing,
-                (float)(radius * PI_DBL / (2 * N)), ReliefMap.Revision, out _);
+                (float)(radius * PI_DBL / (2 * N)), ReliefMap.SurfaceRevision, out _);
             return double3(p.cell) * 1024 + p.f;
         }
 

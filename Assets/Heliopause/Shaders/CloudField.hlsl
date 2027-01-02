@@ -469,6 +469,10 @@ float CloudCirrus(float3 surface, float3 air, float see, float3 up)
     return .24*open*patch*strands;
 }
 
+// A local shower can stand out in broken sky. Leave continuous storm
+// fronts to their wider curtains. Match Squall.FrontReading.
+float LocalShower(float storm) { return 1-smoothstep(.72,.96,storm); }
+
 // Rain hangs under the cloud in curtains: shafts a kilometre or two apart, each
 // denser in its middle, with finer strands within.
 float CloudRain(CloudColumn c, CloudPlace p)
@@ -482,7 +486,17 @@ float CloudRain(CloudColumn c, CloudPlace p)
     float4 veil = CloudShape(post,9300,max(p.see,145)), shaft = CloudShape(post,17500,p.see);
     float4 strand = CloudDetail(post,2600,p.see);
     float curtain = .16+1.9*smoothstep(.36,.72,.7*shaft.r+.3*veil.r);
-    return .00105*c.rain*sqrt(c.rain)*curtain*(.45+1.1*strand.r*veil.g+.25*veil.b)*(1-.45*saturate(fall/1700))
+    float amount = c.rain*sqrt(c.rain);
+    if (_CloudCentre.w==0)
+    {
+        // Let light rain show through at the edges. Keep the wet centre
+        // continuous even in a trough of the broad curtain noise.
+        float local = LocalShower(c.storm);
+        float core = smoothstep(.14,.54,c.rain);
+        amount *= lerp(1,.24+1.65*core,local);
+        curtain = lerp(curtain,.92+.38*curtain,local*core);
+    }
+    return .00105*amount*curtain*(.45+1.1*strand.r*veil.g+.25*veil.b)*(1-.45*saturate(fall/1700))
          * smoothstep(c.base+250,c.base,p.y);
 }
 
@@ -663,7 +677,9 @@ CloudColumn HeapColumn(CloudPlace p, float share, float level, out Heap h)
     // CloudRain ends 250 m above the foot. Only spread and lean above it.
     float shoulder = smoothstep(250,850,rise);
     float3 foot = p.surface-_CloudLee.xyz*(.24*rise*shoulder);
-    float water = max(0,CloudMap(foot,p.see,0).a);
+    float4 front = CloudMap(foot,p.see,0);
+    float water = max(0,front.a);
+    float local = LocalShower(front.g);
     // Let the four shoulders overlap as they spread out from the shaft.
     [branch] if (shoulder>0 && water<shoulder)
     {
@@ -674,14 +690,20 @@ CloudColumn HeapColumn(CloudPlace p, float share, float level, out Heap h)
                      + max(0,CloudMap(foot-east,p.see,soft).a)
                      + max(0,CloudMap(foot+north,p.see,soft).a)
                      + max(0,CloudMap(foot-north,p.see,soft).a);
-        water = lerp(water,.25*nearby,.8*(shoulder-water));
+        // Spread the shoulder without averaging the peak out of a lone cell.
+        float spread = .25*nearby;
+        water = lerp(water,lerp(spread,max(water,spread),local),.8*(shoulder-water));
     }
     float wet = sqrt(water), depth = 1100+1250*wet;
+    float tower = local*smoothstep(.08,.48,water);
+    depth = lerp(depth,2350,tower);
     float hn = (p.y-HeapFoot)/depth;
     // Thin fringes curve under the belly. Keep the wet core over the rain.
     float tuck = 1-smoothstep(0,.36,hn);
     float head = .52*smoothstep(0,.56,wet)+.34*wet-.18-.72*hn*hn
                - .24*tuck*tuck*(1-wet);
+    // Keep the sides full up to the shoulder, then round off below HeapLid.
+    head += tower*hn*hn*(.80-.98*hn*hn);
     [branch] if ((h.mass>-.5 || (water>0 && head>-.5)) && rise>0)
         c.shape = CloudShape(p.air-_CloudLee.xyz*(p.y*.12),3100,p.see);
     // Break up the shoulders in three dimensions before merging with fair heaps.

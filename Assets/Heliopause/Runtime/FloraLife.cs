@@ -233,6 +233,8 @@ namespace Heliopause
             for(int i=0;i<patch.count;i++)
             {
                 ref var plant=ref plants[i];
+                if(species==0 && world==0 && lines[plant.line].Tree.Swept)
+                    plant.rotation=FloraGeometry.TreeKind.Downwind;
                 float water=Mathf.Clamp01(plant.water*(.84f+keep)+rain*.29f);
                 float nutrients=Mathf.Clamp01(plant.humus+compost);
                 float exposure=light*Mathf.Max(0,Vector3.Dot(sun.Direction,plant.rotation*Vector3.up));

@@ -285,7 +285,7 @@ def silhouette(hull, arches, hoop, ends, sill):
 
 def plating(hull, hoops, runs, clear):
     """Each joint lies between two joggled plate edges, a groove between them. The hoops run through, the edges along her butt against them.
-    runs are (angle from the top, from y, to y, sides). They wear the paint of the hull, so the line of cream and teal goes on over them."""
+    runs are (angle from the top, from y, to y, sides). They wear the paint of the hull, so the line of cream and rescue orange goes on over them."""
     if kit.SLACK[0] > .01: return
     b = Bit("Plate edges", .0025, 1); hull = type(hull)(hull.K, 170, 132)          # half her grid strays a millimetre, less than a plate sinks in
     def lay(proud, *cuts):

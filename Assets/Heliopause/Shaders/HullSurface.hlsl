@@ -200,6 +200,17 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used,bo
         }
     }
     float3 albedo=lerp(_BaseColor.rgb,_Tint.rgb,saturate(fibre.x+.4*(chips.y-.5)))*figure.rgb;
+    // SwiftMid shares the blanket finish with the upholstery. Only dye
+    // the 1.30 m of wool on the bunk, including its rounded sides.
+    [branch] if(_Veneer<0 && abs(p.z-_Veneer)<.67)
+    {
+        float along=abs(p.z-_Veneer);
+        float stripe=max(Joint(abs(along-.45),.055,pixel),Joint(abs(along-.345),.016,pixel));
+        float yarn=saturate(fibre.x+.4*(chips.y-.5));
+        float3 cream=lerp(float3(.48,.39,.28),float3(.85,.76,.60),yarn);
+        float3 charcoal=lerp(float3(.012,.011,.010),float3(.045,.043,.041),yarn);
+        albedo=lerp(cream,charcoal,stripe);
+    }
     float smoothness=_Smoothness, coat=_ClearCoatMask, metal=_Metallic, relief=_Relief;
     albedo*=1+.07*batch+.10*(broad.g-.5);
     // Wiping and handling leave gloss that only shows in the reflections.

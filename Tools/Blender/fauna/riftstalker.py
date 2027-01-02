@@ -232,6 +232,18 @@ def cracks(points, noise):
     return np.maximum(smoothstep(width + .016, width * .35, main) * smoothstep(-.35, .0, noise(points, 7)), .8 * near * smoothstep(.055, .015, twig))
 
 
+def flank_stripe(c, points, broad, fine):
+    # Dip behind the shoulder blade, then climb over the tucked waist to the hip.
+    x, y, z = points.T
+    centre = .775 + .140 * smoothstep(.220, -.435, z) + .105 * smoothstep(.220, .650, z)
+    taper = smoothstep(-.765, -.485, z) * smoothstep(.810, .535, z)
+    width = (.034 + .016 * bump(z, .125, .300)) * taper
+    distance = np.abs(y - centre + .012 * broad + .005 * fine)
+    band = smoothstep(width + .009, .48 * width, distance) * taper * smoothstep(.055, .105, np.abs(x))
+    pigment = rgb(.610, .078, .016) * (1 + .21 * broad + .13 * fine)[:, None]
+    return mix(c, pigment, .83 * band)
+
+
 def paint(points, normals, part, noise, cavity):
     x, y, z = points.T
     m, h, u = SKULL.local(points.T)
@@ -283,6 +295,7 @@ def paint(points, normals, part, noise, cavity):
     bare = np.maximum(bare, pad)
     c *= (1 - .55 * cavity)[:, None]
     c *= (1 + .16 * fine + .10 * broad)[:, None]
+    c = flank_stripe(c, points, broad, fine)
     return np.clip(c, .004, .8), 1 - .25 * bare
 
 

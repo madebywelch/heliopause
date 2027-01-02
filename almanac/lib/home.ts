@@ -55,7 +55,7 @@ export const photos = {
   yard: photo("home-lived-wide", "A low home with a red door in a clearing on Vesper."),
   shelter: photo(
     "home-shelter",
-    "An unfolded shelter with a power socket to the right of the double doors.",
+    "A folding shelter with a round rain cap above the power socket to the right of the doors.",
   ),
   inside: photo("power-inside", "Air unit and batteries along the back wall."),
   panel: photo(

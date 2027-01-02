@@ -103,6 +103,7 @@ namespace Heliopause
                         {
                             if(Crowded(FloraGeometry.Trees[kind],e,b,scale)) continue;
                             line=FloraLineage.For(world,0,0,family).AsTree(kind);
+                            if(line.Tree.Swept) rotation=FloraGeometry.TreeKind.Downwind;
                         }
                     }
                     // Age and mutation are deterministic. Bound the effect of

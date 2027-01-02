@@ -117,7 +117,7 @@ namespace Heliopause
             Clump root;
             if(move.Margin)
             {
-                if(World!=0 || ReliefMap.Revision!=4 || !ReliefMap.Covers(0) ||
+                if(World!=0 || ReliefMap.SurfaceRevision!=4 || !ReliefMap.Covers(0) ||
                     !SurveyMargin(move.x,move.z,move.site,out root)) return false;
             }
             else
@@ -168,7 +168,7 @@ namespace Heliopause
             if(!PipereedPair.Arrived || InHand(out _)) return false;
             bool holding=reedBeds.Carried(Gardener,out move);
             if(holding) hint="Pipereed runner     Find shallow water beside the bed";
-            if(ReliefMap.Revision==4 && (!holding || move.Margin))
+            if(ReliefMap.SurfaceRevision==4 && (!holding || move.Margin))
             {
                 foreach(var patch in layers[2].patches)
                 {

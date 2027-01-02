@@ -25,9 +25,14 @@ namespace Heliopause
     {
         readonly StarPlot plot=new();
         readonly Rect close=new(1062,19,190,42), placesButton=new(536,19,132,42);
-        Rect systemPath=>new(Left,19,108,42);
-        Rect worldPath=>new(Left+136,19,122,42);
-        Rect groundPath=>new(Left+286,19,192,42);
+        int PathWorld=>FocusedWorld>=0?FocusedWorld:plot.Family;
+        bool CompactPath=>placesOpen || FocusedWorld<0;
+        Rect PathRow(int level)=>CompactPath?new(Left,16+level*52,208,48):new(Left+26,46+level*108,242,76);
+        Rect systemPath=>PathRow(0);
+        Rect worldPath=>PathRow(1);
+        Rect groundPath=>PathRow(2);
+        Rect PathBounds=>Rect.MinMaxRect(systemPath.x,systemPath.y,systemPath.xMax,
+            GroundPathVisible?groundPath.yMax:PathWorld>=0?worldPath.yMax:systemPath.yMax);
         bool inspecting,placesOpen,expanded;
         bool Inspecting=>inspecting && !Naming && !plot.Local;
         // Leave a selected world on the right visible beside its card.
@@ -65,6 +70,7 @@ namespace Heliopause
         public Vector2 WorldPixel(int world)=>Pixel(plot.Centre(world));
         public Rect WorldLabel(int world)=>Pixels(plot.Tag(world));
         internal Rect PlacesButton=>Pixels(placesButton);
+        internal Rect SystemPathButton=>Pixels(systemPath);
         internal Rect WorldPathButton=>Pixels(worldPath);
         public Rect WaypointButton=>Pixels(SpotVisible?SpotAction(spotCard):set);
         public Rect JumpButton=>Pixels(SpotVisible?SpotAction(spotCard):jump);
@@ -387,9 +393,9 @@ namespace Heliopause
                 game.SwitchSound(false);
                 return true;
             }
-            if(click && (FocusedWorld>=0 || plot.Family>=0) && worldPath.Contains(pointer))
+            if(click && PathWorld>=0 && worldPath.Contains(pointer))
             {
-                int world=FocusedWorld>=0?FocusedWorld:plot.Family;
+                int world=PathWorld;
                 if(FocusedWorld>=0) plot.GlobeView();
                 else Approach(game,world);
                 Select(game,world);
@@ -412,9 +418,11 @@ namespace Heliopause
             plot.Calculate();
             if(k.Pointing)
             {
+                bool overPath=PathBounds.Contains(pointer);
+                if(overPath) click=right=false;
                 if(SpotInput(game,click,right)) return true;
                 if(Scale>0 && Places(game,k,click,right,ref wheel)) return true;
-                bool covered=overCard || SpotVisible && spotCard.Contains(pointer) || HasChoice && followCard.Contains(pointer) || placesOpen && Board.Contains(pointer);
+                bool covered=overPath || overCard || SpotVisible && spotCard.Contains(pointer) || HasChoice && followCard.Contains(pointer) || placesOpen && Board.Contains(pointer);
                 if(covered) wheel=0;
                 Step(game,wheel);
                 if(k.Spin!=Vector2.zero) plot.Drag(k.Spin/Mathf.Max(.01f,Scale)*new Vector2(-1,1));
@@ -525,7 +533,7 @@ namespace Heliopause
             // complete, a stationary chart takes a single textured rectangle.
             if(sampled<heights.Length)
             {
-                bool rivers=view.terrain==4 && ReliefMap.Covers(FocusedWorld);
+                bool rivers=OceanWorld.RiverTree(FocusedWorld);
                 double radius=OceanWorld.Radius;
                 float step=(float)(view.width/Columns);
                 double deadline=Time.realtimeSinceStartupAsDouble+.0008;
@@ -779,7 +787,8 @@ namespace Heliopause
                     // Keep just a trace of the cabin, even through a sunlit window.
                     bool cabin=suit && game.ObservedHull==ShipType.Swift && !game.Outside;
                     Fill(screen,Glass(field,cabin ? .94f : .45f));
-                    Instruments.WindowFrame(new Rect(Left-10,10,1272-Left,60));
+                    float barLeft=FreightOpen?Left-10:526;
+                    Instruments.WindowFrame(new Rect(barLeft,10,1262-barLeft,60));
                     FlightStatus(game);
                     if(!suit && !FreightOpen) Button(freight,"Ship");
                     Button(close,Naming && !game.Hands.OnPad?"Close":game.Hands.OnPad?
@@ -794,6 +803,7 @@ namespace Heliopause
                     plot.Draw(Scale,Inspecting?SelectedWorld:-1,game.Route.TargetWorld,game,suit && !plot.Local ? .42f : 0);
                     DrawLabels(game);
                     DrawPlaces(game);
+                    DrawPath(game.Hands);
                     if(spotWorld>=0 && spotWorld==FocusedWorld && !Naming) DrawSpot(game);
                     if(Inspecting && !SpotVisible) DrawInspector(game);
                     // What is chosen lights up by itself.
@@ -816,25 +826,48 @@ namespace Heliopause
 
         bool GroundPathVisible=>FocusedWorld>=0 && plot.GroundWidth<=3000;
 
+        void DrawPath(Hands hands)
+        {
+            int world=PathWorld;
+            float radius=CompactPath?19:34;
+            Vector2 Row(Rect row,string name,bool current)
+            {
+                hands.Offer(row);
+                bool hover=hands.On(row);
+                if(hover) Instruments.WindowRow(row,false,true);
+                var caption=new Rect(row.x+row.height+12,row.y,row.width-row.height-12,row.height);
+                int size=CompactPath?20:28;
+                Text(new Rect(caption.x+1,caption.y+2,caption.width,caption.height),name,size,field);
+                Text(caption,name,size,current?gold:hover?aqua:paper);
+                return new Vector2(row.x+row.height*.5f,row.center.y);
+            }
+            void Circle(Vector2 c,float r,Color ink,float border=0) =>
+                GUI.DrawTexture(new Rect(c.x-r,c.y-r,2*r,2*r),Texture2D.whiteTexture,
+                    ScaleMode.StretchToFill,true,0,ink,border,r);
+            void Connect(Vector2 from,Vector2 to) =>
+                Fill(new Rect(from.x-1,from.y+radius+3,2,to.y-from.y-2*radius-6),muted);
+
+            var star=Row(systemPath,"System",world<0);
+            Circle(star,radius*.9f,paper,1);
+            Circle(star,radius*.47f,paper,1);
+            Circle(star,radius*.24f,gold);
+            Circle(star+Vector2.right*radius*.9f,radius*.16f,paper);
+            if(world<0) return;
+            var planet=Row(worldPath,OceanWorld.Name(world),!GroundPathVisible);
+            Connect(star,planet);
+            plot.DrawPortrait(world,new Rect(planet.x-radius,planet.y-radius,2*radius,2*radius));
+            if(!GroundPathVisible) return;
+            var ground=Row(groundPath,"Ground",true);
+            Connect(planet,ground);
+            Circle(ground,radius*.65f,gold,2);
+            Circle(ground,radius*.16f,gold);
+            Fill(new Rect(ground.x-radius,ground.y-1,2*radius,2),gold);
+        }
+
         void FlightStatus(Expedition game)
         {
             var route=game.Route;
             if(FreightOpen) Text(new Rect(Left,19,440,42),Fleet.Active.Plate+"    /    Ship",21,paper,bold:true);
-            else
-            {
-                int world=FocusedWorld>=0?FocusedWorld:plot.Family;
-                Button(systemPath,"System",primary:world<0);
-                if(world>=0)
-                {
-                    Text(new Rect(Left+108,19,28,42),">",18,muted,TextAnchor.MiddleCenter);
-                    Button(worldPath,OceanWorld.Name(world),primary:!GroundPathVisible);
-                    if(GroundPathVisible)
-                    {
-                        Text(new Rect(Left+258,19,28,42),">",18,muted,TextAnchor.MiddleCenter);
-                        Button(groundPath,"Ground",primary:true);
-                    }
-                }
-            }
             string mode=suit?game.Seat==Expedition.Station.Riding?"Riding":game.Walk.Floating?"Outside":game.Outside?"On foot":"Aboard":
                 Fleet.Active.Plate;
             string where=route.Active?$"Warp to {route.Destination}    {Avionics.TimeLeft(route.SecondsLeft)}":

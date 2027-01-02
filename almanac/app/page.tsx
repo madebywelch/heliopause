@@ -57,7 +57,7 @@ function Features() {
       {
         href: "/almanac/swift/",
         src: "/front/flight.webp",
-        alt: "Swift parked in tall grass.",
+        alt: "Swift rests on forked landing legs in tall grass.",
         title: "Fly Swift",
         line: "Hold Space to lift off from the valley floor.",
         height: 0.66,

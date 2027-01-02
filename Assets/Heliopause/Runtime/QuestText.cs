@@ -4,7 +4,7 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
-    internal enum QuestStage { None, Supplies, Craft, Belt, Stow, Select, Place, Connect, Melt, PickBox, LowerBox, HangBox, BrakeNow, Ridge, Rail, LookBack, Wear }
+    internal enum QuestStage { None, Supplies, Craft, Belt, Stow, Select, Place, Connect, Melt, PickBox, LowerBox, HangBox, BrakeNow, Ridge, Rail, LookBack, Wear, Nose, Swift }
     internal enum OilTarget { None, Seep, Inlet, Pump }
 
     // The display can match the active control without parsing translated instructions.
@@ -177,7 +177,52 @@ namespace Heliopause
 
         internal QuestPlan BuildQuest(int quest,(HomeSite site,bool away,ushort id,ItemStore tray,Furnace oven) sources) =>
             (Quest)quest is Quest.Horizon or Quest.Breath ? LumenPlan((Quest)quest) :
+            quest==(int)Quest.Nose?NosePlan():
             quest==(int)Quest.Ridge?RidgePlan():ResolveQuest(quest,sources,false,out _);
+
+        bool sawSwift;
+        // SwiftPlan: the bow is 4.47 m ahead of the deck origin. Lead out
+        // past the starboard engines and up away from Vesper for the view.
+        internal static readonly Vector3 SwiftBow=new(0,.7f,4.47f);
+        internal Vector3 NoseMark
+        {
+            get
+            {
+                var up=Quaternion.Inverse(Rotation)*Vector3.up;
+                return new Vector3(Mathf.Max(4,6+up.x*6),1+up.y*7,Mathf.Max(7,9+up.z*6));
+            }
+        }
+        bool OffSwift => InOrbit && Path.World==0 && Walk.State==Spacewalk.Phase.Adrift && Walk.Holds(Lifeline.Rail.Hatch);
+        bool PastBow => OffSwift && Walk.Position.z>=SwiftBow.z;
+        internal bool LookingAtSwift => PastBow &&
+            Vector3.Dot(eyes.transform.forward,(Vector3.up-eyes.transform.position).normalized)>.90f;
+
+        QuestPlan NosePlan()
+        {
+            bool done=QuestDone(Quest.Nose);
+            bool away=OffSwift;
+            bool orbit=Crew?.Visiting!=true && (away || InOrbit && Path.World==0 && Path.OrbitSafe);
+            bool helm=Seat==Station.Helm;
+            bool back=sawSwift && !Outside && !Walk.Floating && Crew?.Visiting!=true;
+            QuestStep flight=Crew?.Visiting==true?new QuestStep("Return to your own Swift."):Outside && !away?new("Board Swift.",door:true):
+                !helm?new("Sit at Swift’s helm.",helm:true):new("Settle into orbit around Vesper.");
+            QuestStep suit=RidgeHanger().HasValue?new("Wear a suit from the rail.",stage:QuestStage.Rail):new("Put on a suit.");
+            QuestStep air=SideHatchOpen?new("Close the door to refill.",door:true):new("Let your suit fill with air.");
+            return new(done,QuestBits.Name(Quest.Nose),"See Vesper over Swift’s nose on the tether.",
+                Array.Empty<QuestCost[]>(),"","You saw Vesper over Swift’s nose.","",
+                (sawSwift || orbit,flight),
+                (sawSwift || away || orbit && Sun.Direction.y>0,"Coast into daylight."),
+                (sawSwift || away || !helm,new QuestStep("Leave the helm.",leaveHelm:true)),
+                (sawSwift || away || Outfits.Suited(Outfit),suit),
+                (sawSwift || away || Outfits.Suited(Outfit) && !LineAirLow,air),
+                (sawSwift || away || SideHatchOpen,new QuestStep("Open the side door.",door:true)),
+                (sawSwift || away,new QuestStep("Step out on the tether.",door:true)),
+                (sawSwift || PastBow,new QuestStep("Drift up past Swift’s nose.",stage:QuestStage.Nose)),
+                (sawSwift,new QuestStep("Look back at Swift.",stage:QuestStage.Swift)),
+                (back,new QuestStep("Haul in to the door.",door:true)),
+                (back && !DoorOpen,new QuestStep("Close the side door.",door:true)),
+                (done,"Watch your air refill."));
+        }
 
         const int RidgeRise=100;
         HomeSite RidgeHome => Map.QuestHome(OceanWorld.World);
@@ -578,6 +623,9 @@ namespace Heliopause
                 if(Seat!=Station.Helm)
                 {
                     if(Flying && !Outside) return new QuestStep(helm,helm:true);
+                    if(quest==(int)Quest.Iron && CabinExitClosed)
+                        return new QuestStep(PointingAtCabinDoor?$"{use}   Open the cabin door.":
+                            "Face the cabin door.",door:true);
                     return SideDoor();
                 }
                 if(Settled) return LeaveHelm();

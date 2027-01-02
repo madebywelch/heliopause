@@ -2,12 +2,13 @@
 // Limits, suits and keys: lib/start.ts. Steps: FlightHint in Instruments.cs, SessionDisplay.cs,
 // JourneyStart.cs, docs/flight-guide.md. Waking up: Dressing.cs. Friends: CrewMenu.cs. Controller: HandsDisplay.cs,
 // Rumble.cs, HandsFeel.cs, TrikeAudio.cs and SettingsTable.cs (Comfort). Pictures: Snapshots.cs, HandsPad.cs, ShotReview.cs.
-import { omitted } from "../../lib/game";
+import { omitted, text } from "../../lib/game";
 import { photos } from "../../lib/home";
 import { altKey, windowsAndLinux } from "../../lib/platforms.mjs";
 import { system } from "../../lib/source";
 import { deeds, flightCues, limits, suits, terrainRadar } from "../../lib/start";
 
+const nameRanges = text("CrewDisplay").match(/NamesWithin=(\d+), NamesLooked=(\d+)/);
 const cabin = suits.find((s) => s.name === "Cabin suit");
 // Keep these answers in the game export and search while the website shows them on Launch help.
 export const startupHelp = [
@@ -227,12 +228,20 @@ export default {
       // Runtime/Inventory.cs (BeltSize, DrawPackPanel, DrawItem, DrawPackFooter).
       // Runtime/Instruments.cs (WindowMessages, Present), Messages.cs (Danger).
       heading: "Check your pack and belt",
-      // Runtime/Burden.cs (Groan).
-      keywords: ["low air warning", "inventory", "stack weight", "quick access", "walking pace"],
-      body: "When your load first slows you down, a message shows your weight and pace. Press Tab on foot to see your pack above the eight belt slots. Watch the top of the screen for warnings such as low air, even with the pack, printer, map or Almanac open. Below 100% pace, the pack shows your full-speed weight limit and what to set down, place or store. Click a stack to see its weight below the belt. To see how much more you could carry, choose Attributes and hover over Strength. Compare “Now” with “Next” before spending a point. Drag a tool to the belt or select it and choose Move to belt. Close the pack with Tab or Esc, then press the matching number key to equip it.",
+      // Runtime/Burden.cs (PaceAt, Slowdown), Inventory.cs (DrawPackPanel).
+      keywords: [
+        "low air warning",
+        "inventory",
+        "stack weight",
+        "quick access",
+        "walking pace",
+        "encumbrance",
+        "walking slowly",
+      ],
+      body: "Press Tab on foot to open your pack. At full speed, Total load shows only the weight. As you carry more, you gradually slow down. Encumbered shows how much slower you walk as a percentage. Over-encumbered means you’re at minimum speed. There’s no weight cap.\nTo regain full speed, check the top right of the pack for what to set down, place or store. Click a stack to see its weight below the belt. Under Attributes, hover over Strength to compare how much you can carry at full speed now and after spending a point.\nDrag a tool to the belt or select it and choose Move to belt. Close the pack with Tab or Esc, then press the matching number key to equip it. Low air and other warnings still appear at the top of the screen with the pack, printer, map or Almanac open.",
       picture: {
-        src: "/0417-pack.webp",
-        alt: "The multi-tool in belt slot 1 weighs 9.7 kg. The pack shows 100% pace.",
+        src: "/pack-weight.webp",
+        alt: "At 135.5 kg, the pack reads “Encumbered · 15% slower”. Store 75.5 kg to get back to full speed at 60 kg.",
       },
     },
     {
@@ -282,10 +291,19 @@ export default {
       },
     },
     {
-      // Runtime/Inventory.cs (AtShipStock, OpenStock, Send stack), Expedition.cs (HandReach), HomeBoard.cs (HomeReach), ShipCargo.cs (Aim).
+      // Runtime/Inventory.cs (AtShipStock, OpenStock, OpenShip).
+      heading: "Open Swift’s hold",
+      keywords: ["ship storage", "Tab"],
+      body: "On foot inside Swift, press Tab or D-pad up. Your pack opens on the left and Swift’s hold on the right. This also works just outside your own ship’s door after landing.",
+      picture: {
+        src: "/0545-hold.webp",
+        alt: "The pack on the left holds 7 iron. Under Storage on the right, Swift holds 20 iron. Press T to send the selected stack to the pack.",
+      },
+    },
+    {
+      // Runtime/Inventory.cs (Send stack), Expedition.cs (HandReach), HomeBoard.cs (HomeReach), ShipCargo.cs (Aim).
       heading: "Move a stack between pack and locker",
-      keywords: ["Swift’s hold", "ship storage"],
-      body: "On foot inside Swift, press Tab or D-pad up. Your pack opens on the left and Swift’s hold on the right. This also works just outside your own ship’s door after landing.\nNo prompt at a machine or cargo case? Step within 2 m and aim at it.\nOpen the locker or furnace. Point at a stack and Shift-click or press T or Triangle to send it across. These shortcuts also work at a friend’s locker.\nSend one with Ctrl+T or L1. Shift+T or R1 sends half, rounded down. G or L2 sends every stack of that kind. Shift+G or R2 sends everything.",
+      body: "No prompt at a machine or cargo case? Step within 2 m and aim at it.\nOpen the locker or furnace. Point at a stack and Shift-click or press T or Triangle to send it across. These shortcuts also work at a friend’s locker.\nSend one with Ctrl+T or L1. Shift+T or R1 sends half, rounded down. G or L2 sends every stack of that kind. Shift+G or R2 sends everything.",
       picture: {
         src: "/0478-locker.webp",
         alt: "The locker shows nine steel bars. Shift+T sends four of them.",
@@ -486,11 +504,11 @@ export default {
     },
     {
       // Runtime/CrewAccount.cs (Resume, Restore, Exchange, SignOut), CrewSession.cs (Name), CrewMenu.cs (PilotField, MegaSetup),
-      // SessionDisplay.cs (Multiplayer detail), CrewDisplay.cs (NearbyName).
+      // SessionDisplay.cs (Multiplayer detail), CrewDisplay.cs (NearbyNames).
       // Tools/Updater/src/account/mod.rs and draw.rs.
       heading: "Use your reserved pilot name",
       keywords: ["account", "username", "nickname", "name above helmet", "change pilot name"],
-      body: "In the Windows launcher, choose Sign in below the logo and finish in your browser. Look for your pilot name beside Sign out. “This session only” means the launcher couldn’t save your sign-in. If you see “Choose a name”, select it to reserve one. To play as a guest again, choose Sign out, then Play.\nTo sign in from the game, open Multiplayer, choose Join mega server, then Sign in. Back on the title screen, your reserved name appears beside Multiplayer.\nFriends see that name when you host or join. In flight, the name of the nearest crewmate in view floats above their helmet. Sign out to go back to the name you typed before.",
+      body: `In the Windows launcher, choose Sign in below the logo and finish in your browser. Look for your pilot name beside Sign out. “This session only” means the launcher couldn’t save your sign-in. If you see “Choose a name”, select it to reserve one. To play as a guest again, choose Sign out, then Play.\nTo sign in from the game, open Multiplayer, choose Join mega server, then Sign in. Back on the title screen, your reserved name appears beside Multiplayer.\nFriends see that name when you host or join.${nameRanges ? ` Names float above friends within ${nameRanges[1]} m. Look straight at a friend to read theirs from up to ${nameRanges[2]} m away.` : ""} Sign out to go back to the name you typed before.`,
       picture: {
         src: "/0496-name.webp",
         alt: "In Multiplayer, the pilot name Juniper is marked “Reserved name, signed in”.",
@@ -623,7 +641,7 @@ export default {
       body: "At the lower left of your visor, Oxygen shows the percentage left in your suit. The time marked ~ adjusts gradually as air use changes. When air runs low, it switches straight to the current rate. Below 10% on suit air, the whole panel changes colour.\nHeating, cooling, weather and water pressure can all use extra air. The top row names the biggest cause and shows the total increase. Compare Outside with In suit to see what the suit is doing. Return to a breathable cabin and shut the door. Look for “Refilling suit”.",
       picture: {
         src: "/0499-air.webp",
-        alt: "With 44% oxygen left, the suit estimates 2 minutes 8 seconds. Suit heating leads the extra air use of 106%.",
+        alt: "With 44% oxygen left, the suit estimates 2 minutes 10 seconds. Suit heating is the biggest cause of the 104% rise in air use.",
       },
     },
     {

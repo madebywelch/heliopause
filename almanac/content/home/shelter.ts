@@ -20,7 +20,7 @@ export default {
       body: "Stand on the side where you want the door. Aim at open ground. “Click unfold” appears only where the shelter fits. If the ship is too close, aim farther away. Click once to place the whole shelter. Tap or hold E or Square to open the door. Step inside and close the door. Daylight still comes through its two windows. Rain taps on the roof, but the room stays dry. A crashing ship can tear a wall. If you hear a hiss, spray sealing foam at the centre of the panel from either side.",
       picture: {
         src: "/0416-door.webp",
-        alt: "Inside the shelter, the air unit sits to the left of the double doors and the lamp hangs above them.",
+        alt: "A pipe runs from the air unit into the wall to the left of the shelter’s double doors.",
       },
     },
     {
@@ -29,7 +29,7 @@ export default {
       body: "A fabric skirt reaches from the floor to the slope below. If the entrance sits high above the ground, take the stairs up to the door. The multi-tool stops you digging away the ground that supports the floor.",
       picture: {
         src: "/0521-skirt.webp",
-        alt: "On a grassy slope, pale fabric hangs beneath the shelter and stairs lead to the double doors.",
+        alt: "Stairs climb beside the pale fabric skirt that reaches from the shelter floor to the grass.",
       },
     },
     {

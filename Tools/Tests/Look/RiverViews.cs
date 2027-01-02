@@ -22,11 +22,64 @@ namespace Heliopause
         [LookView("river-mouth")]
         static IEnumerator RiverMouth(Vector3 spot,Vector3 light) => ChannelView(true,false,true);
 
+        [LookView("floating-plates")]
+        static IEnumerator FloatingPlates(Vector3 spot,Vector3 light) => ChannelView(false,false,true,true);
+
+        static IEnumerator RaftView(double x,double z,Vector2 d,int surveyed,Action captured)
+        {
+            BinarySystem.Reset(Hour(new Strand{East=x,North=z,Out=d},.45f,.72f,.4f));
+            game.Local.ManualEntry(x/OceanWorld.Radius,z/OceanWorld.Radius,18,Vector3.zero);
+            game.StopTurn(Quaternion.identity);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            for(int frame=0;frame<180;frame++)
+            {
+                game.weather.Simulate(game,1f/60);
+                yield return Frames(1);
+            }
+            var flora=game.weather.GetComponent<FloraField>();
+            flora.Refresh(true);
+            flora.SurveySilver(x,z);
+            int best=0;
+            Vector3 wader=default,aim=default;
+            foreach(var leaf in flora.plates)
+            {
+                int count=0;
+                foreach(var other in flora.plates)
+                {
+                    double dx=other.x-leaf.x,dz=other.z-leaf.z;
+                    if(dx*dx+dz*dz<6) count++;
+                }
+                if(count<=best) continue;
+                foreach(float side in new[]{1.8f,-1.8f,0})
+                {
+                    double u=leaf.x+leaf.lee.x*3-leaf.lee.y*side;
+                    double v=leaf.z+leaf.lee.y*3+leaf.lee.x*side;
+                    if(OceanWorld.OverlapsRock(u,v,.3f) || !OceanWorld.TryFloor(u,v,out float floor) ||
+                        floor>leaf.level+.3f) continue;
+                    wader=Place(u,v,leaf.level+1.45f);
+                    aim=Place(leaf.x,leaf.z,leaf.level+.24f);
+                    best=count;
+                    break;
+                }
+            }
+            Debug.Log($"LOOK floating plates at {x},{z} total {flora.plates.Count} in frame {best}");
+            if(best>=4 || best>=2 && surveyed>=3)
+            {
+                flora.HidePlates=true;
+                try { yield return Still("floating-plates-before",wader,aim,Plumb,53); }
+                finally { flora.HidePlates=false; }
+                yield return Still("floating-plates",wader,aim,Plumb,53);
+                captured();
+            }
+        }
+
         [LookView("river-flight-cost")]
         static IEnumerator RiverFlightCost(Vector3 spot,Vector3 light) => ChannelView(true,true);
 
-        static IEnumerator ChannelView(bool flight,bool timing,bool mouth=false)
+        static IEnumerator ChannelView(bool flight,bool timing,bool mouth=false,bool plates=false)
         {
+            if(plates) { HideShip(true); deadline+=1800; }
             if(flight)
             {
                 var low=FlightSettings.Parse(game.Settings.Write());
@@ -46,6 +99,41 @@ namespace Heliopause
             double e=0,n=0;
             float level=0;
             Vector2 ahead=default;
+            if(plates)
+            {
+                // The flight needs a long, deep channel. A wader needs quiet
+                // shallows within reach of both river water and the sea.
+                int surveyed=0;
+                for(int k=0;k<360000;k++)
+                {
+                    int x=dice.Next(-45000,45000)*4,z=dice.Next(-45000,45000)*4;
+                    var river=OceanWorld.RiverTriangle(x,z);
+                    if(river.y is <=0 or >3 || river.x>river.y-.35f) continue;
+                    int best=0;
+                    for(int i=-80;i<=80;i+=16)
+                    for(int j=-80;j<=80;j+=16)
+                    {
+                        int u=x+i,v=z+j;
+                        var bank=OceanWorld.RiverTriangle(u,v);
+                        if(bank.y-bank.x is <.36f or >1.42f) continue;
+                        int shallow=0;
+                        for(int a=-16;a<=16;a+=8)
+                        for(int b=-16;b<=16;b+=8)
+                        {
+                            var p=OceanWorld.RiverTriangle(u+a,v+b);
+                            if(p.y-p.x is >=.36f and <=1.42f && Mathf.Abs(p.y-bank.y)<.035f) shallow++;
+                        }
+                        if(shallow<=best || !FloraField.PlateMouth(u,v,out var lee)) continue;
+                        (best,e,n,ahead)=(shallow,u,v,lee);
+                    }
+                    if(best<5) continue;
+                    bool captured=false;
+                    yield return RaftView(e,n,ahead,surveyed,()=>captured=true);
+                    if(captured) yield break;
+                    if(++surveyed>=12) break;
+                }
+                throw new InvalidOperationException($"No raft in {surveyed} shallow banks");
+            }
             if(mouth)
             {
                 // Follow wet contact triangles into zero standing water with

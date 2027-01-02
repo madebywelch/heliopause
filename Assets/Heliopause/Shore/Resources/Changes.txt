@@ -1,3 +1,45 @@
+0550
+- Scan within 12 km to mark rubble belts and great rocks
+- Willows no longer flash white at your first landing on Vesper
+- Nine new trees and shrubs grow from Vesper's banks to its ridges
+- Quest cards show ore and tools. Pickups stack above the belt
+- The launcher counts up to 40 changes in the latest build
+- Drift past Swift's nose on a tether and look back over Vesper
+- Friends wear their colour. Look at them to see names up to 60 m
+- With empty hands, type /wave in chat to wave to nearby friends
+- Swift's turning engines stand out in satin titanium
+- Set a course or switch on Swift's landing lights on foot
+- Two dark floor panels lead to the folding shelter door
+- Burnt orange cloth frames the folding shelter's sand door
+- In the Vesper preview, trees cluster on ledges and along wet banks
+- Round lime-green leaves trail over Vesper's river ledges
+- Low rock shelves frame small sandy inlets on Vesper's new coast
+- Swift's cabin has pale ceramic tiles and rubber grip strips
+- Pack and storage rows line up. The bright aqua corners are gone
+- Faint stars fill Vesper's clear night sky between brighter stars
+- Sunlit cloud tops turn amber at sunset on Vesper
+- Swift scans the ground in broad lines across your flight path
+- Swift's scan outlines ore veins without tinting the ground
+- Freshly cut graphite catches the light in broad silver folds
+- Swift fills just under half the outside view from the side
+- The furnace shows drawer contents above "Ready to take"
+- Look for crossing green and blue seams on loose copper ore
+- Swift starts in night mode. Tap the room switch for full light
+- Round leaves float behind rocks at Vesper's river mouths
+- Little Antlers grow between trees on Vesper's rocky slopes
+- Reedharts sport dark eye masks, striped saddles and shoulder tufts
+- Molten steel glows softly beneath a darker furnace rim
+- A rust stripe sweeps from the Riftstalker's shoulder to her hip
+- The Pocketbill's cream eye stripes now cross its green back
+- The home panel shows live power bars and lights the active tab
+- The furnace shows batch progress and time left beside ready bars
+- The scanner sweeps behind fixed marks and lights the active mode
+- Copper leaves gather between puddles under Vesper's Tidewillows
+- Lone storms on Vesper tower over a single dense shaft of rain
+- Swift now wears rescue orange below her white hull
+- Sunlit palms on Vesper appear as soon as loading begins
+- Swift's bunk has a cream wool blanket with charcoal stripes
+
 0549
 - Earn XP and spend a point on an attribute each time you level up
 - The multi-tool has a round ceramic body with a built-in screen

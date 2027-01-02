@@ -250,7 +250,7 @@ namespace Heliopause
                     if(!glass) return (first+" ready","Take bars from the lower rows");
                     string contents=ready;
                     ready="";
-                    return ("Ready",contents);
+                    return (contents,"Ready to take");
                 }
             }
             warn=true;
@@ -274,27 +274,68 @@ namespace Heliopause
         }
 
         // The 680 x 224 mm glass in the tilted head. The model owns the atlas and redraw schedule.
-        internal static void DrawFire(Panel panel,Font type,Material ink,HomeSite site,ushort id)
+        internal static void DrawFire(Panel panel,Font type,Material ink,HomeSite site,ushort id,
+            Vector3 eye,float sun,bool reflections)
         {
             var (title,detail)=FireReading(site,id,true,false,out string ready,out bool dark,out bool warn);
             var state=Furnaces.Of(site,id).State;
+            bool melting=state.Running && !dark;
             if(ready.Length>0)
             {
-                if(detail.Length>0) title+="   "+detail;
-                detail="Ready   "+ready;
+                ready="Ready   "+ready;
+                if(!melting)
+                {
+                    if(detail.Length>0) title+="   "+detail;
+                    detail=ready;
+                }
             }
-            type.RequestCharactersInTexture(title+detail,64);
+            type.RequestCharactersInTexture(title+detail+(melting?ready:""),64);
             ink.mainTexture=type.material.mainTexture;
+
+            var power=site.Power;
+            float supply=power.Capacity>0?Mathf.Clamp01(power.Full/.15f):1;
+            float light=Mathf.Lerp(.55f,1,sun)*Mathf.Lerp(.4f,1,supply);
+            var value=Color.Lerp(CabinLight.Rain,CabinLight.Porcelain,supply);
+            var accent=dark || warn?CabinLight.Cabin:CabinLight.Sounding;
             Instruments.KitPane(panel,new Rect(-340,-112,680,224));
-            if(dark)
-                panel.Text(0,-26,title,76,CabinLight.Cabin,true,624);
+            if(melting)
+            {
+                // Ink at 9.5 mm, casting at 8 mm. Keep the scale clear of both.
+                int rear=panel.VertexCount;
+                float width=624*Mathf.Clamp01(state.Done);
+                panel.Bar(-312,-3,624,2,CabinLight.Rule);
+                if(width>0)
+                {
+                    if(reflections) panel.Bar(-312,-3,width,22,CabinLight.Alpha(accent,.13f*light));
+                    panel.Bar(-312,-3,width,4,CabinLight.Alpha(accent,light));
+                }
+                panel.Recess(rear,.001f);
+            }
+            else if(detail.Length>0) panel.Bar(-312,-3,624,2,CabinLight.Rule);
+
+            if(reflections)
+            {
+                float x=Mathf.Clamp(eye.x/Mathf.Max(.1f,-eye.z)*240,-245,245);
+                panel.Line(new(x-52,96),new(x+52,-96),64,CabinLight.Alpha(CabinLight.Rain,.012f+.028f*sun));
+            }
+            // The live row gets the edge. A stopped batch leaves the reason in amber.
+            bool twoRows=detail.Length>0;
+            float y=twoRows?54:0;
+            if(reflections) panel.Bar(-332,y,9,84,CabinLight.Alpha(accent,.13f*light));
+            panel.Bar(-329,y,3,84,CabinLight.Alpha(accent,light));
+            if(dark) panel.Text(0,-26,title,76,accent,true,624);
             else
             {
-                bool melting=state.Running;
-                panel.Text(-312,detail.Length==0?-26:25,title,70,warn?CabinLight.Cabin:CabinLight.Porcelain,false,624);
-                if(detail.Length>0) panel.Bar(-312,-3,624,12,CabinLight.Recess);
-                if(melting && state.Done>0) panel.Bar(-312,-3,624*state.Done,12,CabinLight.Sounding);
-                if(detail.Length>0) panel.Text(-312,-78,detail,52,melting && ready.Length==0?CabinLight.Sounding:CabinLight.Rain,false,624);
+                panel.Text(-312,twoRows?25:-26,title,70,warn?accent:value,false,624);
+                if(melting)
+                {
+                    // Keep the clock in place as the first bars reach the drawer.
+                    for(int i=0;i<=10;i++)
+                        panel.Bar(-313+i*62.4f,-3,2,i%5==0?22:12,CabinLight.Rain);
+                    panel.Text(-312,-78,detail,52,Color.Lerp(CabinLight.Rain,accent,supply),false,228,keepHeight:true);
+                    if(ready.Length>0) panel.Text(-64,-78,ready,46,CabinLight.Rain,false,376);
+                }
+                else if(twoRows) panel.Text(-312,-78,detail,52,CabinLight.Rain,false,624);
             }
             panel.Present();
         }

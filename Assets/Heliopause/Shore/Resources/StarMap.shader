@@ -30,7 +30,7 @@ Shader "Heliopause/System Chart"
             float4 _PlotStar, _Selection, _Lens, _Vessel;
             float3 _PlotRight, _PlotUp, _PlotNear;
             float2 _PlotSize, _Bearing, _Approach;
-            float _HiddenShip, _ShowShip, _Globe, _SeeThrough, _GroundMap;
+            float _HiddenShip, _ShowShip, _Globe, _SeeThrough, _GroundMap, _Portrait;
             static const float3 Mint=float3(.13,1,.78), Gold=float3(1,.51,.15);
 
             struct Output { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; };
@@ -184,6 +184,20 @@ Shader "Heliopause/System Chart"
 
             float4 Frag(Output input):SV_Target
             {
+                // A small sunlit hemisphere for the path, independent of chart zoom.
+                [branch] if(_Portrait>0)
+                {
+                    int world=(int)_Portrait-1;
+                    float2 xy=input.uv*2-1;
+                    float edge=length(xy);
+                    if(edge>=1) return 0;
+                    float facing=sqrt(saturate(1-dot(xy,xy)));
+                    float3 front=normalize(SolarDirection(world));
+                    float3 east=normalize(cross(abs(front.x)<.95?float3(1,0,0):float3(0,1,0),front));
+                    float3 normal=front*facing+east*xy.x+cross(front,east)*xy.y;
+                    float3 ink=Surface(normal,-front,facing,world,_WorldShape[world].x/48);
+                    return float4(SRGBToLinear(saturate(ink)),1-smoothstep(.97,1,edge));
+                }
                 float2 p=float2(input.uv.x,1-input.uv.y)*_PlotSize;
                 float3 q=float3((p-_Lens.xy)/_Lens.z,1);
                 float3 ray=normalize(q);

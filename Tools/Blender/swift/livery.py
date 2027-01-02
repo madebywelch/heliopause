@@ -3,7 +3,7 @@ bake.py turns it into SwiftPaint.jpg and SwiftPaintMake.jpg, which the game's hu
 from math import cos, pi, radians, sin
 import bpy
 
-CREAM, TEAL = "d6cdb9", "174850"
+CREAM, RESCUE_ORANGE = "d6cdb9", "ff570e"
 HOOPS, LONGS = (3.06, 1.13, -1.13, -2.42, -3.80, -4.24), (.60, 2.30)      # plate borders: across her at y, along her at an angle from the top
 COWL = dict(hoops=(-4.72,), longs=(0, 1.25, pi), heat=(-4.60, -4.98), z=2.02)      # the frame round the drive: its borders run between its four ribs
 NEWPLATE = dict(y=(-3.80, -2.42), a=(.60, 1.32))                   # starboard, behind the open door
@@ -70,10 +70,15 @@ def hullpaint(name, part="hull", rough=.36, what="colour"):
     big, mid, fine = n.noise(co, .6, 6), n.noise(co, 3.5, 8, .7), n.noise(co, 24, 7, .72)
     drip = n.noise(n("ShaderNodeMapping", {"Vector": co, "Scale": (5, 5, .30)}).outputs[0], 2.6, 7, .68); vert = M("SUBTRACT", 1.0, M("ABSOLUTE", nz))
     ang = M("ARCTAN2", M("ABSOLUTE", sep[0]), M("SUBTRACT", sep[2], 1.75)); y = sep[1]
-    # Cream above, teal below, a masked edge between them that the years have chipped. It climbs towards the stern
-    chips = n.noise(co, 58, 6, .72); h = M("ADD", M("SUBTRACT", sep[2], M("MULTIPLY", n("ShaderNodeMapRange", {0: sep[1], 1: -2.4, 2: -4.5}, interpolation_type="SMOOTHSTEP").outputs[0], .34)), M("MULTIPLY", M("SUBTRACT", fine, .5), .003)); k = n.ramp(h, 1.5215, 1.5190)
-    sun = M("MULTIPLY", n.ramp(nz, .35, .95), n.ramp(big, .25, .70)); cream = n.mix(M("MULTIPLY", sun, .75), hexc(CREAM), hexc("ece8dd")); teal = n.mix(M("MULTIPLY", n.ramp(mid, .35, .75), .35), hexc(TEAL), hexc("2b5e64"))
-    c = n.mix(k, cream, teal); worn = M("MULTIPLY", n.ramp(M("ADD", M("MULTIPLY", chips, 1.0), M("ADD", M("MULTIPLY", mid, .45), M("MULTIPLY", n.ramp(M("ABSOLUTE", M("SUBTRACT", h, 1.517)), .060, .0), .22))), .985, 1.0), n.ramp(M("ABSOLUTE", M("SUBTRACT", h, 1.517)), .075, .055)); c = n.mix(worn, c, hexc("8f8a80")); r = M("ADD", M("ADD", rough - .08, M("MULTIPLY", mid, .16)), M("MULTIPLY", sun, .22)); mt = 0.0; new = 0.0; seam = 0.0; dot = 0.0
+    # The masked line climbs towards the stern. Wear follows the physical edges below.
+    rise = n("ShaderNodeMapRange", {0: y, 1: -2.4, 2: -4.5}, interpolation_type="SMOOTHSTEP").outputs[0]
+    h = M("SUBTRACT", sep[2], M("MULTIPLY", rise, .34))
+    k = n.ramp(h, 1.5215, 1.5190)
+    sun = M("MULTIPLY", n.ramp(nz, .35, .95), n.ramp(big, .25, .70))
+    cream = n.mix(M("MULTIPLY", sun, .75), hexc(CREAM), hexc("ece8dd"))
+    orange = n.mix(M("MULTIPLY", n.ramp(mid, .35, .75), .35), hexc(RESCUE_ORANGE), hexc("ff792a"))
+    c = n.mix(k, cream, orange)
+    r = M("ADD", M("ADD", rough - .08, M("MULTIPLY", mid, .16)), M("MULTIPLY", sun, .22)); mt = 0.0; new = 0.0; seam = 0.0; dot = 0.0
     if part in ("hull", "cowl"):
         cowl = part == "cowl"; hoops, longs = (COWL["hoops"], COWL["longs"]) if cowl else (HOOPS, LONGS)
         reach = 1.75                                                 # metres round her for one radian. The cowl is slimmer, there it is measured
@@ -85,7 +90,7 @@ def hullpaint(name, part="hull", rough=.36, what="colour"):
         for q in longs: idx = M("ADD", idx, M("MULTIPLY", M("GREATER_THAN", ang, q), 7.0)); e = M("MULTIPLY", M("ABSOLUTE", M("SUBTRACT", ang, q)), reach); near = M("MINIMUM", near, M("ABSOLUTE", M("SUBTRACT", e, .042))); seam = M("MAXIMUM", seam, M("MULTIPLY", girdle, n.ramp(e, .0060, .0035)))
         along = M("MULTIPLY", M("SUBTRACT", M("FRACT", M("DIVIDE", y, .105)), .5), .105); d = M("SQRT", M("ADD", M("MULTIPLY", near, near), M("MULTIPLY", along, along))); dot = M("MAXIMUM", dot, M("MULTIPLY", girdle, n.ramp(d, .0085, .0058)))
         idx = M("ADD", idx, M("MULTIPLY", M("GREATER_THAN", sep[0], 0.0), 31.0)); tone = n("ShaderNodeTexWhiteNoise", {"W": M("ADD", idx, .37)}, noise_dimensions="1D").outputs[0]; q = M("ADD", .93, M("MULTIPLY", tone, .07)); c = n.mix(1.0, c, n("ShaderNodeCombineColor", {0: q, 1: q, 2: q}).outputs[0], "MULTIPLY")
-        # The one plate that is not hers: a little greyer, cleaner, its lower corner never got the teal
+        # The one plate that is not hers: a little greyer, cleaner, its lower corner never got the orange
         P = NEWPLATE; box = M("MINIMUM", M("MINIMUM", M("SUBTRACT", y, P["y"][0]), M("SUBTRACT", P["y"][1], y)), M("MULTIPLY", M("MINIMUM", M("SUBTRACT", ang, P["a"][0]), M("SUBTRACT", P["a"][1], ang)), 1.75)); box = M("MINIMUM", box, M("MULTIPLY", sep[0], 9.0))
         new = n.ramp(box, .0, .004); seam = M("MAXIMUM", seam, n.ramp(M("ABSOLUTE", box), .0075, .0045)); e = M("ABSOLUTE", M("SUBTRACT", box, .040)); a2 = M("MULTIPLY", M("SUBTRACT", M("FRACT", M("DIVIDE", M("ADD", y, run), .10)), .5), .10); dot = M("MULTIPLY", dot, M("SUBTRACT", 1.0, new)); dot = M("MAXIMUM", dot, M("MULTIPLY", new, n.ramp(M("SQRT", M("ADD", M("MULTIPLY", e, e), M("MULTIPLY", a2, a2))), .0095, .0068)))
         c = n.mix(new, c, n.mix(M("MULTIPLY", n.ramp(mid, .3, .7), .3), hexc("b4bab5"), hexc("a5ada9"))); r = M("ADD", r, M("MULTIPLY", new, .10))

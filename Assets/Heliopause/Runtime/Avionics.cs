@@ -63,8 +63,8 @@ namespace Heliopause
         Rect TerrainTab => ShowFlightTabs?new(-86,-146,SafetyWidth,34):
             new(game.Route.DestinationSet?-72:18,-146,217,34);
         static readonly Rect LampsTab=new(-235,-146,144,34);
-        bool ShowFlightTabs => !game.InOrbit && game.Seat==Expedition.Station.Helm && game.Crew?.Visiting!=true;
-        bool ShowTerrainSwitch => TerrainControl && (game.pointer.Free || game.pointer.MapFocused);
+        bool ShowFlightTabs => standing==0 || !game.InOrbit && game.Seat==Expedition.Station.Helm && game.Crew?.Visiting!=true;
+        bool ShowTerrainSwitch => TerrainControl && (standing==0 || game.pointer.Free || game.pointer.MapFocused);
         bool TerrainControl => CanSurvey && !AirOnNav && !WorldSurvey && !WeatherChart && !LifeMap;
 
         internal void ToggleTerrain()
@@ -87,6 +87,13 @@ namespace Heliopause
 
         void TerrainSwitch(Panel p)
         {
+            if(standing==0)
+            {
+                Tab(p,LampsTab,LampsFocus,"LIGHTS",game.systems.IsOn("Landing"));
+                Tab(p,TerrainTab,MapFocus,"MAP");
+                Tab(p,SafeTab,GearFocus,"GEAR",game.GearDown);
+                return;
+            }
             if(ShowFlightTabs)
             {
                 Tab(p,LampsTab,LampsFocus,"LANDING",game.systems.IsOn("Landing"));
@@ -217,6 +224,98 @@ namespace Heliopause
                 Mathf.Abs(point.x)<=237 && Mathf.Abs(point.y)<=146;
         }
 
+        // Standing uses the same glass coordinates as the pilot. Only the nearest
+        // visible face owns the press, including the blank space between tabs.
+        int standing=-1, lastPoint=-1;
+        bool routeMap;
+        int world;
+        const int MapFocus=-2, GearFocus=-3, CourseFocus=-4, FirstWorld=-5;
+        internal bool ReadingGlass => standing>=0 && game.Seat==Expedition.Station.Walking;
+
+        internal int GlassAt(Ray ray)
+        {
+            if(!Swift || game.Crew?.Visiting==true || !MapMount) return -1;
+            float reach=1.35f;
+            int found=-1;
+            for(int i=0;i<2;i++)
+            {
+                var screen=screens[i];
+                if(!screen.Hit(ray.origin,ray.direction,out var at) || Mathf.Abs(at.x)>242 || Mathf.Abs(at.y)>152) continue;
+                float distance=Vector3.Distance(ray.origin,screen.Mount.TransformPoint((Vector3)at*.001f));
+                if(distance>reach) continue;
+                reach=distance;
+                found=i;
+            }
+            if(found>=0 && Physics.Raycast(ray,reach-.025f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return -1;
+            return found;
+        }
+
+        internal string TouchGlass(Ray ray,int index,bool click,float wheel)
+        {
+            lastPoint=Time.frameCount;
+            if(standing!=index) { standing=index; routeMap=false; dragging=false; next=0; }
+            if(!CanSurvey) routeMap=false;
+            if(routeMap && screens[0].Hit(ray.origin,ray.direction,out var at))
+                return PlotCourse(at,click,wheel);
+            if(index==0 && wheel!=0 && LifeMap)
+            {
+                fullScope=wheel<0;
+                next=0;
+            }
+            return PointAt(ray.origin,ray.direction,click,false);
+        }
+
+        static Rect WorldKey(int i) => new(-235+i*95,0,90,90);
+        static readonly Rect SetTab=new(-235,-144,470,58);
+        string PlotCourse(Vector2 at,bool click,float wheel)
+        {
+            if(wheel!=0) world=(world+(wheel<0?1:-1)+OceanWorld.WorldCount)%OceanWorld.WorldCount;
+            focus=-1;
+            next=0;
+            if(BackTab.Contains(at))
+            {
+                focus=BackFocus;
+                if(click) routeMap=false;
+                return "Back to navigation";
+            }
+            for(int i=0;i<OceanWorld.WorldCount;i++)
+            {
+                if(!WorldKey(i).Contains(at)) continue;
+                focus=FirstWorld-i;
+                if(click) world=i;
+                return "Select "+OceanWorld.Name(i);
+            }
+            if(!SetTab.Contains(at) || !game.Route.CanSelect(world)) return null;
+            focus=CourseFocus;
+            bool drop=game.Route.DestinationSet && game.Route.TargetWorld==world;
+            if(click)
+            {
+                if(drop) game.Map.DropCourse(game);
+                else game.Map.SetCourse(game,world);
+            }
+            return drop?"Drop course":"Set course";
+        }
+
+        void RouteMap(Panel p)
+        {
+            Tab(p,BackTab,BackFocus,"< NAV");
+            p.Text(40,108,"SYSTEM MAP",30,White,true,300);
+            for(int i=0;i<OceanWorld.WorldCount;i++)
+            {
+                var area=WorldKey(i);
+                var tint=focus==FirstWorld-i?Gold:i==world?Cyan:White;
+                var center=new Vector2(area.center.x,60);
+                float radius=Mathf.Clamp(22*(float)(OceanWorld.RadiusOf(i)/2000000),9,23);
+                p.Circle(center,radius,3,tint);
+                if(game.Route.DestinationSet && game.Route.TargetWorld==i) DestinationMark(p,center,Gold);
+                p.Text(center.x,5,OceanWorld.Name(i),23,tint,true,88);
+            }
+            p.Text(0,-59,game.Route.Origin+"  >  "+OceanWorld.Name(world),32,Cyan,true,450);
+            if(game.Route.CanSelect(world))
+                Tab(p,SetTab,CourseFocus,game.Route.DestinationSet && game.Route.TargetWorld==world?"DROP COURSE":"SET COURSE");
+            else p.Text(0,-125,"HERE",30,Muted,true);
+        }
+
         public string PointAt(Vector3 origin,Vector3 direction,bool click,bool held)
         {
             int previous=focus;
@@ -228,7 +327,7 @@ namespace Heliopause
             if(!held || click || !dial) dragging=false;
 
             // Swift opens AIR from flight but keeps its gauges on the left.
-            if(AirOnFlight && power && !dragging && (!game.pointer.MapFocused || air || AirOnNav) &&
+            if((standing<0 || standing==(LifeSupport?AirScreen:1)) && AirOnFlight && power && !dragging && (!game.pointer.MapFocused || air || AirOnNav) &&
                 screens[LifeSupport?AirScreen:1].Hit(origin,direction,out var flight))
             {
                 if((FlightAirButton || LifeSupport) && FlightAirTab.Contains(flight)) focus=AirFocus;
@@ -240,7 +339,7 @@ namespace Heliopause
                 dragging=false;
                 return action;
             }
-            if(focus<0 && dial && !(Driller && wellPage) && screens[1].Hit(origin,direction,out var cursor))
+            if(standing!=0 && focus<0 && dial && !(Driller && wellPage) && screens[1].Hit(origin,direction,out var cursor))
             {
                 var delta=cursor-Dial;
                 float angle=Mathf.Atan2(delta.x,delta.y)*Mathf.Rad2Deg;
@@ -248,6 +347,7 @@ namespace Heliopause
                 if(over || dragging)
                 {
                     focus=LimiterFocus;
+                    if(standing>=0) return "Sit to change speed";
                     if(click) { dragging=true; game.SwitchSound(true); }
                     if(dragging && delta.sqrMagnitude>24*24)
                     {
@@ -285,7 +385,7 @@ namespace Heliopause
                 }
                 else if(x>=0 && x<212 && row>=0 && row<5) focus=18+col*5+row;
             }
-            if(!air && !AirOnNav && focus<0 && power && screens[0].Hit(origin,direction,out var nav))
+            if(standing!=1 && !air && !AirOnNav && focus<0 && power && screens[0].Hit(origin,direction,out var nav))
             {
                 if(game.pointer.MapFocused && BackTab.Contains(nav)) focus=BackFocus;
                 else if(CanSurvey)
@@ -293,6 +393,8 @@ namespace Heliopause
                     if(WorldTab.Contains(nav)) focus=WorldFocus;
                     else if(LifeTab.Contains(nav)) focus=LifeFocus;
                     else if(ShowTerrainSwitch && ShowFlightTabs && LampsTab.Contains(nav)) focus=LampsFocus;
+                    else if(standing==0 && ShowTerrainSwitch && TerrainTab.Contains(nav)) focus=MapFocus;
+                    else if(standing==0 && ShowTerrainSwitch && SafeTab.Contains(nav)) focus=GearFocus;
                     else if(ShowTerrainSwitch && ShowFlightTabs && SafeTab.Contains(nav)) focus=SafeFocus;
                     else if(ShowTerrainSwitch && TerrainTab.Contains(nav)) focus=TerrainFocus;
                     else if(LifeMap) focus=ContactAt(nav);
@@ -300,10 +402,24 @@ namespace Heliopause
                     else if(game.Route.DestinationSet && !WorldSurvey && !WeatherChart && DropTab.Contains(nav)) focus=DropFocus;
                 }
             }
-            if(previous!=focus) next=0;
+            if(previous!=focus || click) next=0;
+            if(focus==MapFocus)
+            {
+                if(click)
+                {
+                    routeMap=true;
+                    world=game.Route.DestinationSet?game.Route.TargetWorld:OceanWorld.World;
+                }
+                return "System map";
+            }
+            if(focus==GearFocus)
+            {
+                if(click) game.HelmAction("Gear");
+                return game.GearDown?"Raise landing gear":"Lower landing gear";
+            }
             if(focus<0)
             {
-                if(air) return null;
+                if(air || standing>=0) return null;
                 var ray=new Ray(origin,direction);
                 return game.systems.Board?.PointAt(ray,click) ?? game.systems.Panel?.PointAt(ray,click,true);
             }
@@ -314,6 +430,7 @@ namespace Heliopause
                     if(AirOnFlight)
                     {
                         if(LifeSupport) { LeaveAir(); game.SwitchSound(false); }
+                        else if(standing>=0) SelectAir();
                         else game.pointer.Inspect(game,true);
                     }
                     else
@@ -501,7 +618,13 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(game.Paused || game.Lost || game.Exterior || game.PowerPercent<=0 || game.Seat!=Expedition.Station.Helm || game.Map.Open)
+            if(standing>=0 && (lastPoint!=Time.frameCount || !ReadingGlass || !ScreensOn))
+            {
+                standing=-1;
+                routeMap=false;
+                next=0;
+            }
+            if(game.Paused || game.Lost || game.Exterior || game.PowerPercent<=0 || game.Seat!=Expedition.Station.Helm && standing<0 || game.Map.Open)
             {
                 dragging=false;
                 focus=-1;
@@ -794,16 +917,17 @@ namespace Heliopause
 
         // Swift's glass is 490 x 316 panel units. Leave the cabin reflection
         // visible through the backing and keep the rim outside the touch areas.
-        static void SwiftGlass(Panel p,bool layered=false)
+        void SwiftGlass(Panel p,bool layered=false)
         {
             p.Bar(-242,0,484,304,CabinLight.Alpha(CabinLight.Hull,.58f));
             // The bezel shades the upper edge. Fade inward behind the page.
             for(int i=0;i<4;i++)
                 p.Bar(-238,148-4*i,476,4,CabinLight.Alpha(Color.black,.48f-.12f*i));
 
-            var edge=CabinLight.Alpha(Cyan,.46f);
+            bool aimed=standing>=0 && p==screens[standing];
+            var edge=aimed?Gold:CabinLight.Alpha(Cyan,.46f);
             p.Bar(-230,151,460,3,edge);
-            p.Bar(-230,-151,460,3,CabinLight.Alpha(Muted,.25f));
+            p.Bar(-230,-151,460,3,aimed?edge:CabinLight.Alpha(Muted,.25f));
             Side(-1);
             Side(1);
 
@@ -814,7 +938,7 @@ namespace Heliopause
                 p.Line(new(x,139),new(230*side,151),3,edge);
                 p.Line(new(x,-139),new(230*side,-151),3,edge);
             }
-            if(!layered) p.Bar(-230,151,110,3,Cyan);
+            if(!layered && !aimed) p.Bar(-230,151,110,3,Cyan);
         }
 
         void Tab(Panel p,Rect area,int index,string label,bool lit=true,float inset=0)
@@ -826,7 +950,8 @@ namespace Heliopause
                 p.Bar(area.x,area.yMax-3,area.width,2,CabinLight.Alpha(Muted,.28f));
             }
             else p.Bar(area.x,area.center.y,area.width,area.height-4,Grid);
-            p.Text(area.center.x+inset*.5f,area.center.y-7,label,20,tint,true,area.width-8-inset);
+            float size=ReadingGlass?28:20;
+            p.Text(area.center.x+inset*.5f,area.center.y-size*.35f,label,size,tint,true,area.width-8-inset,keepHeight:ReadingGlass);
             p.Bar(area.x,area.y,area.width,2.5f,lit || focus==index?tint:Muted);
         }
 
@@ -1071,6 +1196,7 @@ namespace Heliopause
                 InspectingWeather=false;
                 if(!Swift) WeatherChart=WorldSurvey=LifeMap=false;
             }
+            if(routeMap && CanSurvey) { RouteMap(p); return; }
             if(AirOnNav) { Environment(p); return; }
             if(game.Route.Active) { Passage(p); return; }
             if(CanSurvey && LifeMap) { LifeDisplay(p); return; }

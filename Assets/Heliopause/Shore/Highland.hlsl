@@ -5,13 +5,13 @@
 // shows where one hands over to the next.
 
 // Metres of ground, rise over the valley, slope. The normal is the real one.
-struct Slope { float height, rise, flow, cut, steep; float3 held; };
+struct Slope { float height, rise, flow, cut, steep, hollow; float3 held; };
 
 Slope SlopeOf(Upland u, float3 normal)
 {
     Slope s;
     s.height = u.height; s.rise = LifeHeight(u.rise); s.flow = u.flow; s.cut = u.cut;
-    s.steep = normal.y; s.held = HeldSlope(normal);
+    s.hollow = u.hollow; s.steep = normal.y; s.held = HeldSlope(normal);
     return s;
 }
 
@@ -43,6 +43,46 @@ float3 WetRock(float3 q, Slope s, float detail, float footprint)
 }
 
 float _SunFloor; // 1 from land 4 on, from IslandStream.cs
+
+// Beds reshapes the height before it reaches the survey. Read the face
+// from its resulting normal, not a second set of fixed altitude contours.
+// A concave break in grade traps chips, except where a stream clears them.
+float CliffToe(Slope s)
+{
+    return smoothstep(.012,.085,s.hollow-.036*s.cut)*smoothstep(.68,.83,s.steep)
+        *(1-smoothstep(.90,.978,s.steep))*(1-smoothstep(.08,.48,s.flow));
+}
+
+// RGB is dry stone or darker washed material, alpha its share of the slope.
+// Use the sea-level position for long joints that continue down a wall.
+// The finer courses cross them in height, dipping gently around each spur.
+float4 CliffStone(float3 q, Slope s, float footprint)
+{
+    float toe = CliffToe(s);
+    float bare = 1-smoothstep(.70,.91,s.steep-.065*s.cut+.12*max(0,s.hollow));
+    float share = max(bare,.83*toe)*smoothstep(1.8,5,s.height)
+        *(1-smoothstep(.25,.60,s.flow))*(1-smoothstep(14,38,footprint));
+    [branch] if (share<=0) return 0;
+
+    float3 at = RotateBand(q)/_TerrainDomain[0].w;
+    float block = Field(at/24)-.5;
+    float level = s.height+14*(Field(at/175)-.5)+2*block;
+    float bed = lerp(Field(float3(at.xz/55,level/9)),.5,smoothstep(3,12,footprint));
+    float fracture = 0, seam = 0;
+    [branch] if (footprint<6)
+    {
+        float seen = 1-smoothstep(1,6,footprint);
+        float joint = Field(at/6+level*float3(.008,-.015,.006));
+        fracture = seen*(1-smoothstep(.18,.39,joint))*smoothstep(.28,.64,bed-block);
+        seam = (1-smoothstep(.7,2.5,footprint))*(Field(float3(at.zy/14,level/2.3))-.5);
+    }
+    float washed = smoothstep(.05,.58,-s.cut-.53*block+.32*fracture);
+    float pale = smoothstep(.20,.79,bed+.36*block+.38*seam+.12*s.cut);
+    float3 stone = lerp(float3(.092,.065,.051),float3(.335,.235,.149),pale);
+    stone *= (1+.54*block+.44*seam)*(1-.56*fracture);
+    stone = lerp(stone,float3(.194,.154,.112)*(1+.58*seam+.4*block),toe);
+    return float4(stone*(1-.50*washed),share);
+}
 
 // Short floods sort what they carry onto a hot dry plain. Pebbles stay on the
 // apron and close into a dark pavement (x), pale silt settles on the low grades
@@ -123,6 +163,11 @@ float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands
     // Rubble fans out of the gullies at the foot of a face.
     float fan = smoothstep(.64,.72,s.steep)*(1-smoothstep(.80,.88,s.steep))*smoothstep(.10,.65,.45*(detail-.3)-s.cut)*smoothstep(10,18,s.rise);
     ground = lerp(ground,float3(.150,.144,.130)*(.75+.5*patch),.62*fan);
+    [branch] if (_SunFloor>.5 && s.steep<.98)
+    {
+        float4 face = CliffStone(q,s,footprint);
+        ground = lerp(ground,face.rgb*grit,face.a);
+    }
     // Shingle by the sea, and bars of it along the rivers.
     float shore = (1-smoothstep(1.1,2.6+2.2*patch,s.height))*smoothstep(.80,.95,s.steep);
     float bar = smoothstep(.62,.95,s.flow)*smoothstep(.35,.62,patch+.5*(s.flow-.7))*(1-smoothstep(25,90,footprint))*.7;

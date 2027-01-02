@@ -89,8 +89,9 @@ namespace Heliopause
         // to its centre, and seconds until one strikes on the present course.
         public float Clearance {get;private set;}
         public float Threat {get;private set;}
-        // For the marker: the closest part of the stream from outside, and
-        // from inside the closest rock large enough to land on.
+        // For the marker, and only what a scan has found within its reach: the
+        // closest part of the stream from outside, and from inside the closest
+        // rock large enough to land on.
         public Vector3? Beacon {get;private set;}
         public Vector3? Great {get;private set;}
         // Why the last touch did not become a landing.
@@ -115,9 +116,9 @@ namespace Heliopause
             return null;
         }
 
-        static bool Among(Belt belt,Orbit path) =>
-            Math.Abs(path.Altitude-belt.Height)<.5*belt.Pitch*(belt.Lanes-1)+Margin &&
-            Math.Abs(math.dot(path.RelativePosition,belt.Pole))<.5*belt.Spread+Margin;
+        internal static bool Among(Belt belt,double3 ship) =>
+            Math.Abs(math.length(ship)-Radius(belt))<.5*belt.Pitch*(belt.Lanes-1)+Margin &&
+            Math.Abs(math.dot(ship,belt.Pole))<.5*belt.Spread+Margin;
 
         static double3 Stream(Belt belt,double3 position)
         {
@@ -125,7 +126,7 @@ namespace Heliopause
             return math.normalize(math.cross(belt.Pole,position))*Math.Sqrt(BinarySystem.Mu(belt.World)/r);
         }
 
-        static double Radius(Belt belt) => OceanWorld.RadiusOf(belt.World)+belt.Height;
+        internal static double Radius(Belt belt) => OceanWorld.RadiusOf(belt.World)+belt.Height;
 
         public void Before(Expedition game)
         {
@@ -151,6 +152,12 @@ namespace Heliopause
             Nearest=NearestVelocity=default;
             NearestRadius=Clearance=Threat=0;
             Traffic=Beacon=Great=null;
+            if(game.InOrbit && !game.Route.Active && game.Path is { } orbit &&
+                game.Rocks.Mark(orbit.World,orbit.RelativePosition,orbit.Epoch) is { } mark)
+            {
+                var at=orbit.Local(mark.at-orbit.RelativePosition);
+                if(mark.great) Great=at; else Beacon=at;
+            }
             // The great rocks stand out beyond the usual reach of the lens.
             var belt=Here(game,Sight);
             if(belt is not { Giants: >0 }) belt=Here(game);
@@ -172,16 +179,28 @@ namespace Heliopause
                 var toward=Quaternion.Inverse(Frame(path)*near.spin)*-Nearest;
                 Clearance=Mathf.Max(0,Nearest.magnitude-NearestRadius*OrbitalRocks.Radius(near.id,toward.normalized,NearestRadius));
             }
-            if(belt.Giants>0 && Under(game,belt,29000,out _,out var great,out _,out _)) Great=path.Local(great.position-ship);
-            if(Among(belt,path)) Traffic=NearestRadius>0 && Clearance<2500 ? NearestVelocity : path.Local(Stream(belt,ship));
-            else
-            {
-                var level=math.normalizesafe(ship-belt.Pole*math.dot(ship,belt.Pole),belt.Apex);
-                Beacon=path.Local(level*Radius(belt)-ship);
-            }
+            if(Among(belt,ship)) Traffic=NearestRadius>0 && Clearance<2500 ? NearestVelocity : path.Local(Stream(belt,ship));
+        }
+
+        // The great rock whose stretch of the orbit is nearest.
+        internal static int Closest(Belt belt,double3 ship,double epoch)
+        {
+            double r=Radius(belt),rate=Math.Sqrt(BinarySystem.Mu(belt.World)/(r*r*r));
+            double bearing=Math.Atan2(math.dot(ship,belt.Along),math.dot(ship,belt.Apex));
+            int slot=(int)Math.Round((bearing-rate*(epoch%(Tau/rate)))*belt.Giants/Tau);
+            return (slot%belt.Giants+belt.Giants)%belt.Giants;
         }
 
         internal static Rock Giant(Belt belt,int slot,double epoch)
+        {
+            var rock=Track(belt,slot,epoch);
+            uint seed=(uint)rock.id;
+            rock.spin=Quaternion.Euler(seed%360,(seed>>8)%360,(float)((seed>>16)%360+epoch*.018%360));
+            return rock;
+        }
+
+        // Where a great rock is, without how it has turned.
+        internal static Rock Track(Belt belt,int slot,double epoch)
         {
             slot=(slot%belt.Giants+belt.Giants)%belt.Giants;
             uint seed=OceanWorld.SiteSeed(belt.World,-7,slot);
@@ -190,7 +209,6 @@ namespace Heliopause
             var rock=Place(belt,r,rate,f,((seed>>18&1023)/1023.0-.5)*.5*belt.Spread/r);
             rock.id=unchecked((int)seed);
             rock.radius=105+165*(seed&1023)/1023f*((seed&1023)/1023f);
-            rock.spin=Quaternion.Euler(seed%360,(seed>>8)%360,(float)((seed>>16)%360+epoch*.018%360));
             return rock;
         }
 
@@ -349,10 +367,7 @@ namespace Heliopause
         {
             var path=game.Path;
             var ship=path.RelativePosition;
-            double r=Radius(belt),rate=Math.Sqrt(BinarySystem.Mu(belt.World)/(r*r*r));
-            double bearing=Math.Atan2(math.dot(ship,belt.Along),math.dot(ship,belt.Apex));
-            slot=(int)Math.Round((bearing-rate*(path.Epoch%(Tau/rate)))*belt.Giants/Tau);
-            slot=(slot%belt.Giants+belt.Giants)%belt.Giants;
+            slot=Closest(belt,ship,path.Epoch);
             rock=default;
             at=default;
             pose=default;

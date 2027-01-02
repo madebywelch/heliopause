@@ -75,7 +75,7 @@ namespace Heliopause
             for (int k = 0; k < place.Length; k++) place[k] = new double2(east + k % side * Spacing, north + k / side * Spacing);
             ReliefMap.Sample(points, ground, 0);
             for (int k = 0; k < heights.Length; k++) heights[k] = ground[k].height;
-            if (tide == null || ReliefMap.Revision != 4) return;
+            if (tide == null || ReliefMap.SurfaceRevision != 4) return;
             // The job includes a one-vertex border for normals. SeaBed does not.
             for (int j = 1; j < side - 1; j++)
             for (int i = 1; i < side - 1; i++)

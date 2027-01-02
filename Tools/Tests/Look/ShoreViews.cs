@@ -87,7 +87,7 @@ namespace Heliopause
 
         // Walk along the existing waterline to a view back at a promontory.
         // The survey uses the same bed in the old and new flight.
-        static void Bay(ref Strand shore)
+        static void Bay(ref Strand shore, bool pocket)
         {
             const int side=IslandStream.Side;
             int x0=(int)Math.Floor(shore.East/side), z0=(int)Math.Floor(shore.North/side);
@@ -96,11 +96,20 @@ namespace Heliopause
             for(int j=-6;j<=6;j++)
             for(int i=-6;i<=6;i++)
             {
-                var at=IslandStream.SurveyHeadland(x0+i,z0+j);
+                var at=IslandStream.SurveyHeadland(x0+i,z0+j,pocket);
                 if(at==default) continue;
                 candidates++;
                 double x=(x0+i)*side+at.x, z=(z0+j)*side+at.y;
                 var sea=Fall(x,z,8).normalized;
+                if(pocket)
+                {
+                    if(Enclosed(x,z) || SeaFloor(x+22*sea.x,z+22*sea.y)>-.5f) continue;
+                    float rank=-Mathf.Abs(SeaFloor(x,z))*4-Mathf.Abs(Fall(x,z,8).magnitude-.075f)*8;
+                    if(rank<=best) continue;
+                    best=rank;
+                    shore=new Strand { East=x,North=z,Out=sea };
+                    continue;
+                }
                 var along=new Vector2(sea.y,-sea.x);
                 for(int d=32;d<=60;d+=7)
                 {
@@ -123,7 +132,8 @@ namespace Heliopause
                     shore=new Strand { East=a,North=b,Out=n };
                 }
             }
-            Debug.Log($"LOOK bay score {best} among {candidates} headlands");
+            if(pocket && float.IsNegativeInfinity(best)) throw new InvalidOperationException("No open pocket beach found");
+            Debug.Log($"LOOK bay score {best} among {candidates} sites");
         }
 
         static IEnumerator Shores()
@@ -132,6 +142,7 @@ namespace Heliopause
             {
                 "shore-cove" or "shore-sand" or "shore-wrack" => "shore/0/cove/bay.wrack/day",
                 "shore-slabs" => "shore/0/boulders/slabs/day",
+                "shore-shelves" => "shore/0/pocket/inlet/day",
                 "shore-before" => "shore/0/oldbay/bay.wrack/day",
                 _ => Only
             };
@@ -173,7 +184,7 @@ namespace Heliopause
                         "reeds" => (x,z)=>Fall(x,z,6).magnitude<.09f && Habitat.Sample(x,z,-.2f,Vector3.up).Grass>.4f,
                         _ => (x,z)=>Fall(x,z,8).magnitude<.16f && !Enclosed(x,z)
                     },place is "pond" or "reeds" ? 9000 : 6000,out var strand);
-                    if(found && (place is "cove" or "oldbay")) Bay(ref strand);
+                    if(found && (place is "cove" or "oldbay" or "pocket")) Bay(ref strand,place=="pocket");
                     double away=Math.Sqrt(Math.Pow(strand.East-home.East,2)+Math.Pow(strand.North-home.North,2));
                     Debug.Log(FormattableString.Invariant($"LOOK shore {OceanWorld.Name(OceanWorld.World)} {place} found {found} {away:F0} m from the landing at {strand.East:F1},{strand.North:F1} facing {strand.Out} fall {Fall(strand.East,strand.North,5).magnitude:F3} in {clock.ElapsedMilliseconds} ms"));
                     if(!found) continue;
@@ -244,6 +255,7 @@ namespace Heliopause
                 // faces across and along the shore, its pitch and lens.
                 var (back,aside,up,across,along,pitch,fov)=view switch
                 {
+                    "inlet" => (8f,0f,1.68f,1f,0f,-10f,60f),
                     "bay" => (5.6f,0f,1.68f,.13f,1f,-8f,54f),
                     "wrack" => (4.2f,0f,1.38f,.66f,1f,-34f,57f),
                     "feet" => (1.1f,0f,1.68f,1f,.25f,-52f,60f),

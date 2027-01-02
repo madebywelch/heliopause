@@ -1,5 +1,5 @@
 // Runtime/JourneyStart.cs and OreDisplay.cs (OpenOreScanner), HelmLook.cs.
-import { omitted } from "../../lib/game";
+import { omitted, text } from "../../lib/game";
 import {
   allRecipes,
   boxLumps,
@@ -11,6 +11,10 @@ import {
   pulse,
   scannerReach,
 } from "../../lib/ores";
+
+const rockRange = text("LifeDisplay").includes("game.ScanRocks()")
+  ? text("RockFinds").match(/Reach=(\d+)/)
+  : null;
 // Facts: lib/ores.ts names the file of the game behind each. Finding: OreSweep.cs, OreEye.cs,
 // HandheldScanner.cs, Strata.cs. Digging: Crafting.cs, OreBox.cs, Burden.cs. Furnace: Maker.cs.
 // Runtime/GroundOre.cs (Route), OrePull.cs and OreAudio.cs.
@@ -61,8 +65,9 @@ export default {
   sections: [
     {
       // Runtime/OreSweep.cs (QuestReturn, Tick), PulseOverlay.cs (ScanMarks, LabelDeposits).
+      // From orbit: RockFinds.cs (Reach).
       heading: "From the air",
-      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse.\nIf your pinned quest needs ore, the first pulse follows the nearest matching deposit in range. On Vesper, if no match is in range, the scanner can still point to the nearest surveyed deposit of graphite, quartz or copper matching your quest.\nOn Swift’s right screen, match the sign beside the deposit’s name to your visor. Look for three stripes beside IRON. When a deposit lights up, a line points from its name and distance to the glowing outline. While a quest is on screen, other ores can appear as symbols alone. Aim at a symbol to see the name and distance. If several veins of the same ore share a label, it gives the distance to the nearest one.",
+      body: `A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse.\nIf your pinned quest needs ore, the first pulse follows the nearest matching deposit in range. On Vesper, if no match is in range, the scanner can still point to the nearest surveyed deposit of graphite, quartz or copper matching your quest.\nOn Swift’s right screen, match the sign beside the deposit’s name to your visor. Look for three stripes beside IRON. When a deposit lights up, a line points from its name and distance to the glowing outline. While a quest is on screen, other ores can appear as symbols alone. Aim at a symbol to see the name and distance. If several veins of the same ore share a label, it gives the distance to the nearest one.${rockRange ? `\nIn orbit the same pulse looks for rocks. Within ${Number(rockRange[1]) / 1000} km of a rubble belt or great rock, it marks the find with its name and distance.` : ""}`,
       picture: {
         src: "/0522-helm.webp",
         alt: "The Ore screen shows GRAPHITE beside two stacked layers and a turn of 36° to the left.",

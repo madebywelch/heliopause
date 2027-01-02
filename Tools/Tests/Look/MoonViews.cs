@@ -521,7 +521,7 @@ namespace Heliopause
             yield return Jump(Moon);
             game.HelmAction("Hover");
             yield return frames(600);
-            Say($"H for 20 s: {State()}, beacon {belt.Beacon?.magnitude*.001f:F1} km");
+            Say($"H for 20 s: {State()}");
             game.HelmAction("Level");
             Press(Key.C);
             int down=0;
@@ -543,7 +543,10 @@ namespace Heliopause
             game.HelmAction("Hover");
             yield return frames(240);
             Say($"H among the rocks: {State()}");
-            // Fly to the great rock with the nose on it and the main drive.
+            // Scan, then fly to the great rock with the nose on it and the main drive.
+            game.avionics.Pulse();
+            yield return frames(2);
+            Say($"scan among the rocks: great rock {belt.Great?.magnitude*.001f:F1} km");
             int cruise=0;
             game.SetLimiter(Expedition.LimiterAt(120));
             for(;cruise<9000 && belt.Great is { } far && (belt.NearestRadius<100 || belt.Clearance>160);cruise++)

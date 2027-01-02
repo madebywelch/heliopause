@@ -48,10 +48,12 @@ namespace Heliopause
         float rolled;
         string say;
         float sayUntil;
-        const float ListTop=98, ListWidth=306;
+        const float ListWidth=306;
+        float ListTop=>Mathf.Max(98,PathBounds.yMax+10);
         float RowHeight=>plot.Local?47:23;
-        const float RowTop=ListTop+80;
-        int RowsShown=>plot.Local?(owner.Satellites.Count>0?8:10):owner?.Satellites.Count>0?15:19;
+        float RowTop=>ListTop+80;
+        int RowsShown=>(plot.Local?(owner.Satellites.Count>0?8:10):owner?.Satellites.Count>0?15:19)
+            -Mathf.CeilToInt((ListTop-98)/RowHeight);
         readonly List<(Rect box,Landmark place)> groundTags=new();
         Landmark? selection;
         int chosen=-1;
@@ -996,6 +998,7 @@ namespace Heliopause
             if(Time.unscaledTime-settled>10) { settled=Time.unscaledTime; game.Home.Settle(); }
             Survey(game);
             captions.Clear();
+            captions.Add(PathBounds);
             if(placesOpen) captions.Add(Board);
             if(Inspecting) captions.Add(SpotVisible?spotCard:inspector);
             if(HasChoice) captions.Add(followCard);
@@ -1025,7 +1028,7 @@ namespace Heliopause
                 bool named=Editing(row), lead=i==hover || named;
                 if(plot.Local)
                 {
-                    if(placesOpen && Board.Contains(p) || HasChoice && followCard.Contains(p)) continue;
+                    if(PathBounds.Contains(p) || placesOpen && Board.Contains(p) || HasChoice && followCard.Contains(p)) continue;
                     var ink=i==chosen?gold:lead?Color.white:aqua;
                     if(i==chosen || Active(row) || DefaultHome(row)) Ring(p,ink);
                     signs.Draw(p,22,row.Display.Kind,ink,row.Place.Name);

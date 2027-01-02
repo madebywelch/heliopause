@@ -857,9 +857,101 @@ namespace Heliopause
             yield return Reel("stern-09",()=>new Vector3(0,1.3f,-7.5f));
         }
 
+        static IEnumerator OverTheNose()
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            game.Settings.hud=game.Settings.markers=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            SitMinute(Expedition.Station.Walking);
+            if(game.EngineOn) game.HelmAction("Engine");
+            Lit(42,35);
+            var door=game.steps.HatchBounds;
+            Stand(new Vector3(door.min.x-1.15f,.05f,door.center.z),90,0);
+            game.Feet.Reset();
+            game.Wear(Outfit.Cabin);
+            Set(game,"suitSeconds",(double)Outfits.Of(Outfit.Cabin).Tank);
+            game.BeginQuests(new JourneyRecord { Learned=new[]{(int)Inventory.Tool.Lamp},
+                PinnedQuest=(int)Quest.Lamp, PersonalQuests=1<<(int)Quest.Iron });
+            yield return Frames(60);
+            QuestPlan Plan() => game.QuestText((int)Quest.Nose);
+            Expect(game.QuestDone(Quest.Iron) && game.QuestDone(Quest.Lamp) && game.QuestPin==Quest.Lamp,"old ticks and pin");
+            foreach(int height in new[]{720,1080})
+            {
+                Resize(height*16/9,height);
+                game.OpenQuests();
+                for(int i=Array.IndexOf(QuestBits.Order,Quest.Lamp);i<Array.IndexOf(QuestBits.Order,Quest.Nose);i++)
+                    hud.QuestInput(Instruments.MenuStep.Down);
+                yield return Frames(18);
+                Save("nose-first-"+height);
+                hud.QuestInput(Instruments.MenuStep.More);
+                for(int i=0;i<Plan().Steps.Length;i++) hud.QuestInput(Instruments.MenuStep.Down);
+                yield return Frames(10);
+                Save("nose-last-"+height);
+                if(height==1080) hud.QuestInput(Instruments.MenuStep.Use);
+                game.CloseQuests();
+            }
+            Expect(game.QuestPin==Quest.Nose && Plan().Door && Plan().Checked(4),"suited in daylight");
+            game.OpenToSpace();
+            yield return Until("open side door",()=>game.HatchAperture>.99f,900);
+            Expect(Plan().Checked(5) && !Plan().Checked(6),"step out");
+            Face(90,0);
+            yield return Until("release",()=>Phase=="Adrift",400,Key.W);
+            Press();
+            Note("nose-out");
+            Expect(Plan().Stage==QuestStage.Nose,"on the line");
+            yield return Turn(()=>game.NoseMark,90);
+            yield return Still("nose-drift");
+            yield return Until("push",()=>Pace.z>1.25f,350,Key.W);
+            yield return Until("past bow",()=>Suit.z>7.6f,900);
+            yield return Until("braked",()=>Pace.magnitude<.05f,400,Key.LeftShift);
+            Press();
+            Note("nose-braked");
+            Expect(Plan().Stage==QuestStage.Swift,"past the bow, facing away");
+            game.QuestsHidden=true;
+            yield return Turn(()=>Vector3.up,125);
+            var record=new JourneyRecord();
+            game.CaptureQuests(record);
+            Expect(record.SawSwift && !game.QuestDone(Quest.Nose),"look without guidance");
+            game.BeginQuests(JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(record)));
+            game.QuestsHidden=false;
+            Expect(Plan().Checked(8) && Plan().Door && !Plan().Checked(9),"continue on the line");
+            yield return Frames(25);
+            yield return Still("A1");
+            Note("nose-view");
+            yield return Until("back on deck",()=>!game.Walk.Floating,1600,Key.F);
+            Press();
+            Note("nose-back");
+            Expect(Plan().Checked(9) && !game.LineAirLow,"back with reserve");
+            yield return Until("clear of door",()=>!game.HatchBlocked,300);
+            if(game.HatchRequested) Call(game,"ToggleHatch",false);
+            yield return Until("sealed",()=>!game.SideHatchOpen,400);
+            yield return Until("refilling",()=>game.QuestDone(Quest.Nose),1200);
+            Note("nose-refill");
+            game.CaptureQuests(record);
+            game.BeginQuests(record);
+            Expect(game.QuestDone(Quest.Nose) && game.QuestDone(Quest.Iron),"Continue with both ticks");
+            game.BeginQuests(new JourneyRecord { HasQuestHistory=true, SplitQuests=true, WorkshopQuests=record.WorkshopQuests });
+            Expect(CrewWelcome.StartingQuest(Quest.Nose)==Quest.Iron && !game.QuestDone(Quest.Nose) &&
+                !Plan().Checked(8),"guest starts with no borrowed view");
+
+            // A second composition for the choice of light and side only.
+            Lit(14,-60);
+            game.OpenToSpace();
+            yield return Until("second opening",()=>game.HatchAperture>.99f,900);
+            Face(90,0);
+            yield return Until("second release",()=>Phase=="Adrift",400,Key.W);
+            Set(Walk,"at",new Vector3(-6,7,9));
+            Set(Walk,"speed",Vector3.zero);
+            yield return Turn(()=>Vector3.up,130);
+            yield return Still("B1");
+        }
+
         static IEnumerator Tethered()
         {
             deadline+=1800;
+            if(Wanted("tether-nose")) yield return OverTheNose();
             if(Wanted("tether")) yield return Outing();
             if(Wanted("tether-hands") || Wanted("tether-hands-sun") || Wanted("tether-hands-shade") || Wanted("tether-hands-near") || Wanted("tether-hands-beside")) yield return Handed();
             if(Wanted("tether-satellite")) yield return Satellite();

@@ -128,6 +128,7 @@ namespace Heliopause
         public bool WaterSite => Local.Offshore;
         public string Target { get; private set; }
         public bool Lost => damage.Debris || crushed;
+        internal bool ShowingRestart => Lost && !Paused && !AtTitle && (!damage.Debris || Time.time-damage.LossTime>=4);
         bool crushed;
         internal void CrashKilled() => crushed=true;
 
@@ -207,7 +208,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat;
         float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 90;
-        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray, Keeper, Sleep, Shells, Pile }
+        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray, Keeper, Sleep, Shells, Pile, Glass }
         Use focus;
         RaycastHit engineeringHit;
 
@@ -427,12 +428,37 @@ namespace Heliopause
             SetPaused(true);
         }
 
+        Texture2D windowPointer;
+        internal static readonly Vector2 PointerCenter=new(16,16);
+
+        internal static Texture2D MakeWindowPointer()
+        {
+            var ring=new Texture2D(32,32,TextureFormat.RGBA32,false) { name="Window pointer" };
+            // A dark rim on both sides keeps the open circle visible across bright controls.
+            for(int y=0;y<32;y++)
+            for(int x=0;x<32;x++)
+            {
+                float radius=(new Vector2(x+.5f,y+.5f)-PointerCenter).magnitude;
+                float edge=Mathf.Abs(radius-12.25f);
+                var ink=Color.Lerp(new Color32(8,20,35,255),new Color32(238,246,248,255),1.25f-edge);
+                ink.a=Mathf.Clamp01(2.75f-edge);
+                ring.SetPixel(x,y,ink);
+            }
+            ring.Apply();
+            return ring;
+        }
+
         void SetPointer(bool free)
         {
             if(Application.isBatchMode) return;
             free=free || !Application.isFocused || !isActiveAndEnabled || Paused || AtTitle || Lost || Boarding;
             var mode=free ? CursorLockMode.None : CursorLockMode.Locked;
             if(Cursor.lockState!=mode) Cursor.lockState=mode;
+            if(isActiveAndEnabled && free && !hands.OnPad && !windowPointer)
+            {
+                windowPointer=MakeWindowPointer();
+                Cursor.SetCursor(windowPointer,PointerCenter,CursorMode.Auto);
+            }
             // A controller brings its own pointer.
             free&=!hands.OnPad;
             if(Cursor.visible!=free) Cursor.visible=free;
@@ -529,6 +555,12 @@ namespace Heliopause
             if(weather) weather.DebugPanel.Close(this);
             hands.Still();
             SetPointer(true);
+            if(windowPointer)
+            {
+                Cursor.SetCursor(null,Vector2.zero,CursorMode.Auto);
+                Destroy(windowPointer);
+                windowPointer=null;
+            }
             Pack.Hide();
             AudioListener.pause=false;
             Time.timeScale = 1;
@@ -822,7 +854,7 @@ namespace Heliopause
             {
                 if (k.Down(Act.Click)) SetPointer(false);
                 float normal = ViewAngle;
-                float view=ReadingPanel?normal*.78f:normal;
+                float view=avionics && avionics.ReadingGlass?normal*.68f:ReadingPanel?normal*.78f:normal;
                 eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,Pack.View(this,view,Zooming),1-Mathf.Exp(-16*dt));
                 // The wheel of parts takes the mouse and the stick while it is open.
                 float reach=Build.Wheel.Open || k.ActionReleased && k.ActionWasOpen?0:eyes.fieldOfView/normal;
@@ -939,10 +971,16 @@ namespace Heliopause
             click=!lifting && PlantUse(k,click);
             Target=null;
             // The glass answers the finger, whatever the ship makes of it.
-            if(click && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active) TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward),hand:Tools.Touch);
+            if(click && focus!=Use.Glass && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active) TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward),hand:Tools.Touch);
             if (Seat==Station.Helm)
             {
                 if(!Exterior) Target=pointer.Use(this,k);
+            }
+            else if(focus==Use.Glass)
+            {
+                var label=avionics.TouchGlass(new Ray(eyes.transform.position,eyes.transform.forward),glassIndex,click,k.Wheel);
+                if(label!=null) Prompt=label=="Sit to change speed"?label:"E   "+label;
+                click=false;
             }
             else if(Crew.Visiting && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat && focus==Use.None)
                 Target=Crew.CabinControl(click);
@@ -1213,6 +1251,7 @@ namespace Heliopause
             return recall || aperture || contact && surface.distance<=arm && (surface.collider==seal || steps.IsSwitch(surface.collider));
         }
 
+        int glassIndex;
         void Aim()
         {
             // Keep a step past the slings or the boarding prompt from turning
@@ -1272,6 +1311,11 @@ namespace Heliopause
                 if(AimLadder(ray)) return;
                 float arm=ReachFor(Use.Hatch);
                 bool contact=Physics.Raycast(ray,out var surface,HandReach+ReleaseSlack,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                if(!Outside && BareHands && !Build.Active && avionics && (glassIndex=avionics.GlassAt(ray))>=0)
+                {
+                    focus=Use.Glass;
+                    return;
+                }
                 if(contact && TouchPlate.Passed(ray,surface.collider)) return;
                 bool hit=contact && surface.distance<=HandReach;
                 if(MeetsHatch(ray,arm,contact,surface,Outside))
@@ -1675,7 +1719,9 @@ namespace Heliopause
 
         public void HelmAction(string action)
         {
-            if (Seat!=Station.Helm || Lost) return;
+            bool standingGear=action=="Gear" && Seat==Station.Walking && Hull==ShipType.Swift &&
+                !Outside && !Exterior && !ChangingSeat && !Crew.Visiting;
+            if (Seat!=Station.Helm && !standingGear || Lost) return;
             if(SafeBraking && action is ("Cruise" or "Hover" or "Level" or "Jump" or "Warp")) return;
             if(Route.Active && action!="Ramp")
             {
@@ -2400,6 +2446,13 @@ namespace Heliopause
                 var view=level*Quaternion.Euler(elevation,azimuth,0);
                 Vector3 direction=view*Vector3.back;
                 float distance=Model ? ObservedHull.Size.z<15 ? 15 : Mathf.Max(30,1.1f*ObservedHull.Size.z) : 16;
+                if(!scan && Seat==Station.Helm && ObservedHull==ShipType.Swift)
+                {
+                    // Frame Swift broadside at 45% of the width. Allow for the near
+                    // side of the hull and keep the stern clear on wide displays.
+                    float widthPerMetre=2*eyes.aspect*Mathf.Tan(ViewAngle*Mathf.Deg2Rad*.5f);
+                    distance=Mathf.Max(8,ObservedHull.Size.z/(.45f*widthPerMetre)+.7f);
+                }
                 if(bore)
                 {
                     var p=Quaternion.Inverse(view)*(tip-center);

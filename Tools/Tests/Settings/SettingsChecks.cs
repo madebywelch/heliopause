@@ -652,7 +652,7 @@ namespace Heliopause
             Require(hud.SettingsPage==SettingsTable.Sound,"the names on the left open their pages");
             // The game view draws the same menu under a mouse of its own.
             hud.enabled=false;
-            float from=controlStart+6, wide=214-70;
+            float from=controlEnd-Instruments.VolumeWidth+6, wide=Instruments.VolumeWidth-70;
             // Read at once. With the next picture the window looks at its real mouse.
             Mouse_(EventType.MouseDown,from+wide*.5f,Line(1));
             Require(Mathf.Abs(game.Settings.music-.5f)<.03f,$"a click in the middle of a slider sets the middle, {game.Settings.music}");

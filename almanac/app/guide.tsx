@@ -348,7 +348,7 @@ function Keys() {
             >
               <b>{k.name}</b>
               {k.does.map((d) => (
-                <span key={d.place} className={d.place.toLowerCase()}>
+                <span key={d.id} className={d.place.toLowerCase()}>
                   {d.word}
                 </span>
               ))}
