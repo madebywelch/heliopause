@@ -1224,6 +1224,16 @@ namespace Heliopause
         bool inTube;
         Light bounce;
 
+        internal bool NightCut(RaycastHit face) => GroundLedger.Count>0 &&
+            Shader.GetGlobalVector("_MainLightPosition").y<.02f && CutFace(face);
+
+        bool CutFace(RaycastHit face)
+        {
+            if(!GroundBed.Terrain(face.collider)) return false;
+            var point=Planet(face.point);
+            return GroundLedger.Open(point.x,point.z) && point.y<IntactHeight(point.x,point.z)-.15;
+        }
+
         // The lamp on the tool comes on by itself where the sky no longer reaches,
         // and at night.
         void Lamp(bool free)
@@ -1276,7 +1286,8 @@ namespace Heliopause
             var eye=game.eyes.transform;
             var nozzle=free?game.Tools.Nozzle:null;
             // Keep the walking beam behind the near face even when pressed against it.
-            spot.transform.SetPositionAndRotation(nozzle?nozzle.position+eye.forward*.05f+eye.up*.05f:eye.TransformPoint(0,.08f,-.35f),eye.rotation);
+            var walking=eye.TransformPoint(0,.08f,-.35f);
+            var source=nozzle?nozzle.position+eye.forward*.05f+eye.up*.05f:walking;
             // Close to a wall it dims, or the wall would burn out.
             float near=free && aimed?Mathf.Clamp01((distance-.7f)/2.6f):1;
             // In daylight the beam can graze the lip at almost zero range.
@@ -1293,15 +1304,15 @@ namespace Heliopause
             // From the rim the same wall is several metres away. Compensate
             // for falloff only on a night cut, keeping the arm's length setting.
             float power=30+90*adapted*near;
-            if(!inTube && Shader.GetGlobalVector("_MainLightPosition").y<.02f &&
-                GroundLedger.Count>0 && Physics.Raycast(eye.position,eye.forward,out var face,6,
-                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
-                face.distance>1.5f && GroundBed.Terrain(face.collider))
+            if(!inTube && GroundLedger.Count>0 && Shader.GetGlobalVector("_MainLightPosition").y<.02f &&
+                Physics.Raycast(eye.position,eye.forward,out var face,6,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                CutFace(face))
             {
-                var point=Planet(face.point);
-                if(GroundLedger.Open(point.x,point.z) && point.y<IntactHeight(point.x,point.z)-.15)
-                    power*=Mathf.Min(4,face.distance*face.distance/2.25f);
+                // Pull the cone back before the nozzle crosses the face.
+                source=Vector3.Lerp(walking,source,Mathf.InverseLerp(.5f,1.5f,face.distance));
+                power*=Mathf.Clamp(face.distance*face.distance/2.25f,1,4);
             }
+            spot.transform.SetPositionAndRotation(source,eye.rotation);
             spot.intensity=Mathf.Lerp(spot.intensity,power*rest*Mathf.Lerp(.08f,1,near*near),1-Mathf.Exp(-9*Time.deltaTime));
             bounce.intensity=(.9f+2*adapted)*rest;
         }

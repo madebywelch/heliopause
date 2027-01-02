@@ -381,7 +381,9 @@ Shader "Heliopause/Horizon"
                 float sunward = saturate(dot(ray,axis));
                 float forward = .045/(.045+1-sunward);
                 float air = RemainingAir(altitude,dust);
-                float slant = rsqrt(1+175*cosine*cosine);
+                // Keep a blue column over Vesper's coast even looking well
+                // below the limb. At the tangent both curves still meet at 1.
+                float slant = rsqrt(1+(world==0 ? 14.0 : 175.0)*cosine*cosine);
                 float low = exp2(-altitude/1720)*slant;
                 float high = saturate(altitude/40000);
                 float day = smoothstep(-.14,.12,sunY+.09*high);

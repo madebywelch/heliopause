@@ -852,6 +852,12 @@ namespace Heliopause
             Reset(Quaternion.Euler(0,30,90),East,North,900,Vector3.zero);
             Step();
             Check(game.TippedOver && !game.UpsideDown,"a ship on her side is offered R to level");
+            foreach(var (pitch,bank,tipped) in new[]{(-65f,0f,false),(65f,0f,false),(-85f,0f,false),(0f,45f,false),(0f,65f,true),(0f,-65f,true),(-30f,90f,true)})
+            {
+                Reset(Quaternion.Euler(pitch,30,bank),East,North,900,Vector3.zero);
+                Step();
+                Check(game.TippedOver==tipped,$"nose {-pitch:0}° and bank {bank:0}° {(tipped?"is":"is not")} called tipped over");
+            }
         }
 
         // A hard knock in the air leaves the ship anywhere. Once it stops

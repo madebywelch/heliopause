@@ -229,6 +229,34 @@ namespace Heliopause
             Debug.Log($"LOOK crowd turn support drift {drift*1000:F2} mm, lifted {liftedLeft}/{liftedRight}");
             if(!liftedLeft || !liftedRight || drift>.001f) throw new InvalidOperationException("Standing turn lost its footing.");
             if(worst.Max()>.001f || turned>.2f) throw new InvalidOperationException("The crowd no longer walks like the suit.");
+            Array.Clear(worst,0,worst.Length);
+            turned=0;
+            var door=Door();
+            var deck=Rungway.Deck(new ShipPlan.Ladder { foot=Vector3.right*2.8f,top=new(2.44f,2.1f,0) },0,float.NegativeInfinity,new Rungway());
+            var turn=Quaternion.Euler(7,41,3);
+            var rig=(SuitRig)typeof(CrewSuit).GetField("rig",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(suit);
+            var joints=rig.Spine.parent.GetComponentsInChildren<Transform>(true);
+            foreach(var way in new[]{door,deck})
+            for(int i=0;i<=120;i++)
+            {
+                var feet=at+turn*way.Root(way.Most*i/120);
+                var facing=turn*way.Facing;
+                var tie=new CrewSuit.Tie { Ship=ShipType.Swift,Deck=at,Turn=turn,Rungs=way };
+                suit.Show(feet,facing,12,Vector3.zero,false,false,1/60f,default,false,tie,true,1);
+                var targets=SuitPose.Targets(way,Quaternion.Inverse(turn)*(feet-at));
+                SuitPose.Climb(targets,SuitGait.Nod(suit.Stride.Look),game.Feet.SuitRest,((Respiration)air.GetValue(suit)).Swell,bones,0);
+                for(int k=0;k<names.Length;k++)
+                {
+                    var joint=Array.Find(joints,t=>t.name==names[k]);
+                    bool glove=k==SuitPose.Glove || k==SuitPose.Glove+1;
+                    var expected=feet+facing*(Vector3)(glove?bones[k].Shift.xyz:SuitPose.Point(bones[k],k));
+                    worst[k]=Mathf.Max(worst[k],Vector3.Distance(joint.position,expected));
+                    var actual=glove?(k==SuitPose.Glove?rig.Left:rig.Right).Working.skin.transform:joint;
+                    if(k!=SuitPose.Helmet) turned=Mathf.Max(turned,Quaternion.Angle(actual.rotation,facing*(Quaternion)bones[k].Turn));
+                }
+            }
+            Debug.Log("LOOK ladder pose error mm "+string.Join(" ",names.Select((n,i)=>FormattableString.Invariant($"{n.Replace(" pivot","")}:{worst[i]*1000:F2}")))+FormattableString.Invariant($" turn {turned:F3} deg"));
+            if(!(worst.Max()<=.001f && turned<=.2f)) throw new InvalidOperationException("Crowd ladder pose differs from the suit.");
             suit.Dispose();
             bones.Dispose();
             UnityEngine.Object.Destroy(stage);
@@ -488,10 +516,16 @@ namespace Heliopause
             internal GameObject ladder;
         }
 
-        static Rungway Ladder(Worker w,Quaternion turn)
+        static Rungway Door()
         {
             var way=new Rungway{Out=Vector3.back,Edge=new(0,4.2f,0),RailFoot=Vector3.zero,Rail=.24f,RailTop=5};
             for(int i=0;i<14;i++) way.Treads.Add(new(0,.3f*(i+1),0));
+            return way;
+        }
+
+        static Rungway Ladder(Worker w,Quaternion turn)
+        {
+            var way=Door();
             var cube=GameObject.CreatePrimitive(PrimitiveType.Cube);
             var bar=cube.GetComponent<MeshFilter>().sharedMesh;
             var parts=new List<CombineInstance>();
@@ -661,6 +695,14 @@ namespace Heliopause
                     }
                     else w.feet=w.spot;
                     float pitch=w.kind==1?20+14*Mathf.Sin(clock+i):0;
+                    if(w.kind==2 && crowd.CanClimb && Array.IndexOf(order,w)<0)
+                    {
+                        crowd.Walk(i,i,w.feet,facing,Vector3.zero,pitch,false,false,true,true,previous:w.suit);
+                        crowd.Climb(i,w.way,Quaternion.Inverse(facing)*(w.feet-w.spot),facing);
+                        w.suit?.Dispose();
+                        w.suit=null;
+                        continue;
+                    }
                     if(crowd.Takes && w.kind==1 && Array.IndexOf(order,w)<0)
                     {
                         crowd.Walk(i,i,w.feet,facing,Vector3.zero,pitch,false,true,true,true,previous:w.suit);
@@ -685,6 +727,7 @@ namespace Heliopause
                         crowd.Mount(i,mount,null);
                         mount.Give(crowd);
                     }
+                    else if(team[i].kind==2 && team[i].suit==null) crowd.Mount(i,null,null);
                 crowd.Draw(game.eyes,dt);
             }
             IEnumerator Go(int n,float dt) { for(int i=0;i<n;i++) { Tell(dt); yield return frames(1); } }
@@ -739,7 +782,7 @@ namespace Heliopause
                         foreach(var part in root.GetComponentsInChildren<Renderer>())
                             if(part.enabled && !part.forceRenderingOff) { drawn++; slots+=part.sharedMaterials.Length; }
                     }
-                    Debug.Log($"LOOK busy {n} {(takes?"after":"before")} | {string.Join(" | ",names.Select((c,k)=>$"{c} {Middle(seen[k])}"))} | rigs posed {moved} | job grips {team.Count(w=>w.mount!=null)} | renderers of workers {drawn} with {slots} slots | crowd submits {crowd.Submitted} triangles {crowd.Triangles} levels {string.Join("/",Enumerable.Range(0,6).Select(l=>crowd.At(0,l)))}");
+                    Debug.Log($"LOOK busy {n} {(takes?"after":"before")} | {string.Join(" | ",names.Select((c,k)=>$"{c} {Middle(seen[k])}"))} | rigs posed {moved} | job grips {team.Count(w=>w.mount!=null)} | job climbers {team.Count(w=>w.kind==2 && w.suit==null)} | renderers of workers {drawn} with {slots} slots | crowd submits {crowd.Submitted} triangles {crowd.Triangles} levels {string.Join("/",Enumerable.Range(0,6).Select(l=>crowd.At(0,l)))}");
                     if(n==100) save($"busy-100-{(takes?"after":"before")}");
                 }
                 Empty();

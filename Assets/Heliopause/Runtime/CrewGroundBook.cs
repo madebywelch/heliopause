@@ -10,7 +10,7 @@ namespace Heliopause
     {
         // Decision and Heard are from files written before guests saved the number
         // of an award. Nobody can tell whether those were paid, so they stay settled.
-        enum Entry : byte { Clock, Pilot, Decision, Heard, Award, Saved }
+        enum Entry : byte { Clock, Pilot, Decision, Heard, Award, Saved, Piles }
         internal sealed class Balance
         {
             internal float Hopper, Reserved;
@@ -25,6 +25,26 @@ namespace Heliopause
         internal double Epoch { get; private set; }
 
         internal CrewGroundTrail Trail;
+        internal PileBook Piles=new();
+
+        internal System.Threading.Tasks.Task CommitPiles(List<(int peer,PileBook.Receipt slip,int old,PileBook.Entry next)> batch)
+        {
+            return GroundLog.Order.File?.Commit(w=>WritePiles(w,batch),background:true);
+        }
+
+        internal static void WritePiles(BinaryWriter w,List<(int peer,PileBook.Receipt slip,int old,PileBook.Entry next)> batch)
+        {
+            w.Write((byte)Entry.Piles);
+            w.Write(batch.Count);
+            foreach(var change in batch)
+            {
+                w.Write(change.peer);
+                change.slip.Write(w);
+                w.Write(change.old);
+                w.Write(change.next!=null);
+                if(change.next!=null) PileBook.Write(w,change.next);
+            }
+        }
 
         void Commit(Action<BinaryWriter> entry)
         {
@@ -168,6 +188,13 @@ namespace Heliopause
             Epoch=epoch;
             var entry=(Entry)r.ReadByte();
             if(entry==Entry.Clock) return;
+            if(entry==Entry.Piles)
+            {
+                int n=r.ReadInt32();
+                if(n<1 || n>pilots.Count) throw new InvalidDataException();
+                while(n-->0) Piles.Replay(r,r.ReadInt32());
+                return;
+            }
             int peer=r.ReadInt32();
             if(entry==Entry.Pilot && peer==pilots.Count+1)
             {

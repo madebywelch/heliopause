@@ -101,6 +101,11 @@ namespace Heliopause
         internal static void Take(in GroundRecord record,bool settled=false)
         {
             Order.Add(record);
+            Apply(record,settled);
+        }
+
+        internal static void Apply(in GroundRecord record,bool settled)
+        {
             if(record.Ice) PackIce.Apply(record.Stroke);
             else if(record.Crash) ImpactField.Apply(record.World,record.Slot,record.Stroke);
             else GroundLedger.Apply(record.World,record.Change,settled);

@@ -36,6 +36,8 @@ namespace Heliopause
             internal string Owner;
             internal Landmark Place;
             internal HomeSite Home;
+            internal readonly Landmark Display => Index>=0 || Owner!=null?Place.SavedMark:Place;
+            internal readonly bool LiveShip => Index<0 && Owner==null && Hint==null && Place.Kind==PlaceKind.Ship;
             internal double Metres;       // Negative on another world.
             internal string Hint;         // What to do about something left behind.
         }
@@ -55,8 +57,7 @@ namespace Heliopause
         int chosen=-1;
         readonly Rect followCard=new(920,111,332,169), followAction=new(936,216,300,48);
         bool HasChoice=>plot.Local && chosen>=0 && !Naming;
-        bool ShipOnly=>plot.Local && rows.Count==1 && rows[0].Index<0 && rows[0].Place.Kind==PlaceKind.Ship &&
-            rows[0].Hint==null && rows[0].Owner==null && plot.ProjectSurface(rows[0].Place.Latitude,rows[0].Place.Longitude,out _);
+        bool ShipOnly=>plot.Local && rows.Count==1 && rows[0].LiveShip && plot.ProjectSurface(rows[0].Place.Latitude,rows[0].Place.Longitude,out _);
         int VisibleRows=>ShipOnly?0:Math.Min(rows.Count,RowsShown);
         // How near a right-click has to be to mean the ship or yourself. One
         // pixel of the whole globe is several kilometres of ground.
@@ -122,6 +123,7 @@ namespace Heliopause
             var machine=game.QuestPin switch {
                 Quest.Furnace or Quest.Power or Quest.Steel or Quest.Canister or Quest.Seat or Quest.Lamp or Quest.Copper=>HomeKind.Furnace,
                 Quest.Oil=>HomeKind.OilTank,
+                Quest.Vacuum=>HomeKind.Printer,
                 _=>HomeKind.None
             };
             if(machine==HomeKind.None || residence[world].Has(machine)) return;
@@ -185,7 +187,7 @@ namespace Heliopause
         {
             if((uint)world>=pins.Length) return null;
             if(temporary[world] is Landmark home) return home;
-            return followed[world]>=0?pins[world][followed[world]]:null;
+            return followed[world]>=0?pins[world][followed[world]].SavedMark:null;
         }
 
         internal int GuidanceIndex(int world) => (uint)world<temporary.Length && temporary[world]==null?Followed(world):-1;
@@ -721,18 +723,17 @@ namespace Heliopause
             }
             foreach(var (world,place,hint) in game.Strays())
                 if((FocusedWorld<0 || world==FocusedWorld) && Marked(world,place)<0) Include(game,world,-1,null,place,hint);
-            // A moored ship is a live reference until the player saves or follows it.
+            // The ship and a saved landing can still be at the same coordinates.
             if(plot.Local && game.Moored(out int here,out double lat,out double lon) && here==FocusedWorld)
             {
                 var ship=new Landmark { Latitude=lat,Longitude=lon,Kind=PlaceKind.Ship,Name=Fleet.Active.Name };
-                int pin=Occupied(here,ship);
-                if(pin<0 || pins[here][pin].Kind!=PlaceKind.Ship) Include(game,here,-1,null,ship);
+                Include(game,here,-1,null,ship);
             }
             rows.Sort(byDistance??=Nearer);
             chosen=-1;
             if(plot.Local && selection is Landmark target)
                 for(int i=0;i<rows.Count;i++)
-                    if(rows[i].Place.Kind==target.Kind && SameAnchor(rows[i].Place,target))
+                    if(rows[i].Display.Kind==target.Kind && SameAnchor(rows[i].Place,target))
                     { chosen=i; break; }
             if(chosen<0) selection=null;
             scroll=Mathf.Clamp(scroll,0,Math.Max(0,rows.Count-RowsShown));
@@ -815,7 +816,7 @@ namespace Heliopause
                 foreach(var tag in groundTags)
                     if(tag.box.Contains(pointer))
                         for(int i=0;i<rows.Count;i++)
-                            if(SameAnchor(tag.place,rows[i].Place) && tag.place.Kind==rows[i].Place.Kind) return i;
+                            if(SameAnchor(tag.place,rows[i].Place) && tag.place.Kind==rows[i].Display.Kind) return i;
             int hit=-1;
             float near=13*13;
             for(int i=0;i<rows.Count;i++)
@@ -900,7 +901,11 @@ namespace Heliopause
                     else
                     {
                         int pin=Own(target);
-                        if(pin>=0) Travel(game,target.World,pin);
+                        if(pin>=0)
+                        {
+                            selection=pins[target.World][pin].SavedMark;
+                            Travel(game,target.World,pin);
+                        }
                     }
                 }
                 return true;
@@ -914,7 +919,7 @@ namespace Heliopause
                 var row=rows[hit];
                 if(plot.Local && click)
                 {
-                    selection=row.Place;
+                    selection=row.Display;
                     if(hoverRow>=0) Turn(row.World,row.Place);
                     if(k.OnPad) k.Put(Pixels(followAction).center);
                     game.SwitchSound(true);
@@ -1023,13 +1028,13 @@ namespace Heliopause
                     if(placesOpen && Board.Contains(p) || HasChoice && followCard.Contains(p)) continue;
                     var ink=i==chosen?gold:lead?Color.white:aqua;
                     if(i==chosen || Active(row) || DefaultHome(row)) Ring(p,ink);
-                    signs.Draw(p,22,row.Place.Kind,ink,row.Place.Name);
-                    GroundTag(p,Fit(row.Place.Label,162,16,true)+"   "+Range(row.Metres),ink,row.Place);
+                    signs.Draw(p,22,row.Display.Kind,ink,row.Place.Name);
+                    GroundTag(p,Fit(row.Display.Label,162,16,true)+"   "+Range(row.Metres),ink,row.Display);
                     continue;
                 }
-                var kind=named?draftKind:row.Place.Kind;
+                var kind=named?draftKind:row.Display.Kind;
                 var tint=lead?Color.white:row.Home!=null?gold:Landmark.Tint(kind);
-                string text=more>0?$"{row.Place.Label}   +{more}":row.Place.Label;
+                string text=more>0?$"{row.Display.Label}   +{more}":row.Display.Label;
                 if(row.Home?.Power.Capacity>0) text+=$"    {row.Home.Power.Percent}%";
                 label.fontSize=13;
                 label.fontStyle=FontStyle.Normal;
@@ -1197,7 +1202,7 @@ namespace Heliopause
             label.fontSize=14;
             label.fontStyle=FontStyle.Normal;
             float nameWidth=484-Measure(label,status);
-            Text(new Rect(Left,box.y+3,nameWidth,22),Fit(row.Place.Label,nameWidth,15,true),15,aqua,bold:true);
+            Text(new Rect(Left,box.y+3,nameWidth,22),Fit(row.Display.Label,nameWidth,15,true),15,aqua,bold:true);
             Text(new Rect(Left,box.y+3,494,22),status,14,live?muted:gold,TextAnchor.MiddleRight);
             Line(first,25,15);
             if(second.Length>0) Line(second,47,14);
@@ -1267,9 +1272,9 @@ namespace Heliopause
                 bool selected=i==chosen || Editing(row);
                 Instruments.WindowRow(r,selected,i==hover);
                 var ink=selected?gold:aqua;
-                signs.Draw(new Vector2(r.x+21,r.center.y),21,row.Place.Kind,ink,row.Place.Name);
+                signs.Draw(new Vector2(r.x+21,r.center.y),21,row.Display.Kind,ink,row.Place.Name);
                 if(Active(row)) Fill(new Rect(r.x+2,r.y+6,4,r.height-12),aqua);
-                Text(new Rect(r.x+42,r.y,166,r.height),Fit(row.Place.Label,166,16,true),16,selected?gold:paper,bold:true);
+                Text(new Rect(r.x+42,r.y,166,r.height),Fit(row.Display.Label,166,16,true),16,selected?gold:paper,bold:true);
                 Text(new Rect(r.x+208,r.y,86,r.height),Range(row.Metres),15,ink,TextAnchor.MiddleRight);
             }
             if(rows.Count>RowsShown)
@@ -1285,11 +1290,13 @@ namespace Heliopause
             var target=rows[chosen];
             bool active=Active(target);
             Instruments.WindowFrame(followCard);
-            signs.Draw(new Vector2(950,144),24,target.Place.Kind,gold,target.Place.Name);
-            Text(new Rect(974,122,166,44),Fit(target.Place.Label,166,20,true),20,paper,bold:true);
+            signs.Draw(new Vector2(950,144),24,target.Display.Kind,gold,target.Place.Name);
+            Text(new Rect(974,122,166,44),Fit(target.Display.Label,166,20,true),20,paper,bold:true);
             Text(new Rect(1140,122,96,44),Range(target.Metres),16,aqua,TextAnchor.MiddleRight);
-            Text(new Rect(936,163,300,42),active?"Following on foot":target.Owner??"Show the way on foot.",16,muted);
-            Button(followAction,active?"Stop following":"Follow",primary:true,size:18);
+            string detail=target.LiveShip?"The mark stays here after takeoff.":
+                active?"Following on foot":target.Owner??"Show the way on foot.";
+            Text(new Rect(936,163,300,42),detail,16,muted);
+            Button(followAction,active?"Stop following":target.LiveShip?"Follow landing spot":"Follow",primary:true,size:18);
         }
 
         void DrawList(Expedition game,int hover)
@@ -1309,9 +1316,9 @@ namespace Heliopause
                 bool editing=Editing(row);
                 if(i==hover || editing) Fill(r,rule);
                 if(active) Fill(new Rect(r.x-8,r.y,3,r.height),aqua);
-                signs.Draw(new Vector2(r.x+11,r.center.y),18,editing?draftKind:row.Place.Kind,Landmark.Tint(editing?draftKind:row.Place.Kind),editing?Draft:row.Place.Name);
+                signs.Draw(new Vector2(r.x+11,r.center.y),18,editing?draftKind:row.Display.Kind,Landmark.Tint(editing?draftKind:row.Display.Kind),editing?Draft:row.Place.Name);
                 string far=row.Owner??(row.Metres<0?OceanWorld.Name(row.World):Range(row.Metres));
-                Text(new Rect(r.x+27,r.y,190,r.height),Fit(editing?Draft:row.Place.Label,184,14,active),14,active?aqua:paper,bold:active);
+                Text(new Rect(r.x+27,r.y,190,r.height),Fit(editing?Draft:row.Display.Label,184,14,active),14,active?aqua:paper,bold:active);
                 Text(new Rect(r.x+214,r.y,ListWidth-218,r.height),far,13,muted,TextAnchor.MiddleRight);
                 if(row.Place.Shared && row.Index>=0) Fill(new Rect(r.x+24,r.center.y-7,3,3),gold);
             }

@@ -1139,15 +1139,20 @@ namespace Heliopause
         float blockedWalk;
         void OfferGroundPickup(Hands k,float dt)
         {
-            if(!Inventory.OnFoot(this) || InOrbit || Hovering || WaterSite || !Outside || HomeRoom!=null ||
+            if(!Inventory.OnFoot(this) || InOrbit || Hovering || !Outside || HomeRoom!=null ||
                 Walk.Floating || Feet.OnBack || Feet.Climbing || Feet.Swimming || !Feet.Grounded || Feet.Pace>.1f)
             {
                 blockedWalk=0;
                 return;
             }
-            blockedWalk=k.Walk.sqrMagnitude>.25f ? blockedWalk+dt : 0;
+            blockedWalk=!WaterSite && k.Walk.sqrMagnitude>.25f ? blockedWalk+dt : 0;
             bool start=k.Down(Act.Use) && k.Held(Act.Use);
-            if(blockedWalk<2 && (!start || transform.position.magnitude>Hull.Reach+HandReach && !InPit())) return;
+            if(WaterSite)
+            {
+                // On a dry bank only a fresh press offers pickup, even when blocked.
+                if(!start || !ClearOfFloatingShip) return;
+            }
+            else if(blockedWalk<2 && (!start || transform.position.magnitude>Hull.Reach+HandReach && !InPit())) return;
             if(focus!=Use.None || Prompt.Length!=0 || Target!=null || !BareHands || Build.Active ||
                 CraneInHand || Pack.Open || ActionChoices || k.ActionPending || k.ActionReleased) return;
             // Only start here, after every aimed action has had first refusal.
@@ -1158,7 +1163,8 @@ namespace Heliopause
 
         // In the water beside a ship that floats, and clear of her.
         const float Clear=20;
-        bool Astray => Afloat && Outside && Seat==Station.Walking && Feet.Water>.05f && transform.position.sqrMagnitude>Clear*Clear;
+        bool ClearOfFloatingShip => Afloat && transform.position.sqrMagnitude>Clear*Clear;
+        bool Astray => ClearOfFloatingShip && Outside && Seat==Station.Walking && Feet.Water>.05f;
 
         // Nobody whom the ship has left behind is stuck there.
         Vector3 boardingDeck;
@@ -2281,7 +2287,9 @@ namespace Heliopause
         internal bool FacingBow => Exterior && Mathf.Cos(azimuth*Mathf.Deg2Rad)<0;
         internal bool UpsideDown => !InOrbit && Hovering && (Rotation*Vector3.up).y<-.17f;
         // Further over than anybody banks by choice, as after a lift off from her side.
-        internal bool TippedOver => !InOrbit && Hovering && (Rotation*Vector3.up).y<.5f;
+        // A steep climb or dive leaves the wings level and is no tipping.
+        internal bool TippedOver => UpsideDown || !InOrbit && Hovering &&
+            (Rotation*Vector3.up).y<.5f && Mathf.Abs((Rotation*Vector3.right).y)>.7f;
 
         // Keep the walking motor at the approach point. Standing and Continue
         // both leave the player on clear ground, even beside a close table.
@@ -2423,6 +2431,8 @@ namespace Heliopause
             helmet.SetPositionAndRotation(pivot-turn*pivot,turn*helmet.parent.rotation*helmetBase);
         }
 
+        float? fallStartHeight;
+
         public void LifeSupport(float dt)
         {
             if(!(dt>0) || !float.IsFinite(dt) || Halted && Crew?.Active!=true || Lost) return;
@@ -2469,9 +2479,9 @@ namespace Heliopause
             else if(filling && Pack.Room>0) Pack.Fill(pace*dt*SuitCapacity/RefillTime);
 
             Recovery = Mathf.MoveTowards(Recovery,0,dt*.85f);
-            if(!outside || Lost) return;
+            if(!outside || Lost) { fallStartHeight=null; return; }
             // In orbit and in thin air a line holds whoever leaves the deck. See Spacewalk.
-            if(InOrbit || Walk.Floating) return;
+            if(InOrbit || Walk.Floating) { fallStartHeight=null; return; }
             // The deck can be many metres above a dry valley, and its
             // up axis tilts with the landed ship. A suit may walk the
             // sea bed. Only the abyss, or a fall through it, is too far.
@@ -2481,13 +2491,39 @@ namespace Heliopause
             var altitude=ship.height+offset.y;
             double east=ship.latitude*OceanWorld.Radius+offset.x;
             double north=ship.angle*OceanWorld.Radius+offset.z;
-            float bed=OceanWorld.TryFloor(east,north,out float found) ? found : OceanWorld.ChartHeight(east,north);
-            // Somebody in a tunnel has not fallen through its roof.
-            bed=GroundLedger.Floor(east,altitude+.5f,north,bed);
-            if(altitude>bed-3 && (altitude>OceanWorld.Waterline(east,north)-OpenOcean.Draft-Wading.DeepestSuit ||
-               OceanWorld.DryAt(east,altitude,north))) return;
+            bool drowning=altitude<=OceanWorld.Waterline(east,north)-OpenOcean.Draft-Wading.DeepestSuit &&
+                !OceanWorld.DryAt(east,altitude,north);
+            if(!drowning)
+            {
+                // A buried sill can carry the boots before they reach the cut. During
+                // the climb through it the motor is off and down changes direction.
+                bool falling=!Passing && (Fall?.Loose==true ? Fall.Speed.y<0 :
+                    !Feet.Grounded && !Feet.Climbing && !Feet.OnRungs && Feet.VerticalSpeed<0);
+                // Count the drop from where support was lost. The first step off
+                // a buried sill can already be many metres below the terrain.
+                if(!falling) { fallStartHeight=null; return; }
+                fallStartHeight??=altitude;
+                if(!BelowFloor(east,altitude,north,fallStartHeight.Value-altitude)) return;
+                // The hull and the bank at its door also have physical floors that
+                // the terrain column cannot see. Probe in the occupied ship's frame.
+                var up=Quaternion.Inverse(ship.turn)*Vector3.up;
+                float radius=motor.radius*.8f;
+                if(Physics.SphereCast(transform.position+up*(radius+.1f),radius,-up,out var hit,3.1f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && Vector3.Dot(hit.normal,up)>.5f) return;
+            }
+            fallStartHeight=null;
             Mounted?.ReleaseRider();
             Rescue();
+        }
+
+        internal static bool BelowFloor(double east,float altitude,double north,float drop)
+        {
+            if(drop<3) return false;
+            float bed=OceanWorld.TryFloor(east,north,out float found) ? found : OceanWorld.ChartHeight(east,north);
+            if(altitude>bed-3) return false;
+            // At the lip of a low bore the higher sample may be inside its roof.
+            if(GroundLedger.Gap(east,altitude,north) is >0) return false;
+            return altitude<=GroundLedger.Floor(east,altitude+.5f,north,bed)-3;
         }
     }
 }

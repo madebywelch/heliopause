@@ -127,8 +127,6 @@ namespace Heliopause
 
         void DrawPrinter(Crafting goods)
         {
-            var panel=new Rect(628,0,532,Inventory.Height);
-            WindowFrame(panel,clipped:true);
             bool home=goods.Yard!=null;
             Text(648,14,home?"Large printer":"Printer",25,Ivory,232);
             if(!game.Pack.PrinterStorage) Text(988,19,"The world goes on",15,SteelText,152,true);
@@ -144,7 +142,9 @@ namespace Heliopause
             int busy=state.Recipe-1;
             if(busy>=0 && !prints.Contains(busy)) prints.Insert(0,busy);
             var kit=game.Pack;
-            int target=packPlan.Machine==HomeKind.Printer && !home?
+            int target=packPlan.Machine==HomeKind.Printer && (home
+                ?game.QuestPin==Quest.Vacuum && packPlan.PrinterId==kit.Locker && prints.Contains(Print.Row(Tool.FieldSuit)-1)
+                :game.QuestPin!=Quest.Vacuum)?
                 Print.Row(QuestPrint(game.QuestPin))-1:-1;
             if(target>=0)
             {
@@ -220,7 +220,7 @@ namespace Heliopause
                 if(hands.Push(r) && busy<0) { chosen=i; game.SwitchSound(true); }
             }
             DrawPrint(goods,chosen,state);
-            if(chosen==target && (state.Finished || busy<0 && goods.Affords(Print.Table[chosen])))
+            if(chosen==target && (state.Finished || busy<0 && (home || goods.Affords(Print.Table[chosen]))))
                 MarkQuestControl(new Rect(856,666,284,44));
             GUI.enabled=enabled;
         }

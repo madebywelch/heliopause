@@ -68,9 +68,10 @@ def libraries(work):
 def exclusions():
     # Whole fixtures are discovered afresh so new suites cannot disappear silently.
     mixed = {"RunChecks.cs", "Crew/GearChecks.cs", "Crew/WildlifeChecks.cs", "Crew/NetChecks.cs", "Crew/PlacesChecks.cs", "Home/HomeChecks.cs",
-             "Home/FrameChecks.cs", "Home/PowerChecks.cs", "Tracks/CrushChecks.cs"}
+             "Home/FrameChecks.cs", "Home/PowerChecks.cs", "Home/PrinterChecks.cs", "Tracks/CrushChecks.cs"}
     mixed.update({"Crew/FuelCellChecks.cs", "Crew/HosePair.cs", "Crew/TouchPair.cs", "Crew/TransportChecks.cs"})
-    covered = {"Crew/ChatChecks.cs", "Crew/MortalityChecks.cs", "Crew/MarineChecks.cs", "Crew/TracksChecks.cs"}
+    covered = {"Crew/ChatChecks.cs", "Crew/MortalityChecks.cs", "Crew/MarineChecks.cs", "Crew/TracksChecks.cs",
+               "Home/HearingChecks.cs"}
     print("Left out of mixed fixtures (only the reported checks and their callees run)")
     print("  Crew packet and join checks left out (18, including callees and integration checks)")
     print("    Resources: Ground, Terrain (Welcome and JoinGravity run with fixed survey input, restoring gravity on leaving does not), ClockChecks")
@@ -79,8 +80,10 @@ def exclusions():
     print("    Integration: Sockets, CheckCellAuthority. HosePair and TouchPair run packet checks only.")
     print("  Crew/GearChecks CheckHeldTools, PlacesChecks SharedPlaces, WildlifeChecks WildlifePair")
     print("  Home/HomeChecks: ListenerRocks, ArrayCargo, ArrayTransfer, Addresses, Slopes, Refusals, "
-          "Kits, Edits, Order, Founders, Air, Records and scene checks")
-    print("  Home/PowerChecks: Bus, Ledgered, Climate, Nights, Absence, Cable, PrintOrders, Deliveries")
+          "Kits, Edits, Order, Founders, Nursery, Air, Records and scene checks")
+    print("  Home/PowerChecks: Bus, Ledgered, Climate, Nights, Absence, ServerHour, "
+          "FurnaceDay, StoredMelt, Cable, PrintOrders, Deliveries, TakenDownHot")
+    print("  Home/PrinterChecks: Printers placement, live machines and JSON save checks")
     print("  Home/FrameChecks: all except Openings")
     print("  Tracks/CrushChecks: CrushPackets and driving scenes")
     print("  RunChecks: all except CheckShotHistory (including CheckShotCosts), CheckShotNumbers, CheckRenderScale")
@@ -117,6 +120,10 @@ def compile_checks(work, sdk, lib):
             source = target
         files.append(source)
     for source in (TESTS / "Home").glob("*.cs"):
+        if source.name == "HearingChecks.cs":
+            target = work / source.name
+            target.write_text(source.read_text().replace("UnityEngine.Debug.Log(", "Console.WriteLine("))
+            source = target
         if source.name == "HomeChecks.cs":
             target = work / source.name
             target.write_text(source.read_text().replace('Debug.Log("PASS "+what);', 'Logic.Check(ok,what);'))

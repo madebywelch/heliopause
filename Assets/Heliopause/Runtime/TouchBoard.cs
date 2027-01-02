@@ -148,6 +148,16 @@ namespace Heliopause
             return game.systems.Describe(act);
         }
 
+        internal Vector3? ControlPosition(string act)
+        {
+            foreach(var spot in spots)
+            {
+                int field=Array.IndexOf(spot.Acts,act);
+                if(field>=0) return spot.Plate.Middle(field);
+            }
+            return null;
+        }
+
         // Where the pad's pointer may rest.
         internal void Marks(Camera camera,List<Vector2> marks)
         {

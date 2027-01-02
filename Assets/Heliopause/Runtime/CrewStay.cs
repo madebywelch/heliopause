@@ -36,6 +36,10 @@ namespace Heliopause
         public long PrinterSerial, LastHold;
         public CrewMakers.Order PrinterOrder;
         public CrewMakers.Receipt[] PrinterReceipts;
+        public string SharedPiles;
+        public int PileSerial,PilePocket;
+        public bool PilePending;
+        public ItemStack PileDeposit;
         public long LockerOrder;
         public int LockerPocket;
         public ItemStack LockerDeposit;
@@ -130,6 +134,7 @@ namespace Heliopause
         bool OpenGround()
         {
             core.GroundAccounts=CrewGroundBook.Restore(coming?.Stay.PilotHashes,coming?.Stay.GroundAwards);
+            GroundAccounts.Piles=PileBook.Restore(coming?.Stay.SharedPiles);
             if(notes==null) return true;
             try
             {
@@ -337,6 +342,7 @@ namespace Heliopause
             own.Stay.Unpaid=unpaid.ToArray();
             Get<CrewHomes>().SavePrint(own);
             Get<CrewHomes>().SaveLocker(own);
+            Get<CrewPiles>().Save(own);
             Get<CrewMakers>().Save(own);
             if(IsHost)
             {
@@ -588,7 +594,7 @@ namespace Heliopause
             if(Crew.IsHost) Cutter.RestoreTripod(state.Tripod);
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
-            if(!Crew.Get<CrewHomes>().RestoreLocker(state) && state.Stay.PrinterOrder.Number==0 &&
+            if(!Crew.Get<CrewPiles>().Restore(state.Stay) && !Crew.Get<CrewHomes>().RestoreLocker(state) && state.Stay.PrinterOrder.Number==0 &&
                 Crew.Get<CrewGear>().Kept is { Pack:not null } newer && newer.LastHold>=state.Stay.LastHold)
             {
                 // A disconnect can beat the last gear update. Only the local

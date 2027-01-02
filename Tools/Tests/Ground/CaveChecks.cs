@@ -156,6 +156,7 @@ namespace Heliopause
                 }
                 Check(mouths.Count>=10,"At least ten different tubes");
                 Check(narrow.Count==0,"A pilot fits through every tube "+string.Join("; ",narrow));
+                BuriedExit(LandingSite.Current.East,LandingSite.Current.North);
                 Crew(caves[0].tube);
                 Old(caves);
                 Debug.Log("PASS completed");
@@ -395,6 +396,42 @@ namespace Heliopause
                 }
             }
             finally { UnityEngine.Object.DestroyImmediate(pilot); }
+        }
+
+        // Test the missing floor first, then cut a way out and replay it for a joiner.
+        internal static void BuriedExit(double x,double z)
+        {
+            GroundLog.Reset();
+            float roof=GroundLedger.Land(0,x,z);
+            foreach(int depth in new[]{5,30,70})
+            {
+                float y=roof-depth;
+                Check(Expedition.BelowFloor(x,y,z,3),"Unbroken ground above falling boots at "+depth);
+                Check(!Expedition.BelowFloor(x,y,z,0),"Supported at the hatch before crossing the lip at "+depth);
+                Check(!Expedition.BelowFloor(x,y,z,.1f),"First unsupported step off the sill at "+depth);
+                Submit(GroundKind.Dig,new double3(x,y+1.2,z),1.3f);
+            }
+            // A rising bore from the first doorway. Sample the whole route, including
+            // the transition where the top of the cut breaks through the surface.
+            for(int i=0;i<=24;i++) Submit(GroundKind.Dig,new double3(x+i,roof-4+.5*i,z),1.45f);
+            string record=GroundLog.Capture();
+            foreach(string who in new[]{"host","guest"})
+            {
+                if(who=="guest") GroundLog.Restore(record);
+                foreach(int depth in new[]{5,30,70})
+                {
+                    float y=roof-depth;
+                    Check(GroundLedger.Gap(x,y+1,z)>0 && !Expedition.BelowFloor(x,y,z,3),
+                        $"{who} can drop onto the dug floor {depth} m down");
+                    if(depth>=30)
+                        Check(!Expedition.BelowFloor(x,y+2.3f,z,3),$"{who} below the lip of the cut at {depth}");
+                }
+                for(int i=0;i<=48;i++)
+                    if(Expedition.BelowFloor(x+.5*i,roof-5+.25f*i,z,3))
+                        throw new InvalidOperationException($"{who} rescued on the way out at {i*.5} m");
+                Check(GroundLedger.Cover(x+24,roof+7,z)==0,$"{who} reaches open ground");
+            }
+            GroundLog.Reset();
         }
 
         // The host digs in and pours. The guest gets the record at once, having

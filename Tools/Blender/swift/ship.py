@@ -431,11 +431,13 @@ def stern_bell():
         def web(profile, half, mat):
             c.loft([[o + u * radius - Y * depth + v * w for radius, depth in profile] for w in (-half, half)], mat)
         web([(.484, -.57), (.588, -.57), (.701, -.06), (.564, -.06)], .05, "dark2")
-        web([(.546, .006), (.80, .006), (.80, .335), (.466, .246), (.415, .246), (.415, .178)], .030, "bare")
-        web([(.80, .322), (.80, .352), (.470, .265), (.424, .265), (.424, .238)], .070, "bare")
+        # Past the coolant ring the web climbs to the rolled rim, so that from across the pad one sees what the bell hangs on.
+        # The flange thins to an edge on the collar. Matt coat, because bare metal in there mirrors the dark.
+        web([(.546, .006), (.80, .006), (.775, .520), (.515, .246), (.415, .256), (.415, .178)], .030, "yoke web")
+        web([(.775, .505), (.775, .540), (.515, .266), (.424, .266), (.530, .243)], .070, "yoke web")
 
     hullwork.stern_pocket(o, WEBS)
-    hullwork.stern_cowl(hull, o, COWL)
+    hullwork.stern_cowl(hull, o, COWL, WEBS)
 
 
 def lamps():

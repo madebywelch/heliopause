@@ -115,6 +115,7 @@ namespace Heliopause
         internal const float Cell=3, Pitch=3, Clear=2.75f;
         internal const int First=16, Ground=2, Decks=31, Walls=32, Storeys=8, Bearing=3;
         internal const float LowLeg=.15f, HighLeg=3;
+        internal const float Footing=.5f; // Metres of ground that carry what stands in the yard.
         internal const int Parts=2048, Fittings=1024;
         internal const int Floor=0, West=1, South=2;
         internal static readonly ushort Origin=Key(First,First,Ground,Floor);

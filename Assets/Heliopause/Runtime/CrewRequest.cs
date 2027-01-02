@@ -18,7 +18,7 @@ namespace Heliopause
     // Ask for an end state, never a toggle, and say what was seen. Asking twice
     // is then harmless. The asker's own body travels along, so nothing depends
     // on a pose or a roster having arrived first.
-    internal struct CrewRequest
+    internal partial struct CrewRequest
     {
         internal const int Layout=13;
         // Seconds without an answer before the player is told so.

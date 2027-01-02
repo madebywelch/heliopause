@@ -234,7 +234,26 @@ namespace Heliopause
             return mesh;
         }
 
-        static Mesh Skin(bool left)
+        // Same cuff and finger bends as Hand.Show, written straight into
+        // the crowd buffer without creating a hierarchy for each glove.
+        internal static void Rows(Vector4[] rows,int at,bool left,Vector3 wrist,Quaternion palm,Vector3 fore,bool bar,float shut)
+        {
+            float side=left?-1:1;
+            var cuff=Quaternion.Inverse(palm)*fore;
+            cuff.x*=side;
+            Bend(bar?Shape.Spread:Shape.Reach,bar?Shape.Handle:Shape.Rope,shut,Quaternion.FromToRotation(Vector3.forward,cuff));
+            Vector3 Mirror(Vector3 v) => new(side*v.x,v.y,v.z);
+            var origin=wrist+fore*Wrist.z-palm*Mirror(Wrist);
+            foreach(var bone in bones)
+            {
+                var q=bone.Turn;
+                var turn=palm*(left?new Quaternion(q.x,-q.y,-q.z,q.w):q);
+                var m=Matrix4x4.TRS(origin+palm*Mirror(bone.To)-turn*Mirror(bone.From),turn,Vector3.one);
+                for(int k=0;k<3;k++) rows[at++]=m.GetRow(k);
+            }
+        }
+
+        internal static Mesh Skin(bool left)
         {
             Load();
             ref var skin=ref skins[left?1:0];

@@ -52,7 +52,7 @@ export default {
   ],
   since: "0008",
   // Runtime/Expedition.cs (ReachFor, Use.Parked), CrewParked.cs (AtParkedDoor), OutsideAir.cs.
-  changed: "0537",
+  changed: "0539",
   related: [
     "swift",
     "soil-press",
@@ -428,7 +428,7 @@ export default {
       // Inventory.cs (DrawPackTabs), AttributeWindow.cs (DrawAttributes), PilotAttributes.cs (Spend, Value).
       heading: "Spend a pilot point or keep it",
       keywords: ["Attributes", "Strength", "Running", "Fortitude", "Breathing", "Reach"],
-      body: "Open your pack with Tab or D-pad up. If you see storage, choose Attributes. A plus on your belt means you have a point to spend. Each rank of Strength lets you carry another 30 kg at full pace.\nRunning speeds up outdoor sprints. Fortitude delays slowing down in heat or cold. Breathing stretches your suit air. Reach lets you handle fuel cells from farther away.\nYou can put both points into one attribute or split them. Spending is permanent. Click +1 beside the attribute or select it with Cross. Close your pack to save the point for later.",
+      body: "Open your pack with Tab or D-pad up. If you see storage, choose Attributes. A plus on your belt means you have a point to spend. Each point in Strength lets you carry another 30 kg at full pace.\nRunning speeds up outdoor sprints. Fortitude delays slowing down in heat or cold. Breathing stretches your suit air. Reach lets you handle fuel cells from farther away.\nYou can put both points into one attribute or split them. Spending is permanent. Click +1 beside the attribute or select it with Cross. Close your pack to save the point for later.",
       picture: {
         src: "/pack-attributes.webp",
         alt: "One free point in the pack. The +1 beside Strength raises the full walking pace limit from 60 to 90 kg.",
@@ -540,10 +540,11 @@ export default {
       },
     },
     {
-      // Runtime/Expedition.cs (OfferGroundPickup, OfferReturn), JourneyNext.cs (InPit), OpenDoor.cs (CallHold, Call, Rescue), Hands.cs (Use).
+      // Runtime/PlaceMap.cs (SurfaceGuide, ReturnMark, Travel), Overboard.cs (Depart, Tick).
+      // Expedition.cs (Focus, Astray, OfferReturn, OfferGroundPickup), OpenDoor.cs (CallHold, Call, Rescue).
       heading: "Call the ship to pick you up",
-      keywords: ["stranded", "rescue", "call Swift", "climb aboard"],
-      body: "Stuck outside with Swift landed? Empty your hands and look away from anything you can use. Under the hull or in a deep pit, stand still and hold E or Square for one second. Elsewhere outside, keep walking against the obstacle for two seconds without moving, then hold E or Square while still pushing. You can’t call from inside a home.\nIf you’re adrift in space, hold E or Square for one second at “Call the ship to pick you up”. Let go when you see “The ship is coming for you”. If you let go early, start the hold again.\nThe screen fades to black and you’re back aboard. Boarding drops any power plug you’re carrying. If you’re already at the door and see “Climb aboard”, just tap E or Square.",
+      keywords: ["stranded", "rescue", "call Swift", "climb aboard", "lost Swift", "stuck on foot"],
+      body: "Walking farther from parked Swift won’t trigger pickup. Your visor normally points to Home if you have one here, otherwise to Swift. To switch targets, press M, select Swift’s arrow and choose Follow landing spot. Close the map with Escape or Circle and walk to the marker.\nStuck outside with Swift landed? Empty your hands and look away from anything you can use. Under the hull or in a deep pit, stand still and hold E or Square for one second, even without a prompt. Elsewhere, push against the obstacle for two seconds without moving, then hold E or Square while still pushing. You can’t call from inside a home.\nIf Swift leaves you behind in space, you fall from hovering Swift or you’re in the water more than 20 m from floating Swift, look for “Call the ship”. Hold E or Square for one second. Only empty hands show the percentage. Release at “The ship is coming for you” or when the screen fades. If you let go early, start again.\nYou’re back aboard when you see “Ship picked you up.” Boarding drops any power plug you’re carrying. If you’re already at the door and see “Climb aboard”, just tap E or Square.",
       picture: {
         src: "/drawing-0514-call.webp",
         alt: "Hold E or Square for one second, release when the ship is coming and wait for “The ship picked you up.”",

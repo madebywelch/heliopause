@@ -755,6 +755,10 @@ namespace Heliopause
                 float heading = Atan2(direction.z,direction.x);
                 float t = limbs[i].height;
                 float reach = (variant == 1 ? 2.28f : 2.85f)*lineage.Spread*limbs[i].reach*(.90f+.14f*k);
+                // The youngest boughs fork close to the leader. Keep the broad
+                // shoulders below them, but taper the last third of the crown.
+                float taper = InverseLerp(.68f,1,t);
+                reach *= 1-.32f*taper;
                 float lift = (.81f*k+.78f*q-.36f)*lineage.Stiffness;
                 var branch = new Shoot(Axis.Join(t,trunkSteps),direction*reach+up*lift,
                     up*(.25f+.18f*k)+Ray(a-1.2f)*.26f);
@@ -765,7 +769,7 @@ namespace Heliopause
                 // A lopsided leader, so that yaw turns the top of the tree as well.
                 Curtain(branch,hinge,heading,i,1,sections,radius,leafy,i == count-1 ? Flag : (i+variant)%4);
                 if (i%3 == 2 || i == count-1) continue;
-                float attach = .35f+.24f*k, b = heading + (i%2==0 ? 1.22f : -1.37f)*lineage.Curl;
+                float attach = .35f+.24f*k-.19f*taper, b = heading + (i%2==0 ? 1.22f : -1.37f)*lineage.Curl;
                 var fork = new Shoot(branch.Join(attach,sections),Ray(b)*(.66f*reach)+up*(.37f-.97f*k),
                     up*.24f-direction*.12f);
                 Curtain(fork,hinge.Fork(attach),b,i+count,.78f,sections,radius*.43f,leafy,(i+variant+2)%4);
@@ -943,6 +947,9 @@ namespace Heliopause
                 if (!tip && (t < leafy.from || t > leafy.to)) continue;
                 int cluster = pair < 3 ? 0 : pair < 6 ? 1 : 2;
                 t = Min(1,form.clusters[cluster] + (t-(.375f+.28f*cluster))*form.gather);
+                // Carry the inner fans back along full boughs to overlap the
+                // trunk. Leave shaded gaps, tip buds and hanging drapes alone.
+                if (!low && leafy == (0f,1f) && cluster < 2) t *= .25f+.75f*t;
                 float scale = tip ? .58f*size : size;
                 float b = a+hand*(i%2==0 ? form.near : form.far)*(1.64f-1.16f*s+.57f*k);
                 float drop = (.15f + .92f*k + (variant == 2 ? .63f : 0))*form.drop;

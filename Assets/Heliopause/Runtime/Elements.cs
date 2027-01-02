@@ -32,7 +32,9 @@ namespace Heliopause
         internal float Body => Mathf.Abs(Warmth);
         internal bool Hot => Warmth>0;
         // Air that cooling or heating costs, over the usual breath.
-        internal float Drain => Mathf.Min(.9f,.45f*Strain);
+        static float DrainAt(float strain) => Mathf.Min(.9f,.45f*strain);
+        internal float Drain => DrainAt(Strain);
+        internal static float SpaceDrain(Outfit worn) => DrainAt(Work(worn,Space));
         // Part of the usual pace that the legs still give.
         internal int Fortitude;
         internal float Vigour => Mathf.Lerp(1,.45f,Mathf.InverseLerp(PilotEffects.SlowAt(Fortitude),1,Body));

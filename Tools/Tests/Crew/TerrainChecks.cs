@@ -116,6 +116,23 @@ namespace Heliopause
             return (x,z);
         }
 
+        // Leave one complete batch of fine tool cuts between mixed records.
+        // The returning guest gets these in history while DigMeanwhile runs.
+        void RoundHistory()
+        {
+            var (x,z)=FreePlace(Find(host).Frame,3);
+            const int batch=96;
+            int count=batch+(batch-GroundLog.Order.Count%batch)%batch;
+            for(int i=0;i<count;i++)
+            {
+                double e=x+(i%16-8)*.45,n=z+(i/16-6)*.45;
+                var at=new Unity.Mathematics.double3(e,OceanWorld.IntactHeight(e,n)-.2,n);
+                var run=new Unity.Mathematics.float3(.01f*(i%7),0,-.15f);
+                if(!GroundLedger.Commit(0,new GroundChange(GroundKind.Dig,GroundForm.Round,at,run,.32f,0,0)))
+                    throw new InvalidOperationException("Could not seed round cut "+i);
+            }
+        }
+
         // Nobody waits for a guest. While he is away, connects and gets the
         // history, the host digs on in one hole and a hull ploughs through it.
         IEnumerator DigMeanwhile()

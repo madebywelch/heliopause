@@ -29,8 +29,8 @@ namespace Heliopause
                 Page?.Invoke();
             }
         }
-        // A place on the page of 1160 by 740, clicked with the mouse.
-        static IEnumerator Choose(Vector2 at,bool title=false)
+        // A place on the page, clicked with the mouse.
+        static IEnumerator Choose(Vector2 at,bool title=false,PilotAttribute? attribute=null)
         {
             bool craft=!title && game.Pack.Printer==null;
             var draw=typeof(Instruments).GetMethod(title?"Menu":craft?"DrawPackCraft":"DrawPrinter",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
@@ -51,10 +51,17 @@ namespace Heliopause
                 {
                     if(game.AtTitle && !game.Boarding) draw.Invoke(hud,new object[]{80f,800f});
                 }
+                else if(attribute.HasValue) hud.DrawAttributes(game.Pack);
                 else if(craft && game.Pack.Open) draw.Invoke(hud,new object[]{game.Pack});
                 else if(game.Pack.Printer!=null) draw.Invoke(hud,new object[]{game.Pack.Printer});
             };
             yield return frames(2);
+            if(attribute is PilotAttribute target)
+            {
+                desk.wantsMouseMove=true;
+                Send(EventType.MouseMove,point+(Instruments.AttributeLine(target).center-at)*zoom);
+                Require(hud.ExplainedAttribute==target,"mouse explains "+target);
+            }
             Send(EventType.MouseDown,point);
             yield return frames(2);
             Send(EventType.MouseUp,point);

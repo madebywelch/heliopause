@@ -145,8 +145,9 @@ namespace Heliopause
         // 39: outstanding printer orders and their receipts.
         // 40: dropped stacks and their floor positions.
         // 41: outstanding hold transfers and their receipts.
+        // 42: shared piles and pending guest moves.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LockerOrders=34, WideHomes=35, MinedOre=36, GroundAwards=37, GroundTrail=38, PrinterOrders=39, DroppedItems=40, HoldOrders=41, LatestSchema=HoldOrders, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LockerOrders=34, WideHomes=35, MinedOre=36, GroundAwards=37, GroundTrail=38, PrinterOrders=39, DroppedItems=40, HoldOrders=41, SharedDrops=42, LatestSchema=SharedDrops, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -211,6 +212,7 @@ namespace Heliopause
         public int Firsts;
         public bool HasQuestHistory, SplitQuests;
         public int PersonalQuests, WorkshopQuests, PinnedQuest;
+        public bool LumenWalk;
         public bool QuestsHidden;
         public PilotProgress Attributes;
         public int Clues; // One bit for each line that a new pilot has been told
@@ -666,6 +668,13 @@ namespace Heliopause
             {
                 if(!DroppedPile.Valid(Piles)) return -1;
                 schema=Math.Max(schema,DroppedItems);
+            }
+            if(Stay.PileSerial!=0 || Stay.PilePending || !string.IsNullOrEmpty(Stay.SharedPiles))
+            {
+                if(!Stay.Present || Stay.PileSerial<0 || Stay.PilePending && (Stay.PileSerial==0 ||
+                    (uint)Stay.PilePocket>=ItemStore.Pack || !Stay.PileDeposit.Valid) ||
+                    PileBook.Restore(Stay.SharedPiles)==null) return -1;
+                schema=SharedDrops;
             }
             schema=Math.Max(schema,CaseSchema(Pack));
             schema=Math.Max(schema,ShipCases(this));

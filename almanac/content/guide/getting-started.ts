@@ -133,13 +133,14 @@ export default {
       body: "If another Swift pilot finds their first Graphite while you’re on “Find graphite”, your visor switches to “Power the furnace”. To get your own tick, pin “Find graphite” again.\nAt “Find graphite”, go around Swift to the light above the side door. If you get wedged by the tail, back out and walk a wider circle. If the door is shut, tap E or Square to open it. Walk up the middle of the steps. If three amber strips light up instead, keep walking into the low sill. From a pit, look up and tap E or Square at “Climb aboard”. Aim at the pilot seat or just beside it and press E or Square to sit down. At “Unload cargo before lift-off”, leave cargo on the ground. For a box in the slings, step outside, aim at the box and tap E to lower it. If Swift is buried, start the engines and hold Space or R2 to pull free. Check the right screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. If Graphite is already marked, follow it. Otherwise scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the right screen. Follow the Graphite arrow. Match the distance on the marker to the one on your quest. Other ores may show only a symbol. Aim at one to see its name and distance. Another pulse keeps the same find even if you’ve flown closer to another deposit. On journeys started from build 0466, look about 600 to 700 m from your landing site. Older saves can put Graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. When the visor says to climb, keep holding to clear the trees. If you’re upside down, press R once or choose D-pad down → More → Level the ship. Wait for Swift to level out. Turn with the mouse or right stick. With mouse steering off, use the left and right arrow keys. Fly forward with W or the left stick.\nAt “Get ready to brake” or a cue to coast, release W or centre the left stick. Let go of climb and descent. If you see a countdown, wait for “Tap”. Swift sounds a warning at the brake cue. Tap X or Circle once. If Swift is already braking, wait. If you stop short, follow the arrow again. If you overshoot, wait for HOLD and turn as directed before flying forward again.\nAt GEAR 4/4, leave the legs down. At GEAR UP, follow the descent cues. Hold C or L2 to descend, release to coast and brake when prompted. At “Lower the landing gear”, press L or D-pad up. Watch the visor as you descend. A fast descent brings the brake cue sooner. If the visor calls for another brake before landing, tap X or Circle once and wait. Watch the cue for C or L2. At “Tap”, use short taps to descend. At “Hold”, hold only that control over flat, dry ground until touchdown. Release early to hover.\nPress F or Triangle to stand. If Swift shows “Still” and a height, you’re hovering. Finish landing and try again. Follow the arrow to the side door. Press E or Square if it’s closed and walk out. Outside, the arrow points to the ore. Look for dark Graphite schist under the stacked layers. On new solo journeys in the western bay, it sticks up above the soil. Walk within 6 m of the Graphite mark. If it shifts to exposed rock, aim there. Follow the visor prompt to equip the multi-tool. To switch to Dig, hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, move up and release. Follow any left or right cue. Step closer or aim down at the Graphite mark as directed. If you see “Switch from Level to Dig”, press R or R3. At “Hold”, hold the left mouse button or R2 on the exposed rock or the mark. Aim at the quest mark so the beam tries nearby exposed Graphite first. A depth in metres means the rock is buried. If you dig a hole first, keep aiming at the mark. At “Too far away”, step closer and aim down again. Stop when a lump reaches your pack.",
     },
     {
-      // QuestText.cs (ReturnHome, SurfaceFlight, LandingStep, LeaveShip), PlaceMap.cs (HomeLabel), HomeLedger.cs (HomeCable.Length).
+      // QuestText.cs (ReturnHome, SurfaceFlight, LandingStep, LeaveShip), PlaceMap.cs (HomeLabel, ReturnMark, Travel), HomeLedger.cs (HomeCable.Length).
+      // Expedition.cs (OfferGroundPickup, OfferReturn), OpenDoor.cs (CallHold).
       heading: "Fly home with graphite",
       picture: {
         src: "/start-door.webp",
         alt: "Two orange-edged steps lead up to Swift’s open side door. A lamp lights the sill.",
       },
-      body: "Lost Swift? Open the ground map and follow Swift’s marker back to the side door.\nBack at the helm, follow the visor to Home or the name you gave your shelter. Start the engines and lift off. Follow the turns and climb when prompted. Release W or centre the left stick when prompted. Let go of climb and descent. If you see a countdown, coast until “Tap”. At the brake cue, tap X or Circle once and wait for Swift to slow down.\nAim to park with Swift’s left socket within 30 m of the shelter socket. Once you start down near Home, the visor keeps guiding you through braking and gear changes. When prompted, lower the gear with L or D-pad up. Brake again only if prompted. Tap C or L2 if prompted to descend in short steps. When the visor says to hold to land, keep C or L2 down until touchdown. If asked to stop the engines at touchdown, press I or hold D-pad left. When Swift settles, check the visor. If “Power the furnace” or “First steel” says the cable can’t reach Swift, start the engines if needed and hold Space or R2 to lift off. Park closer to the shelter or power post.\nOnce in reach, press F or Triangle to leave the helm. Walk to the side door, open it with E or Square if needed and step outside.",
+      body: "Lost Swift? Your visor normally points to Home once you have a shelter. Without a home here, it points to parked Swift. If it points elsewhere, press M, select Swift’s arrow and choose Follow landing spot. Close the map with Escape or Circle. Walk to Swift’s side door. The flag stays here after takeoff. Before boarding, reopen the map, select the flag and choose Stop following to restore Home.\nStuck outside with Swift landed? Empty your hands and look away from anything you can use. Under the hull or in a deep pit, stand still and hold E or Square for one second, even without a prompt. Elsewhere, push against the obstacle for two seconds without moving, then hold E or Square while still pushing. You can’t call from inside a home.\nBack at the helm, follow the visor to Home or the name you gave your shelter. Start the engines and lift off. Follow the turns and climb when prompted. Release W or centre the left stick when prompted. Let go of climb and descent. If you see a countdown, coast until “Tap”. At the brake cue, tap X or Circle once and wait for Swift to slow down.\nAim to park with Swift’s left socket within 30 m of the shelter socket. Once you start down near Home, the visor keeps guiding you through braking and gear changes. When prompted, lower the gear with L or D-pad up. Brake again only if prompted. Tap C or L2 if prompted to descend in short steps. When the visor says to hold to land, keep C or L2 down until touchdown. If asked to stop the engines at touchdown, press I or hold D-pad left. When Swift settles, check the visor. If “Power the furnace” or “First steel” says the cable can’t reach Swift, start the engines if needed and hold Space or R2 to lift off. Park closer to the shelter or power post.\nOnce in reach, press F or Triangle to leave the helm. Walk to the side door, open it with E or Square if needed and step outside.",
     },
     {
       // ShipType.cs (Swift.Side and Swift.Port), QuestText.cs (Arrival, ReturnHome, Heat, Charge, Quest.Power, Quest.Steel), HomeCraft.cs, HomeBoard.cs (Lever).
@@ -236,6 +237,35 @@ export default {
         alt: "The side door of Swift seen from the bunk.",
       },
       body: "After taking the Hand lamp, pin “How high can I land?” in Quests. You can skip copper and oil. Close the side door before takeoff. Pick any ridge at least 100 m above Home. The High ground mark is one suggestion. Land on a flat patch.\nIf the air outside is thin, put on the cabin suit from the rail by the bunk before opening the door. Look back at the Home mark from your landing spot. Each pilot gets their own tick. Come back aboard and close the door to seal Swift again.",
+    },
+    {
+      heading: "Dressed for vacuum",
+      picture: photos.suit,
+      body: "At a powered large printer, choose Field suit. It takes eight carbon, two steel, two glass and two wire. Leave two pack slots free to take it. Select it in your pack and choose Put on. Board Swift and let the tank fill. The quest compares both suits at your breathing rank and shows how long you have in orbit before the tether reels you in.",
+    },
+    {
+      heading: "Let go of thrust",
+      picture: {
+        src: "/orbit.webp",
+        alt: "Kestrel above the blue edge of Vesper, with white cloud far below.",
+      },
+      body: "Pin this trip after making the Hand lamp. Close the door and climb above Vesper’s air. If Flight calls for brakes, brake and hold to lose your upward speed. Point along the horizon and fly forward. Flight shows which way to turn and how much sideways speed to add. Stop accelerating when it reads ORBIT and switch off the engines. Navigation shows the path you’ll follow.",
+    },
+    {
+      heading: "A second horizon",
+      picture: {
+        src: "/0392-lumen.webp",
+        alt: "Golden cloud banks stretch across Lumen beneath a thin blue rim of atmosphere.",
+      },
+      body: "After the Hand lamp, pin this trip in Quests. From orbit, choose Lumen on the map, set the waypoint and choose Align + warp. If the path is blocked, watch Navigation for a wait or a world to visit first. Brake on arrival. Follow Low ground or land anywhere dry with breathable air.",
+    },
+    {
+      heading: "Breath on Lumen",
+      picture: {
+        src: "/start-door.webp",
+        alt: "Two orange-edged steps lead up to Swift’s open side door. A lamp lights the sill.",
+      },
+      body: "Put on a suit and check the air and temperature at the side door. Take a few steps on dry ground near Swift. Come back inside and seal the ship. Leave Ventilation on until your suit is full. Each pilot takes their own walk.",
     },
   ],
 };

@@ -62,7 +62,7 @@ namespace Heliopause
             internal quaternion Turn, FloorFacing;
             internal SuitGait Gait;
             internal SuitPose.Grip Grip;
-            internal bool Working;
+            internal bool Working, Climbing;
             internal float4 Tint;
             internal float2 Slope;
             internal float Breath, Effort, Pitch, Share, Blend, Near, Radius, Middle;
@@ -77,9 +77,11 @@ namespace Heliopause
         readonly Stack<int> free=new();
         readonly ThrongFigure[] figures=new ThrongFigure[Figures];
         readonly bool[] refused=new bool[Figures];
+        Vector4 hair;
         readonly Vector4[] paint=new Vector4[160], gloss=new Vector4[160]; // as in Crowd.hlsl
         readonly Dictionary<(Vector4,Vector4),byte> paints=new();
         NativeArray<Body> bodies;
+        NativeArray<SuitPose.Ladder> ladders;
         NativeArray<SuitPose.Bone> bones;
         NativeArray<float4> rows;
         NativeArray<float2> draws;
@@ -147,6 +149,7 @@ namespace Heliopause
         {
             this.game=game;
             rest=game.Feet.SuitRest;
+            ladders=new(Capacity,Allocator.Persistent);
             bodies=new(Capacity,Allocator.Persistent);
             bones=new(Capacity*2*Bones,Allocator.Persistent);
             rows=new(Capacity*4,Allocator.Persistent);
@@ -201,7 +204,12 @@ namespace Heliopause
             if(m.shader.name=="Heliopause/Pressure glass") (color,smooth,metal)=(new Color(.012f,.014f,.016f),.92f,0);
             int lens=m.name switch { "Driving lights"=>1, "Rear markers"=>2, _=>0 };
             // Negative values mark the four Man.shader layers on the head.
-            if(face) lens=-1-(int)m.GetFloat("_Layer");
+            if(face)
+            {
+                int layer=(int)m.GetFloat("_Layer");
+                lens=-1-layer;
+                if(layer==4) hair=color;
+            }
             float kind=m.HasProperty("_Kind")?m.GetFloat("_Kind"):metal>.5f?3:smooth<.4f?1:2;
             return Paint(new Vector4(color.r,color.g,color.b,kind),new Vector4(smooth,metal,lens,part));
         }
@@ -257,7 +265,7 @@ namespace Heliopause
                 var pose=known.GetMatrix("_Rest");
                 unrest[bone]=pose.inverse;
                 var mesh=part.GetComponent<MeshFilter>().sharedMesh;
-                if(bone==SuitPose.Face) mesh=crowdFace=ManModel.Get().CrowdFace(pose.inverse);
+                if(bone==SuitPose.Face) mesh=SuitFace(pose);
                 source.Add((mesh,pose,(byte)bone,used,dome));
             }
             Vector3 V(float x,float y,float z) => new(x,y,z);
@@ -294,9 +302,10 @@ namespace Heliopause
                         int bone=Bone(part);
                         bool helmet=part=="SuitHelmet", soft=outfit==Outfit.Cabin, dome=helmet && !soft;
                         // Slot zero is the mirror. The other marks are those of CrewSuit.Mark.
-                        source.Add((mesh,pose,(byte)bone,Array.ConvertAll(coat,m=>dome?(byte)0:Paint(m,
+                        bool face=bone==SuitPose.Face;
+                        source.Add((face?SuitFace(pose):mesh,pose,(byte)bone,Array.ConvertAll(coat,m=>dome?(byte)0:Paint(m,
                             m && (m.name=="Wool" && bone/2==SuitPose.Arm/2 || m.name=="Orange" && part==BubbleHelmet.Ring)?Tab:
-                            soft && helmet?Hood:soft && part==BubbleHelmet.Face?Behind:0)),dome));
+                            soft && helmet?Hood:soft && face?Behind:0,face)),dome));
                     }
                     if(outfit==Outfit.Clothes)
                         foreach(var (mesh,bone,coat) in PilotBody.Pieces(true))
@@ -304,14 +313,22 @@ namespace Heliopause
                             source.Add((mesh,Matrix4x4.identity,(byte)bone,Array.ConvertAll(coat,m=>Paint(m,face:bone==SuitPose.Helmet)),false));
                             handsAndHead.Add(mesh);
                         }
-                    figures[figure]=new ThrongFigure("Crowd "+Outfits.Of(outfit).Name,new(){FaceBone=outfit==Outfit.Clothes?SuitPose.Helmet:-1,Whole=true,Targets=new[]{36000,7000,2200,900}},source);
+                    figures[figure]=new ThrongFigure("Crowd "+Outfits.Of(outfit).Name,new(){FaceBone=outfit==Outfit.Clothes?SuitPose.Helmet:SuitPose.Face,Whole=true,Targets=new[]{36000,7000,2200,900}},source);
                     Bind();
                 }
                 catch(Exception error) { Debug.LogError($"Friends in the {Outfits.Of(outfit).Name} keep their complete figures. {error}"); }
             }
             return Ready(figure);
         }
+
+        // The field, cabin and cold suits share the same rest pose.
         Mesh crowdFace;
+        Mesh SuitFace(Matrix4x4 pose)
+        {
+            if(!crowdFace) crowdFace=ManModel.Get().CrowdFace(pose.inverse);
+            return crowdFace;
+        }
+
         readonly List<Mesh> handsAndHead=new();
 
         // The man without a suit, standing on the same bones.
@@ -386,7 +403,7 @@ namespace Heliopause
             b.Outside=outside;
             b.Raised=(byte)Mathf.RoundToInt(255*(1-shut));
             b.Drawn=drawn;
-            b.Working=b.Standing=b.Rigged=false;
+            b.Climbing=b.Working=b.Standing=b.Rigged=false;
             b.Stamp=frame;
             b.Radius=1.15f;
             b.Middle=.9f;
@@ -404,6 +421,18 @@ namespace Heliopause
             b.Radius=1.3f;
         }
 
+        internal bool CanClimb => Takes && TakesHands && glovePaint!=null && Ready(People);
+
+        internal void Climb(int peer,Rungway way,Vector3 feet,Quaternion turn)
+        {
+            if(!places.TryGetValue(peer,out int at)) return;
+            ref var b=ref Ref(at);
+            ladders[at]=SuitPose.Targets(way,feet);
+            b.Turn=turn*way.Facing;
+            working=b.Working=b.Climbing=true;
+            b.Radius=1.3f;
+        }
+
         // CrewHose and CrewTracks run before Draw. Advance workers once here
         // and submit their finished rows just like the rigs of nearby people.
         internal void Work(float dt)
@@ -412,14 +441,14 @@ namespace Heliopause
             working=false;
             Tables();
             new Advance {
-                workersOnly=true,bodies=bodies,bones=bones,rows=rows,frustum=frustum,tight=tight,reach=reachTable,
+                workersOnly=true,bodies=bodies,ladders=ladders,bones=bones,rows=rows,frustum=frustum,tight=tight,reach=reachTable,
                 rest=rest,dt=math.min(.15f,dt),frame=frame,lope=Legs.Lope(Orbit.GravityAt(game.Altitude))
             }.Schedule(top,16).Complete();
         }
 
-        internal void Mount(int peer,CrewMount mount,CrewTracks tracks)
+        internal Pose Mount(int peer,CrewMount mount,CrewTracks tracks)
         {
-            if(!places.TryGetValue(peer,out int at)) return;
+            if(!places.TryGetValue(peer,out int at)) return default;
             var b=bodies[at];
             Vector3 World(float3 point) => b.At+math.rotate(b.Turn,point);
             Vector3 Joint(int k) => World(SuitPose.Point(bones[b.Row+k],k));
@@ -429,10 +458,26 @@ namespace Heliopause
                 return World(SuitPose.Point(boot,k)-math.rotate(boot.Turn,new float3(0,.171f,0)));
             }
             var chest=bones[b.Row+SuitPose.Chest];
-            mount.Place(World(bones[b.Row+SuitPose.Glove+1].Shift.xyz),math.mul(b.Turn,b.Grip.Rotation),
+            if(b.Climbing)
+            {
+                var ladder=ladders[at];
+                Give(0,ladder.A);
+                Give(1,ladder.B);
+                void Give(int k,SuitPose.HoldPoint point)
+                {
+                    bool left=k==0;
+                    var group=hands[left?3:2]??=new Hands(glovePaint,left,true);
+                    var glove=bones[b.Row+SuitPose.Glove+k];
+                    var wrist=World(glove.Shift.xyz);
+                    group.Add(new Hands.Entry { centre=wrist,palm=math.mul(b.Turn,glove.Turn),
+                        fore=(wrist-Joint(SuitPose.Forearm+k)).normalized,bar=point.Bar,shut=point.Shut });
+                }
+            }
+            else mount.Place(World(bones[b.Row+SuitPose.Glove+1].Shift.xyz),math.mul(b.Turn,b.Grip.Rotation),
                 Joint(SuitPose.Chest),math.mul(b.Turn,chest.Turn));
             tracks?.Walker(b.At,Sole(SuitPose.Boot),Joint(SuitPose.Shin),Sole(SuitPose.Boot+1),
                 Joint(SuitPose.Shin+1),math.rotate(b.Turn,new float3(0,0,1)),b.Crouched);
+            return new Pose(Joint(SuitPose.Chest),math.mul(b.Turn,chest.Turn));
         }
 
         // Somebody whose joints a rig has worked out. Parts are in the order of the
@@ -484,8 +529,9 @@ namespace Heliopause
         {
             if(!TakesHands || !part || !part.enabled || !part.gameObject.activeInHierarchy || glovePaint==null) return false;
             int index=(moving==null?0:2)+(left?1:0);
-            var group=hands[index]??=new Hands(glovePaint,left,moving?.skin);
-            return group.Add(part,moving);
+            var group=hands[index]??=new Hands(glovePaint,left,moving!=null);
+            group.Add(new Hands.Entry { centre=part.transform.position,part=part,moving=moving });
+            return true;
         }
 
         sealed class Hands : IDisposable
@@ -499,12 +545,17 @@ namespace Heliopause
             // Unity culls a RenderMeshPrimitives call as one box in each
             // cascade. Keep nearby gloves together, even outside the view
             // where a shadow can still reach it.
-            struct Entry : IComparable<Entry>
+            readonly bool left;
+            internal struct Entry : IComparable<Entry>
             {
                 internal Vector3Int cell;
                 internal Vector3 centre;
                 internal Renderer part;
                 internal Glove.Hand moving;
+                internal Quaternion palm;
+                internal Vector3 fore;
+                internal bool bar;
+                internal float shut;
                 public int CompareTo(Entry other)
                 {
                     int x=cell.x.CompareTo(other.cell.x);
@@ -516,12 +567,13 @@ namespace Heliopause
             Entry[] entries=new Entry[16];
             int count;
 
-            internal Hands(byte[] paints,bool left,SkinnedMeshRenderer skin)
+            internal Hands(byte[] paints,bool left,bool moving)
             {
-                mesh=Glove.Crowd(paints,skin,left);
+                this.left=left;
+                mesh=Glove.Crowd(paints,moving,left);
                 triangles=(int)mesh.GetIndexCount(0)/3;
-                if(skin) bind=skin.sharedMesh.bindposes;
-                stride=skin?3*bind.Length:6;
+                if(moving) bind=Glove.Skin(left).bindposes;
+                stride=moving?3*bind.Length:6;
                 data=new Vector4[stride*16];
                 block.SetInteger("_HandStride",stride);
             }
@@ -531,21 +583,26 @@ namespace Heliopause
                 for(int i=0;i<3;i++) data[at+i]=m.GetRow(i);
             }
 
-            internal bool Add(Renderer part,Glove.Hand moving)
+            internal void Add(Entry entry)
             {
                 if(count==entries.Length)
                 {
                     Array.Resize(ref entries,count*2);
                     Array.Resize(ref data,data.Length*2);
                 }
-                var centre=part.transform.position;
-                entries[count++]=new Entry {
-                    cell=Vector3Int.FloorToInt(centre/6),centre=centre,part=part,moving=moving };
-                return true;
+                entry.cell=Vector3Int.FloorToInt(entry.centre/6);
+                entries[count++]=entry;
             }
 
-            void Pose(int at,Renderer part,Glove.Hand moving)
+            void Pose(int at,in Entry entry)
             {
+                var part=entry.part;
+                var moving=entry.moving;
+                if(part==null)
+                {
+                    Glove.Rows(data,at,left,entry.centre,entry.palm,entry.fore,entry.bar,entry.shut);
+                    return;
+                }
                 if(moving==null)
                 {
                     Write(at,part.localToWorldMatrix);
@@ -565,7 +622,7 @@ namespace Heliopause
                     block.SetBuffer("_HandRows",buffer);
                 }
                 Array.Sort(entries,0,count);
-                for(int i=0;i<count;i++) Pose(i*stride,entries[i].part,entries[i].moving);
+                for(int i=0;i<count;i++) Pose(i*stride,entries[i]);
                 buffer.SetData(data,0,0,count*stride);
                 var render=new RenderParams(crowd.glove) {
                     matProps=block,shadowCastingMode=ShadowCastingMode.On,
@@ -760,6 +817,7 @@ namespace Heliopause
         {
             // Everybody writes only their own rows.
             internal NativeArray<Body> bodies;
+            [ReadOnly] internal NativeArray<SuitPose.Ladder> ladders;
             [NativeDisableParallelForRestriction] internal NativeArray<SuitPose.Bone> bones;
             [NativeDisableParallelForRestriction] internal NativeArray<float4> rows;
             [ReadOnly] internal NativeArray<float4> frustum;
@@ -796,8 +854,13 @@ namespace Heliopause
                     // taking a tool can still have a prediction due next frame.
                     b.Posed=false;
                     b.Flip=0;
-                    Stride(ref b,true,0);
-                    SuitPose.Hold(b.Gait,ref b.Grip,bones,b.Row);
+                    Stride(ref b,!b.Climbing,0);
+                    if(b.Climbing)
+                    {
+                        float breath=(.5f-.5f*math.cos(2*math.PI*b.Breath))*math.lerp(1,2,b.Effort);
+                        SuitPose.Climb(ladders[i],SuitGait.Nod(b.Gait.Look),rest,breath,bones,b.Row);
+                    }
+                    else SuitPose.Hold(b.Gait,ref b.Grip,bones,b.Row);
                     b.Standing=true;
                     b.Working=false;
                     bodies[i]=b;
@@ -975,7 +1038,7 @@ namespace Heliopause
                     figures[f]=null;
                 }
             }
-            if(crowdFace && figures[People]?.Settled!=false) { Object.Destroy(crowdFace); crowdFace=null; }
+            if(crowdFace && figures[People]?.Settled!=false && figures[Cabin]?.Settled!=false && figures[Cold]?.Settled!=false) { Object.Destroy(crowdFace); crowdFace=null; }
             if(handsAndHead.Count>0 && figures[Clothes]?.Settled!=false)
             {
                 foreach(var mesh in handsAndHead) Object.Destroy(mesh);
@@ -993,7 +1056,7 @@ namespace Heliopause
             Shader.SetGlobalFloat("_CrowdSnow",Mathf.Clamp01(game.weather.Snow?.Suit ?? 0));
             var job=new Advance
             {
-                bodies=bodies,bones=bones,rows=rows,
+                bodies=bodies,ladders=ladders,bones=bones,rows=rows,
                 frustum=frustum,tight=tight,reach=reachTable,eye=eyes.transform.position,rest=rest,dt=dt,shade=shade,
                 sun=RenderSettings.sun?(float3)RenderSettings.sun.transform.forward:new float3(0,-1,0),
                 lope=Legs.Lope(Orbit.GravityAt(game.Altitude)),suitFocus=Focus(eyes),focus=eyes.pixelHeight/(2*math.tan(math.radians(eyes.fieldOfView)*.5f))*QualitySettings.lodBias,
@@ -1137,6 +1200,7 @@ namespace Heliopause
         {
             foreach(var m in new[]{near,loose,far,glove})
             {
+                if(m!=far) m.SetVector("_CrowdHair",hair);
                 m.SetVectorArray("_CrowdPaint",paint);
                 m.SetVectorArray("_CrowdGloss",gloss);
             }
@@ -1154,7 +1218,7 @@ namespace Heliopause
             foreach(var m in new[]{near,loose,far,glove,glass,looseGlass,card}) Object.Destroy(m);
             Object.Destroy(quad);
             foreach(var b in new[]{people,joints,shown,mirrored}) b.Dispose();
-            bodies.Dispose(); bones.Dispose(); rows.Dispose(); draws.Dispose(); starts.Dispose(); frustum.Dispose(); tight.Dispose(); prominent.Dispose();
+            bodies.Dispose(); ladders.Dispose(); bones.Dispose(); rows.Dispose(); draws.Dispose(); starts.Dispose(); frustum.Dispose(); tight.Dispose(); prominent.Dispose();
             if(reachTable.IsCreated) { reachTable.Dispose(); roomTable.Dispose(); }
         }
 

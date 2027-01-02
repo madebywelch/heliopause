@@ -13,8 +13,8 @@ using static Heliopause.OceanWorld;
 namespace Heliopause
 {
     // Meshes and colliders for the ground that somebody has opened. All
-    // geometry is built on worker threads. A changed place appears in one
-    // frame, when every chunk it touches is ready, so no seam ever shows.
+    // geometry is built on worker threads. Touching chunks change together.
+    // Independent pits and their notices can finish on different frames.
     sealed class DugGround : IDisposable
     {
         const int Chunk=GroundLedger.Chunk;
@@ -71,6 +71,7 @@ namespace Heliopause
             internal LavaDetail detail;
             internal Mesh trim;
             internal JobHandle handle;
+            internal bool visible;
             internal byte stage;    // 0 contouring, 1 baking, 2 ready, 3 prepared
         }
 
@@ -122,7 +123,21 @@ namespace Heliopause
         readonly Dictionary<int3,Piece> pieces=new();
         readonly List<Work> batch=new();
         readonly List<Reading> readings=new();
-        readonly List<(int priority,float distance,int3 key,int level,uint coarse,GroundLedger.Plot plot,int open)> queue=new();
+        readonly SortedSet<(int priority,float distance,int3 key)> queue=new(
+            Comparer<(int priority,float distance,int3 key)>.Create((a,b)=>
+                (a.priority,a.distance,a.key.x,a.key.y,a.key.z).CompareTo((b.priority,b.distance,b.key.x,b.key.y,b.key.z))));
+        readonly HashSet<(int x,int z)> surveyed=new();
+        readonly HashSet<int3> unpinned=new();
+        readonly List<int3> neighbours=new();
+        readonly Dictionary<int3,(GroundLedger.Plot plot,int open)> pins=new();
+        readonly Dictionary<int3,Work> pending=new();
+        readonly List<Work> group=new();
+        readonly List<(int x,int z)> edges=new();
+        HashSet<int3> dirty=new();
+        IEnumerator<int> steps;
+        int3 batchCentre;
+        int notice;
+
         readonly Plane[] planes=new Plane[6];
         List<(double x,double z,float reach,bool crash,bool step)> news=new();
         readonly HashSet<(int x,int z)> published=new();
@@ -155,8 +170,6 @@ namespace Heliopause
             this.root=root;
             this.surface=surface;
         }
-
-        bool Pending => batch.Count>0 || queue.Count>0 || readings.Count>0 || news.Count>0;
 
         internal bool Any => published.Count>0;
 
@@ -192,21 +205,20 @@ namespace Heliopause
                 planet=OceanWorld.World;
                 world=current;
             }
-            bool waiting=Pending;
             if(world!=null)
             {
                 Place(east,north);
                 Recentre(east+observer.x,height+observer.y,north+observer.z);
-                if(!waiting)
+                if(steps==null)
                 {
                     double before=clock.Elapsed.TotalMilliseconds;
                     GroundLedger.Tubes(world,east+observer.x,height+observer.y,north+observer.z);
                     Begin(east+observer.x,north+observer.z);
                     Note(0,before);
                 }
-                Advance(east,north);
-                waiting=Pending;
+                if(steps!=null) Advance();
             }
+            bool waiting=steps!=null;
             Skylight(east,north,height,observer);
             Busy=waiting;
             Idle=!waiting && (world==null || world.dirty.Count==0 && world.sliding.Count==0) && GroundJudge.Idle;
@@ -286,113 +298,200 @@ namespace Heliopause
 
         void Begin(double x,double z)
         {
-            GroundLedger.Release();
-            GroundLedger.Settle(world);
             if(moved && planet==LifeLake.Home) GroundLedger.Rime(world,x,z);
-            // A stale column always comes with dirty chunks. One that is still left
-            // lies out of range and waits until the pilot has moved.
-            if(!moved && world.dirty.Count==0 && world.news.Count==0) return;
-            bool travel=moved;
-            moved=false;
+            if(!moved && world.dirty.Count==0 && world.news.Count==0 && world.sliding.Count==0 && GroundLedger.Retired.Count==0) return;
             started=Time.realtimeSinceStartupAsDouble;
-            bool Near(int i,int k)
+            batchCentre=centre;
+            steps=Build(x,z,moved);
+            moved=false;
+        }
+
+        // Each yield ends one unit of main thread work. Even when upkeep
+        // spent the allowance, do one unit. Never spin on a worker.
+        void Advance()
+        {
+            do
             {
-                double dx=(i+.5)*Chunk-x, dz=Math.IEEERemainder((k+.5)*Chunk-z,2*Math.PI*Radius);
-                return dx*dx+dz*dz<Range*Range;
+                double before=clock.Elapsed.TotalMilliseconds;
+                if(!steps.MoveNext())
+                {
+                    steps.Dispose();
+                    steps=null;
+                    Note(4,before);
+                    break;
+                }
+                if(steps.Current<0) break;
+                Note(steps.Current,before);
+            } while(clock.Elapsed.TotalMilliseconds<Budget);
+            JobHandle.ScheduleBatchedJobs();
+        }
+
+        IEnumerable<int3> Keys(bool travel)
+        {
+            if(travel)
+            {
+                int count=world.chunks.Count;
+                for(int i=0;i<count;i++) yield return world.chunks[i];
             }
-            // Wake already merged overlapping edits. Only travel changes
-            // which untouched chunks need a mesh or a different resolution.
+            else foreach(var key in dirty) yield return key;
+        }
+
+        IEnumerator<int> Build(double x,double z,bool travel)
+        {
+            for(int i=GroundLedger.Retired.Count-1;i>=0;i--)
+            {
+                GroundLedger.ReleaseAt(i);
+                yield return 0;
+            }
+            foreach(int phase in GroundLedger.Settle(world)) yield return phase;
+            // Detach both lists together. New edits cannot extend this pass.
+            (dirty,world.dirty)=(world.dirty,dirty);
+            (news,world.news)=(world.news,news);
+            int through=world.log.Count;
             var camera=Camera.main;
+            var origin=placed;
             if(camera) GeometryUtility.CalculateFrustumPlanes(camera.projectionMatrix*camera.worldToCameraMatrix*root.localToWorldMatrix,planes);
-            foreach(var key in travel?world.chunks:world.dirty)
+            foreach(var key in Keys(travel))
             {
                 bool known=pieces.TryGetValue(key,out var piece);
-                if(!Near(key.x,key.z))
+                double dx=(key.x+.5)*Chunk-x, dz=Math.IEEERemainder((key.z+.5)*Chunk-z,2*Math.PI*Radius);
+                if(dx*dx+dz*dz>=Range*Range)
                 {
                     if(known) Remove(piece);
+                    yield return 0;
                     continue;
                 }
-                int level=Level(key,centre);
-                uint coarse=Coarse(key,centre,level);
-                if(known && piece.level==level && piece.coarse==coarse && !world.dirty.Contains(key)) continue;
-                var middle=Offset(key,placed.east,placed.north)+new Vector3(.5f,key.y+.5f,.5f)*Chunk;
-                bool visible=camera && GeometryUtility.TestPlanesAABB(planes,new Bounds(middle,Vector3.one*Chunk));
-                float distance=math.distancesq((float3)key,(float3)centre);
-                // Pin the same revision for both sides of every border. Refresh
-                // retires these plots and later strokes dirty the next batch.
+                int level=Level(key,batchCentre);
+                if(!known || piece.level!=level || piece.coarse!=Coarse(key,batchCentre,level) || dirty.Contains(key))
+                {
+                    var middle=Offset(key,origin.east,origin.north)+new Vector3(.5f,key.y+.5f,.5f)*Chunk;
+                    bool visible=camera && GeometryUtility.TestPlanesAABB(planes,new Bounds(middle,Vector3.one*Chunk));
+                    float distance=math.distancesq((float3)key,(float3)batchCentre);
+                    unpinned.Add(key);
+                    queue.Add((level==0?0:visible?1:2,distance,key));
+                }
+                yield return 0;
+                // Doubt always wakes the column. Travel revisits distant ones.
+                var column=(key.x,key.z);
+                if(!world.stale.TryGetValue(column,out int after) || !surveyed.Add(column)) continue;
                 var plot=GroundLedger.At(planet,world,key.x,key.z);
                 plot.readers++;
-                queue.Add((level==0?0:visible?1:2,distance,key,level,coarse,plot,OpenMask(world,key)));
-            }
-            // Pop nearest first. Adjacent pieces still swap together.
-            queue.Sort(static (a,b)=>a.priority==b.priority?b.distance.CompareTo(a.distance):b.priority.CompareTo(a.priority));
-            world.dirty.Clear();
-            foreach(var pair in world.stale)
-            {
-                if(!Near(pair.Key.x,pair.Key.z)) continue;
-                var plot=GroundLedger.At(planet,world,pair.Key.x,pair.Key.z);
-                plot.readers++;
-                var reading=new Reading { column=pair.Key, after=pair.Value, plot=plot, job=new Survey { field=plot.field,
-                    x=pair.Key.x*(double)Chunk, z=pair.Key.z*(double)Chunk, bits=new NativeArray<uint>(64,Allocator.Persistent) } };
+                var reading=new Reading { column=column, after=after, plot=plot, job=new Survey { field=plot.field,
+                    x=key.x*(double)Chunk, z=key.z*(double)Chunk, bits=new NativeArray<uint>(64,Allocator.Persistent) } };
                 reading.job.field.rest=true;
                 reading.handle=reading.job.Schedule();
                 readings.Add(reading);
+                yield return 1;
             }
-            (news,world.news)=(world.news,news);
-        }
-
-        void Advance(double east,double north)
-        {
-            // Schedule first. The workers then run while we upload.
-            double before=clock.Elapsed.TotalMilliseconds;
-            while(queue.Count>0 && before<Budget)
+            dirty.Clear();
+            surveyed.Clear();
+            while(queue.Count>0)
             {
-                var next=queue[^1];
-                Schedule(next.key,next.level,next.coarse,next.plot,next.open);
-                queue.RemoveAt(queue.Count-1);
-                Note(1,before);
-                before=clock.Elapsed.TotalMilliseconds;
-            }
-            bool ready=queue.Count==0;
-            for(int i=readings.Count-1;i>=0;i--)
-            {
-                if(readings[i].handle.IsCompleted) Finish(readings[i]);
-                else ready=false;
-            }
-            foreach(var work in batch)
-            {
-                if(work.stage>=2) continue;
-                ready=false;
-                before=clock.Elapsed.TotalMilliseconds;
-                if(before>Budget) break;
-                if(!work.handle.IsCompleted) continue;
-                work.handle.Complete();
-                if(work.stage==0)
+                var next=queue.Min;
+                if(unpinned.Remove(next.key))
                 {
-                    work.plot.readers--;
-                    work.plot=null;
-                    Upload(work);
+                    neighbours.Add(next.key);
+                    for(int n=0;n<neighbours.Count;n++)
+                    {
+                        var key=neighbours[n];
+                        for(int j=-1;j<=1;j++)
+                        for(int k=-1;k<=1;k++)
+                        for(int i=-1;i<=1;i++)
+                        {
+                            var other=key+new int3(i,j,k);
+                            if(unpinned.Remove(other)) neighbours.Add(other);
+                        }
+                        yield return 0;
+                    }
+                    // Capture touching borders in one update. Later edits
+                    // retire the plots and wake the next batch.
+                    foreach(var key in neighbours)
+                    {
+                        var plot=GroundLedger.At(planet,world,key.x,key.z);
+                        plot.readers++;
+                        pins.Add(key,(plot,OpenMask(world,key)));
+                    }
+                    neighbours.Clear();
+                    yield return 0;
                 }
-                else work.stage=2;
-                Note(2,before);
+                queue.Remove(next);
+                Schedule(next.key);
+                yield return 1;
             }
-            JobHandle.ScheduleBatchedJobs();
-            if(!ready) return;
-            // Spread object creation across frames. Keep the live collider
-            // on the old mesh until the whole batch can switch together.
+            while(readings.Count>0)
+            {
+                var reading=readings[^1];
+                while(!reading.handle.IsCompleted) yield return -1;
+                Finish(reading);
+                yield return 2;
+            }
+            // Submit all bakes before waiting for any of them.
             foreach(var work in batch)
             {
-                if(work.stage==3) continue;
-                before=clock.Elapsed.TotalMilliseconds;
-                if(before>Budget) return;
-                Prepare(work,east,north);
-                Note(3,before);
+                while(!work.handle.IsCompleted) yield return -1;
+                work.handle.Complete();
+                work.plot.readers--;
+                work.plot=null;
+                Upload(work);
+                yield return 2;
             }
-            before=clock.Elapsed.TotalMilliseconds;
-            if(before>Budget) return;
-            if(batch.Count>0) Swap();
-            GroundLedger.Publish(planet,news);
-            Note(4,before);
+            if(batch.Count>0) Triangles=0;
+            foreach(var work in batch)
+            {
+                if(work.stage==1)
+                {
+                    while(!work.handle.IsCompleted) yield return -1;
+                    work.handle.Complete();
+                }
+                Prepare(work,placed.east,placed.north);
+                pending.Add(work.piece.key,work);
+                yield return 3;
+            }
+            // Join face, edge and corner neighbours before exposing any of
+            // them. A single connected surface is the smallest safe swap.
+            foreach(var work in batch)
+            {
+                if(!pending.Remove(work.piece.key)) { yield return 4; continue; }
+                group.Add(work);
+                for(int n=0;n<group.Count;n++)
+                {
+                    var member=group[n];
+                    var key=member.piece.key;
+                    const int squares=Chunk/Spacing;
+                    for(int k=0;k<squares;k++)
+                    for(int i=0;i<squares;i++)
+                        if(member.job.IsOpen(i+1,k+1))
+                            edges.Add((key.x*squares+i,key.z*squares+k));
+                    FreeBuffers(member);
+                    member.stage=3;
+                    for(int j=-1;j<=1;j++)
+                    for(int k=-1;k<=1;k++)
+                    for(int i=-1;i<=1;i++)
+                        if(pending.Remove(key+new int3(i,j,k),out var neighbour)) group.Add(neighbour);
+                    yield return 4;
+                }
+                Swap();
+                group.Clear();
+                yield return 4;
+            }
+            if(batch.Count>0)
+            {
+                batch.Clear();
+                Swaps++;
+                Latency=Time.realtimeSinceStartupAsDouble-started;
+            }
+            world.shown=through;
+            // Preserve the order and exact footprint of notices. Never merge
+            // across a crash, a step, or a different area.
+            while(notice<news.Count)
+            {
+                var item=news[notice++];
+                if(item.crash || item.step || notice==1 || news[notice-2]!=item)
+                    GroundLedger.Publish(planet,item.x,item.z,item.reach,item.crash,item.step);
+                yield return 4;
+            }
+            news.Clear();
+            notice=0;
         }
 
         void Finish(Reading reading)
@@ -406,14 +505,17 @@ namespace Heliopause
                 world.stale.Remove(reading.column);
             }
             reading.job.bits.Dispose();
-            readings.Remove(reading);
+            readings.RemoveAt(readings.Count-1);
         }
 
-        void Schedule(int3 key,int level,uint coarse,GroundLedger.Plot plot,int open)
+        void Schedule(int3 key)
         {
             if(!pieces.TryGetValue(key,out var piece)) pieces.Add(key,piece=new Piece { key=key });
-            var work=new Work { piece=piece, level=level, coarse=coarse, plot=plot };
-            work.job=Contour(plot,key,level,coarse,open);
+            int level=Level(key,batchCentre);
+            var work=new Work { piece=piece, level=level, coarse=Coarse(key,batchCentre,level) };
+            pins.Remove(key,out var pin);
+            work.plot=pin.plot;
+            work.job=Contour(pin.plot,key,level,work.coarse,pin.open);
             work.handle=work.job.Schedule();
             if(Wreck.Near(key.x*(double)Chunk,key.z*(double)Chunk,Chunk))
                 work.handle=new Hollow { vertices=work.job.vertices, indices=work.job.indices,
@@ -498,21 +600,29 @@ namespace Heliopause
 
         void Prepare(Work work,double east,double north)
         {
-            work.stage=3;
-            if(work.job.indices.Length==0) return;
-            if(!work.piece.shape) Create(work.piece,east,north);
+            work.visible=work.job.indices.Length>0;
+            if(!work.visible) return;
+            var piece=work.piece;
+            if(!piece.shape) Create(piece,east,north);
+            if(work.trim && !piece.trim)
+            {
+                var trim=new GameObject("Frozen lava");
+                trim.transform.SetParent(piece.shape.transform,false);
+                piece.trim=trim.AddComponent<MeshFilter>();
+                trim.AddComponent<MeshRenderer>().sharedMaterial=surface;
+            }
+            Triangles+=work.job.indices.Length/3;
+            if(work.detail.indices.IsCreated) Triangles+=work.detail.indices.Length/3;
         }
 
         void Swap()
         {
-            var edges=new List<(int x,int z)>();
-            Triangles=0;
-            foreach(var work in batch)
+            foreach(var work in group)
             {
                 var piece=work.piece;
                 piece.level=work.level;
                 piece.coarse=work.coarse;
-                bool visible=work.job.indices.Length>0;
+                bool visible=work.visible;
                 if(visible)
                 {
                     (piece.mesh,piece.spare)=(piece.spare,piece.mesh);
@@ -521,30 +631,15 @@ namespace Heliopause
                     piece.skin.enabled=true;
                 }
                 if(piece.shape && piece.shape.gameObject.activeSelf!=visible) piece.shape.gameObject.SetActive(visible);
-                if(work.trim && !piece.trim)
-                {
-                    var trim=new GameObject("Frozen lava");
-                    trim.transform.SetParent(piece.shape.transform,false);
-                    piece.trim=trim.AddComponent<MeshFilter>();
-                    trim.AddComponent<MeshRenderer>().sharedMaterial=surface;
-                }
                 if(piece.trim) piece.trim.sharedMesh=work.trim;
                 if(piece.detail) Object.Destroy(piece.detail);
                 piece.detail=work.trim;
                 work.trim=null;
-                Triangles+=work.job.indices.Length/3;
-                if(work.detail.indices.IsCreated) Triangles+=work.detail.indices.Length/3;
-                const int squares=Chunk/Spacing;
-                for(int k=0;k<squares;k++)
-                for(int i=0;i<squares;i++)
-                    if(work.job.IsOpen(i+1,k+1) && published.Add((piece.key.x*squares+i,piece.key.z*squares+k)))
-                        edges.Add((piece.key.x*squares+i,piece.key.z*squares+k));
-                Free(work);
             }
-            batch.Clear();
-            Swaps++;
-            Latency=Time.realtimeSinceStartupAsDouble-started;
-            foreach(var (x,z) in edges) Turned?.Invoke((x+.5)*Spacing,(z+.5)*Spacing);
+            // Terrain tiles must drop the same squares in this frame.
+            foreach(var edge in edges)
+                if(published.Add(edge)) Turned?.Invoke((edge.x+.5)*Spacing,(edge.z+.5)*Spacing);
+            edges.Clear();
         }
 
         void Create(Piece piece,double east,double north)
@@ -561,10 +656,9 @@ namespace Heliopause
             piece.solid.cookingOptions=Cooking;
         }
 
-        static void Free(Work work)
+        static void FreeBuffers(Work work)
         {
             Free(work.job);
-            if(work.trim) Object.Destroy(work.trim);
             if(!work.detail.indices.IsCreated) return;
             work.detail.indices.Dispose();
             work.detail.vertices.Dispose();
@@ -596,16 +690,30 @@ namespace Heliopause
 
         void Clear()
         {
+            steps?.Dispose();
+            steps=null;
+            dirty.Clear();
+            surveyed.Clear();
+            pending.Clear();
+            group.Clear();
+            edges.Clear();
             foreach(var work in batch)
             {
+                if(work.trim) Object.Destroy(work.trim);
+                if(work.stage==3) continue;
                 work.handle.Complete();
                 if(work.plot!=null) work.plot.readers--;
-                Free(work);
+                FreeBuffers(work);
             }
             batch.Clear();
             for(int i=readings.Count-1;i>=0;i--) Finish(readings[i]);
+            if(notice<news.Count) world.news.InsertRange(0,news.GetRange(notice,news.Count-notice));
             news.Clear();
-            foreach(var next in queue) next.plot.readers--;
+            notice=0;
+            foreach(var pin in pins.Values) pin.plot.readers--;
+            pins.Clear();
+            neighbours.Clear();
+            unpinned.Clear();
             queue.Clear();
             GroundLedger.Release();
             foreach(var piece in new List<Piece>(pieces.Values)) Remove(piece);

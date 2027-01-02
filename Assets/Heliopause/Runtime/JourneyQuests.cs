@@ -20,11 +20,11 @@ namespace Heliopause
             Quest.Ridge=>true,
             Quest.Linger=>false,
             Quest.SuitWorkshop=>false,
-            Quest.Vacuum=>false,
-            Quest.Orbit=>false,
+            Quest.Vacuum=>true,
+            Quest.Orbit=>true,
             Quest.Nose=>false,
-            Quest.Horizon=>false,
-            Quest.Breath=>false,
+            Quest.Horizon=>true,
+            Quest.Breath=>true,
             _=>(uint)quest<=(uint)Quest.Copper
         };
         internal static readonly Quest[] Order=Array.FindAll(Route,Available);
@@ -102,6 +102,8 @@ namespace Heliopause
         internal void BeginQuests(JourneyRecord saved)
         {
             questsKept=false;
+            lumenWalk=saved?.LumenWalk==true;
+            lumenSearch=default;
             QuestPin=saved!=null && QuestBits.Available((Quest)saved.PinnedQuest)?(Quest)saved.PinnedQuest:Quest.Iron;
             QuestResultUntil=0;
             QuestsHidden=saved?.QuestsHidden==true;
@@ -160,6 +162,7 @@ namespace Heliopause
             state.PinnedQuest=(int)QuestPin;
             state.QuestsHidden=QuestsHidden;
             state.PersonalQuests=personalQuests;
+            state.LumenWalk=lumenWalk;
             state.WorkshopQuests=Home.Ledger.Workshop;
             state.Attributes=progress;
             if(Crew is not { Active:true, IsHost:false }) state.Attributes.Earn(CompletedQuests);
@@ -181,12 +184,22 @@ namespace Heliopause
                 landingHome=Home.NearestOwn(HomeCable.Length);
         }
 
+        internal bool AboveVesper => InOrbit && Path.World==0 && !Route.Active && Crew?.Visiting!=true;
+        internal bool CoastingPath => AboveVesper && !Debris.Anchored && Path.OrbitSafe;
+        internal bool GuidingOrbit => QuestPin==Quest.Orbit && !QuestsHidden && !QuestDone(Quest.Orbit) &&
+            Seat==Station.Helm && Crew?.Visiting!=true && OceanWorld.World==0 && !Route.Active;
+
         // Deliver after the transaction, never from inside a store or ledger edit.
         void AnnounceQuests()
         {
             TrackHomeLanding();
             if(!QuestDone(Quest.Ridge) && AtRidge() && LookingBack())
                 personalQuests|=1<<(int)Quest.Ridge;
+            TrackLumen();
+            if(!QuestDone(Quest.Orbit) && !Lost && !EngineOn && EngineSpool==0 && CoastingPath)
+                personalQuests|=1<<(int)Quest.Orbit;
+            if(outfit==Outfit.Field && suitSeconds>=SuitCapacity && ObservedHull==ShipType.Swift && !Outside && !Lost)
+                personalQuests|=1<<(int)Quest.Vacuum;
             if(Goods.Own.Finished && Goods.Own.Recipe==Print.Row(Tool.Canister))
                 personalQuests|=QuestBits.Canister;
             if(Crew is not { Active:true, IsHost:false } && progress.Earn(CompletedQuests))

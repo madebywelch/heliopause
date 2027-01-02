@@ -79,11 +79,16 @@ namespace Heliopause
                 int before=GroundLog.Order.Count;
                 var corner=GroundJudge.Now(0,Cut(-1.8f,-1.8f,0,.8f));
                 var whole=GroundJudge.Now(0,Cut(1.5f,1.5f,0,5));
-                Check(corner.refusal==GroundJudge.FloorRefusal && whole.refusal==GroundJudge.FloorRefusal &&
+                Check(corner.refusal!=null && corner.refusal==GroundJudge.FloorRefusal && whole.refusal==corner.refusal &&
                     corner.Volume==0 && whole.Volume==0 && GroundLog.Order.Count==before &&
                     site.Parts.Count==parts && site.Rooms.Count==1,"corner and whole floor refuse digging under a restored home");
                 Check(!ledger.Undercuts(0,GroundLedger.Shape(0,Cut(-4,0,0,.5f))) &&
                     !ledger.Undercuts(0,GroundLedger.Shape(0,Cut(0,0,6,.5f))),"clear of the deck or below its legs");
+                Check(!ledger.Undercuts(0,GroundLedger.Shape(0,Cut(-9,0,0,.5f))) &&
+                    Fit(ledger,hill,site,HomeKind.PowerPost,new Vector3(-9,-.4f,0),0,HomeMount.Ground)==HomeRefusal.None &&
+                    ledger.Undercuts(0,GroundLedger.Shape(0,Cut(-9,0,0,.5f))) && GroundJudge.Now(0,Cut(-9,0,0,.5f)).refusal==GroundJudge.FloorRefusal &&
+                    !ledger.Undercuts(0,GroundLedger.Shape(0,Cut(-9,3.2f,0,.5f))) && !ledger.Undercuts(0,GroundLedger.Shape(0,Cut(-9,0,6,.5f))),
+                    "the ground under a power post refuses digging, beside it and far below it does not");
             }
             finally
             {

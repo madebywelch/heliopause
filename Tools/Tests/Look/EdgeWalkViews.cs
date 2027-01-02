@@ -16,6 +16,20 @@ namespace Heliopause
     //   ffmpeg -framerate 24 -i edge-tree.mjpeg edge-tree.mp4
     public static partial class LookViews
     {
+        [LookView("wood-margin")]
+        static IEnumerator WoodMargin(Vector3 spot,Vector3 light)
+        {
+            if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Expected Swift");
+            var low=FlightSettings.Parse(game.Settings.Write());
+            low.Choose("Low");
+            low.Revision++;
+            game.Settings=low;
+            PictureOptions.Forced=true;
+            yield return Frames(4);
+            PictureOptions.Forced=false;
+            yield return EdgeWalk(spot,light);
+        }
+
         [LookView("edge-walk")]
         static IEnumerator EdgeWalk(Vector3 spot,Vector3 light)
         {
@@ -115,6 +129,22 @@ namespace Heliopause
                         }
                         Debug.Log(FormattableString.Invariant($"LOOK edge {kind}: {subjects.Length} subjects, best {best:F2}, {tall:F1} m tall at {hero}"));
                         if(best<-2.5f) continue;
+                        if(Only=="wood-margin")
+                        {
+                            if(kind!="tree") continue;
+                            foreach(int range in new[]{24,14,8})
+                            {
+                                var from=Soil(hero+way*range)+Vector3.up*1.7f;
+                                var aimAt=hero+Vector3.up*Mathf.Min(.48f*tall,1.7f+.23f*range);
+                                var facing=Quaternion.LookRotation(inverse*(aimAt-from),up);
+                                game.eyes.transform.SetPositionAndRotation(inverse*from,facing);
+                                game.eyes.fieldOfView=54;
+                                for(int j=0;j<70;j++) { field.Refresh(true); yield return Frames(1); }
+                                yield return Still($"wood-margin-{range}",inverse*from,inverse*aimAt,up,54);
+                                Log($"wood-margin {range} seed {seed} eye {from:F3} target {aimAt:F3} trees {field.Count(0)} shrubs {field.Count(1)} triangles {UnityStats.triangles} draws {UnityStats.drawCalls}");
+                            }
+                            yield break;
+                        }
                         wanted.Remove(kind);
                         float floor=Soil(hero+way*Far).y;
                         int frames=Mathf.CeilToInt((Far-Near)/Pace*Rate);

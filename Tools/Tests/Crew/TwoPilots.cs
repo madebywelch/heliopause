@@ -555,6 +555,7 @@ namespace Heliopause
                 yield return Title();
             }
             // Wait for the guest to reload the title before starting the concurrent dig.
+            if(IsHost && Part=="homes") RoundHistory();
             yield return Sync("departure");
             if(!IsHost) yield return Connect();
             else if(Part is not ("deck" or "hold")) StartCoroutine(DigMeanwhile());

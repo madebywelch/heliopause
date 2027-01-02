@@ -462,6 +462,9 @@ namespace Heliopause
             var (x,z)=Spot(50,2,30,4);
             double edge=Math.Round(x/8)*8;
             float y=Turf(edge,z);
+            // A discarded id before every local id, on the same world.
+            double far=edge+(edge>0?-1024:1024);
+            GroundLog.Take(new GroundRecord(0,Dig(far,Turf(far,z),z,1)),true);
             var random=new System.Random(41);
             for(int i=0;i<600;i++)
             {
@@ -482,26 +485,36 @@ namespace Heliopause
             var before=GroundDigest.Of(edge,z);
             float sunk=ImpactField.Buried(0,0);
             var image=GroundLedger.Compress(GroundLedger.Snapshot());
+            var slots=new int[OceanWorld.WorldCount];
+            slots[0]=1;
+            // The new furrow starts outside the 128 m square and crosses it.
+            var local=GroundLedger.Compress(GroundLedger.Snapshot(0,edge-128,z));
             var hit=new GroundRecord(0,1,new GroundStroke(GroundStroke.Op.Furrow,0,edge+4,z,2,3,Vector2.right,9));
             GroundLog.Take(hit,true);
             while(!GroundDigest.Ready) yield return null;
             var after=GroundDigest.Of(edge,z);
+            var host=GroundLedger.Current;
             Require(after.shape!=before.shape,"furrow crossed the pit border");
             GroundLedger.Reset();
             yield return Frames(4);
             using var guest=new CrewTerrain(game.Crew,game);
-            int wire=0;
-            for(int at=0;at<image.Length;)
+            int Pages(byte[] data,bool nearby)
             {
-                var packet=CrewTerrain.Slice(image,end,at);
-                wire+=packet.Length;
-                using var reader=new BinaryReader(new MemoryStream(packet));
-                if(guest.Receive(0,reader)!=Verdict.Applied) throw new InvalidOperationException($"snapshot refused at {at}");
-                at+=packet.Length-CrewTerrain.ImageHead;
-                if(at<image.Length && GroundLog.Order.Count!=0) throw new InvalidOperationException("partial ground installed");
+                int wire=0;
+                for(int at=0;at<data.Length;at+=4096)
+                {
+                    var packet=CrewTerrain.Slice(data,end,at,nearby?0:-1,end,slots);
+                    wire+=packet.Length+11;
+                    using var reader=new BinaryReader(new MemoryStream(packet));
+                    if(guest.Receive(0,reader)!=Verdict.Applied) throw new InvalidOperationException($"snapshot refused at {at}");
+                    if(at+4096<data.Length && GroundLog.Order.Count!=0) throw new InvalidOperationException("partial ground installed");
+                }
+                return wire;
             }
-            Say($"snapshot {end} records, {wire} bytes with page headers, {refs} block references, {thinned} thinned blocks, no historical digs replayed");
-            Require(before==GroundDigest.Of(edge,z) && ImpactField.Buried(0,0)==sunk,"snapshot preserves order, blocks, pressure depth and field");
+            int first=15+Pages(local,true);
+            Say($"landing {first} framed bytes with watermark, {20*first} for twenty, {end} records on host, {refs} block references, {thinned} thinned blocks");
+            Require(GroundLog.Order.Count==0 && GroundLedger.Current.log.Count==600 && before.shape==GroundDigest.Of(edge,z).shape &&
+                ImpactField.Buried(0,0)==sunk,"landing preserves local heights and press depth without the distant dig or ice");
             using var tail=new MemoryStream();
             using var writer=new BinaryWriter(tail);
             writer.Write((byte)GroundChange.Version);
@@ -513,7 +526,30 @@ namespace Heliopause
             Require(guest.Receive(0,input)==Verdict.Applied,"live hull slot follows the snapshot");
             guest.Tick(0,false);
             while(!GroundDigest.Ready) yield return null;
-            Require(after==GroundDigest.Of(edge,z),"guest and host agree after a crash across the pit border");
+            Require(after.shape==GroundDigest.Of(edge,z).shape,"live crash reshapes the landing before distant history arrives");
+            int rest=Pages(image,false);
+            Say($"shared snapshot {rest} framed bytes after landing");
+            while(!GroundDigest.Ready) yield return null;
+            var actual=GroundDigest.Of(edge,z);
+            if(actual!=after)
+            {
+                var world=GroundLedger.Current;
+                var open=new HashSet<(int,int)>(host.open);
+                open.SymmetricExceptWith(world.open);
+                int bounds=0, lists=0;
+                for(int i=0;i<Math.Min(world.ops.Count,host.ops.Count);i++)
+                {
+                    var a=host.ops[i];
+                    var b=world.ops[i];
+                    if(!a.low.Equals(b.low) || !a.high.Equals(b.high) || a.side!=b.side || a.loose!=b.loose || a.top!=b.top) bounds++;
+                }
+                foreach(var pair in host.blocks)
+                    if(!world.blocks.TryGetValue(pair.Key,out var b) || !pair.Value.kept.AsSpan().SequenceEqual(b.kept) ||
+                        !pair.Value.fresh.ToArray().AsSpan().SequenceEqual(b.fresh.ToArray()) ||
+                        !pair.Value.born.AsSpan().SequenceEqual(b.born)) lists++;
+                Say($"host {after} guest {actual}, order {GroundLog.Order.Count}, open differences {open.Count}, bounds {bounds}, blocks {host.blocks.Count}/{world.blocks.Count}, lists {lists}");
+            }
+            Require(after==actual,"guest and host agree after the full order replaces the landing");
         }
 
         static bool Waiting()

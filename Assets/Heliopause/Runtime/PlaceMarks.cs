@@ -61,15 +61,19 @@ namespace Heliopause
             if(questCard.width>0) placeTags.Add(questCard);
             int beforeQuest=placeTags.Count;
             CableMark(w,h,scale);
-            if(QuestBoarding(w,h,scale)) return;
+            if(LumenMark(w,h,scale) || QuestBoarding(w,h,scale)) return;
             int world=OceanWorld.World,index=game.Map.GuidanceIndex(world);
             var guide=game.SurfaceGuide;
             bool visible=SurfacePin(out var point);
             float distance=visible?Vector3.Distance(point,game.eyes.transform.position):0;
             bool near=distance<22 || guide?.Kind!=PlaceKind.Home;
-            if(near && questCard.width>0 && (visorQuest==Quest.Room || visorPlan.Machine==HomeKind.Furnace && visorPlan.Stage==QuestStage.Place) && !game.QuestDone(visorQuest))
+            if(near && questCard.width>0 && visorPlan.Stage!=QuestStage.Stow && (visorQuest==Quest.Room || visorPlan.Machine==HomeKind.Furnace && visorPlan.Stage==QuestStage.Place) && !game.QuestDone(visorQuest))
                 PlacementMark(w,h,scale);
-            if(questCard.width>0 && !game.QuestDone(visorQuest) && (visorQuest==Quest.Iron || visorPlan.Gather==Matter.Iron ||
+            if(questCard.width>0 && visorPlan.Stage==QuestStage.Stow)
+            {
+                if(questWorkshop!=null) WorkshopMark(questWorkshop,w,h,scale);
+            }
+            else if(questCard.width>0 && !game.QuestDone(visorQuest) && (visorQuest==Quest.Iron || visorPlan.Gather==Matter.Iron ||
                 !game.Outside && visorSite!=null && visorPlan.Stage!=QuestStage.Supplies && visorQuest is Quest.Power or Quest.Furnace or Quest.Steel))
                 ExitOrIronMark(w,h,scale);
             else if(questCard.width>0 && visorPlan.Stage is QuestStage.PickBox or QuestStage.LowerBox && !game.QuestDone(visorQuest))
@@ -189,7 +193,7 @@ namespace Heliopause
                 first.Name=both;
                 around[with]=(metres,first,null);
             }
-            for(int i=0;i<game.Map.SurfacePinCount(world) && !helm;i++) if(i!=skip) Consider(game.Map.Place(world,i),null);
+            for(int i=0;i<game.Map.SurfacePinCount(world) && !helm;i++) if(i!=skip) Consider(game.Map.Place(world,i).SavedMark,null);
             // Shared places outside the party get one sign under the gaze.
             // Reject other bearings before paying to sample the terrain.
             (float metres,Landmark place,string owner) looked=default;
@@ -200,14 +204,14 @@ namespace Heliopause
                 foreach(var (owner,place,party) in crew.On(world))
                 {
                     if(game.Map.Known(world,place)) continue;
-                    if(party) { Consider(place,owner); continue; }
+                    if(party) { Consider(place.SavedMark,owner); continue; }
                     var delta=Expedition.Course(game,lat,lon,place.Latitude,place.Longitude);
                     float metres=delta.magnitude;
                     if(metres<=Arrived || metres>=QuietReach || looked.owner!=null && metres>=looked.metres ||
                         Vector2.Dot(bearing,delta)<.96f*metres) continue;
                     var p=game.eyes.WorldToViewportPoint(PlacePoint(place.Latitude,place.Longitude,2));
                     if(p.z>0 && new Vector2((p.x-.5f)*w,(p.y-.5f)*h).sqrMagnitude<=52*52)
-                        looked=(metres,place,owner);
+                        looked=(metres,place.SavedMark,owner);
                 }
             }
             around.Sort((a,b)=>a.metres.CompareTo(b.metres));
@@ -278,7 +282,7 @@ namespace Heliopause
             {
                 var at=At(i);
                 if(i==game.Map.GuidanceIndex(world) || at.sqrMagnitude>88*88) continue;
-                var place=game.Map.Place(world,i);
+                var place=game.Map.Place(world,i).SavedMark;
                 var tint=Landmark.Tint(place.Kind);
                 DepositSigns.Plot(p,centre+at,5.5f,1.8f,tint,place.Kind,place.Name);
                 if(i==nearest) p.Text(centre.x+at.x,centre.y+at.y-19,place.Label.ToUpperInvariant(),12,tint,true,74);

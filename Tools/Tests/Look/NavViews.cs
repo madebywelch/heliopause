@@ -107,6 +107,33 @@ namespace Heliopause
             Set("InOrbit",true);
         }
 
+        [LookView("swift-vesper-bank")]
+        static IEnumerator SwiftVesperBank(Vector3 spot,Vector3 light)
+        {
+            if(game.Hull!=ShipType.Swift || OceanWorld.World!=0)
+                throw new InvalidOperationException("Use Swift on Vesper");
+            Resize(3340,1408);
+            var low=FlightSettings.Parse(game.Settings.Write());
+            low.Choose("Low");
+            low.Revision++;
+            game.Settings=low;
+            PictureOptions.Forced=true;
+            yield return Frames(3);
+            PictureOptions.Forced=false;
+            game.enabled=true;
+            SitMinute(Expedition.Station.Helm);
+            Set("Exterior",false);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            Set(hud,"ShowFps",false);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+            Fly(new Orbit(game.SurfaceAngle-.04,game.Latitude-.02,0));
+            // The limb is 21 degrees below level at parking altitude.
+            game.StopTurn(Quaternion.Euler(31,20,-16));
+            yield return Frames(260);
+            yield return Helm("swift-vesper-bank");
+        }
+
         static void Say(string label,bool passed) => Expect(passed,"nav "+label);
 
         static void Rub(Vector2 travel,bool right,float wheel=0,bool left=false)

@@ -625,7 +625,13 @@
                 Beach shore = (Beach)0;
                 [branch] if (beach>0) shore = BeachAt(local.xz,footprint);
                 gravel = lerp(gravel,shore.gravel,beach);
-                bank *= (1-beach)*(1-turf);
+                float coarse = smoothstep(.35,.62,gritBand.r+.24*(split.r-.5));
+                bank *= 1-beach;
+                // Grass covers the fines first. In coarse patches keep the
+                // high faces between the blades, using the same height samples
+                // as bare gravel without running another stone search.
+                float turfBank = bank*turf*coarse;
+                bank *= 1-turf;
                 [branch] if (bank>0)
                 {
                     // Gravel runs about 2.7 m along the mineral bands and 0.9 m
@@ -633,6 +639,7 @@
                     float run = Crumb(axis.xy*float2(.075,.23)+.65*(block.ra-.5)).x;
                     bank *= smoothstep(.32,.66,run+.45*proud);
                 }
+                bank += turfBank;
                 float exposed = bank*smoothstep(.012,.19,proud+.12*(gravel-.5)+.20*(split.a-.5));
                 // Where wind keeps cold rock bare its rubble lies open. The snow
                 // is laid over it below, so a drift in the lee stays whole.
@@ -642,7 +649,6 @@
                         i.cover.y+.45*WindScour(normalize(i.normal),seaUV,dist/max(1,_ScaledScreenParams.y))+.30*(gritBand.r-.5));
                 // A mixed apron still has whole, close-set stones. On the dry
                 // silt only the coarser streaks carry them. Leave channels bare.
-                float coarse = smoothstep(.35,.62,gritBand.r+.24*(split.r-.5));
                 float pavement = smoothstep(.035,.32,sorted.x+.45*coarse*sorted.y);
                 // Whatever trod here drove the loose pieces under.
                 if (ground>0 && (cutShare<=0 || n.y>.8))
@@ -1236,6 +1242,7 @@
                     inputData.normalizedScreenSpaceUV = screenUV;
                     // Wet rock already darkens the albedo. The reflection mask
                     // also covers stone crowns and cannot measure water depth.
+                    float3 lampReturn = 0;
                     uint lightCount = GetAdditionalLightsCount();
                     LIGHT_LOOP_BEGIN(lightCount)
                         Light lamp = GetAdditionalLight(lightIndex,p,half4(1,1,1,1),true);
@@ -1243,10 +1250,19 @@
                         // Soften incident light before the BRDF so facets keep their contrast.
                         float peak = max(lamp.color.r,max(lamp.color.g,lamp.color.b))*lamp.distanceAttenuation;
                         lamp.distanceAttenuation /= 1 + cutShare*max(0,peak-1)*.5;
-                        color += SurfaceLight(lamp,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
+                        lampReturn += SurfaceLight(lamp,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
                         lamps += lamp.color*(lamp.distanceAttenuation*lamp.shadowAttenuation*(.25+.75*saturate(dot(worldNormal,lamp.direction))));
-                        if (crystal.shine>.002) color += OreGlint(crystal,lamp,worldNormal,facet,view);
+                        if (crystal.shine>.002) lampReturn += OreGlint(crystal,lamp,worldNormal,facet,view);
                     LIGHT_LOOP_END
+                    // Below the lip the walking beam, its bounce and the hand lamp
+                    // can all hit one patch. Roll off their sum, keeping the hue.
+                    float incident = max(lamps.r,max(lamps.g,lamps.b));
+                    float excess = max(0,incident-1.4);
+                    lampReturn *= 1-cutShare*excess*excess/(max(.001,incident)*(.45+excess));
+                    // A mirror grain can still send a sharp flash back at the eye.
+                    float highlight = max(lampReturn.r,max(lampReturn.g,lampReturn.b));
+                    float over = max(0,highlight-.6);
+                    color += lampReturn*(1-cutShare*over*over/(max(.001,highlight)*(.35+over)));
                 #endif
 
                 // Wind-driven spray collects at the foot of the escarpments.

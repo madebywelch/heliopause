@@ -29,6 +29,37 @@ namespace Heliopause
         // Where the pilot of a new session stands before a trial moves him.
         static Vector3 cabin;
 
+        static IEnumerator SwiftLanding()
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            game.Settings.hud=game.Settings.markers=true;
+            resizeBoard(1920,1080);
+            place(game.Hull.Side.Sill+game.Hull.Side.Out*18,135);
+            yield return Settle(150);
+            var map=game.Map;
+            map.ClearSurfacePins();
+            int world=OceanWorld.World;
+            int pin=map.AddPlace(world,game.Latitude+840/OceanWorld.Radius,game.SurfaceAngle,"Swift",PlaceKind.Ship);
+            map.Follow(game,world,pin);
+            yield return Tap(Key.M);
+            yield return frames(12);
+            Require(map.Open && map.FollowedName(world)=="Swift landing","saved Swift landing");
+            var state=new MouseState {position=map.RowPixels(1).center};
+            InputSystem.QueueStateEvent(Mouse.current,state.WithButton(MouseButton.Left));
+            InputSystem.Update();
+            yield return frames(1);
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState {position=map.RowPixels(1).center});
+            InputSystem.Update();
+            yield return frames(15);
+            keepsake("swift-landing");
+            resizeBoard(2560,1080);
+            typeof(Hands).GetProperty("OnPad").SetValue(game.Hands,true);
+            yield return frames(20);
+            keepsake("swift-landing-pad");
+        }
+
         static IEnumerator WayBack()
         {
             var site=Cabin(game);
@@ -153,6 +184,23 @@ namespace Heliopause
             game.BeginQuests(null);
             game.QuestPin=Quest.Graphite;
             yield return Settle();
+            if(only=="home-swift-boarding")
+            {
+                place(new Vector3(-8,0,1),90);
+                typeof(Expedition).GetMethod("RequestHatch",System.Reflection.BindingFlags.Instance |
+                    System.Reflection.BindingFlags.NonPublic).Invoke(game,new object[]{true});
+                yield return Settle(100);
+                yield return Aim(new Vector3(-2,1,2));
+                Require(game.Outside && game.QuestText((int)Quest.Graphite).Helm,"outside helm step");
+                keepsake("swift-around");
+                resizeBoard(2560,1080);
+                typeof(Hands).GetProperty("OnPad").SetValue(game.Hands,true);
+                place(new Vector3(7,0,1),-90);
+                yield return Settle();
+                yield return Aim(game.steps.HatchBounds.center);
+                keepsake("swift-steps");
+                yield break;
+            }
             Stand(new Vector3(-.2f,.04f,.24f));
             face(-6,12);
             yield return frames(32);
@@ -388,12 +436,13 @@ namespace Heliopause
             if(only=="home-short") { yield return ShortBlocks(); yield break; }
             game.gameObject.AddComponent<Painter>();
             if(only is "home-quest" or "home-minute-15" or "home-helm-proof" || only is "home-hour-robert" or "home-hour-oil") { yield return QuarterHour(); yield break; }
-            if(only=="home-graphite-helm") { yield return GraphiteHelm(); yield break; }
+            if(only is "home-graphite-helm" or "home-swift-boarding") { yield return GraphiteHelm(); yield break; }
             if(only=="home-quest-keys") { yield return QuestKeys(); yield break; }
             if(only=="home-attributes") { yield return PackAttributes(); yield break; }
             if(only=="home-first-iron") { yield return FirstIronViews(); yield break; }
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
             if(only=="home-ridge") { yield return Ridge(); yield break; }
+            if(only=="home-swift-landing") { yield return SwiftLanding(); yield break; }
             if(only=="home-way-back") { yield return WayBack(); yield break; }
             if(only=="home-greenhouse") { yield return Glasshouse(); yield break; }
             if(only.StartsWith("home-electric")) { yield return ElectricFurnace(); yield break; }

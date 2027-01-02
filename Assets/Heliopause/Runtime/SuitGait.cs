@@ -244,6 +244,152 @@ namespace Heliopause
             return max(0,-d.y-sqrt(max(0,reach*reach-d.x*d.x-d.z*d.z)));
         }
 
+        static void Trunk(quaternion torso,float3 spine,float glance,NativeArray<Bone> bones,int to)
+        {
+            bones[to+Chest]=Set(torso,spine,Pivot(Chest));
+            // The bubble turns a little about the soft neck.
+            var origin=spine+rotate(torso,float3(0,-.875f,0));
+            var neck=origin+rotate(torso,float3(0,1.40f,0));
+            var nod=Unity.Mathematics.quaternion.AxisAngle(rotate(torso,float3(1,0,0)),radians(glance*SuitRig.NeckGive));
+            var dome=mul(nod,torso);
+            var baseOfDome=neck+rotate(nod,origin-neck);
+            bones[to+Helmet]=Set(dome,baseOfDome,0);
+            var face=mul(torso,Euler(glance,0,0));
+            bones[to+Face]=Set(face,baseOfDome+rotate(dome,FacePivot),FacePivot);
+        }
+
+        static void Stand(int hand,int side,float3 hips,float3 foot,quaternion boot,float least,float splay,NativeArray<Bone> bones,int to)
+        {
+            var flip=float3(side,1,1);
+            float3 upper=(Knee-Hip)*flip, lower=(Ankle-Knee)*flip, hip=hips+Hip*flip;
+            var target=foot-hip;
+            float a=lengthsq(upper), b=lengthsq(lower);
+            float span=clamp(length(target),least,sqrt(a)+sqrt(b));
+            var axis=normalize(target);
+            float along=(a-b+span*span)/(2*span);
+            var ahead=rotate(boot,float3(side*splay,0,1));
+            var bend=normalizesafe(ahead-axis*dot(ahead,axis));
+            var joint=axis*along+bend*sqrt(max(0,a-along*along));
+            var thigh=Between(upper,joint);
+            var shin=Between(lower,axis*span-joint);
+            var knee=hip+rotate(thigh,upper);
+            bones[to+Leg+hand]=Set(thigh,hip,Pivot(Leg+hand));
+            bones[to+Shin+hand]=Set(shin,knee,Pivot(Shin+hand));
+            bones[to+Boot+hand]=Set(boot,knee+rotate(shin,lower),Pivot(Boot+hand));
+        }
+
+        // All targets in the frame of the feet. Sample the mutable ship ladder
+        // and the glove asset here, before the job starts.
+        internal struct HoldPoint
+        {
+            internal float3 At, Along, Offset;
+            internal float Slant, Shut;
+            internal bool Bar;
+        }
+        internal struct Ladder
+        {
+            internal float3 Left, Right;
+            internal HoldPoint A, B;
+            internal float Lean, Splay, Cuff;
+        }
+
+        internal static Ladder Targets(Rungway way,UnityEngine.Vector3 feet)
+        {
+            float u=way.Find(feet.y);
+            var back=UnityEngine.Quaternion.Inverse(way.Facing);
+            var (left,right,_)=way.Boots(u);
+            var (a,b)=way.Hands(u);
+            return new Ladder {
+                Left=back*(left-feet),Right=back*(right-feet),Lean=way.Lean(u),Splay=way.Splay,
+                A=Target(a),B=Target(b),Cuff=Heliopause.Glove.Wrist.z };
+
+            HoldPoint Target(Rungway.Hand hand)
+            {
+                var grip=Heliopause.Glove.Grip(hand.Bar?Heliopause.Glove.Shape.Handle:Heliopause.Glove.Shape.Rope);
+                if(hand.Bar) grip.position+=new UnityEngine.Vector3(-.001f,0,.003f);
+                return new HoldPoint { At=back*(hand.At-feet),Along=back*hand.Along,Shut=hand.Shut,Bar=hand.Bar,
+                    Offset=grip.position-Heliopause.Glove.Wrist,Slant=asin((grip.rotation*UnityEngine.Vector3.up).z) };
+            }
+        }
+
+        // LineHands.Solve. Turn the palm around the bar towards the forearm
+        // after each two-link solve. Keep the last solve for Bend.
+        static float Reach(HoldPoint h,int side,float3 spine,quaternion trunk,float breath,float cuff,out float3 shoulder,
+            out float3 elbow,out float3 wrist,out quaternion palm)
+        {
+            var flip=float3(side,1,1);
+            shoulder=spine+rotate(trunk,(Shoulder-Pivot(Chest))*flip+float3(0,.0045f,-.001f)*breath);
+            float upper=length(Elbow-Shoulder), lower=length(Wrist-Elbow)+cuff;
+            var pole=rotate(trunk,float3(side*.86f,-.42f,-.28f));
+            var across=normalizesafe(Plane(h.At-shoulder-rotate(trunk,float3(side*.16f,-.2f,0)),h.Along));
+            sincos(h.Slant,out float s,out float c);
+            float missing=0;
+            elbow=wrist=default;
+            palm=Unity.Mathematics.quaternion.identity;
+            for(int i=0;i<5;i++)
+            {
+                var z=h.Along*s+across*c;
+                palm=Unity.Mathematics.quaternion.LookRotationSafe(z,(h.Along-z*s)/c);
+                var to=h.At-rotate(palm,h.Offset*flip)-shoulder;
+                missing=max(0,length(to)-(upper+lower-.002f));
+                float far=clamp(length(to),.12f,upper+lower-.002f);
+                var axis=normalizesafe(to);
+                wrist=shoulder+axis*far;
+                float a=(upper*upper-lower*lower+far*far)/(2*far);
+                elbow=shoulder+axis*a+normalizesafe(Plane(pole,axis))*sqrt(max(0,upper*upper-a*a));
+                var next=Plane(wrist-elbow,h.Along);
+                if(i<4 && lengthsq(next)>1e-5f)
+                {
+                    next=normalize(next);
+                    float angle=acos(clamp(dot(across,next),-1,1));
+                    across=normalizesafe(across*cos(.7f*angle)+normalizesafe(Plane(next,across))*sin(.7f*angle));
+                }
+            }
+            return h.Bar?missing:0;
+        }
+
+        static float3 Plane(float3 v,float3 n) => v-n*dot(v,n);
+
+        internal static void Climb(Ladder ladder,float glance,float3 rest,float breath,NativeArray<Bone> bones,int to)
+        {
+            var left=ladder.Left+float3(0,.171f,0);
+            var right=ladder.Right+float3(0,.171f,0);
+            var hips=rest+float3(0,0,-.03f);
+            float span=length(Knee-Hip)+length(Ankle-Knee)-.002f;
+            hips.y-=min(.34f,max(Drop(left,hips,-1,span),Drop(right,hips,1,span)));
+            var spine=hips+Pivot(Chest);
+            float bow=5+22*ladder.Lean-.4f*breath;
+            var trunk=Euler(bow,0,0);
+            for(int i=0;i<6 && bow<30;i++)
+            {
+                float missing=max(Short(ladder.A,-1),Short(ladder.B,1));
+                if(missing<.0003f) break;
+                bow=min(30,bow+degrees(missing)/.5f);
+                trunk=Euler(bow,0,0);
+            }
+            Trunk(trunk,spine,glance,bones,to);
+            Bend(0,-1,left,ladder.A);
+            Bend(1,1,right,ladder.B);
+
+            float Short(HoldPoint h,int side) => h.Bar?Reach(h,side,spine,trunk,breath,ladder.Cuff,out _,out _,out _,out _):0;
+
+            void Bend(int hand,int side,float3 foot,HoldPoint h)
+            {
+                Stand(hand,side,hips,foot,Unity.Mathematics.quaternion.identity,.2f,ladder.Splay,bones,to);
+                Reach(h,side,spine,trunk,breath,ladder.Cuff,out var shoulder,out var joint,out var end,out var palm);
+                var flip=float3(side,1,1);
+                var upper=(Elbow-Shoulder)*flip;
+                var lower=(Wrist-Elbow)*flip;
+                var arm=mul(Between(rotate(trunk,upper),joint-shoulder),trunk);
+                var fore=mul(Between(rotate(trunk,lower),end-joint),trunk);
+                var elbow=shoulder+rotate(arm,upper);
+                bones[to+Arm+hand]=Set(arm,shoulder,Pivot(Arm+hand));
+                bones[to+Forearm+hand]=Set(fore,elbow,Pivot(Forearm+hand));
+                // Hide the resting glove. Its row carries the working hand.
+                bones[to+Glove+hand]=new(){Turn=palm,Shift=float4(elbow+rotate(fore,lower),-1)};
+            }
+        }
+
         // Rest is the height of the suit's origin over the soles.
         internal static void Solve(in SuitGait g,float2 slope,float3 rest,float breath,NativeArray<Bone> bones,int to,bool suited=true)
         {
@@ -259,16 +405,7 @@ namespace Heliopause
             g.Glance(out float lean,out float glance);
             var torso=Euler(27*crouch+lean+3*forward-.4f*breath,7*across-5*wave*forward,-3*across+58*sway);
             var spine=hips+float3(0,.875f,0);
-            bones[to+Chest]=Set(torso,spine,Pivot(Chest));
-            // The bubble turns a little about the soft neck.
-            var origin=spine+rotate(torso,float3(0,-.875f,0));
-            var neck=origin+rotate(torso,float3(0,1.40f,0));
-            var nod=Unity.Mathematics.quaternion.AxisAngle(rotate(torso,float3(1,0,0)),radians(glance*SuitRig.NeckGive));
-            var dome=mul(nod,torso);
-            var baseOfDome=neck+rotate(nod,origin-neck);
-            bones[to+Helmet]=Set(dome,baseOfDome,0);
-            var face=mul(torso,Euler(glance,0,0));
-            bones[to+Face]=Set(face,baseOfDome+rotate(dome,FacePivot),FacePivot);
+            Trunk(torso,spine,glance,bones,to);
             Limb(0,-1,wave,left,leftBoot);
             Limb(1,1,-wave,right,rightBoot);
 
@@ -286,21 +423,7 @@ namespace Heliopause
                 bones[to+Forearm+hand]=Set(forearm,elbow,Pivot(Forearm+hand));
                 bones[to+Glove+hand]=Set(forearm,wrist,Pivot(Glove+hand));
 
-                float3 upper=(Knee-Hip)*flip, lower=(Ankle-Knee)*flip, hip=hips+Hip*flip;
-                var target=foot-hip;
-                float a=lengthsq(upper), b=lengthsq(lower);
-                float span=clamp(length(target),.55f-.37f*crouch,sqrt(a)+sqrt(b));
-                var axis=normalize(target);
-                float along=(a-b+span*span)/(2*span);
-                var ahead=rotate(boot,float3(0,0,1));
-                var bend=normalizesafe(ahead-axis*dot(ahead,axis));
-                var joint=axis*along+bend*sqrt(max(0,a-along*along));
-                var thigh=Between(upper,joint);
-                var shin=Between(lower,axis*span-joint);
-                var knee=hip+rotate(thigh,upper);
-                bones[to+Leg+hand]=Set(thigh,hip,Pivot(Leg+hand));
-                bones[to+Shin+hand]=Set(shin,knee,Pivot(Shin+hand));
-                bones[to+Boot+hand]=Set(boot,knee+rotate(shin,lower),Pivot(Boot+hand));
+                Stand(hand,side,hips,foot,boot,.55f-.37f*crouch,0,bones,to);
             }
         }
     }

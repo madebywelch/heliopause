@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Tool=Heliopause.Inventory.Tool;
@@ -29,8 +31,173 @@ namespace Heliopause
             }
         };
 
-        static void Main()
+        static DroppedPile Ground(double x,double z) => new() { Spot=new Perch {
+            World=0, East=x, North=z, Radius=OceanWorld.RadiusOf(0), Pose=UnityEngine.Quaternion.identity } };
+
+        static void Shared()
         {
+            int missed=0,crashes=0,races=0;
+            for(int seed=0;seed<10000;seed++)
+            {
+                var random=new Random(seed);
+                var host=new PileBook();
+                var bags=new[]{10,10};
+                var numbers=new int[2];
+                for(int round=0;round<30;round++)
+                {
+                    var pile=host.All.FirstOrDefault();
+                    bool race=pile!=null && random.Next(3)==0;
+                    int first=random.Next(2);
+                    for(int i=0;i<(race?2:1);i++)
+                    {
+                        int who=first^i;
+                        bool put=!race && bags[who]>0 && (pile==null || random.Next(2)==0);
+                        if(!put && pile==null) continue;
+                        int count=put?random.Next(1,bags[who]+1):pile.Data.First.Count;
+                        var q=new CrewRequest.Pile { Number=++numbers[who],Count=count,Place=Ground(0,0),
+                            Seen=put?0:pile.Id, Deposit=put?ItemStack.Of(Tool.Kit,count):default };
+                        if(put) bags[who]-=count;
+                        bool lost=random.Next(6)==0;
+                        bool killed=random.Next(5)==0;
+                        var checkpoint=killed?host.Capture():null;
+                        if(!lost) host.Decide(who+1,0,q,true,out _,out _);
+                        if(killed)
+                        {
+                            // The dead host either flushed both the receipt and pile, or neither.
+                            host=PileBook.Restore(random.Next(2)==0?checkpoint:host.Capture());
+                            crashes++;
+                        }
+                        var query=new CrewRequest.Pile { Number=q.Number };
+                        var slip=host.Decide(who+1,0,query,false,out _,out _);
+                        if(slip.Answer==PileBook.Result.Missed) missed++;
+                        if(i==1 && slip.Answer==PileBook.Result.Gone) races++;
+                        var again=host.Decide(who+1,0,q,true,out _,out _);
+                        Check(again.Equals(slip),"duplicate answer");
+                        bags[who]+=slip.Answer==PileBook.Result.Done?slip.Given.Count:q.Deposit.Count;
+                        Check(bags.Sum()+host.All.Sum(e=>e.Data.Count)==20,"lost or repeated transfer");
+                    }
+                }
+            }
+            Console.WriteLine($"10000 crew histories passed: {missed} missed, {crashes} host restarts, {races} lost races");
+        }
+
+        // The parent kills this writer after a durable drop and a torn pickup.
+        static void Writer()
+        {
+            using var file=File.Create("host.log");
+            using var hash=System.Security.Cryptography.SHA256.Create();
+            var host=new PileBook();
+            int seen=0;
+            for(int peer=1;peer<=2;peer++)
+            {
+                var q=new CrewRequest.Pile { Number=1,Count=1,Seen=seen,Place=Ground(0,0),
+                    Deposit=peer==1?ItemStack.Of(Tool.Grip):default };
+                var slip=host.Decide(peer,peer,q,true,out int old,out var next);
+                seen=next?.Id??0;
+                using var frame=new MemoryStream();
+                using var w=new BinaryWriter(frame);
+                w.Write(0d);
+                CrewGroundBook.WritePiles(w,new(){(peer,slip,old,next)});
+                GroundJournal.Append(file,hash,frame);
+                if(peer==2) file.SetLength(file.Length-8);
+                file.Flush(true);
+            }
+            Console.WriteLine("ready");
+            System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
+        }
+
+        static void Recover()
+        {
+            using var file=File.OpenRead("host.log");
+            using var hash=System.Security.Cryptography.SHA256.Create();
+            var host=CrewGroundBook.Restore(new string[2],null);
+            host.Read(GroundJournal.Frame(file,hash,4096));
+            Check(GroundJournal.Frame(file,hash,4096)==null,"accepted torn pickup");
+            var retry=new CrewRequest.Pile { Number=1 };
+            Check(host.Piles.Decide(1,1,retry,false,out _,out _).Answer==PileBook.Result.Done,"lost drop");
+            Check(host.Piles.Decide(2,2,retry,false,out _,out _).Answer==PileBook.Result.Missed,"repeated pickup");
+            Check(host.Piles.All.Single().Data.First.Item==Tool.Grip,"missing grip");
+            Console.WriteLine("Killed managed host recovered a durable drop and discarded a torn pickup");
+        }
+
+        static void Crowd()
+        {
+            var watch=new System.Diagnostics.Stopwatch();
+            var host=new PileBook();
+            var changes=new List<(int,PileBook.Receipt,int,PileBook.Entry)>();
+            var journal=new MemoryStream();
+            var writer=new BinaryWriter(journal);
+            double worst=0,total=0,waiting=0;
+            int batches=0;
+            using var output=File.Create("crowd.log");
+            using var hash=System.Security.Cryptography.SHA256.Create();
+            for(int n=0;n<10;n++)
+            for(int start=0;start<300;start+=CrewPiles.Decisions)
+            {
+                changes.Clear();
+                watch.Restart();
+                for(int peer=start;peer<Math.Min(300,start+CrewPiles.Decisions);peer++)
+                {
+                    int i=peer%100*10+n;
+                    var place=Ground(peer/100*1000+(i%32-16)*3.5,(i/32-16)*3.5);
+                    var q=new CrewRequest.Pile { Number=n+1,Count=1,Place=place,Deposit=Stuff.Lump(Matter.Iron,.8f) };
+                    var slip=host.Decide(peer+1,peer+1,q,true,out int old,out var next);
+                    Check(slip.Answer==PileBook.Result.Done,"crowd drop");
+                    changes.Add((peer+1,slip,old,next));
+                }
+                journal.SetLength(0);
+                writer.Write(0d);
+                CrewGroundBook.WritePiles(writer,changes);
+                GroundJournal.Append(output,hash,journal);
+                var flush=GroundJournal.FlushLater(output);
+                batches++;
+                double ms=watch.Elapsed.TotalMilliseconds;
+                worst=Math.Max(worst,ms);
+                total+=ms;
+                flush.GetAwaiter().GetResult();
+                waiting+=watch.Elapsed.TotalMilliseconds-ms;
+            }
+            var replay=CrewGroundBook.Restore(new string[300],null);
+            output.Position=0;
+            for(int i=0;i<batches;i++) replay.Read(GroundJournal.Frame(output,hash,100000));
+            Check(replay.Piles.Capture()==host.Capture(),"journal differs");
+            Console.WriteLine($"3000 drops, journal {output.Length}, host base64 {host.Capture().Length}, {batches} batches of up to {CrewPiles.Decisions} total {total:F3} ms peak {worst:F3} ms, separate flush waits {waiting:F3} ms");
+            var views=Enumerable.Range(0,300).Select(_=>new CrewPiles.View()).ToArray();
+            var channel=new CrewPiles(null,null);
+            foreach(string phase in new[]{"arrival","idle","walk","leave"})
+            {
+                double peak=0,sum=0;
+                int bytes=0,shown=0,hidden=0,frames=0;
+                for(int repeat=0;repeat<(phase=="arrival" || phase=="leave"?33:1);repeat++)
+                for(int from=0;from<300;from+=CrewPiles.Listeners)
+                {
+                    watch.Restart();
+                    for(int peer=from;peer<Math.Min(300,from+CrewPiles.Listeners);peer++)
+                    {
+                        int group=peer/100;
+                        var at=Ground(group*1000+(peer%10-5)*3.5+(phase=="leave"?300:phase=="walk"?2:0),
+                            ((peer/10)%10-5)*3.5).Spot;
+                        views[peer].Refresh(host,true,at,peer+1,default,e=>{
+                            Check(Math.Abs(e.Data.Spot.East-group*1000)<100,"distant packet");
+                            bytes+=4+CrewPiles.Show(channel,e).Length;
+                            shown++;
+                        },id=>{hidden++;bytes+=16;});
+                    }
+                    double elapsed=watch.Elapsed.TotalMilliseconds;
+                    peak=Math.Max(peak,elapsed);
+                    sum+=elapsed;
+                    frames++;
+                }
+                Console.WriteLine($"{phase}: {shown} shows, {hidden} hides, {bytes} bytes, {frames} frames total {sum:F3} ms peak {peak:F3} ms");
+            }
+        }
+
+        static void Main(string[] args)
+        {
+            if(args.Length>0) { Writer(); return; }
+            Recover();
+            Shared();
+            Crowd();
             for(int seed=0;seed<10000;seed++)
             {
                 var rand=new Random(seed);

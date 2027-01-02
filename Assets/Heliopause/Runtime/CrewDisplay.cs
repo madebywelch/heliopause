@@ -96,7 +96,7 @@ namespace Heliopause
         readonly Dictionary<int,View> byPeer=new();
         // Complete suits are for the nearest two and, at any distance, for anyone
         // on a line or adrift. The crowd solves walking and ordinary loads.
-        // Seats, ladders and special grips still need a rig.
+        // Seats and special grips still need a rig.
         const float Complete=14, Holding=45;
         // One solve of a rig asks the physics about 14 times, standing on flat
         // ground. Only the closest few get one in every frame. The others solve
@@ -328,15 +328,32 @@ namespace Heliopause
             CrewShip ship;
             CrewSuit suit;
             CrewMount mount;
+            bool climbing;
+            LadderLoad back;
+            Shipment freight;
+            FuelCell battery;
+            Tool strapped;
             bool outside;
 
             internal void PlaceMount(CrewDisplay display)
             {
-                if(mount!=null) display.crowd.Mount(Peer,mount,outside?display.game.Crew.Get<CrewTracks>():null);
+                if(mount==null && !climbing) return;
+                var spine=display.crowd.Mount(Peer,mount,outside?display.game.Crew.Get<CrewTracks>():null);
+                if(climbing && (freight!=null || battery!=null || Inventory.NeedsStrap(strapped)))
+                {
+                    back??=new LadderLoad();
+                    back.Show(display.game,null,freight,battery,strapped,true,0,gripping:true,carriedSpine:spine);
+                }
+                else back?.Reset();
             }
 
             void Release()
             {
+                climbing=false;
+                freight=null;
+                battery=null;
+                back?.Dispose();
+                back=null;
                 mount?.Dispose();
                 mount=null;
             }
@@ -518,21 +535,34 @@ namespace Heliopause
                 var inside=Quaternion.Inverse(heading)*(game.eyes.transform.position-drawn);
                 float girth=insideBody ? .36f : .30f;
                 insideBody=!seated && inside.y is >0 and <1.95f && inside.x*inside.x+inside.z*inside.z<girth*girth;
-                bool detailed=display.crowd?.ReadyToWalk(outfit)!=true || seated || line || rungs!=null ||
+                bool detailed=display.crowd?.ReadyToWalk(outfit)!=true || seated || line ||
                     this==display.first || this==display.second;
+                bool ladder=rungs!=null && !insideBody && !detailed && outfit==Outfit.Field && display.crowd.CanClimb;
+                detailed|=rungs!=null && !ladder;
                 bool load=carried!=null || cell!=null;
                 var item=load?Tool.None:gear.Held;
-                bool worker=!insideBody && !detailed && busy && range<Holding && display.crowd.Takes && outfit==Outfit.Field &&
+                bool worker=!ladder && !insideBody && !detailed && busy && range<Holding && display.crowd.Takes && outfit==Outfit.Field &&
                     (load || item!=Tool.None && item!=Tool.Canister) && hands.Clasp==0 && !gear.OnBack &&
                     touch.Raised<=0 && !plant.field && game.Crew.Get<CrewCrane>()?.Holds(Peer)!=true &&
                     (!frame.Outside || game.Waters.Depth(drawn)<=0);
-                bool whole=detailed || busy && range<Holding && !worker;
+                bool whole=detailed || !ladder && busy && range<Holding && !worker;
                 float behind=ground ? Mathf.Max(0,Vector3.Dot(target-drawn,heading*Vector3.forward)) : 0;
                 glass.Step(dt,game.Crew.Get<CrewGear>()?.Sealed(Peer)!=false);
                 if(!seated && !frame.Floating) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,frame.Outside && !game.InOrbit,!whole && !insideBody,glass.Shut,
                     outfit,facing,snap?null:suit);
+                if(ladder)
+                {
+                    mount?.Dispose();
+                    mount=null;
+                    climbing=true;
+                    outside=frame.Outside;
+                    (freight,battery,strapped)=(carried,cell,gear.Equipped);
+                    display.crowd.Climb(Peer,rungs,Quaternion.Inverse(deck.rotation)*(drawn-deck.position),deck.rotation);
+                    Return(display);
+                    return;
+                }
                 var raise=mount?.Raise??default;
-                if(!worker || mount!=null && !mount.Matches(item,cell!=null)) Release();
+                if(climbing || !worker || mount!=null && !mount.Matches(item,cell!=null)) Release();
                 if(!whole || insideBody)
                 {
                     if(worker)

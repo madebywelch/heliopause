@@ -31,10 +31,12 @@ Shader "Heliopause/Suit"
             float4x4 _Rest; // object space to the wearer's rest pose, in metres
             float4 _ChestEye; // first-person eye in world space, collar setback in metres
             half4 _BaseColor;
+            half4 _CrowdHair;
             half _Smoothness, _Metallic, _Kind;
         CBUFFER_END
 
-        #if defined(_CROWD) || defined(_CROWD_LOOSE)
+        // Gloves share crowd paint, but their vertex tags carry joint weights, not face UVs.
+        #if !defined(_CROWD_HAND) && (defined(_CROWD) || defined(_CROWD_LOOSE))
             #define CROWD_FACE 1
             TEXTURE2D(_CrowdSkin); SAMPLER(sampler_CrowdSkin);
             TEXTURE2D(_CrowdLashes); SAMPLER(sampler_CrowdLashes);
@@ -399,8 +401,11 @@ Shader "Heliopause/Suit"
                 else if(layer==0 || layer==4)
                 {
                     half4 skin=SAMPLE_TEXTURE2D(_CrowdSkin,sampler_CrowdSkin,uv);
-                    f.albedo=layer==0?skin.rgb:lerp(skin.rgb,f.albedo,smoothstep(0,.76,skin.a));
-                    if(layer==4) f.smoothness=.16;
+                    // The single cap omits whole triangles along its edge. Carry
+                    // the same roots across the exposed scalp using ManSkin alpha.
+                    half cover=smoothstep(0,.76,skin.a);
+                    f.albedo=lerp(skin.rgb,_CrowdHair.rgb,cover);
+                    f.smoothness=lerp(.40,.16,cover);
                 }
                 return f;
             }

@@ -577,12 +577,14 @@ namespace Heliopause
             else if(!HeldTools.BeltDraw(equipped)) game.SwitchSound(equipped!=Tool.None);
         }
 
-        internal const int Width=1160,Height=740;
-        const int ContainerWidth=1222;
-        internal int PageWidth => Beside==null?Width:ContainerWidth;
+        // All pages share the furnace's six-column footprint, including hit testing.
+        internal const int Width=1222,Height=740;
+        internal int PageWidth => Width;
+        internal Rect PageRect(float w,float h) => new((w-PageWidth)*.5f,(h-Height)*.5f,PageWidth,Height);
+        internal Rect RightPane => new(628,0,PageWidth-628,Height);
         internal float PageScale => Instruments.WindowScale;
 
-        public static Rect SlotRect(int slot,float w,float h) => SlotRect(slot,w,h,false,slot<SlotCount?Width:ContainerWidth);
+        public static Rect SlotRect(int slot,float w,float h) => SlotRect(slot,w,h,false,Width);
         internal static Rect SlotRect(int slot,float w,float h,bool oven,int width)
         {
             if(slot<0 || slot>=Total) return default;
@@ -1260,7 +1262,7 @@ namespace Heliopause
             KitImage(stack,kit.Oven!=null && i>=Inventory.SlotCount && i<Inventory.StripStart?RowIcon(r):
                 new Rect(x+4,y+top,r.width-8,r.height-top-(count>1?16:6)));
             var plan=visor?visorPlan:packPlan;
-            if((!visor || questCard.width>0) && plan.Stage is QuestStage.Belt or QuestStage.Select &&
+            if((!visor || questCard.width>0) && plan.Stage is QuestStage.Belt or QuestStage.Select or QuestStage.Wear &&
                 plan.Slot==i && stack.Fitting==plan.Machine && !kit.Moving &&
                 (visor || kit.Selected!=i || kit.Beside!=null))
                 MarkQuestControl(r);
@@ -1413,7 +1415,6 @@ namespace Heliopause
                 }
             const int size=ItemStore.Locker;
             int pages=(supplies.Count+size-1)/size;
-            WindowFrame(new Rect(628,0,532,Inventory.Height),clipped:true);
             Text(648,99,"Add to pack",20,Ivory,215);
             Text(1040,102,$"{supplyPage+1} / {pages}",15,SteelText,84,true);
             for(int i=0;i<size && supplyPage*size+i<supplies.Count;i++)
@@ -1438,16 +1439,12 @@ namespace Heliopause
             game.Hands.Page(kit.Recipes?5:4);
             Fill(0,0,w,h,CabinLight.Alpha(Inset,.68f));
             h=WindowHeight/kit.PageScale;
-            GUI.BeginGroup(new Rect((w-kit.PageWidth)*.5f,(h-Inventory.Height)*.5f,kit.PageWidth,Inventory.Height));
+            GUI.BeginGroup(kit.PageRect(w,h));
             bool two=kit.Beside!=null;
             UpdatePackQuest();
             DrawPackPanel(kit);
+            WindowFrame(kit.RightPane,clipped:true);
             if(kit.Recipes) DrawPrinter(kit.Printer);
-            if(two)
-            {
-                var pane=new Rect(628,0,kit.PageWidth-628,Inventory.Height);
-                WindowFrame(pane,clipped:true);
-            }
             for(int i=0;i<(two?Inventory.Total:Inventory.SlotCount);i++) if(kit.Shown(i)) InventorySlot(kit,i);
 
             var stack=kit.At(kit.Selected);
@@ -1486,7 +1483,6 @@ namespace Heliopause
             {
                 if(!two)
                 {
-                    WindowFrame(new Rect(628,0,532,Inventory.Height),clipped:true);
                     if(kit.CraftTab) DrawPackCraft(kit);
                     else DrawAttributes(kit);
                 }
@@ -1779,7 +1775,7 @@ namespace Heliopause
             {
                 var button=new Rect(314,582,273,42);
                 if(KitButton(button,action,kit.Printer==null)) kit.Use(game,kit.Selected);
-                if(packPlan.Stage is QuestStage.Belt or QuestStage.Select && packPlan.Slot==kit.Selected &&
+                if(packPlan.Stage is QuestStage.Belt or QuestStage.Select or QuestStage.Wear && packPlan.Slot==kit.Selected &&
                     stack.Fitting==packPlan.Machine) MarkQuestControl(button);
             }
         }

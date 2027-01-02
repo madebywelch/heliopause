@@ -12,9 +12,16 @@ namespace Heliopause
     {
         static IEnumerator Sea(double calm,double gale)
         {
-            // Only Swift dives.
+            // Only Swift supports soft descent and diving.
             if(game.Hull==ShipType.Swift)
             {
+                // L2 counts only at the helm, and the hands learn of the seat in the next frame.
+                for(int i=0;i<600 && game.Hands.Context!=Ctx.Flight;i++) yield return null;
+                Check(game.Hands.Context==Ctx.Flight,"the hands are at the helm");
+                Sky(calm);
+                SinkToLand();
+                SinkToWater(0);
+                SinkToWater(10);
                 HoldIntoWater(calm,"C",on => Press(on ? new[]{Key.C} : Array.Empty<Key>()));
                 HoldIntoWater(calm,"L2",on => Put(game.Hands,"left2",on ? 1f : 0f));
                 yield break;
@@ -27,16 +34,12 @@ namespace Heliopause
             LocalShower(game);
             FullLift(false);
             yield return DryWash(game);
-            SinkToLand();
 
             Reset(Quaternion.identity,East+beachRange*Math.Sin(beachCourse*Mathf.Deg2Rad),
                 North+beachRange*Math.Cos(beachCourse*Mathf.Deg2Rad),15,Vector3.zero);
             game.HelmAction("Hover");
             yield return new WaitForSeconds(2);
             CheckSeaFloor(game,true,shoal:true);
-
-            SinkToWater(0);
-            SinkToWater(10);
 
             Reset(Quaternion.identity,East,North,.3f,Vector3.down*.3f);
             Sky(gale);

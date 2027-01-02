@@ -63,6 +63,17 @@ namespace Heliopause
         {
             var eye=game.eyes.transform;
             float far=Physics.Raycast(eye.position,eye.forward,out var hit,30,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)?hit.distance:30;
+            // Leave room for the beam to strike the bank head on. The hand
+            // mount is rebuilt each frame and may already have tucked farther in.
+            const float bankReach=1f;
+            float limit=Mathf.Clamp(far/bankReach,.13f,1);
+            if(Current==Tool.Lamp && limit<clearance && game.Cutter.NightCut(hit))
+            {
+                float tuck=limit/clearance;
+                mount.localPosition*=tuck;
+                mount.localScale*=tuck;
+                clearance=limit;
+            }
             // Converge on the dot even when the lamp is tucked in.
             beam.transform.LookAt(eye.position+eye.forward*far,eye.up);
             reached=Mathf.Lerp(reached,far,1-Mathf.Exp(-9*dt));

@@ -141,6 +141,27 @@ namespace Heliopause
             return (periapsis-Radius,inv>0?2/inv-periapsis-Radius:double.PositiveInfinity);
         }
 
+        // At fixed radial speed, solve the energy equation at the two
+        // turning radii. A sideways burn must put us between these limits.
+        double TangentSquared(double turn)
+        {
+            double r=Radius+Altitude, radial=math.dot(velocity,Up);
+            return 2*Mu*turn/(r*(r+turn))+radial*radial*turn*turn/((r-turn)*(r+turn));
+        }
+
+        internal double AirClearSpeed => Math.Sqrt(TangentSquared(Radius+Squall.TopFor(World)));
+        internal bool NeedsOrbitBrake
+        {
+            get
+            {
+                double reach=BinarySystem.Reach(World);
+                if(Radius+Altitude>=reach || Altitude<=Squall.TopFor(World)) return true;
+                double ceiling=TangentSquared(reach);
+                return TangentSquared(Radius+Squall.TopFor(World))>=ceiling ||
+                    math.lengthsq(math.cross(Up,velocity))>=ceiling;
+            }
+        }
+
         public bool OrbitSafe
         {
             get

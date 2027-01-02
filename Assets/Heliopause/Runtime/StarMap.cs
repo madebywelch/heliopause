@@ -776,7 +776,9 @@ namespace Heliopause
                 {
                     label??=new GUIStyle(GUIStyle.none) {font=Instruments.VisorType,richText=false,clipping=TextClipping.Clip};
                     var screen=new Rect(-Origin/Scale,new Vector2(Screen.width,Screen.height)/Scale);
-                    Fill(screen,Glass(field,.45f));
+                    // Keep just a trace of the cabin, even through a sunlit window.
+                    bool cabin=suit && game.ObservedHull==ShipType.Swift && !game.Outside;
+                    Fill(screen,Glass(field,cabin ? .94f : .45f));
                     Instruments.WindowFrame(new Rect(Left-10,10,1272-Left,60));
                     FlightStatus(game);
                     if(!suit && !FreightOpen) Button(freight,"Ship");

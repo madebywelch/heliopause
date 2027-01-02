@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using System.Security.Cryptography;
 
 namespace Heliopause
@@ -145,7 +146,8 @@ namespace Heliopause
             // One update never needs more room than an entire old journal.
             // Keep its maximum group readable, including the crew trailer.
             int remaining=Math.Min(GroundLog.ServerLimit,GroundLog.Limit-first);
-            long bound=16L+128+CheckpointBytes+(long)remaining*GroundRecord.Most;
+            // A frame can also commit all pocket transfers in one server tick.
+            long bound=16L+4*1024*1024+CheckpointBytes+(long)remaining*GroundRecord.Most;
             using var r=Frame((int)Math.Min(int.MaxValue,bound));
             if(r==null) return false;
             if(r.ReadUInt32()!=Seed || r.ReadInt32()!=Terrain || r.ReadInt32()!=first)
@@ -225,11 +227,22 @@ namespace Heliopause
             UnityEngine.Debug.Log($"Crew ground restored checkpoint={Restored} tail={committed-Restored}");
         }
 
-        internal void Commit(Action<BinaryWriter> entry=null)
+        // The server can continue simulating while the OS persists a pile batch.
+        // Only this flush runs on the worker. Join before touching the stream again.
+        Task flushing;
+        void FinishFlush()
+        {
+            flushing?.GetAwaiter().GetResult();
+            flushing=null;
+        }
+        internal static Task FlushLater(FileStream file) => Task.Run(()=>file.Flush(true));
+
+        internal Task Commit(Action<BinaryWriter> entry=null,bool background=false)
         {
             GroundLedger.TrimPages();
             var order=GroundLog.Order;
-            if(committed==order.Count && entry==null && BinarySystem.Time-Crew.Epoch<10) return;
+            if(committed==order.Count && entry==null && BinarySystem.Time-Crew.Epoch<10) return null;
+            FinishFlush();
             if(order.Count-committed>GroundLog.ServerLimit || order.Count>GroundLog.Limit)
                 throw new InvalidDataException("Ground commit exceeds journal bounds");
             using var bytes=new MemoryStream();
@@ -251,9 +264,13 @@ namespace Heliopause
                 foreach(int n in marks) w.Write(n);
             }
             Crew.Write(w,entry);
-            Append(bytes);
+            Append(stream,sha,bytes);
             Checkpoint();
-            if(committed==Cold && Cold>=nextState) SaveState();
+            bool checkpoint=committed==Cold && Cold>=nextState;
+            if(background && !checkpoint) return flushing=FlushLater(stream);
+            stream.Flush(true);
+            if(checkpoint) SaveState();
+            return null;
         }
 
         // The journal stays authoritative. Flush the new image before replacing
@@ -362,6 +379,7 @@ namespace Heliopause
             var page=pages[lo];
             if(cached!=lo)
             {
+                FinishFlush();
                 long end=stream.Position;
                 try
                 {
@@ -384,9 +402,13 @@ namespace Heliopause
 
         public void Dispose()
         {
-            foreach(var file in scratch) file.Dispose();
-            stream.Dispose();
-            sha.Dispose();
+            try { FinishFlush(); }
+            finally
+            {
+                foreach(var file in scratch) file.Dispose();
+                stream.Dispose();
+                sha.Dispose();
+            }
         }
     }
 }

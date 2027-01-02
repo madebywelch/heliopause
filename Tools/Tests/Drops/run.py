@@ -16,4 +16,10 @@ with tempfile.TemporaryDirectory(dir=run.TEMP) as folder:
     work = Path(folder)
     os.environ["TMPDIR"] = folder
     command = run.compile_checks(work, run.sdk_folder(work), run.libraries(work))
+    with subprocess.Popen([*command, "journal"], cwd=work, stdout=subprocess.PIPE, text=True) as host:
+        try:
+            if host.stdout.readline().strip() != "ready":
+                sys.exit("Managed host failed before the durable drop")
+        finally:
+            host.kill()
     sys.exit(subprocess.run(command, cwd=work).returncode)

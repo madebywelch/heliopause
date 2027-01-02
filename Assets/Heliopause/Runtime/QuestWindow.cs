@@ -128,7 +128,7 @@ namespace Heliopause
         }
         static Tool QuestPrint(Quest quest) => quest switch
         {
-            Quest.Copper=>Tool.Box, Quest.Lamp=>Tool.Lamp, _=>Tool.Canister
+            Quest.Vacuum=>Tool.FieldSuit, Quest.Copper=>Tool.Box, Quest.Lamp=>Tool.Lamp, _=>Tool.Canister
         };
         Quest preview;
         bool questAction;
@@ -208,6 +208,16 @@ namespace Heliopause
         void QuestImage(Quest quest,Rect box,bool large=false,bool bare=false)
         {
             if(!bare) SlotPlate(box,false,false,false,true);
+            if(quest==Quest.Horizon && game.Book.Texture(game.Book.Named("Lumen")?.hero) is Texture2D lumen)
+            {
+                GUI.DrawTexture(box,lumen,ScaleMode.ScaleAndCrop);
+                return;
+            }
+            if(quest==Quest.Orbit && game.Book.Texture(game.Book.Named("Swift")?.hero) is Texture2D swift)
+            {
+                GUI.DrawTexture(box,swift,ScaleMode.ScaleAndCrop);
+                return;
+            }
             var kind=quest switch
             {
                 Quest.Room=>HomeWheel.Room,
@@ -236,7 +246,7 @@ namespace Heliopause
             {
                 Quest.Iron=>Stuff.Item(Matter.Iron), Quest.Graphite=>Stuff.Item(Matter.Graphite),
                 Quest.Room=>Tool.Kit, Quest.Steel=>Tool.Steel, Quest.Canister=>Tool.Canister,
-                Quest.Lamp=>Tool.Lamp, Quest.Copper=>Tool.Box, Quest.Ridge=>Tool.CabinSuit, _=>Tool.Builder
+                Quest.Vacuum=>Tool.FieldSuit, Quest.Lamp=>Tool.Lamp, Quest.Copper=>Tool.Box, Quest.Ridge or Quest.Breath=>Tool.CabinSuit, _=>Tool.Builder
             },RowIcon(box));
         }
 
@@ -339,7 +349,7 @@ namespace Heliopause
 
         // Measure and paint the same runs, including controller signs and the
         // space for up to two waypoint signs across the entire logical row.
-        float WrappedLines(Rect box,string text,int size,Color ink,bool draw=true,bool marks=false,bool wrap=true,bool pin=false,VisorRow row=null)
+        float WrappedLines(Rect box,string text,int size,Color ink,bool draw=true,bool marks=false,bool wrap=true,bool pin=false,VisorRow row=null,bool requireFit=false)
         {
             text=text.TrimStart(KeyMap.Told);
             // The sign already includes a little space on its right.
@@ -360,8 +370,18 @@ namespace Heliopause
                 while(wrap && end>start && !Fits(start,end))
                 {
                     int space=text.LastIndexOf(' ',end-1);
-                    if(space<=start) break;
+                    if(space<=start)
+                    {
+                        if(requireFit) return float.PositiveInfinity;
+                        break;
+                    }
                     end=space;
+                }
+                // Keep a timing cue and its key together when a whole sentence fits.
+                if(pin && start==0 && end<text.Length)
+                {
+                    int split=text.IndexOf(". ",System.StringComparison.Ordinal)+1;
+                    if(split>0 && split<=end && Fits(split+1,text.Length)) end=split;
                 }
                 // Keep a final pair like "side door" together if it fits.
                 if(pin && end<text.Length && text.IndexOf(' ',end+1)<0)
@@ -820,6 +840,29 @@ namespace Heliopause
         (Expedition.Station seat,bool flying,bool door,bool open,bool outside,HomeSite socket,HomeSite looseCable,HomeSite connect,string ore,Tool tool) questExit;
 
         Rect questCard;
+        // A long binding or an unbroken place name can need more than half
+        // the card. Use the same breaks and signs as drawing, once per change.
+        (string message,string detail,string route,bool sony) pinContent;
+        float pinWidth;
+
+        float QuestPinWidth(string message,string detail,string route)
+        {
+            var content=(message,detail,route,game.Hands.Sony);
+            if(content==pinContent) return pinWidth;
+            pinContent=content;
+            face.fontSize=13;
+            // The shortcut ends 12 px from the edge, after the 190 px title and an 8 px gap.
+            pinWidth=Mathf.Max(342,250+Mathf.Ceil(PadSigns.Measure(route,game.Hands.Sony,face)));
+            void Fit(string text,int size,bool pin)
+            {
+                while(WrappedLines(new Rect(0,0,pinWidth-80,0),text,size,Ivory,false,marks:true,pin:pin,requireFit:true)>2*(size+6))
+                    pinWidth+=32;
+            }
+            Fit(message,16,true);
+            Fit(detail,14,false);
+            return pinWidth;
+        }
+
         void DrawQuestPin()
         {
             if(!QuestVisible(HomeKind.None,out bool done)) return;
@@ -846,23 +889,23 @@ namespace Heliopause
             }
             if(!done && plan.Stage==QuestStage.BrakeNow) game.avionics.BrakePrompt();
             float x=36,y=HelmGauge?137:36;
-            const float width=342;
             using var type=Printed();
             string message=done?QuestResult(quest,plan):plan.Current;
-            float height=LayoutVisorRow(visorStep,message,16,262,pin:true);
             bool loading=!done && plan.Ingredient!=Tool.None;
             string key=pad?$"{Hands.Sign(game.Settings.Physical(game.Hands.Context,Btn.Down))}  More":QuestShortcut;
             string route=key+(pad?" > Quests":"   Quests");
             string detail=done?"":loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
             string lead=done || quest==Quest.Lamp && plan.Helm?"":OreLead(plan.Gather);
-            float range=lead.Length>0?LayoutVisorRow(visorLead,lead,14,262):0;
-            float below=detail.Length>0?LayoutVisorRow(visorDetail,detail,14,262):0;
+            float width=QuestPinWidth(message,detail,route);
+            float height=LayoutVisorRow(visorStep,message,16,width-80,pin:true);
+            float range=lead.Length>0?LayoutVisorRow(visorLead,lead,14,width-80):0;
+            float below=detail.Length>0?LayoutVisorRow(visorDetail,detail,14,width-80):0;
             questCard=new Rect(x,y,width,Mathf.Max(110,61+height+range+below));
             VisorCard(questCard,false,false,SteelText,Graphite);
             QuestSign(x+22,y+22,done);
             LayoutVisorRow(visorTitle,plan.Name,15,190,wrap:false);
             PaintVisorRow(visorTitle,x+40,y+7,done?water:Brass);
-            Plain(x+210,y+8,route,13,SteelText,120,TextAnchor.MiddleRight);
+            Plain(x+238,y+8,route,13,SteelText,width-250,TextAnchor.MiddleRight);
             Fill(x+14,y+43,width-28,1,CabinLight.Alpha(SteelText,.35f));
             var icon=new Rect(x+14,y+54,46,46);
             if(loading) KitImage(plan.Ingredient,RowIcon(icon));
@@ -940,14 +983,26 @@ namespace Heliopause
             }
             bool bunk=visorQuest==Quest.Iron && game.Seat==Expedition.Station.Berth && !game.Flying &&
                 game.Map.Guidance(OceanWorld.World)==null;
-            bool board=visorQuest==Quest.Lamp && visorPlan.Helm;
+            bool orbit=visorQuest==Quest.Orbit;
+            if(orbit && questCard.width>0 && game.GuidingOrbit && !visorPlan.Door &&
+                game.EngineOn==game.CoastingPath && CanShowPin() &&
+                game.systems.Board?.ControlPosition("Engine") is Vector3 engine)
+            {
+                var mark=DrawPin(w,h,scale,engine,"Engines",Brass);
+                placeTags.Add(mark.icon);
+                placeTags.Add(mark.caption);
+                return true;
+            }
+            bool board=(game.Outside || visorQuest==Quest.Lamp || orbit) && visorPlan.Helm;
+            bool seated=orbit && (game.Seat==Expedition.Station.Berth || visorPlan.Door);
             if(questCard.width==0 || !(visorPlan.Door || bunk || board) || game.QuestDone(visorQuest) ||
-                game.InOrbit || game.Crew.Visiting || game.Hull!=ShipType.Swift ||
-                (!bunk && game.Seat!=Expedition.Station.Walking) || !CanShowPin(allowBunk:true)) return false;
+                (game.InOrbit && !orbit) || game.Crew.Visiting || game.Hull!=ShipType.Swift ||
+                (!bunk && !seated && game.Seat!=Expedition.Station.Walking) || !CanShowPin(allowBunk:true)) return false;
             if(board && !game.Outside)
             {
                 if(!game.PointingAtHelm) HelmMark(w,h,scale);
             }
+            else if(board && !game.InOrbit) SideDoorApproach(w,h,scale);
             else if(!game.PointingAtDoor) DoorMark(w,h,scale);
             return true;
         }
@@ -978,12 +1033,57 @@ namespace Heliopause
             return null;
         }
 
+        void SideDoorApproach(float w,float h,float scale)
+        {
+            var feet=game.transform.position;
+            var door=game.steps.HatchBounds;
+            if(game.PointingAtDoor) return;
+            if(feet.x>=door.min.x && Mathf.Abs(feet.z-door.center.z)<2)
+            {
+                if(game.steps.Ready && (feet.x>game.steps.RampTip.x+1 ||
+                    Mathf.Abs(feet.z-door.center.z)>=door.extents.z))
+                {
+                    Pin(game.steps.RampTip,"Steps");
+                    return;
+                }
+                if(!game.SideHatchOpen) game.MarkForUse(door.center,"door");
+                Pin(door.center,"Side door");
+                return;
+            }
+
+            // SwiftPlan spans x ±2.37 and z -5.055 to 4.466 in deck metres.
+            // Clear the engines before cutting across, then turn for the steps.
+            const float lane=3.4f;
+            float end=feet.z<-.3f?-5.055f:4.466f;
+            if(feet.x>=2.85f || feet.x>=door.min.x && Mathf.Abs(feet.z)<4)
+                Pin(new(lane,0,door.center.z),"Around Swift");
+            else
+            {
+                bool across=(feet.z-end)*Mathf.Sign(end)>.55f || feet.x>=0;
+                Pin(new(across?lane:-lane,0,end+Mathf.Sign(end)*1.2f),"Around Swift");
+            }
+
+            void Pin(Vector3 point,string label)
+            {
+                var mark=DrawPin(w,h,scale,point,label,Brass);
+                placeTags.Add(mark.icon);
+                placeTags.Add(mark.caption);
+            }
+        }
+
         void PrinterOrFurnitureMark(float w,float h,float scale)
         {
             if(!CanShowPin() || !Inventory.OnFoot(game) || game.Map.Guidance(OceanWorld.World)!=null) return;
             var kind=visorPlan.Machine;
             Vector3 point;
-            if(kind==HomeKind.Printer)
+            if(kind==HomeKind.Printer && visorQuest==Quest.Vacuum)
+            {
+                if(game.InOrbit || visorSite==null || game.Home.Of(visorSite) is not { Awake:true } home ||
+                    !home.Root || !visorSite.Fittings.TryGetValue(visorPlan.PrinterId,out var printer) ||
+                    game.AtPrinter(visorSite,printer.Id)) return;
+                point=home.Root.TransformPoint(printer.Position+Vector3.up*.9f);
+            }
+            else if(kind==HomeKind.Printer)
             {
                 if(game.Crew.Visiting || game.Hull!=ShipType.Swift || game.AtPrinter() ||
                     !MakerPlaces.Of(game.Hull,out var pose)) return;
@@ -1009,7 +1109,7 @@ namespace Heliopause
                     game.Home.Of(visorSite) is not { Awake:true } view || !view.Root) return;
                 point=view.Root.TransformPoint(furniturePoint.Value);
             }
-            var mark=DrawPin(w,h,scale,point,kind==HomeKind.Printer?"Printer":HomeShape.Name(kind),Brass);
+            var mark=DrawPin(w,h,scale,point,kind==HomeKind.Printer && visorQuest!=Quest.Vacuum?"Printer":HomeShape.Name(kind),Brass);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }
@@ -1021,7 +1121,7 @@ namespace Heliopause
             {
                 var hatch=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Hatch));
                 foreach(var panel in hatch.panels)
-                    if(panel.normal.x<0) { point=panel.position; break; }
+                    if(visorQuest==Quest.Orbit && game.Outside ? panel.normal.x>0 : panel.normal.x<0) { point=panel.position; break; }
             }
             game.MarkForUse(point,"door");
             var mark=DrawPin(w,h,scale,point,"Door",Brass);

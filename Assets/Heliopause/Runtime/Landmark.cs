@@ -21,6 +21,22 @@ namespace Heliopause
         public bool Shared;
         internal readonly string Label => Kind==PlaceKind.Ore?DepositSigns.Label(Name):Name;
 
+        // Follow on a moored ship saves coordinates. Keep the original name
+        // and kind for editing and sharing, including marks from older saves.
+        internal readonly Landmark SavedMark
+        {
+            get
+            {
+                var mark=this;
+                if(Kind==PlaceKind.Ship && Name==ShipType.Swift.Name)
+                {
+                    mark.Kind=PlaceKind.Flag;
+                    mark.Name="Swift landing";
+                }
+                return mark;
+            }
+        }
+
         internal static bool ValidKind(int kind) => (uint)kind<Kinds;
 
         // Others will read these names, so letters, digits and plain

@@ -123,6 +123,10 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Live animals and fish | One nearby pilot, the lowest number in range | Stream. Whole animals every 1.5 s, in between only the steps of those that moved. |
 | A line of chat | Host. Guests ask. | Log, only to those who may read it, about 60 bytes each |
 
+**Ground batches (Terrain v11).** The host sends the same ordered log to everyone, up to 96 records per six-byte batch header. For fine round digs, bit 4 of the version marks a packed batch. The first record costs 27 bytes. Each following cut with the same world, head, girth, material and time costs one tag plus three signed centimetre differences of 1–4 bytes each. Repeated runs cost nothing, changed runs take 3–7 bytes. A changed common field costs a tag and a full record. Mixed shapes and batches without a saving use the original format. Like [Fiedler’s delta encoding](https://gafferongames.com/post/snapshot_compression/), this needs a known baseline. Here the previous cut is always in the same packet, so a guest can replay from zero with different batch boundaries. Guests expand before validation and skip the known prefix. Seed and clock supply no missing cuts. Saves still store full records.
+
+In the hp-sdlh5 .NET line replay with the original 20-byte receipts (300 Swift players in groups of ten, 200 cuts/s), ground including receipts and framing fell from 14.16 to 5.03 Mbit/s with equal strokes, or 6.40 with varying single-axis runs. These are modelled flat cuts at digger positions, with common radius and filter. Real changes of material, tool and elevation can cost more.
+
 **Mining receipts (Terrain v9).** The same channel carries late join snapshots (see [Joining a busy pit](ground.md#joining-a-busy-pit)). The host judges each stroke once and keeps unanswered receipts for the reserved seat. The guest keeps the stroke and contact locally. On reconnect the host sends the last request it saw and replays unacknowledged results in order. The guest discards unsent strokes, matches by request number and applies each receipt number once, including separate receipts for fallen fragments. Neither seed nor clock can recover a receipt. A friend host uses the same numbered offers as a server with a journal. Both send a 9 byte balance before replaying 24 byte awards. A temporary dedicated server without a journal still parks only unanswered whole blocks on deliberate exit.
 
 A friend saves the book with the ground, including while visiting another ship. Schema 37 stores issued and saved numbers, hopper and count in 14 bytes per pilot in pilot number order, then 24 bytes per outstanding award, all encoded together in base64. Older saves start every known pilot at zero. The book allows 4096 outstanding awards across the crew (128 KiB encoded for the slips). The host reserves space for queued strokes and up to four loose pieces each before accepting another stroke. Guest saves free space. A host rollback can still leave extra ore in a newer guest inventory.
@@ -147,6 +151,54 @@ then publishes the satellite. The guest removes that case on acceptance.
 A retry after a dropped answer uses the same request number. The seat keeps the
 decision through reconnect. A process restart loses that receipt.
 
+### Dropped stacks in a crew
+
+The host owns pile revisions, stacks and decisions. A guest owns their pack.
+The guest checks the floor, walls and water locally, reserves one pocket and
+saves the offer before sending it. The host checks the reported gear, distance
+from the pilot, deck identity and the same home access as a locker. A deck is
+identified by its pilot as well as its hull. A world pile uses the same flat
+metres and longitude wrap as Perch. Meshes and aim stay local. Seed and clock
+create no piles and remove none.
+
+Each pocket move has one serial per pilot. A partial pickup gives the remainder
+a new revision and continues while the same pilot can fit more. Two readers of
+one revision cannot both take it. A guest missing an answer asks for that
+serial again. If the request never arrived the host records a refusal before
+the guest refunds the pocket. A saved pending pocket takes precedence over
+older gear on rejoin. This follows [Amazon's guidance on retries](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/).
+A friend saves piles and replies together in schema 42. A persistent server
+commits them in the same frame of the existing `-crew-ground` journal. A server
+started without a journal keeps a transient world. Replies wait for the flush.
+Cold ground reads, another journal write or shutdown can still wait on it.
+
+One iron lump on the ground costs 73 bytes to offer and 71 to show, including
+the four byte transport prefix. A take costs 22, a status query 17, an answer
+23 plus 8 for charged items, and a removal 16. Gear adds four bytes for the
+last settled serial. Pile traffic uses reliable ordered delivery. The host
+shares one encoded record across listeners within 60 m. It checks up to 24
+listeners per frame, with 32 records each. At most 24 decisions enter one
+flush. The limit is 3,072 stack records per world, 256 per pile, 32 piles
+within 10 m. New drops at the limit are refused.
+
+Managed measurement with `Tools/Tests/Drops/run.py` on Linux, three groups
+1 km apart, each with 100 pilots and 1,000 iron piles spaced 3.5 m apart.
+The first row counts journal bytes. The other rows count framed network bytes.
+Times cover decisions and journal encoding or visibility and packet preparation.
+They exclude socket delivery, Unity, and the rest of the simulation.
+
+| Work | Bytes | Batches | Total ms | Peak ms |
+|---|---:|---:|---:|---:|
+| 3,000 drops | 243,890 | 130 | 91.958 | 4.469 |
+| Enter range | 17,158,428 | 429 | 46.678 | 12.706 |
+| Stay still | 0 | 13 | 0.048 | 0.006 |
+| Walk 2 m | 199,746 | 13 | 27.541 | 2.810 |
+| Leave range | 3,836,592 | 429 | 22.592 | 1.521 |
+
+The host checkpoint used 242,012 base64 characters. Separate waits for the
+130 durable writes totalled 4,580.569 ms on this filesystem. These costs
+describe the managed check only. The shared server frame budget remains unproven.
+
 ## How a session runs
 
 **Door.** A guest sends its build, protocol number, name and secret. The host answers with a pilot number, the clock, the landing sites and 320 ground heights, or with a reason: Build, Protocol, Full, Name, Timeout or Replaced. Full means that the host's line, its time per frame or the ground has no room for one more. See `CrewLimits`. A single slow frame never counts as full, because friends who join together cause a few. The guest refuses ground that differs by more than 1 cm. The worker holds up to 320 pending sockets until admission or closure. Further callers wait in the TCP listen queue so a new arrival cannot evict a greeting queued for the game. The host requests a backlog of 320. The OS can cap it lower, so callers may still need to redial.
@@ -163,7 +215,7 @@ decision through reconnect. A process restart loses that receipt.
 
 **Full holds at join.** The host queues references to the encoded seats and cargo for each publication. It sends a roster page only with positive link credit and less than 32 KiB waiting on the socket. A page targets 32 KiB and can take one larger seat within the 64 KiB payload limit. The whole frame counts against future credit. This uses the existing token bucket and socket feedback (see [RFC 3290 Appendix A](https://www.rfc-editor.org/rfc/rfc3290#appendix-A)). Each link can retain up to 16 MiB of estimated roster and ordered message data before disconnecting. Clock probes continue. Fresh snapshots and facts wait, and reliable messages follow the publications they depend on. The guest applies seats, cargo, berths and weather together after the last page validates. No extra wire fields. At 301 seats with 24 boxes each, even 600 bytes per box means 4,334,400 bytes before framing. At a 41,667 B/s share this takes over 100 seconds.
 
-**Furnace tray orders (Homes 26).** The tip request carries the order number followed by a two-byte home number. One open order per guest, either a pocket or a tipped ore box, with a random 8 byte number. The host keeps the last answer per pilot hash with the homes. A guest without an answer asks for it by number every 1.5 s and after a rejoin, 9 bytes before framing. An unknown number is recorded as refused before the ore goes back, so a late request cannot pay twice. A tip costs 8 bytes more each way than before. Nothing follows from seed or clock. A player host with saves batches accepted moves at publication and queues a homes checkpoint in the crew or solo flight. Even on retry, the guest keeps the pocket or box reserved until the committed checkpoint contains that pilot's accepted order. A failed write delays the answer and retries after 1.5 s. This costs no extra wire bytes. Before commit a crash rolls back tray and receipt together. After commit the host repeats the saved answer without testing space or taking ore again. Sessions without persistent homes answer immediately.
+**Furnace tray orders (Homes 27).** Each furnace reading includes one byte for the percentage toward the next Wire. The tip request carries the order number followed by a two-byte home number. One open order per guest, either a pocket or a tipped ore box, with a random 8 byte number. The host keeps the last answer per pilot hash with the homes. A guest without an answer asks for it by number every 1.5 s and after a rejoin, 9 bytes before framing. An unknown number is recorded as refused before the ore goes back, so a late request cannot pay twice. A tip costs 8 bytes more each way than before. Nothing follows from seed or clock. A player host with saves batches accepted moves at publication and queues a homes checkpoint in the crew or solo flight. Even on retry, the guest keeps the pocket or box reserved until the committed checkpoint contains that pilot's accepted order. A failed write delays the answer and retries after 1.5 s. This costs no extra wire bytes. Before commit a crash rolls back tray and receipt together. After commit the host repeats the saved answer without testing space or taking ore again. Sessions without persistent homes answer immediately.
 
 **Old crew flights.** The host keeps pilot numbers by a hash of each greeting secret. Continue settles old orders locally. Only unpaid claims from old flights can still travel, in 26-byte settlement messages between the captain, host and helper. The host checks a guest captain's claim against saved work and consumes the proof once. The helper saves the balance and receipt before confirming. Reconnecting resends outstanding claims. Moving cargo creates no proof or payment. Message 10 and freight actions 0, 3 and 4 are retired.
 
@@ -338,7 +390,7 @@ For that stress case, 300 × (8 + 24/2 + 128/3 + 139/15) = 21,580. These are mod
 
 - **Contacts.** In 0529 each publish checks every ship pair, 4,950 at 100 and 44,850 at 300. A spatial index could reduce 30 isolated groups of ten to 1,350 candidate pairs (97% fewer). It saves nothing if all overlap. Since 0517, Swifts passing more than 10.8 m apart at closest approach skip up to 6,241 box tests per pair (79 × 79). The old cutoff was 37 m. Count surviving sweeps and prune box groups inside them next.
 - **Delivery.** [Lists](#how-a-session-runs) sort neighbours, and poses keep distant records from one list to the next, but facts still scan the roster. At 300 there are 89,700 directed relationships. In isolated tens only 2,700 are local. Share nearby lists as in [Epic's Fortnite replication graph](https://dev.epicgames.com/documentation/en-us/unreal-engine/replication-graph-in-unreal-engine).
-- **Suits with something in hand.** Within 45 m each is a complete rig, about 14 physics queries per solve. The closest eight solve in every frame. The others solve 15 times a second standing, 30 walking beyond about 17 m, and in between body, arms and tool move in one piece (`CrewDisplay.Rate`). Counted offline at 60 FPS, 100 miners standing need 31 solves per frame instead of 100. Walkers closer than that still solve in every frame, because a planted boot would slide. No frame time measured.
+- **Suits with something in hand.** Within 45 m the crowd handles ordinary field suits with tools and loads. A complete rig still costs about 14 physics queries per solve on flat ground. The closest eight complete rigs and special poses solve in every frame. Other complete rigs solve 15 times a second standing, 30 walking beyond about 17 m, and in between body, arms and tool move in one piece (`CrewDisplay.Rate`). An offline model at 60 FPS with 100 stationary miners all using complete rigs and steady aim gives 31 solves per frame instead of 100. Walkers closer than that still solve in every frame, because a planted boot would slide. No frame time measured.
 - **Upload.** At 300 the 12 KB/s admission floor needs 3.6 MB/s, against 19.2 MB/s at 64 KB/s each. A separate offline test (hp-u0p6c, adfa70f14) measured 37,571 B/s per listener with 299 ships turning at 101 m, 59% of the link ceiling for snapshots alone. Facts, joins and congestion still compete for room.
 
 **When to split.** Follow [Riot's VALORANT server measurements](https://www.riotgames.com/en/news/valorants-128-tick-servers) and measure server work separately from pacing. Only a dedicated rerun can establish the new limit. If independent planets together exceed budget, give each a process. If one planet alone still exceeds it across separated groups, divide it by `Place`. Neighbours mirror border state. Transfer a ship and everyone aboard at one agreed tick, keeping one writer, pilot numbers and the world clock. A single overloaded square still needs cheaper local work. A handover works in a [plain .NET trial](../Tools/Tests/Crew/README.md#two-servers) with two host cores and 25 simulated pilots. It adds no gap of its own to a path beyond the usual 0.5 s between samples, and requests wait up to 50 ms. After a crash the gap is 0.7 s, after a dead machine 6.7 s, nearly all of it the 6 s of silence a guest waits for. Separate processes, real sockets, the game's own ground and a stopped book are untested. No player gain has been demonstrated.

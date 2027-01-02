@@ -37,7 +37,8 @@ namespace Heliopause
     public static partial class HomeChecks
     {
         internal static void Offline() =>
-            Logic.Group("HomeChecks",Bearing,Rooms,Goods,Wire,WideStores,Suns,Winds,WaitingOrders,Law,Guests,Line,Openings);
+            Logic.Group("HomeChecks",Bearing,Rooms,Goods,Wire,WideStores,Suns,Winds,WaitingOrders,Law,Guests,Line,Openings,
+                BatteryBank,ChargeShip,PrinterRecipes,SteelMelt,Sounds);
     }
 
     public sealed partial class CrewSession

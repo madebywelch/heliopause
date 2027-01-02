@@ -17,7 +17,7 @@ namespace Heliopause
     [AutoStaticsCleanup]
     static partial class GroundJudge
     {
-        internal const string FloorRefusal="Floor above. Dig farther away";
+        internal const string FloorRefusal="Something stands here. Dig farther away";
 
         // What came out of one stroke or went into a heap, in cubic metres.
         internal struct Yield
@@ -403,7 +403,7 @@ namespace Heliopause
                 c.done(got);
                 return;
             }
-            // A floor can go up while the worker counts. Check on the owner
+            // A floor or a post can go up while the worker counts. Check on the owner
             // just before committing, never while replaying a saved stroke.
             if(c.wish.Kind==GroundKind.Dig && Homes.Ledger?.Undercuts(c.world,c.count.op)==true)
             {

@@ -1,3 +1,14 @@
+0547
+- Print a field suit, coast in orbit and walk on Lumen
+- Drop items from your pack for nearby crewmates to pick up with E
+- Pack tabs stay put. Hover over an attribute to see its effect
+- You can dig out of a buried Swift without being pulled back aboard
+- Gravel catches the light between clumps of grass on Vesper
+- Vesper's Tidewillows have fuller, tapered crowns
+- Blue air now lies over Vesper's sea and coasts seen from orbit
+- Swift's cabin fades to a hint behind the visor map
+- You can now see the arms that carry Swift's stern engine
+
 0546
 - Moon dust stays outside closed shelters. Boots sound like the deck
 - Swift's main engine glows inside the bell under power

@@ -266,7 +266,7 @@ namespace Heliopause
 
         // A late crew sample can already have both gloves on rungs.
         internal bool Show(Expedition game,SuitRig rig,Shipment job,FuelCell cell,Inventory.Tool tool,
-            bool strapped,float dt,bool gripping=false,bool local=false)
+            bool strapped,float dt,bool gripping=false,bool local=false,Pose? carriedSpine=null)
         {
             var spine=rig?.Spine;
             bool freight=job!=null;
@@ -274,7 +274,7 @@ namespace Heliopause
             bool oil=belt && tool==Inventory.Tool.Canister;
             float before=Swing;
             Swing=gripping ? 1 : MoveTowards(Swing,strapped ? 1 : 0,dt/.60f);
-            if(!spine || !freight && cell==null && !belt) Swing=0;
+            if(!spine && !carriedSpine.HasValue || !freight && cell==null && !belt) Swing=0;
             // A restored grip snaps straight to the back. Only a local hand moves the web.
             else if(local && !gripping && (before==0)!=(Swing==0))
                 game.sounds?.Suit?.Webbing(Swing>0);
@@ -289,7 +289,7 @@ namespace Heliopause
             {
                 mount=new GameObject("Ladder load").transform;
                 // Keep it outside the walking suit that is cloned for each guest.
-                mount.SetParent(spine.parent.parent,false);
+                if(spine) mount.SetParent(spine.parent.parent,false);
             }
             if(!mount.gameObject.activeSelf) mount.gameObject.SetActive(true);
 
@@ -365,7 +365,10 @@ namespace Heliopause
                 }
                 else if(local && strapped) at.z=Min(at.z,.48f);
             }
-            mount.SetPositionAndRotation(spine.TransformPoint(at+turn*Vector3.forward*depth),spine.rotation*turn);
+            var offsetFromSpine=at+turn*Vector3.forward*depth;
+            if(carriedSpine is {} solved)
+                mount.SetPositionAndRotation(solved.position+solved.rotation*offsetFromSpine,solved.rotation*turn);
+            else mount.SetPositionAndRotation(spine.TransformPoint(offsetFromSpine),spine.rotation*turn);
             var web=item.Find("Pack straps");
             web.gameObject.SetActive(seat>0);
             web.localPosition=Vector3.back*(.035f*(1-seat));

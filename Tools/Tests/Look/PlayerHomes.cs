@@ -316,23 +316,54 @@ namespace Heliopause
             yield return Settle(45);
             var pack=game.Pack;
             pack.Store.Add(Stuff.Lump(Matter.Iron,.75f),8);
-            game.BeginQuests(new JourneyRecord { PersonalQuests=PilotProgress.Iron, SplitQuests=true });
-            resizeBoard(1920,1080);
-            yield return frames(12);
-            yield return Tap(Key.Tab);
-            yield return frames(10);
-            Require(pack.Open && !game.Outside && pack.Beside!=null,"Tab aboard");
-            keepsake("aboard-1080");
-            yield return Tap(Key.Tab);
+            game.BeginQuests(new JourneyRecord { PersonalQuests=PilotProgress.Iron, WorkshopQuests=PilotProgress.Steel, SplitQuests=true });
+            var hud=game.GetComponent<Instruments>();
+            Require(Instruments.AttributeLine(PilotAttribute.Reach).yMax-Instruments.AttributeLine(PilotAttribute.Strength).yMin<=574/3f,
+                "five attribute lines fit one third of the former height");
+            IEnumerator Pages(string where)
+            {
+                yield return Tap(Key.Tab);
+                yield return frames(10);
+                Require(pack.Open && pack.Beside!=null && pack.Racks!=null,where+" storage");
+                foreach(var (width,height) in new[]{(1280,720),(1600,1000),(3456,2168)})
+                {
+                    resizeBoard(width,height);
+                    yield return frames(15);
+                    var frame=pack.PageRect(Screen.width/pack.PageScale,Instruments.WindowHeight/pack.PageScale);
+                    var pane=pack.RightPane;
+                    var belt=pack.ScreenSlot(0);
+                    foreach(string page in new[]{"attributes","craft","storage"})
+                    {
+                        if(page=="storage") pack.ReturnToStock(game);
+                        else pack.SelectPackPage(page=="craft");
+                        yield return frames(10);
+                        Require(pack.Open && (pack.Beside!=null)==(page=="storage") && pack.CraftTab==(page=="craft") &&
+                            frame.Equals(pack.PageRect(Screen.width/pack.PageScale,Instruments.WindowHeight/pack.PageScale)) &&
+                            pane.Equals(pack.RightPane) && belt.Equals(pack.ScreenSlot(0)),where+" "+width+" "+page+" frame and belt");
+                        keepsake($"pack-{where}-{width}-{page}");
+                    }
+                }
+                yield return Tap(Key.Tab);
+            }
+            Require(!game.Outside,"inside Swift");
+            yield return Pages("aboard");
+            var hatch=game.Hull.Side;
+            var nearby=hatch.Sill+hatch.Out*4.1f;
+            place(new Vector3(nearby.x,0,nearby.z),135);
+            yield return Settle(60);
+            Require(game.Outside,"beside Swift");
+            yield return Pages("outside");
             place(new Vector3(18,0,4),135);
             yield return Settle(60);
-            keepsake("belt-point");
             resizeBoard(1280,720);
             yield return frames(12);
             yield return Tap(Key.Tab);
             yield return frames(10);
-            Require(game.Outside && pack.Open && pack.Beside==null && !pack.CraftTab && game.FreePoints==1,"Tab outside");
-            keepsake("pack-720");
+            Require(game.Outside && pack.Open && pack.Beside==null && !pack.CraftTab && game.FreePoints==2,"Tab outside");
+#if UNITY_EDITOR
+            yield return Choose(Instruments.PointButton(PilotAttribute.Running).center,attribute:PilotAttribute.Running);
+            Require(game.FreePoints==1 && game.Rank(PilotAttribute.Running)==1,"mouse spends once");
+#endif
             resizeBoard(2560,1080);
             yield return frames(10);
             var pad=DualSense();
@@ -354,12 +385,15 @@ namespace Heliopause
             // D-pad direction cannot be written as an individual button.
             yield return Button(pad.buttonNorth);
             float scale=pack.PageScale;
-            game.Hands.Put(new Vector2(Screen.width*.5f+(1090-Inventory.Width*.5f)*scale,
-                Screen.height-Instruments.WindowHeight*.5f-(201-Inventory.Height*.5f)*scale));
+            var at=Instruments.PointButton(PilotAttribute.Strength).center;
+            game.Hands.Put(new Vector2(Screen.width*.5f+(at.x-Inventory.Width*.5f)*scale,
+                Screen.height-Instruments.WindowHeight*.5f-(at.y-Inventory.Height*.5f)*scale));
             yield return frames(8);
+            Require(hud.ExplainedAttribute==PilotAttribute.Strength,"controller explains Strength");
+            int before=game.FreePoints;
             keepsake("pack-pad-wide");
             yield return Button(pad.buttonSouth);
-            Require(game.Hands.OnPad && game.FreePoints==0 && game.Rank(PilotAttribute.Strength)==1,"Cross spends one point");
+            Require(game.Hands.OnPad && game.FreePoints==before-1 && game.Rank(PilotAttribute.Strength)==1,"Cross spends one point");
             resizeBoard(1920,1080);
             yield return frames(12);
             keepsake("pack-spent-1080");

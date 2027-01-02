@@ -61,6 +61,24 @@ namespace Heliopause
             internal int[] ids;
         }
 
+        // Coverage only grows. Travel can walk a fixed prefix over several
+        // frames while new cuts append keys for the following batch.
+        internal sealed class Coverage
+        {
+            readonly HashSet<int3> keys=new();
+            readonly List<int3> order=new();
+            internal int Count => order.Count;
+            internal int3 this[int index] => order[index];
+            internal bool Contains(int3 key) => keys.Contains(key);
+            public List<int3>.Enumerator GetEnumerator() => order.GetEnumerator();
+            internal bool Add(int3 key)
+            {
+                if(!keys.Add(key)) return false;
+                order.Add(key);
+                return true;
+            }
+        }
+
         internal sealed class World
         {
             internal readonly History<GroundChange> log;
@@ -93,13 +111,13 @@ namespace Heliopause
             // column. Null where nothing struck.
             internal readonly Dictionary<(int x,int z),float[]> craters=new();
             internal readonly Dictionary<(int x,int z),Plot> plots=new();
-            internal readonly HashSet<int3> chunks=new();
+            internal readonly Coverage chunks=new();
             internal readonly HashSet<(double,double)> mouths=new();
             internal readonly List<LavaTubes.Cave> tubes=new();
             internal (LavaTubes.Cave cave,int strokes) clear; // Strokes already checked for cave visibility
             internal LavaTubes.Cave next;           // The one whose lattice is being looked at, and how much of it
             internal int seen;
-            internal readonly HashSet<int3> dirty=new();
+            internal HashSet<int3> dirty=new();
             // Fresh banks and the chunks they are still sliding through.
             internal readonly List<(int id,HashSet<int3> chunks)> sliding=new();
             // One bit for each quarter metre of an open chunk column: where the
@@ -937,17 +955,19 @@ namespace Heliopause
         }
 
         // Rebuild what is still sliding, and once more when it has come to rest.
-        internal static void Settle(World world)
+        internal static IEnumerable<int> Settle(World world)
         {
             for(int i=world.sliding.Count-1;i>=0;i--)
             {
                 var (id,chunks)=world.sliding[i];
+                bool settled=Time.time-world.born[id]>Slide;
                 foreach(var key in chunks)
                 {
                     world.dirty.Add(key);
                     Refresh(world,key.x,key.z);
+                    yield return 0;
                 }
-                if(Time.time-world.born[id]>Slide) world.sliding.RemoveAt(i);
+                if(settled) world.sliding.RemoveAt(i);
             }
         }
 
@@ -1007,7 +1027,13 @@ namespace Heliopause
                     world.sliding.RemoveAt(i);
                 }
                 world.dirty.Clear();
-                if(world.news.Count>0) Publish(pair.Key.world,world.news);
+                if(world.news.Count>0)
+                {
+                    world.shown=world.log.Count;
+                    foreach(var item in world.news)
+                        Publish(pair.Key.world,item.x,item.z,item.reach,item.crash,item.step);
+                    world.news.Clear();
+                }
                 if(!next) continue;
                 foreach(var key in new List<(int x,int z)>(world.plots.Keys))
                     if(beat-world.plots[key].beat>1) Refresh(world,key.x,key.z);
@@ -1105,30 +1131,30 @@ namespace Heliopause
 
         internal static void Release()
         {
-            for(int i=Retired.Count-1;i>=0;i--)
-            {
-                if(Retired[i].readers>0) continue;
-                Retired[i].field.Dispose();
-                Retired.RemoveAt(i);
-            }
+            for(int i=Retired.Count-1;i>=0;i--) ReleaseAt(i);
+        }
+
+        internal static void ReleaseAt(int i)
+        {
+            if(i>=Retired.Count || Retired[i].readers>0) return;
+            Retired[i].field.Dispose();
+            Retired[i]=Retired[^1];
+            Retired.RemoveAt(Retired.Count-1);
         }
 
         // The tiles under a rut stand, a little after its stroke. No tool dug there.
         internal static void Stand(int planet,double x,double z,float reach) => Published?.Invoke(planet,x,z,reach);
 
         // The new ground stands. Plants, stones and ships can go by it now.
-        internal static void Publish(int planet,List<(double x,double z,float reach,bool crash,bool step)> news)
+        internal static void Publish(int planet,double x,double z,float reach,bool crash,bool step)
         {
-            if(For(planet) is World world)
-                foreach(var item in news) if(!item.crash && !float.IsInfinity(item.reach)) world.shown++;
-            foreach(var (x,z,reach,crash,step) in news)
+            ImpactField.Slumping=step;
+            try
             {
-                ImpactField.Slumping=step;
                 if(crash) Moved?.Invoke(planet,x,z,reach);
                 Published?.Invoke(planet,x,z,reach);
             }
-            ImpactField.Slumping=false;
-            news.Clear();
+            finally { ImpactField.Slumping=false; }
         }
 
         // Whether the ground near a parked ship has moved since it last asked,

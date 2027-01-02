@@ -31,35 +31,48 @@ namespace Heliopause
             new[]{"          #","          #","     #    #","      #   #","       #  #","######### #","       #  #","      #   #","     #    #","          #","          #"}
         };
 
-        void DrawAttributes(Inventory kit)
+        // Leave the strip between the point balance and the rows for level progress.
+        internal static Rect AttributeLine(PilotAttribute a) => new(648,136+37*(int)a,554,36);
+        internal static Rect PointButton(PilotAttribute a) => new(1134,AttributeLine(a).y+2,68,32);
+        internal PilotAttribute? ExplainedAttribute { get; private set; }
+
+        internal void DrawAttributes(Inventory kit)
         {
             int free=game.FreePoints;
             Text(648,84,free==1?"1 free point":$"{free} free points",21,free>0?Brass:Ivory,200);
-            Plain(842,89,awaitingPoint?"Waiting for host":free>0?"Spending is permanent":"First iron and First steel earn points",
-                15,SteelText,298,TextAnchor.MiddleRight);
+            Plain(856,89,awaitingPoint?"Waiting for host":free>0?"Spending is permanent":"First iron and First steel earn points",
+                15,SteelText,346,TextAnchor.MiddleRight);
+            ExplainedAttribute=null;
 
             void Row(PilotAttribute a,string benefit,string unit,float factor=1)
             {
-                int rank=game.Rank(a);
-                bool spend=free>0 && rank<2 && !awaitingPoint && kit.Dragging<0;
-                var row=new Rect(648,132+117*(int)a,492,106);
-                var add=new Rect(1054,row.y+47,72,44);
-                bool over=spend && game.Hands.On(add);
-                WindowRow(row,false,over);
-                SlotPlate(new Rect(662,row.y+23,60,60),false,false,false,true);
+                int points=game.Rank(a);
+                bool spend=free>0 && points<2 && !awaitingPoint && kit.Dragging<0;
+                var row=AttributeLine(a);
+                var add=PointButton(a);
+                bool over=kit.Dragging<0 && game.Hands.On(row);
+                if(!spend) game.Hands.Offer(row);
+                if(over) WindowRow(row,hover:true);
+                else Fill(row.x,row.yMax,row.width,1,Lip);
                 var sign=attributeSigns[(int)a];
                 for(int y=0;y<11;y++)
                     for(int x=0;x<11;x++)
-                        if(sign[y][x]=='#') Fill(675+x*3,row.y+36+y*3,3.2f,3.2f,Brass);
-                Text(738,row.y+6,a.ToString(),20,Ivory,265);
-                Plain(1000,row.y+10,$"Rank {rank} / 2",16,Brass,126,TextAnchor.MiddleRight);
-                Text(738,row.y+38,benefit,16,SteelText,310);
-                string Value(bool next) => $"{game.AttributeValue(a,next)*factor:0.#}"+unit;
-                Text(738,row.y+67,Value(false)+(spend?"   to   "+Value(true):""),16,spend?water:Ivory,306);
+                        if(sign[y][x]=='#') Fill(row.x+9+x*2,row.y+7+y*2,2,2,Brass);
+                Plain(692,row.y+2,a.ToString(),17,Ivory,255,TextAnchor.MiddleLeft);
+                Plain(954,row.y+3,points==1?"1 point":$"{points} points",16,points>0?Brass:SteelText,162,TextAnchor.MiddleRight);
+                if(over)
+                {
+                    ExplainedAttribute=a;
+                    string Value(bool next) => $"{game.AttributeValue(a,next)*factor:0.#}"+unit;
+                    KitCard(new Rect(648,340,554,116),Lip);
+                    Text(666,351,a.ToString(),18,Ivory,510);
+                    Text(666,382,benefit,16,SteelText,510);
+                    Text(666,414,"Now   "+Value(false),16,Ivory,235);
+                    Text(928,414,points<2?"Next   "+Value(true):"Maximum",16,water,250);
+                }
                 if(!spend) return;
-                string key=game.Hands.OnPad && over?Hands.Sign(game.Settings.Physical(Ctx.Pack,Btn.Cross))+"  ":"";
-                if(!KitButton(add,key+"+1",!game.Hands.OnPad,first:false)) return;
-                // Solo replies during SpendPoint. Guests wait for confirmed ranks.
+                string key=game.Hands.OnPad && game.Hands.On(add)?Hands.Sign(game.Settings.Physical(Ctx.Pack,Btn.Cross))+"  ":"";
+                if(!KitButton(add,key+"+1",!game.Hands.OnPad,first:false,size:16)) return;
                 awaitingPoint=true;
                 if(!game.SpendPoint(a)) awaitingPoint=false;
             }

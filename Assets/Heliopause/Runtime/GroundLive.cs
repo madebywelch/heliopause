@@ -71,7 +71,7 @@ namespace Heliopause
         }
 
         // Take them all away for a moment. Null where there are none.
-        static List<GroundChange> Lift(int planet)
+        internal static List<GroundChange> Lift(int planet)
         {
             if(For(planet) is not World world || world.live.Count==0) return null;
             var held=new List<GroundChange>(world.live);

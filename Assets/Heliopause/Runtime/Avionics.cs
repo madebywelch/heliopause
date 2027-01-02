@@ -1330,6 +1330,19 @@ namespace Heliopause
             if(entering && game.Warning.Seconds<=0 && !game.Warning.Calling) game.sounds.BrakeWarning();
         }
 
+        string OrbitCue()
+        {
+            var path=game.Path;
+            if(path.OrbitSafe) return "ORBIT   /   CUT ENGINES";
+            if(path.NeedsOrbitBrake) return "BRAKE AND HOLD";
+            var along=path.LocalVelocity;
+            along.y=0;
+            float turn=along.magnitude<1?0:Vector3.SignedAngle(Vector3.ProjectOnPlane(game.Rotation*Vector3.forward,Vector3.up),along,Vector3.up);
+            string way=Mathf.Abs(turn)<5?"AHEAD":$"{(turn>0?"RIGHT":"LEFT")} {Mathf.Abs(turn):0}°";
+            double missing=System.Math.Max(1,System.Math.Ceiling(path.AirClearSpeed-along.magnitude));
+            return $"HORIZON {way}   +{missing:0} M/S";
+        }
+
         void Flight(Panel p)
         {
             if(Swift) SwiftGlass(p);
@@ -1567,6 +1580,12 @@ namespace Heliopause
             }
             else if(game.Leveling) cue="LEVELING PITCH AND BANK";
             else if(space && game.Warp>1) { cue="TIME 30X"; color=Gold; }
+            else if(space && game.GuidingOrbit && !game.Debris.Anchored)
+            {
+                p.Bar(-235,-107,470,1.5f,Grid);
+                p.Text(0,-142,OrbitCue(),34,game.Path.OrbitSafe?Cyan:Gold,true,465,keepHeight:true);
+                return;
+            }
             else if(fastLevel)
             {
                 float stop=ProximityFlight.LevelBrakeDistance(game.PilotSpeed,game.Altitude,thrustScale);

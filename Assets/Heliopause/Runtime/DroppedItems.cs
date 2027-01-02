@@ -128,6 +128,7 @@ namespace Heliopause
         sealed class LoosePile
         {
             internal DroppedPile Data;
+            internal int Id,Deck;
             internal Transform Model;
             internal Vector3 Foot;
             internal void Hide()
@@ -138,13 +139,30 @@ namespace Heliopause
         }
         readonly List<LoosePile> piles=new();
         LoosePile aimedPile;
-        bool SoloItems => Crew is { Active:false, Connecting:false } && !AtTitle;
+        bool CanUsePiles => Crew is { Connecting:false } && !AtTitle;
+        readonly Dictionary<int,LoosePile> sharedPiles=new();
+        internal void ShowPile(PileBook.Entry e)
+        {
+            if(sharedPiles.ContainsKey(e.Id)) return;
+            var view=new LoosePile { Id=e.Id,Deck=e.Deck,Data=e.Data };
+            sharedPiles.Add(e.Id,view);
+            piles.Add(view);
+        }
+        internal void HidePile(int id)
+        {
+            if(!sharedPiles.Remove(id,out var view)) return;
+            view.Hide();
+            piles.Remove(view);
+            if(aimedPile==view) aimedPile=null;
+        }
+        bool Here(LoosePile p) => p.Id==0 || p.Data.Ship==0 || Crew.Me?.Aboard==p.Deck;
 
-        internal DroppedPile[] SavePiles() => piles.ConvertAll(p=>p.Data).ToArray();
+        internal DroppedPile[] SavePiles() => Crew?.Active==true?null:piles.ConvertAll(p=>p.Data).ToArray();
         internal void LoadPiles(DroppedPile[] saved)
         {
             foreach(var p in piles) p.Hide();
             piles.Clear();
+            sharedPiles.Clear();
             aimedPile=null;
             if(saved!=null) foreach(var data in saved) piles.Add(new LoosePile { Data=data });
         }
@@ -197,8 +215,8 @@ namespace Heliopause
 
         bool TryDrop(int slot,int count,out string reason)
         {
-            reason="Drop items in solo play";
-            if(!SoloItems) return false;
+            reason="Wait until you join";
+            if(!CanUsePiles) return false;
             reason="No clear floor nearby";
             if(!Inventory.OnFoot(this) || Walk.Floating || Fall.Loose) return false;
             if(slot<0 || slot>=Inventory.Total || count<=0 || Pack.At(slot).Empty) { reason="Item unavailable"; return false; }
@@ -214,7 +232,7 @@ namespace Heliopause
                 bool blocked=false;
                 foreach(var p in piles)
                 {
-                    if(!LocatePile(p.Data,out var there)) continue;
+                    if(!Here(p) || !LocatePile(p.Data,out var there)) continue;
                     float d=(at.position-there.position).sqrMagnitude;
                     if(d<100) near++;
                     if(d<.36f && place.Ship==p.Data.Ship && place.Home==p.Data.Home && p.Data.Matches(source) &&
@@ -223,6 +241,7 @@ namespace Heliopause
                     else if(d<.16f) blocked=true;
                 }
                 if(merge==null && blocked) continue;
+                if(Crew.Active) return Crew.Get<CrewPiles>().Drop(slot,count,place,out reason);
                 if(merge==null && near>=DroppedPile.Nearby || records>=DroppedPile.Capacity)
                 {
                     reason="Too many items here";
@@ -243,7 +262,7 @@ namespace Heliopause
         {
             foreach(var p in piles)
             {
-                if(!SoloItems || !LocatePile(p.Data,out var at) || (at.position-transform.position).sqrMagnitude>60*60)
+                if(!CanUsePiles || !Here(p) || !LocatePile(p.Data,out var at) || (at.position-transform.position).sqrMagnitude>60*60)
                 {
                     p.Hide();
                     continue;
@@ -268,12 +287,12 @@ namespace Heliopause
         bool AimPile(Ray ray)
         {
             aimedPile=null;
-            if(!SoloItems || piles.Count==0) return false;
+            if(!CanUsePiles || piles.Count==0) return false;
             float far=ReachFor(Use.Pile);
             if(Physics.Raycast(ray,out var hit,far,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) far=hit.distance;
             foreach(var p in piles)
             {
-                if(!LocatePile(p.Data,out var at)) continue;
+                if(!Here(p) || !LocatePile(p.Data,out var at)) continue;
                 var back=Quaternion.Inverse(at.rotation);
                 var box=new Bounds(Vector3.up*.14f,new Vector3(.4f,.28f,.4f));
                 if(!box.IntersectRay(new Ray(back*(ray.origin-at.position),back*ray.direction),out float d) || d>=far) continue;
@@ -290,7 +309,14 @@ namespace Heliopause
 
         void TakePile()
         {
+            if(aimedPile==null) { CrewNotice("That pile has changed"); return; }
             var first=aimedPile.Data.First;
+            if(Crew.Active)
+            {
+                Crew.Get<CrewPiles>().Take(aimedPile.Id,first);
+                aimedPile=null;
+                return;
+            }
             int taken=aimedPile.Data.Take(Pack.Store);
             if(taken==0) { CrewNotice("Pack full"); return; }
             Pack.Recount();

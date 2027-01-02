@@ -37,7 +37,12 @@ The exclusions include the following dependencies.
   CrushMarks covers wear and record round trips. CrushPackets needs vehicle
   rotation. NetChecks excludes socket and session integration.
 - Most home construction checks load world resources. Room topology, storage,
-  wire records and selected power calculations run here.
+  wire records, sound through doors, battery sharing, ship charging and
+  printer recipes and packets run here. SteelMelt checks the quest's pending
+  bar count across a real furnace record restore with no live clock. Full
+  home saves still require JsonUtility. The home suite has 17 named checks
+  here and 71 omitted groups (counting the remaining parts of Bus, Cable
+  and Printers, excluding the separate FirstRoom and Pad suites).
 - Frame history and scale use synthetic timings from the original checks.
   Ignore wall times printed by individual fixtures for performance decisions.
 

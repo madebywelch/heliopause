@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -8,6 +9,115 @@ using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
+    // Terrain v11. The baseline lives only inside this packet. A join or return
+    // can therefore split the same order at entirely different boundaries.
+    internal static class CrewCuts
+    {
+        // GroundRecord.Write for a fine round dig: world, head, xyz (east,
+        // north, height), run, girth, material, time. Keep the original bytes
+        // for all fields except the three integer differences and short runs.
+        const int Size=GroundRecord.Least, Position=2, Run=14, Girth=20;
+        const byte FineDig=32, ShortRun=64, MixedRun=128, Literal=192;
+
+        static int Width(int d) => d is >=-128 and <=127 ? 1 : d is >=-32768 and <=32767 ? 2 :
+            d is >=-8388608 and <=8388607 ? 3 : 4;
+
+        internal static int Pack(ReadOnlySpan<byte> raw,Span<byte> output)
+        {
+            var previous=raw.Slice(0,Size);
+            previous.CopyTo(output);
+            int used=Size;
+            for(int i=Size;i<raw.Length;i+=Size)
+            {
+                var cut=raw.Slice(i,Size);
+                if(!cut.Slice(0,Position).SequenceEqual(previous.Slice(0,Position)) ||
+                    !cut.Slice(Girth).SequenceEqual(previous.Slice(Girth)))
+                {
+                    if(used+1+Size>output.Length) return 0;
+                    output[used++]=Literal;
+                    cut.CopyTo(output.Slice(used));
+                    used+=Size;
+                }
+                else
+                {
+                    // Prior literals can consume more than one record each.
+                    // Allow a tag, three full differences and a mixed run.
+                    if(used+1+12+7>output.Length) return 0;
+                    int tag=used++, flags=0;
+                    for(int axis=0;axis<3;axis++)
+                    {
+                        int offset=Position+axis*4;
+                        int d=unchecked(BinaryPrimitives.ReadInt32LittleEndian(cut.Slice(offset))-
+                            BinaryPrimitives.ReadInt32LittleEndian(previous.Slice(offset)));
+                        int width=Width(d);
+                        flags|=(width-1)<<(axis*2);
+                        for(int b=0;b<width;b++) output[used++]=(byte)(d>>(8*b));
+                    }
+                    var run=cut.Slice(Run,6);
+                    if(!run.SequenceEqual(previous.Slice(Run,6)))
+                    {
+                        // Most strokes fit three signed bytes. For longer
+                        // strokes omit zero components and widen only as needed.
+                        int sizes=0;
+                        for(int j=0;j<6;j+=2)
+                        {
+                            short value=BinaryPrimitives.ReadInt16LittleEndian(run.Slice(j));
+                            if(value!=0) sizes|=Width(value)<<j;
+                        }
+                        bool small=(sizes&0x2a)==0;
+                        flags|=small?ShortRun:MixedRun;
+                        if(!small) output[used++]=(byte)sizes;
+                        for(int j=0;j<6;j+=2)
+                        {
+                            int width=small?1:(sizes>>j)&3;
+                            for(int b=0;b<width;b++) output[used++]=run[j+b];
+                        }
+                    }
+                    output[tag]=(byte)flags;
+                }
+                previous=cut;
+            }
+            return used<raw.Length ? used : 0;
+        }
+
+        internal static bool Expand(BinaryReader r,int count,byte[] raw)
+        {
+            for(int i=0;i<count;i++)
+            {
+                int tag=i==0 ? Literal : r.ReadByte();
+                var cut=raw.AsSpan(i*Size,Size);
+                if(tag==Literal)
+                {
+                    if(r.Read(raw,i*Size,Size)!=Size || cut[1]!=FineDig) return false;
+                    continue;
+                }
+                if(tag>Literal) return false;
+                raw.AsSpan((i-1)*Size,Size).CopyTo(cut);
+                for(int axis=0;axis<3;axis++)
+                {
+                    int width=1+((tag>>(axis*2))&3);
+                    int d=0;
+                    for(int b=0;b<width;b++) d|=r.ReadByte()<<(8*b);
+                    int shift=32-width*8;
+                    d=(d<<shift)>>shift;
+                    var field=cut.Slice(Position+axis*4);
+                    BinaryPrimitives.WriteInt32LittleEndian(field,unchecked(BinaryPrimitives.ReadInt32LittleEndian(field)+d));
+                }
+                if((tag&(MixedRun|ShortRun))==0) continue;
+                int sizes=(tag&MixedRun)!=0 ? r.ReadByte() : 0x15;
+                if(sizes>=64) return false;
+                for(int j=0;j<6;j+=2)
+                {
+                    int width=(sizes>>j)&3;
+                    if(width==3) return false;
+                    short value=width==2 ? r.ReadInt16() : width==1 ? r.ReadSByte() : (short)0;
+                    BinaryPrimitives.WriteInt16LittleEndian(cut.Slice(Run+j),value);
+                }
+            }
+            return true;
+        }
+    }
+
     // The host owns the ground. Guests report contact impulses, the strokes
     // their own ships ploughed and the bites their pilots would like to take.
     // The host checks each, gives it a place in the one order of GroundLog and
@@ -19,13 +129,24 @@ namespace Heliopause
     {
         const int Batch=96, Head=6, Receipt=24, Words=80, StrikeBytes=54, WishBytes=GroundStroke.Bytes+6;
         const int BalanceBytes=9, SavedBytes=5;
-        // Hull strikes can reshape earlier cuts. Keep their replay budget small.
-        const int StrikePace=16;
+        // Wire packets can be large. Replay a bounded prefix even on a busy frame.
+        const int ReplayLimit=16, ReplayFloor=2;
+        const double ReplayMs=.5;
+        readonly System.Diagnostics.Stopwatch replay=new();
         // One tool makes two strokes a second. The rest is a margin for lag.
         const float Rate=4, Burst=12;
+        const byte Packed=0x10;
+        readonly byte[] scratch=new byte[Batch*GroundRecord.Least];
         const byte Slip=0x80;       // Marks a receipt, which is not part of the order
 
-        const byte Image=GroundChange.Version|0x40;
+        const byte Image=GroundChange.Version|0x40, Landing=GroundChange.Version|0x20;
+        // First landing page also names the shared image boundary and the
+        // hull slots there. Live records can then pass between distant pages.
+        const int LandingHead=1+4+2*WorldCount;
+        readonly int[] prefixMarks=new int[WorldCount];
+        readonly List<GroundRecord> tail=new();
+        int landing=-1, localEnd, prefix;
+        bool localPage;
         internal const int ImageHead=13;
         const int Page=4096, Threshold=512;
         // Nearby arrivals share immutable bytes, each followed by its own tail.
@@ -54,7 +175,10 @@ namespace Heliopause
         sealed class Cursor
         {
             internal int sent, historyEnd, through, offset;
-            internal Task<byte[]> image;
+            internal Task<byte[]> image, nearby;
+            internal int planet;
+            internal int[] slots;
+            internal bool nextBatch;
             internal uint request, issued;
             internal int judging;
             internal readonly Queue<(uint number,byte[] bytes)> receipts=new();
@@ -77,11 +201,11 @@ namespace Heliopause
         }
 
         readonly Dictionary<int,Cursor> cursors=new();
+        // Only a temporary server without a book parks unacknowledged blocks on Bye.
+        readonly Dictionary<int,List<byte[]>> unpaid=new();
         // GroundLog only appends. Joins can see a shorter tail before the
         // next publish, so both ends of the range identify a packet.
         readonly Dictionary<(int start,int count),byte[]> batches=new();
-        // Only a temporary server without a book parks unacknowledged blocks on Bye.
-        readonly Dictionary<int,List<byte[]>> unpaid=new();
         readonly Queue<byte[]> pending=new();
         readonly Queue<GroundRecord> arrived=new();
         readonly GroundRecord[] incoming=new GroundRecord[Batch];
@@ -89,7 +213,7 @@ namespace Heliopause
         readonly int[] marks=new int[WorldCount], checkedMarks=new int[WorldCount];
         // A guest's order holds what the host has told him and nothing else. After
         // a broken line the host may tell it again from the start.
-        int Known => GroundLog.Order.Count+arrived.Count;
+        int Known => landing>=0?prefix+tail.Count:GroundLog.Order.Count+arrived.Count;
         uint received, interrupted;
         // Guest. The last durable award that the inventory of this pilot holds, and
         // the last one the server was told is in a save. The server keeps the
@@ -122,6 +246,12 @@ namespace Heliopause
         {
             partialImage?.Dispose();
             partialImage=null;
+            if(landing>=0)
+            {
+                GroundLedger.ForgetLanding(landing);
+                landing=-1;
+                tail.Clear();
+            }
             interrupted=Submitted;
             pending.Clear();
             game.Cutter.Interrupted();
@@ -185,19 +315,7 @@ namespace Heliopause
         {
             listening+=dt;
             foreach(var cursor in cursors.Values) cursor.credit=Mathf.Min(Burst,cursor.credit+Rate*dt);
-            // Accept a full host packet per frame. Thinning is a cache of
-            // settled strokes. Until it finishes, the field reads the fresh
-            // suffix too. Wake collects one dirty entry per affected chunk.
-            int strikes=0;
-            for(int i=0;i<Batch && arrived.Count>0;i++)
-            {
-                if((arrived.Peek().Crash || arrived.Peek().Ice) && ++strikes>StrikePace) break;
-                bool old=arrived.Count>8;
-                var record=arrived.Dequeue();
-                GroundLog.Take(record,old);
-                // The history of a late join arrives silently.
-                if(record.Crash && !old && listening>3) game.weather.Crash.Echo(game,record.World,record.Stroke);
-            }
+            if(arrived.Count>0) Replay();
             if(!Host && (issued!=null || offers.Count!=0))
             {
                 bool pendingOffers=offers.Count!=0;
@@ -276,6 +394,49 @@ namespace Heliopause
             game.CrewNotice("Ore you had mined goes to your ship");
         }
 
+        // Only consecutive foreign volume edits can share a lift. Restore
+        // previews before a match (Keep, wall or slide), a pickup callback,
+        // a different world or a hull. Receipts never wait in this queue.
+        void Replay()
+        {
+            replay.Restart();
+            List<GroundChange> held=null;
+            int planet=-1;
+            bool ordinary=true;
+            try
+            {
+                for(int i=0;i<ReplayLimit && arrived.Count>0;i++)
+                {
+                    var record=arrived.Peek();
+                    bool volume=!record.Crash && !record.Ice && !record.Change.Block;
+                    // Two ordinary cuts keep up with 100/s at 60 updates.
+                    // Never force a second expensive hull or ice operation.
+                    ordinary&=volume;
+                    if(i>0 && (!ordinary || i>=ReplayFloor) && replay.Elapsed.TotalMilliseconds>=ReplayMs) break;
+                    if(held!=null)
+                    {
+                        if(!volume || record.World!=planet) break;
+                        bool own=false;
+                        foreach(var preview in held) if(preview.Same(record.Change)) { own=true; break; }
+                        if(own) break;
+                    }
+                    else if(volume && GroundLedger.Shown(record.World)>0 && !GroundLedger.Shows(record.World,record.Change))
+                    {
+                        planet=record.World;
+                        held=GroundLedger.Lift(planet);
+                    }
+                    bool old=arrived.Count>8;
+                    arrived.Dequeue();
+                    GroundLog.Take(record,old);
+                    if(record.Crash && !old && listening>3) game.weather.Crash.Echo(game,record.World,record.Stroke);
+                }
+            }
+            finally
+            {
+                if(held!=null) GroundLedger.Show(planet,held);
+            }
+        }
+
         // Also after a broken line. Then all of it goes out again.
         internal override void Joined(int peer)
         {
@@ -285,7 +446,8 @@ namespace Heliopause
             var cursor=Track(peer);
             cursor.sent=cursor.offset=0;
             cursor.historyEnd=GroundLog.Order.Count;
-            cursor.image=null;
+            cursor.image=cursor.nearby=null;
+            cursor.nextBatch=false;
             // A returning pilot already has a prefix and may have local
             // requests in flight. Keep the usual duplicate-skipping replay.
             // Paged servers build blocks on demand. Their resident blocks
@@ -295,12 +457,23 @@ namespace Heliopause
                 if(snapshot==null || GroundLog.Order.Count-through>=Threshold)
                 {
                     through=GroundLog.Order.Count;
+                    for(int i=0;i<WorldCount;i++) prefixMarks[i]=ImpactField.Strokes(i);
                     var raw=GroundLedger.Snapshot();
                     if(raw.Length<=GroundLedger.MaxImage) snapshot=Task.Run(()=>GroundLedger.Compress(raw));
                     else { raw.Dispose(); snapshot=null; }
                 }
                 cursor.image=snapshot;
                 cursor.through=through;
+                if(snapshot!=null && (Vessel(peer)??Pilot(peer)) is CrewPilot pilot)
+                {
+                    var f=pilot.Frame;
+                    cursor.planet=f.World;
+                    cursor.slots=(int[])prefixMarks.Clone();
+                    double radius=RadiusOf(f.World);
+                    var local=GroundLedger.Snapshot(f.World,f.Latitude*radius,f.Longitude*radius);
+                    if(local.Length<=GroundLedger.MaxImage) cursor.nearby=Task.Run(()=>GroundLedger.Compress(local));
+                    else local.Dispose();
+                }
             }
             cursor.gap=returning;
             Send(BitConverter.GetBytes(cursor.request),peer);
@@ -352,22 +525,56 @@ namespace Heliopause
         {
             if(cursor.image!=null)
             {
-                if(!cursor.image.IsCompleted || crew.Listener(peer) is not { } member || !crew.CanReplay(member,Channel)) return;
-                var image=cursor.image.Status==TaskStatus.RanToCompletion?cursor.image.Result:null;
+                if(crew.Listener(peer) is not { } member || !crew.CanReplay(member,Channel)) return;
+                // Alternate pages and ordered batches. A busy crew must never
+                // starve the rest of the worlds, or wait behind them to dig.
+                if(cursor.sent>0 && (cursor.nextBatch || cursor.sent<cursor.historyEnd) && cursor.sent<GroundLog.Order.Count)
+                {
+                    cursor.nextBatch=false;
+                    BatchOut(peer,cursor);
+                    return;
+                }
+                bool local=cursor.nearby!=null;
+                var task=cursor.nearby??cursor.image;
+                if(!task.IsCompleted)
+                {
+                    if(cursor.sent>0) BatchOut(peer,cursor);
+                    return;
+                }
+                var image=task.Status==TaskStatus.RanToCompletion?task.Result:null;
                 if(image!=null && image.Length<=GroundLedger.MaxImage)
                 {
-                    var page=Slice(image,cursor.through,cursor.offset);
-                    crew.Publish(this,crew.Endpoint,page,peer,true);
-                    cursor.offset+=page.Length-ImageHead;
+                    var packet=Slice(image,local?cursor.historyEnd:cursor.through,cursor.offset,
+                        local?cursor.planet:-1,cursor.through,cursor.slots);
+                    crew.Publish(this,crew.Endpoint,packet,peer,true);
+                    cursor.offset+=Math.Min(Page,image.Length-cursor.offset);
+                    if(!local && cursor.sent!=0) cursor.nextBatch=true;
                     if(cursor.offset<image.Length) return;
-                    cursor.sent=cursor.through;
-                    // What was dug during the transfer is history too.
+                    cursor.offset=0;
+                    if(local)
+                    {
+                        cursor.nearby=null;
+                        cursor.sent=cursor.through;
+                        cursor.nextBatch=true;
+                        return;
+                    }
+                    if(cursor.sent==0) cursor.sent=cursor.through;
                     cursor.historyEnd=GroundLog.Order.Count;
                     cursor.image=null;
                     return;
                 }
-                cursor.image=null; // The original order remains available.
+                if(local) { cursor.nearby=null; return; }
+                // Compression failed. Tell a guest with a temporary view to
+                // drop it before starting the original replay at zero.
+                if(cursor.sent!=0) Send(new byte[]{Landing,0,0,0,0,0},peer);
+                cursor.sent=0;
+                cursor.image=null;
             }
+            BatchOut(peer,cursor);
+        }
+
+        void BatchOut(int peer,Cursor cursor)
+        {
             int n=Math.Min(Batch,GroundLog.Order.Count-cursor.sent);
             if(n<=0) return;
             GroundLog.Order.File?.Commit();
@@ -389,42 +596,88 @@ namespace Heliopause
             w.Write((byte)GroundChange.Version);
             w.Write((byte)n);
             w.Write(start);
-            for(int i=0;i<n;i++) GroundLog.Order[start+i].Write(w);
+            bool round=n>1;
+            for(int i=0;i<n;i++)
+            {
+                var record=GroundLog.Order[start+i];
+                record.Write(w);
+                var c=record.Change;
+                round&=c.Fine && c.Kind==GroundKind.Dig && c.Form==GroundForm.Round;
+            }
+            if(round)
+            {
+                int size=CrewCuts.Pack(bytes.GetBuffer().AsSpan(Head,(int)bytes.Length-Head),scratch);
+                if(size>0)
+                {
+                    bytes.GetBuffer()[0]|=Packed;
+                    bytes.Position=Head;
+                    w.Write(scratch,0,size);
+                    bytes.SetLength(Head+size);
+                }
+            }
             return CrewSession.PackReplica(this,crew.Endpoint,bytes.ToArray());
         }
 
-        internal static byte[] Slice(byte[] image,int end,int offset)
+        internal static byte[] Slice(byte[] image,int end,int offset,int planet=-1,int boundary=0,int[] slots=null)
         {
             int n=Math.Min(Page,image.Length-offset);
-            var packet=new byte[ImageHead+n];
+            var packet=new byte[ImageHead+n+(planet>=0 && offset==0?LandingHead:0)];
             using var writer=new BinaryWriter(new MemoryStream(packet));
-            writer.Write((byte)Image);
+            writer.Write(planet>=0?Landing:Image);
             writer.Write(end);
             writer.Write(image.Length);
             writer.Write(offset);
+            if(planet>=0 && offset==0)
+            {
+                writer.Write((byte)planet);
+                writer.Write(boundary);
+                foreach(int count in slots) writer.Write((ushort)count);
+            }
             writer.Write(image,offset,n);
             return packet;
         }
 
-        Verdict PageIn(BinaryReader r,int length)
+        Verdict PageIn(BinaryReader r,int length,bool local)
         {
-            int n=length-ImageHead;
-            if(Known!=0 || n<=0 || n>Page) return Verdict.Malformed;
+            if(GroundLog.Order.Count!=0 || arrived.Count!=0 || length<=ImageHead) return Verdict.Malformed;
             int end=r.ReadInt32(), size=r.ReadInt32(), offset=r.ReadInt32();
-            if(end<1 || size<n || size>GroundLedger.MaxImage || offset<0 || offset>size-n) return Verdict.Malformed;
+            int n=length-ImageHead;
+            if(local && offset==0) n-=LandingHead;
+            if(n<=0 || n>Page || end<1 || end>180*60*120 || size<n || size>GroundLedger.MaxImage ||
+                offset<0 || offset>size-n) return Verdict.Malformed;
             if(partialImage==null)
             {
-                if(offset!=0) return Verdict.Malformed;
+                if(offset!=0 || landing>=0 && (local || end!=prefix || Known<localEnd)) return Verdict.Malformed;
+                localPage=local;
+                if(local)
+                {
+                    landing=r.ReadByte();
+                    prefix=r.ReadInt32();
+                    localEnd=end;
+                    if(landing>=WorldCount || prefix<1 || prefix>end || end-prefix>=Threshold) return Verdict.Malformed;
+                    for(int i=0;i<WorldCount;i++)
+                    {
+                        marks[i]=prefixMarks[i]=r.ReadUInt16();
+                        if(marks[i]>ImpactField.Limit) return Verdict.Malformed;
+                    }
+                }
                 partialImage=new MemoryStream();
                 expected=end;
                 total=size;
             }
-            if(end!=expected || size!=total || offset!=partialImage.Length) return Verdict.Malformed;
+            if(localPage!=local || end!=expected || size!=total || offset!=partialImage.Length) return Verdict.Malformed;
             partialImage.Write(r.ReadBytes(n),0,n);
             if(partialImage.Length<total) return Verdict.Applied;
             using var bytes=partialImage;
             partialImage=null;
-            return GroundLedger.InstallSnapshot(bytes,end)?Verdict.Applied:Verdict.Malformed;
+            if(local) return GroundLedger.InstallSnapshot(bytes,end,landing)?Verdict.Applied:Verdict.Malformed;
+            if(!GroundLedger.InstallSnapshot(bytes,end,-1,landing>=0?prefixMarks:null,landing)) return Verdict.Malformed;
+            // The local copy never advanced the permanent order. Install the
+            // shared prefix and its exact suffix before the next physics step.
+            foreach(var record in tail) GroundLog.Take(record,true);
+            tail.Clear();
+            landing=-1;
+            return Verdict.Applied;
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)
@@ -468,19 +721,54 @@ namespace Heliopause
             if(source!=0 || length<Head) return Verdict.Malformed;
             byte version=reader.ReadByte();
             if(version==(GroundChange.Version|Slip)) return length is >=Receipt and <=Receipt+Words && Read(reader,(int)length-Receipt) ? Verdict.Applied : Verdict.Malformed;
-            if(version==Image) return PageIn(reader,(int)length);
-            if(partialImage!=null) return Verdict.Malformed;
+            if(version==Landing && length==Head && landing>=0 && partialImage==null)
+            {
+                if(reader.ReadByte()!=0 || reader.ReadInt32()!=0) return Verdict.Malformed;
+                GroundLedger.ForgetLanding(landing);
+                landing=-1;
+                tail.Clear();
+                return Verdict.Applied;
+            }
+            if(version==Image || version==Landing) return PageIn(reader,(int)length,version==Landing);
+            if(partialImage!=null && (localPage || landing<0)) return Verdict.Malformed;
             int count=reader.ReadByte(), start=reader.ReadInt32();
-            if(version!=GroundChange.Version || count is <1 or >Batch || start<0 || start>Known ||
+            if(count is <1 or >Batch || start<0 || start>Known) return Verdict.Malformed;
+            if(version==(GroundChange.Version|Packed))
+            {
+                if(count<2 || length>=Head+count*GroundRecord.Least || !CrewCuts.Expand(reader,count,scratch) ||
+                    reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
+                using var expanded=new BinaryReader(new MemoryStream(scratch,0,count*GroundRecord.Least,false));
+                return Records(expanded,count,start);
+            }
+            if(version!=GroundChange.Version ||
                 length<Head+count*GroundRecord.Least || length>Head+count*GroundRecord.Most) return Verdict.Malformed;
+            return Records(reader,count,start);
+        }
+
+        Verdict Records(BinaryReader reader,int count,int start)
+        {
             // Nothing touches terrain until every record in this batch validates.
-            if(arrived.Count==0) for(int i=0;i<WorldCount;i++) marks[i]=ImpactField.Strokes(i);
+            if(landing>=0 && (start!=Known || start>180*60*120-count)) return Verdict.Malformed;
+            if(landing<0 && arrived.Count==0) for(int i=0;i<WorldCount;i++) marks[i]=ImpactField.Strokes(i);
             marks.CopyTo(checkedMarks,0);
             for(int i=0;i<count;i++)
+            {
+                if(landing>=0 && start+i==localEnd && checkedMarks[landing]!=ImpactField.Strokes(landing))
+                    return Verdict.Malformed;
                 if(!GroundRecord.Read(reader,checkedMarks,out incoming[i])) return Verdict.Malformed;
+            }
             if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
             checkedMarks.CopyTo(marks,0);
-            for(int i=Math.Min(count,Known-start);i<count;i++) arrived.Enqueue(incoming[i]);
+            for(int i=Math.Min(count,Known-start);i<count;i++)
+            {
+                var record=incoming[i];
+                if(landing<0) arrived.Enqueue(record);
+                else
+                {
+                    tail.Add(record);
+                    if(start+i>=localEnd && record.World==landing) GroundLog.Apply(record,true);
+                }
+            }
             return Verdict.Applied;
         }
 

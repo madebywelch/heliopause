@@ -20,6 +20,7 @@ namespace Heliopause
             // to a store and the part of the next one that is already cut.
             internal long LastHold;
             internal uint Mined;
+            internal int PileSerial;
             internal float Seam;
             internal GroundJudge.Sample[] Cuts;
             internal ItemStack[] Pending;
@@ -137,7 +138,7 @@ namespace Heliopause
 
             public readonly bool News(in State told,double since,int breathing=0)
             {
-                if(LastHold!=told.LastHold || Mined!=told.Mined || Seam!=told.Seam || !SameBoxes(told) || !Same(told,false) || LowAir(breathing)!=told.LowAir(breathing)) return true;
+                if(LastHold!=told.LastHold || PileSerial!=told.PileSerial || Mined!=told.Mined || Seam!=told.Seam || !SameBoxes(told) || !Same(told,false) || LowAir(breathing)!=told.LowAir(breathing)) return true;
                 bool turned=Suit>told.Suit!=told.Filling && Suit!=told.Suit;
                 return (Suit!=told.Suit || Reserve!=told.Reserve) && (turned || since>=AirEvery);
             }
@@ -156,6 +157,7 @@ namespace Heliopause
                 writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|((int)Outfit&3)<<3|(OnBack?32:0)|(VisorNeeded?64:0)|(FirstIron?128:0)));
                 writer.Write(Suit);
                 writer.Write(Mined);
+                writer.Write(PileSerial);
                 writer.Write(Seam);
                 WriteCuts(writer,Cuts);
                 writer.Write((byte)(Pending?.Length??0));
@@ -248,6 +250,7 @@ namespace Heliopause
                 state.Outfit=(Outfit)(((flags>>3)&3)|((selection>>3)&4));
                 state.Suit=reader.ReadDouble();
                 state.Mined=reader.ReadUInt32();
+                state.PileSerial=reader.ReadInt32();
                 state.Seam=reader.ReadSingle();
                 if(!ReadCuts(reader,out state.Cuts)) return false;
                 int pending=reader.ReadByte(), count=reader.ReadByte();
@@ -397,6 +400,7 @@ namespace Heliopause
                 else retryStow=UnityEngine.Time.unscaledTimeAsDouble+20;
             }
             var state=game.Pack.CaptureGear(game);
+            state.PileSerial=crew.Get<CrewPiles>().Settled;
             if(!state.Valid) return;
             if(!crew.IsHost) (state.Mined,state.Seam,state.Pending)=(crew.Get<CrewTerrain>().Mined,game.Goods.Seam,Pending());
             if(!crew.IsHost && !crew.OreOnDisk(state.Mined)) state.CaptureBoxes(game.Manifest);
@@ -443,7 +447,8 @@ namespace Heliopause
             PendingReport=Math.Max(PendingReport,data.Stay.PendingReport);
             uint mined=data.Stay.Miner==crew.LocalPeer?data.Stay.Mined:0;
             // A pending move needs the exact saved pocket for its refund or withdrawal.
-            bool pocket=data.Stay.LastHold>Kept.LastHold || data.Stay.LockerOrder!=0 || data.Stay.PrinterOrder.Number!=0;
+            if(data.Stay.PilePending || data.Stay.PileSerial>Kept.PileSerial) Kept=default;
+            bool pocket=data.Stay.PilePending || data.Stay.LastHold>Kept.LastHold || data.Stay.LockerOrder!=0 || data.Stay.PrinterOrder.Number!=0;
             // The awards, the lumps on their way and the pack come from one source.
             // With parts of both an award would count twice or not at all.
             if(Kept.Pack!=null && !pocket && !Superseded(Kept,data,mined))

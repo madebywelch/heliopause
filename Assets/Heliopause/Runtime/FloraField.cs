@@ -1223,6 +1223,9 @@ namespace Heliopause
                 else
                 {
                     if(Scoured(e,b)) continue;
+                    // Tree spacing depends only on seed positions. Skip the terrain
+                    // and habitat probes for sites the Keepnut census cannot use.
+                    if(census!=null && !KeepnutClearOfTrees(e,b)) continue;
                     if(census!=null ? !NutGround(e,b,out y,out normal) : !Ground(e,b,species,out y,out normal)) continue;
                     if(!Recruit(world,species,e,b,y,normal,state,lodes,nuts,out habitat,out variant,out poison,out vacant))
                     {
@@ -1320,8 +1323,7 @@ namespace Heliopause
                 var address=(i,j,a);
                 if(census!=null)
                 {
-                    if(!Keepnut.Edge(habitat.Soil,habitat.Zone.Celsius,habitat.Fringe) ||
-                        !KeepnutClearOfTrees(e,b)) continue;
+                    if(!Keepnut.Edge(habitat.Soil,habitat.Zone.Celsius,habitat.Fringe)) continue;
                     if(vacant)
                     {
                         if(cave!=null && OnTubeApproach(in cave.tube,e,b,1.12f)) continue;

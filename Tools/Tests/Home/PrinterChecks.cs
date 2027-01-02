@@ -9,7 +9,38 @@ namespace Heliopause
     // The large printer: paid once, made at home alone, and kept through a save.
     public static partial class HomeChecks
     {
-        static void Printers()
+        static void SteelMelt()
+        {
+            var tray=new ItemStore(ItemStore.Locker);
+            tray.Slots[0]=ItemStack.Of(Stuff.Item(Matter.Iron));
+            tray.Slots[0].Charge=.6;
+            tray.Slots[1]=ItemStack.Of(Stuff.Item(Matter.Graphite));
+            var oven=new Furnace();
+            var steel=Stuff.Item(Substance.Steel);
+            double half=Smelt.Table[Smelt.Row(Matter.Iron)-1].KWh/2;
+            oven.Run(tray,0,false,false);
+            Check(tray.Used==2 && oven.Pending(Substance.Steel)==0,"unpowered ore stays in the tray");
+            oven.Run(tray,half,false,false);
+            Check(tray.Empty && oven.Pending(Substance.Steel)==2 && oven.Pending(Substance.Carbon)==0,
+                "quests count the steel in the melt without counting its graphite as carbon");
+            var resumed=new Furnace();
+            resumed.Restore(oven.Capture());
+            Check(resumed.State.Done==.5f && resumed.Pending(Substance.Steel)==2,"the furnace record keeps the half melt and its grade");
+            resumed.Run(tray,half,false,false);
+            Check(tray.Holds(steel)==2 && resumed.Pending(Substance.Steel)==0,"the two bars count only in the tray once ready");
+        }
+
+        static bool Sent(MakerState state,out MakerState read)
+        {
+            using var bytes=new MemoryStream();
+            using var w=new BinaryWriter(bytes);
+            state.Write(w);
+            bytes.Position=0;
+            using var r=new BinaryReader(bytes);
+            return MakerState.Read(r,out read);
+        }
+
+        static void PrinterRecipes()
         {
             byte field=(byte)Print.Row(Tool.FieldSuit), cold=(byte)Print.Row(Tool.ColdSuit), lamp=(byte)Print.Row(Tool.Lamp);
             Check(Print.AtHome(field) && Print.AtHome(cold) && Print.Table.Count(row=>row.Home && !row.Ship)==2 && Print.Row(Tool.CabinSuit)==0,"two suits need the home, and nobody prints a cabin suit");
@@ -25,15 +56,6 @@ namespace Heliopause
             foreach(byte row in new[]{field,cold})
                 Check(Print.Table[row-1].Price.Kg==Items.Of(Print.Table[row-1].Makes).Kg && Print.Table[row-1].Price.Kg==Print.Table[row-1].Cost.Sum(c=>c.count),
                     $"{Print.Table[row-1].Makes} weighs what its bars weigh");
-            bool Sent(MakerState state,out MakerState read)
-            {
-                using var bytes=new MemoryStream();
-                using var w=new BinaryWriter(bytes);
-                state.Write(w);
-                bytes.Position=0;
-                using var r=new BinaryReader(bytes);
-                return MakerState.Read(r,out read);
-            }
             Check(!Sent(new MakerState { Kind=MakerState.Printer, Recipe=field, Running=true },out _) && !Sent(new MakerState { Kind=MakerState.HomePrinter, Recipe=lamp },out _) &&
                 Sent(new MakerState { Kind=MakerState.HomePrinter, Recipe=cold, Running=true, Done=.5f, Heat=1 },out var heard) && heard.Recipe==cold && heard.Running,
                 "a ship never says that she prints a suit, and a home does");
@@ -42,7 +64,13 @@ namespace Heliopause
                 Sent(new MakerState { Kind=MakerState.Printer, Recipe=refill, Running=true, Can=1 },out heard) && heard.Can==1,"a friend sees the canister on the printer, full or empty");
             Check(!Sent(new MakerState { Kind=MakerState.Printer, Recipe=refill, Can=(ushort)(ItemStack.OilCapacity+2) },out _) && !Sent(new MakerState { Kind=MakerState.Printer, Recipe=lamp, Can=1 },out _) &&
                 !Sent(new MakerState { Kind=MakerState.Printer, Can=1 },out _),"no canister holds more than it can, and none stands there for a lamp");
+        }
 
+        static void Printers()
+        {
+            PrinterRecipes();
+            SteelMelt();
+            byte field=(byte)Print.Row(Tool.FieldSuit), cold=(byte)Print.Row(Tool.ColdSuit), lamp=(byte)Print.Row(Tool.Lamp);
             {
                 var ground=new Hill();
                 var yard=Built(ground,out var home);

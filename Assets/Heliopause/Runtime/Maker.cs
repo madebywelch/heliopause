@@ -17,20 +17,27 @@ namespace Heliopause
         internal float Heat;
         // The canister that stands on it and pays with its oil: the grams left in it and one. Zero is none.
         internal ushort Can;
+        internal byte WirePercent; // Furnace display only. The host keeps the exact bath.
         internal readonly bool Waiting => Kind==HomePrinter && Recipe!=0 && !Running && Done==0;
         internal readonly bool Finished => Recipe!=0 && Done>=1 && !Running;
-        internal readonly bool Valid => Kind<=HomePrinter && Done is >=0 and <=1 && (Can==0 || Can<=ItemStack.OilCapacity+1 && Recipe>0 && Recipe<=Print.Table.Length && Kind==Printer && Print.Table[Recipe-1].OilGrams>0) &&
+        internal readonly bool Valid => Kind<=HomePrinter && WirePercent<100 && (Kind==Furnace || WirePercent==0) && Done is >=0 and <=1 && (Can==0 || Can<=ItemStack.OilCapacity+1 && Recipe>0 && Recipe<=Print.Table.Length && Kind==Printer && Print.Table[Recipe-1].OilGrams>0) &&
             (Recipe==0 || (Kind==Furnace?Recipe<=Smelt.Table.Length:Kind==HomePrinter?Print.AtHome(Recipe):Print.Aboard(Recipe)));
         // The same to the eye. Whoever watches runs the work on by himself in between.
-        internal readonly bool Same(in MakerState o) => Kind==o.Kind && Recipe==o.Recipe && Running==o.Running && Starved==o.Starved && Can==o.Can && Math.Abs(Done-o.Done)<.004f && Math.Abs(Heat-o.Heat)<.04f;
+        internal readonly bool Same(in MakerState o) => Kind==o.Kind && Recipe==o.Recipe && Running==o.Running && Starved==o.Starved && Can==o.Can && WirePercent==o.WirePercent && Math.Abs(Done-o.Done)<.004f && Math.Abs(Heat-o.Heat)<.04f;
 
-        internal readonly void Write(BinaryWriter w) { w.Write(Kind); w.Write(Recipe); w.Write(Done); w.Write((byte)((Running?1:0)|(Starved?2:0)|(int)(Math.Clamp(Heat,0,1)*31+.5f)<<2)); w.Write(Can); }
+        internal readonly void Write(BinaryWriter w)
+        {
+            w.Write(Kind); w.Write(Recipe); w.Write(Done);
+            w.Write((byte)((Running?1:0)|(Starved?2:0)|(int)(Math.Clamp(Heat,0,1)*31+.5f)<<2)); w.Write(Can);
+            if(Kind==Furnace) w.Write(WirePercent);
+        }
         internal static bool Read(BinaryReader r,out MakerState state)
         {
             state=new MakerState { Kind=r.ReadByte(), Recipe=r.ReadByte(), Done=r.ReadSingle() };
             byte flags=r.ReadByte();
             (state.Running,state.Starved,state.Heat)=((flags&1)!=0,(flags&2)!=0,(flags>>2)/31f);
             state.Can=r.ReadUInt16();
+            if(state.Kind==Furnace) state.WirePercent=r.ReadByte();
             return state.Valid && flags<128;
         }
     }
@@ -128,6 +135,30 @@ namespace Heliopause
             return sum;
         }
 
+        // A long step can exhaust an additive or fill the drawer. Run the same
+        // batch choices on a private copy before drawing from the battery.
+        Furnace preview;
+        ItemStore tray;
+        internal double SleepingKW { get; private set; }
+        internal double Request(ItemStore store,double seconds)
+        {
+            if(seconds<=0) return KW;
+            double budget=KW*seconds/3600;
+            if(State.Recipe!=0 && (1-State.Done)*Row(State).KWh>=budget) return SleepingKW=KW;
+            preview??=new Furnace();
+            tray??=new ItemStore(store.Slots.Length);
+            store.Slots.CopyTo(tray.Slots,0);
+            tray.Open=store.Open;
+            tray.Reserved=store.Reserved;
+            preview.State=State;
+            preview.grade=grade;
+            preview.former=former;
+            bath.CopyTo(preview.bath,0);
+            left.CopyTo(preview.left,0);
+            double unused=preview.Run(tray,budget,false,false);
+            return SleepingKW=(budget-unused)*3600/seconds;
+        }
+
         // Seconds until all of it is melted, as fast as it goes now. Zero when it does not go.
         internal double Left(ItemStore store) => State.Running && !State.Starved && State.Heat>0?Due(store)*3600/(KW*State.Heat):0;
 
@@ -175,6 +206,7 @@ namespace Heliopause
                 rest=Math.Max(0,rest-1);
             }
             State=new() { Kind=MakerState.Furnace };
+            UpdateWire();
             (seen,since)=(store.Revision,Time.time);
         }
 
@@ -188,8 +220,9 @@ namespace Heliopause
             return WholeBars(oven?.bath[(int)Substance.Wire]??0,row,grade)>0?1:2;
         }
 
+        internal int WirePercent => State.WirePercent;
         // Round down so a nearly full bath never promises a finished Wire.
-        internal int WirePercent => Math.Clamp((int)(bath[(int)Substance.Wire]*100),0,99);
+        void UpdateWire() => State.WirePercent=(byte)Math.Clamp((int)(bath[(int)Substance.Wire]*100),0,99);
         internal int Pending(Substance bar) => State.Recipe!=0 && Row(State).Makes==bar?Ready:0;
         bool Fits(ItemStore store)
         {
@@ -222,6 +255,7 @@ namespace Heliopause
                 ref float melt=ref bath[(int)Row(State).Makes];
                 // Ready rounds up within a tolerance. A negative trace would invalidate the entire saved pot.
                 melt=Math.Max(0,melt+Row(State).Output(grade)-bars);
+                UpdateWire();
                 for(int i=0;i<bars;i++)
                     if(store.Add(Stuff.Item(Row(State).Makes),Half) && ledger!=null && Row(State).Makes==Substance.Steel)
                         ledger.Workshop|=1<<(int)Quest.Steel;
@@ -309,6 +343,7 @@ namespace Heliopause
             State.Running=State.Recipe!=0 && saved.Done<1;
             grade=saved.Grade;
             saved.Bath.CopyTo(bath,0);
+            UpdateWire();
             saved.Left.CopyTo(left,0);
         }
     }
@@ -420,7 +455,7 @@ namespace Heliopause
             double sum=Benches.Load(site,seconds);
             foreach(var f in site.Fittings.Values)
                 if(f.Kind==HomeKind.Furnace && site.Lockers.TryGetValue(f.Id,out var store) && Of(site,f.Id) is var furnace && furnace.Busy(store,seconds<=0))
-                    sum+=seconds>0?Math.Min(Furnace.KW,furnace.Due(store)*3600/seconds):Furnace.KW;
+                    sum+=furnace.Request(store,seconds);
             return sum;
         }
 
@@ -435,22 +470,28 @@ namespace Heliopause
                 kWh+=Benches.Run(site,part,print,(float)Math.Clamp(flow/all,0,1),span)-part;
                 flow*=1-print/all;
             }
-            int busy=0;
+            double demand=0;
             bool feed=false;
             foreach(var f in site.Fittings.Values)
                 if(f.Kind==HomeKind.Printer) feed=true;
-                else if(f.Kind==HomeKind.Furnace && site.Lockers.TryGetValue(f.Id,out var store) && Of(site,f.Id).Busy(store,live)) busy++;
+                else if(f.Kind==HomeKind.Furnace && site.Lockers.TryGetValue(f.Id,out var store) && Of(site,f.Id) is var oven && oven.Busy(store,live))
+                    demand+=live?Furnace.KW:oven.SleepingKW;
             if(!feed || !site.Power.PanelsPowered) seconds=0;
-            float each=busy>0?(float)(flow/busy):0;
+            double share=demand>0?flow/demand:0;
             foreach(var f in site.Fittings.Values)
             {
                 if(f.Kind!=HomeKind.Furnace || !site.Lockers.TryGetValue(f.Id,out var store)) continue;
                 var furnace=Of(site,f.Id);
                 site.QuestLedger?.CheckPower(site);
                 bool works=furnace.Busy(store,live);
-                double rest=furnace.Run(store,works?kWh/busy:0,each<Furnace.Least,live,site.QuestLedger);
+                // A nearly finished melt must not strand another furnace's share.
+                double want=works?(live?Furnace.KW:furnace.SleepingKW):0;
+                double part=demand>0?kWh*want/demand:0;
+                float each=(float)(share*want);
+                double rest=furnace.Run(store,part,each<Furnace.Least,live,site.QuestLedger);
                 furnace.State.Heat=works && furnace.State.Running?Math.Clamp(each/Furnace.KW,0,1):0;
-                if(works) { kWh-=kWh/busy-rest; busy--; }
+                kWh-=part-rest;
+                demand-=want;
                 furnace.Deliver(site,store,seconds);
             }
             Benches.StartOrders(site);

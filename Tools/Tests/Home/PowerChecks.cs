@@ -22,6 +22,7 @@ namespace Heliopause
             Absence();
             ServerHour();
             WaitingOrders();
+            FurnaceDay();
             Nights();
             StoredMelt();
             Cable();
@@ -150,6 +151,11 @@ namespace Heliopause
             Check(hours is >9 and <10.2,$"a fuel cell in its door carries it on for {hours:F1} h");
             Check(tent.Power.Cells[0].Charge==0 && tent.Power.Reserves.Count==0,"a cell never charges the door");
 
+            BatteryBank();
+        }
+
+        static void BatteryBank()
+        {
             var bank=Bank(2,3);
             bank.Step(3600,0,0,new HomePower.Load { Air=1 });
             Check(Close(bank.Of(1),2.5,1e-9) && Close(bank.Of(2),2.5,1e-9),"two batteries share a load");
@@ -345,6 +351,62 @@ namespace Heliopause
             var there=new HomeSky(spot,500,7000);
             OceanWorld.World=was;
             Check(here.Wind==there.Wind && here.Cover==there.Cover && here.Density==there.Density,"a home on another world has its own weather");
+        }
+
+        static void FurnaceDay()
+        {
+            ushort door=K(0,0,2,HomeShape.South);
+            HomeSite Start()
+            {
+                var site=new HomeSite { Id=1, Anchor=Anchor(), Stock=73 };
+                foreach(var p in Box(1,1).Values) site.Parts[p.Key]=p;
+                site.Parts[door]=new HomePart(door,HomeKind.Door,HomePart.Open);
+                for(ushort id=1;id<=2;id++)
+                {
+                    site.Fittings[id]=new HomeFitting { Id=id, Kind=HomeKind.Furnace };
+                    site.Lockers[id]=new ItemStore(ItemStore.Locker);
+                }
+                site.Fittings[3]=new HomeFitting { Id=3, Kind=HomeKind.Battery };
+                site.Fittings[4]=new HomeFitting { Id=4, Kind=HomeKind.Lamp, State=HomeFitting.On };
+                HomeLedger.Settle(site);
+                site.Power.Set(3,true,12);
+                var tray=site.Lockers[1];
+                for(int i=0;i<5;i++) tray.Add(Stuff.Lump(Matter.Iron,.6f));
+                tray.Add(Stuff.Lump(Matter.Graphite,.6f));
+                var oven=Furnaces.Of(site,1);
+                oven.Run(tray,.04,false,false);
+                Quiet(Close(oven.State.Done,.5,1e-6),"leave halfway through the first steel batch");
+                site.Lockers[2].Add(Stuff.Lump(Matter.Copper,.6f));
+                site.Clock(0,0);
+                return site;
+            }
+            var watched=Start();
+            var away=Start();
+            void Watch(HomeSite site,double seconds)
+            {
+                site.Power.Step(seconds,0,0,HomePower.Idle(site));
+                Furnaces.Run(site,true,seconds);
+            }
+            // Each 7.2 seconds buys half a steel batch. Only lights draw after that.
+            for(int i=0;i<7;i++) Watch(watched,7.2);
+            Watch(watched,SolarSystem.Period-7*7.2);
+            away.Power.Settle(away,SolarSystem.Period,SolarSystem.Period);
+            double lights=2*HomePower.PanelKW+HomePower.LampKW;
+            Check(Close(away.Power.Stored,12-.28-.04,1e-6) &&
+                Close(watched.Power.Stored+lights*SolarSystem.Period/3600,away.Power.Stored,1e-6),
+                "one day costs the same heat, sleeping saves only the lamp and screens");
+            foreach(var site in new[]{watched,away})
+            {
+                Watch(site,.1);
+                var tray=site.Lockers[1];
+                Check(site.Stock==73 && tray.Used==2 && tray.Holds(Stuff.Item(Matter.Iron))==1 &&
+                    tray.Holds(Inventory.Tool.Steel)==8 && site.Lockers[2].Holds(Inventory.Tool.Wire)==1 &&
+                    Furnaces.Of(site,1).State.Recipe==0 && Furnaces.Of(site,2).State.Recipe==0,
+                    "both melts finish once, the fifth iron waits for graphite");
+                Check(site.Parts[door].State==HomePart.Open && site.Fittings[4].State==HomeFitting.On &&
+                    site.Power.PanelsPowered && Close(site.Power.Now.Lights,lights,1e-6),
+                    "on return the door stays open and the lamp and screens light");
+            }
         }
 
         static void Nights()
@@ -647,6 +709,11 @@ namespace Heliopause
                 "the returning guest feeds the home with the same lever setting");
             resumed.WaitForShip(home);
             Check(home.Cable.Lies && home.Cable.GuestPilot=="guest","leaving before the host saves keeps the same connection");
+            ChargeShip();
+        }
+
+        static void ChargeShip()
+        {
             // Down to a quarter and no further.
             var bank=Bank(2,12);
             var ship=new PowerSupply();

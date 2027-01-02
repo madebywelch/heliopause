@@ -150,7 +150,7 @@ def drive_joint(hull, aft, wall):
     Bit("Pressings", 0).loft(list(zip(*ring)), "dark2", closed=True)
 
 
-def stern_cowl(hull, o, size):
+def stern_cowl(hull, o, size, webs):
     """The deep frame round the fixed drive: a skin from the shoulder of the stern to a rolled rim beyond the lip of the bell,
     a dark wall inside with two ring frames, and four pressed ribs that carry the rim back into the shoulder.
     Depths run aft from the end plate. Skin and ribs wear the baked paint of the hull, livery.py has their joints and heat."""
@@ -187,10 +187,11 @@ def stern_cowl(hull, o, size):
     hoop([wall(-.060), wall(end - .060), wall(end - .060, -.022), wall(-.060, -.022)], "dark2")
     for depth in (.185, .375): hoop([wall(depth - .008, -.006), wall(depth - .008, .040), wall(depth - .026, .040), wall(depth - .026, .050), wall(depth + .026, .050), wall(depth + .026, .040), wall(depth + .008, .040), wall(depth + .008, -.006)], "bare")
     for t in (np.arange(16) + .5) * tau / 16:                         # stringers between the ring frames, so that the wall reads as deep as it is
+        if min(abs(t - radians(a)) for a in webs) < .09: continue      # here a web of the bell stiffens the wall
         b.loft([[wall(depth, inward)(t + e * .014) for e, inward in ((-1, -.006), (-1, .026), (1, .026), (1, -.006))] for depth in (.02, end - .070)], "bare")
     if kit.SLACK[0] < .013:                                          # the sealed joint where the skin meets the shoulder
         hoop([lambda t, k=k, h=h: skin(t, k, h) for k, h in ((.0, -.012), (.0, .012), (.028, .012), (.028, -.012))], "dark2")
-    for angle in (36, 144, 216, 324):
+    for angle in webs:
         t, loops = radians(angle), []
         for k in np.linspace(.008, .97, stations(16)):                # 5 mm behind the front of the joint and flush with its top, or the two ends share a plane
             h = .040 * min(1, .25 + k / .16, .10 + (.97 - k) / .22); w = .085 - .020 * k

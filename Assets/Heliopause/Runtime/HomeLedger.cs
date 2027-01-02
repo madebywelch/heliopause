@@ -602,6 +602,7 @@ namespace Heliopause
 
         // Sweep the brush (including any sliding bank) through the band where
         // the legs can reach. A tunnel below that band leaves the home alone.
+        // What stands in the yard keeps its height, so its own ground stays too.
         internal bool Undercuts(int world,in GroundOp cut)
         {
             cut.Reach(out var low,out var high);
@@ -615,6 +616,23 @@ namespace Heliopause
                 var mid=(a+b)*.5f;
                 var half=(b-a)*.5f;
                 float dx=Mathf.Abs(half.x), dz=Mathf.Abs(half.y);
+                // Separate on the two deck axes and the stroke normal.
+                bool Under(Vector3 at,float wide)
+                {
+                    float x=mid.x-at.x, z=mid.y-at.z;
+                    return Mathf.Abs(x)<=wide+dx && Mathf.Abs(z)<=wide+dz && Mathf.Abs(x*half.y-z*half.x)<=wide*(dx+dz);
+                }
+                // A builder's blade only shaves the bed of a pad and may pass close by.
+                if(cut.form!=GroundForm.Passage)
+                    foreach(var f in site.Fittings.Values)
+                    {
+                        if(f.Mount!=HomeMount.Ground || f.Kind is HomeKind.Pad or HomeKind.DrayOutline) continue;
+                        float level=site.Anchor.Level+f.Position.y;
+                        if(cut.y+high.y<level-HomeShape.Footing || cut.y+low.y>level) continue;
+                        var bulk=HomeShape.Bulk(f.Kind);
+                        float foot=f.Kind==HomeKind.SolarArray?HomeArray.Reach:Mathf.Max(bulk.x,bulk.z);
+                        if(Under(f.Position,foot+width)) return true;
+                    }
                 if(Mathf.Abs(mid.x)>HomeShape.First*HomeShape.Cell+reach+dx ||
                     Mathf.Abs(mid.y)>HomeShape.First*HomeShape.Cell+reach+dz) continue;
                 foreach(var part in site.Parts.Values)
@@ -623,10 +641,7 @@ namespace Heliopause
                     var at=HomeShape.Centre(part.Key);
                     float level=site.Anchor.Level+at.y;
                     if(cut.y+high.y<level-HomeShape.HighLeg || cut.y+low.y>level) continue;
-                    // Separate on the two deck axes and the stroke normal.
-                    float x=mid.x-at.x, z=mid.y-at.z;
-                    if(Mathf.Abs(x)<=reach+dx && Mathf.Abs(z)<=reach+dz &&
-                        Mathf.Abs(x*half.y-z*half.x)<=reach*(dx+dz)) return true;
+                    if(Under(at,reach)) return true;
                 }
             }
             return false;
