@@ -1369,6 +1369,8 @@
                 if (under>0) sun.shadowAttenuation *= Caustic(local.xz,under,sunward,footprint);
                 color *= .5+.5*litter.shade;
                 color += SurfaceLight(sun,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
+                // Before local lamps, snow glints and ore highlights.
+                color = MoonlitGround(color,dist);
                 [branch] if (snow>.3)
                     color += sun.color*(sun.shadowAttenuation*9*snow*SnowGlint(local.xz,n,sunward,v,dist*1.25/max(1,_ScreenParams.y),dist));
                 float3 facet = 0;
@@ -1470,7 +1472,7 @@
                     // hill map with the range mesh that continues them.
                     regional = Highland(_WorldVariant) ? HighlandLight(regional,facing,CloudBeam(p)*grove,upland)
                         : RegionalLighting(regional,facing,p);
-                    regional *= lerp(1,open,cutShare);
+                    regional = MoonlitGround(regional,dist)*lerp(1,open,cutShare);
                     horizon = HazeRadiance(PlanetVector(-v));
                     regional = lerp(regional,horizon,regionalFog);
                     lit = lerp(lit,regional,blend);

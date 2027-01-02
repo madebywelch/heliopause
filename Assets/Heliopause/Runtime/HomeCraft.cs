@@ -9,6 +9,7 @@ namespace Heliopause
         internal readonly HomeKind Kind;
         internal readonly HomeCost Cost;
         internal readonly int Home, Ship, Carried, Steel, Slot;
+        internal readonly (int left,int sent) Balance;
         internal int Blocks => Home+Ship+Carried;
         internal static readonly HomeKind[] Choices={
             HomeKind.Furnace, HomeKind.PowerPost,
@@ -21,7 +22,7 @@ namespace Heliopause
         internal HomeRefusal Why => !Known(Kind)?HomeRefusal.Changed:Slot<0?HomeRefusal.Pack:
             Blocks<Cost.Blocks?HomeRefusal.Stock:Steel<Cost.Steel?HomeRefusal.Steel:HomeRefusal.None;
 
-        internal HomeRecipe(HomeKind kind,bool free,int home,int ship,ItemStore pack,int belt)
+        internal HomeRecipe(HomeKind kind,bool free,int home,int ship,bool awayFromBoth,ItemStore pack,int belt)
         {
             Kind=kind;
             Cost=free || !Known(kind)?default:HomeCost.Of(kind);
@@ -30,6 +31,9 @@ namespace Heliopause
             Carried=HomeLedger.Carried(pack);
             Steel=pack.Holds(Tool.Steel);
             Slot=Destination(pack,belt);
+            var payment=HomeLedger.BlockPayment(Cost.Blocks,home,ship);
+            int sent=awayFromBoth && payment.opened<=Carried?payment.opened-payment.shortfall:0;
+            Balance=(home+ship+Carried-Cost.Blocks-sent,sent);
         }
 
         internal static int Destination(ItemStore pack,int belt)
@@ -55,8 +59,11 @@ namespace Heliopause
         internal HomeRefusal Craft(HomeKind kind)
         {
             var recipe=Recipe(kind);
-            if(recipe.Why!=HomeRefusal.None) return recipe.Why;
-            var no=Field.Submit(new HomeEdit { Action=HomeAction.Craft, Kind=kind, State=(byte)recipe.Slot });
+            game.Pack.ClearCraft();
+            var no=recipe.Why;
+            if(no==HomeRefusal.None) no=Field.Submit(new HomeEdit { Action=HomeAction.Craft, Kind=kind, State=(byte)recipe.Slot });
+            if(no!=HomeRefusal.None || !Guest)
+                game.Pack.CraftResult(kind,recipe.Slot,no,Ledger.CraftBalance);
             if(no==HomeRefusal.None && !Guest)
             {
                 game.Pack.Recount();
@@ -74,8 +81,10 @@ namespace Heliopause
             foreach(var site in sites)
                 if(world.MayBuild(peer,site.Owner) && world.AtStock(peer,site)) { home=site; break; }
             bool near=home==null?world.ShipAtFeet(peer):world.ShipNear(peer,home.Anchor.World,home.Anchor.East,home.Anchor.North);
-            return new HomeRecipe(kind,Creative,home?.Stock??0,near?Stock(peer):0,pack,belt);
+            return new HomeRecipe(kind,Creative,home?.Stock??0,near?Stock(peer):0,home==null && !near,pack,belt);
         }
+
+        internal (int left,int sent) CraftBalance { get; private set; }
 
         HomeRefusal Craft(in HomeEdit edit,IHomeWorld world,ItemStore pack,out HomeSite home)
         {
@@ -97,6 +106,7 @@ namespace Heliopause
             }
             pack.Slots[recipe.Slot]=ItemStack.Case(edit.Kind);
             pack.Revision++;
+            CraftBalance=recipe.Balance;
             Reward?.Invoke(edit.Peer,Experience.Craft,256+(int)edit.Kind);
             if(home!=null && home.Stock!=recipe.Home)
             {

@@ -27,7 +27,7 @@ namespace Heliopause
             internal Vector3 p,n;
             internal Color32 batch,wear;  // crush, scrape, eaten, soil
             internal Vector3 rest;
-            internal Color32 way,dust;    // course and scorching, soil
+            internal Color32 way,dust;    // course and scorching, soil RGB and torn edge
             internal Color32 used;        // what the mesh knew before any damage
         }
         static readonly VertexAttributeDescriptor[] layout={
@@ -695,6 +695,7 @@ namespace Heliopause
                 v.rest=all[a].rest*share.x+all[b].rest*share.y+all[c].rest*share.z;
                 if(torn>0)
                 {
+                    v.dust.a=(byte)(255*torn);
                     v.wear.g=Math.Max(v.wear.g,(byte)(255*Mathf.Clamp01(1.6f*torn)));
                     v.way=new Color32(128,255,128,v.way.a);
                 }

@@ -64,7 +64,10 @@ namespace Heliopause
         [LookView("lowland-river")]
         static IEnumerator LowlandRiver(Vector3 spot,Vector3 light) => ShowStreamBank(lowland:true);
 
-        static IEnumerator ShowStreamBank(bool lace=false,bool coins=false,bool lowland=false)
+        [LookView("river-glints")]
+        static IEnumerator RiverGlints(Vector3 spot,Vector3 light) => ShowStreamBank(glints:true);
+
+        static IEnumerator ShowStreamBank(bool lace=false,bool coins=false,bool lowland=false,bool glints=false)
         {
             deadline+=1800;
             const string flag="HELIOPAUSE_VARIED_LANDINGS";
@@ -107,6 +110,15 @@ namespace Heliopause
                         yield return Look("lowland-river",5,3,1.6f,1);
                         yield break;
                     }
+                    if(glints)
+                    {
+                        if(shown<2) continue;
+                        Shader.SetGlobalFloat("_HideRiverGlints",1);
+                        yield return Look("before-glints",13,8,2.4f,0);
+                        Shader.SetGlobalFloat("_HideRiverGlints",0);
+                        yield return Look("after-glints",13,8,2.4f,0);
+                        yield break;
+                    }
                     if(coins)
                     {
                         try
@@ -138,10 +150,12 @@ namespace Heliopause
                     yield return Look("before",5,3,1.6f,1);
                     yield return Look("before-wide",13,8,2.4f,0);
                 }
+                if(glints) throw new InvalidOperationException("No second river bank for sunlight");
                 if(shown==0) throw new InvalidOperationException("No stream bank near any start");
             }
             finally
             {
+                if(glints) Shader.SetGlobalFloat("_HideRiverGlints",0);
                 if(lace) Shader.SetGlobalFloat("_HideMossLace",0);
                 Environment.SetEnvironmentVariable(flag,previous);
                 HideShip(false);

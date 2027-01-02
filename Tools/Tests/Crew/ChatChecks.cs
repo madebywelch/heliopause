@@ -21,6 +21,7 @@ namespace Heliopause
             Records();
             Readers();
             Newcomers();
+            RecallWork();
             Comings();
             Limits();
             Loss();
@@ -277,6 +278,79 @@ namespace Heliopause
             room.Say(0,P,"not for Cleo");
             p[2].Leader=0;
             verify(Read(2)=="old blocked","a newcomer does not read somebody who blocked them");
+        }
+
+        static void RecallWork()
+        {
+            void Measure(int groups,bool paired)
+            {
+                int pilots=paired?groups*2:groups;
+                var room=new Room(Enumerable.Range(0,pilots).Select(i=>"Pilot"+i).ToArray());
+                var hall=room.Hall;
+                if(paired)
+                    for(int i=0;i<groups;i++)
+                        room.People[i+groups].Aboard=room.People[i+groups].Leader=i;
+
+                // Publish once after the burst. Say itself is outside the tick counts.
+                int lines=paired?10:5;
+                for(int n=0;n<lines;n++)
+                    for(int i=0;i<groups;i++)
+                    {
+                        int channel=paired && n%2==1?P:S;
+                        if(!hall.Say(i,new() { Number=n,Channel=channel,Text="line "+n },2*n,out var r) || r.Result!=ChatResult.Said)
+                            throw new InvalidOperationException("recall fixture failed to fill history");
+                    }
+                room.Now=20;
+                room.Given.Clear();
+                room.Tick();
+                // Previously both membership and delivery walked every pilot for every line.
+                int before=2*pilots*groups*lines;
+                verify(hall.RecallVisits==(pilots,pilots*lines) && room.Given.Count==0,
+                    $"{groups} groups of {pilots/groups}, {before} roster visits become {hall.RecallVisits.roster} roster and {hall.RecallVisits.members} matching visits");
+                if(!paired) return;
+
+                for(int i=0;i<groups;i++)
+                    room.People[i+groups].Aboard=room.People[i+groups].Leader=(i+1)%groups;
+                room.Tick();
+                verify(room.Given.Count==groups*lines && room.Given.Select((g,k)=>
+                    g.reader==groups+(k%groups+groups-1)%groups && g.line.Speaker==k%groups &&
+                    g.line.Channel==(k/groups%2==0?S:P) && g.line.Text=="line "+(k/groups) &&
+                    g.line.Earlier && g.line.Ago==20-2*(k/groups)).All(ok=>ok),
+                    "moving between decks and parties gives the last five of each in original order with their ages");
+                room.Given.Clear();
+                room.Tick();
+                verify(room.Given.Count==0,"the next publish repeats no history");
+            }
+            Measure(150,false);
+            Measure(300,false);
+            Measure(300,true);
+
+            var cut=new Room("Pilot0","Pilot1","Pilot2","Pilot3","Pilot4");
+            var people=cut.People;
+            people[1].Leader=0;
+            people[1].Away=true;
+            cut.Say(0,P,"party");
+            cut.Say(0,S,"ship");
+            for(int i=2;i<5;i++) people[i].Leader=people[i].Aboard=0;
+            cut.Hall.Listen(2,new() { Hidden=1<<S,Closed=new() });
+            cut.Hall.Listen(3,new() { Closed=new() { (0,false) } });
+            cut.Hall.Listen(4,new() { Closed=new() { (0,true) } });
+            cut.Tick();
+            verify(cut.Given.Count==1 && cut.Given[0].reader==2 && cut.Given[0].line.Channel==P,
+                "away seats keep a party alive and hidden, muted and blocked history stays private");
+            cut.Given.Clear();
+            for(int i=2;i<5;i++) cut.Hall.Listen(i,new() { Closed=new() });
+            people[1].Away=false;
+            cut.Now=300;
+            cut.Tick();
+            verify(cut.Given.Count==1 && cut.Given[0].reader==1 && cut.Given[0].line.Earlier && cut.Given[0].line.Ago==300,
+                "the returning reader gets history at five minutes and clearing filters does not recover skipped lines");
+            cut.Given.Clear();
+            cut.Hall.Left(1);
+            people[1].Aboard=0;
+            cut.Now=301;
+            cut.Tick();
+            verify(cut.Given.Count==0 && cut.Hall.RecallVisits.members==0,"expired history visits no members on reconnect");
         }
 
         // Three hundred who join within a minute are one line, not three hundred.

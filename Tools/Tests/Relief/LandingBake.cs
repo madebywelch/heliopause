@@ -13,18 +13,26 @@ namespace Heliopause
         // Less than four degrees either side of the equator on Vesper.
         const int SurveyEdge = 32768 * Spacing;
 
+        // After exhausting the inner square, search fresh strips while leaving
+        // room for the first scans inside the 200 km crag trial boundary.
+        const int OuterEdge = 49152 * Spacing;
+
         // Shuffle strips so even a short run samples the whole region.
         // A landing within 150 m of iron needs each other outcrop within
         // 1500 m. Allow another 4 m for snapping the iron to the lattice.
-        static IEnumerable<(int x,int z)> IronFields()
+        static IEnumerable<(int x,int z)> IronFields(int edge)
         {
             var veins = new List<Lode>();
             var seen = new HashSet<(int,int)>();
             var nearby = new List<Lode>();
             var strips = new List<(int e,int n)>();
-            for (int e = -SurveyEdge; e < SurveyEdge; e += 4096)
-            for (int n = -SurveyEdge; n < SurveyEdge; n += 4096)
+            for (int e = -edge; e < edge; e += 4096)
+            for (int n = -edge; n < edge; n += 4096)
+            {
+                if (edge > SurveyEdge && e >= -SurveyEdge && e < SurveyEdge &&
+                    n >= -SurveyEdge && n < SurveyEdge) continue;
                 strips.Add((e,n));
+            }
             foreach (var (e,n) in strips.OrderBy(p => SiteSeed(0,p.e,p.n)))
             {
                 Strata.Near(0,e+2048,n+2048,3500,veins);
@@ -159,11 +167,15 @@ namespace Heliopause
                     if (!replace.Contains(i)) used.Add((places[i].x >> 8, places[i].z >> 8));
             var tiles = new Dictionary<(int,int),List<Crag>>();
             const int side = 77, draws = 512;
-            const int edge = SurveyEdge;
+            int edge = replace != null && Environment.GetEnvironmentVariable("VESPER_LANDING_OUTER") == "1"
+                ? OuterEdge : SurveyEdge;
             // Bound each iron field before sampling terrain. Allow for the
             // ship port in any pose and rounding the outcrop to the lattice.
             float reach = FirstRoom.MaxSpan + ShipType.Swift.Port.Contact.magnitude;
             float radius = reach + Spacing;
+
+            // Recheck listed and resumed sites from either survey region.
+            int limit = LandingBake.CheckList || previous.Length > 0 ? OuterEdge : edge;
 
             // Which rule refused the last place.
             string refusal = "";
@@ -171,7 +183,7 @@ namespace Heliopause
             {
                 site = default;
                 rating = default;
-                if (x < -edge || x >= edge || z < -edge || z >= edge || x%Spacing != 0 || z%Spacing != 0) return false;
+                if (x < -limit || x >= limit || z < -limit || z >= limit || x%Spacing != 0 || z%Spacing != 0) return false;
                 refusal = "level ground";
                 if (used.Contains((x >> 8, z >> 8)) || !Fits(x, z, out site) || !DryBerth(site)) return false;
                 refusal = "ore in reach";
@@ -257,7 +269,7 @@ namespace Heliopause
             for (int pass=0; pass<batches; pass++)
             {
                 int batch = (start/draws + pass)%batches * draws;
-                var fields = pass==0 ? IronFields() : scanned;
+                var fields = pass==0 ? IronFields(edge) : scanned;
                 foreach (var field in fields)
                 {
                     if (pass==0) scanned.Add(field);

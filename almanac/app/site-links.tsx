@@ -1,6 +1,3 @@
-import { windowsAndLinux } from "../lib/platforms.mjs";
-import { download } from "./guide";
-
 export default function SiteLinks() {
   return (
     <nav aria-label="Site" className="site-links">
@@ -21,8 +18,8 @@ export default function SiteLinks() {
         {process.env.HELIOPAUSE_ACCOUNTS === "1" && (
           <a href="https://account.playheliopause.com/">Sign in</a>
         )}
-        <a className="button" href={download} aria-label="Download for Windows">
-          {windowsAndLinux ? "Windows download" : "Download"}
+        <a className="button" href="/#download">
+          Download
         </a>
       </div>
       <div className="flex">

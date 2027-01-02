@@ -120,7 +120,6 @@ namespace Heliopause
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly CharacterController player;
         float lift,change,clearance=1;
-        readonly AudioClip gripSeat=GripSeat();
 
         internal static bool BeltDraw(Tool tool) =>
             tool is Tool.Grip or Tool.Lamp or Tool.Cartridge or Tool.Foam or Tool.Builder;
@@ -135,25 +134,6 @@ namespace Heliopause
             return u*u*(2.78f-1.78f*u);
         }
 
-        // Soft palm impact followed by the short, harder catch of the handle.
-        static AudioClip GripSeat()
-        {
-            const int rate=48000;
-            var samples=new float[rate/10];
-            var random=new System.Random(71);
-            float rub=0;
-            for(int i=0;i<samples.Length;i++)
-            {
-                float t=i/(float)rate, noise=(float)random.NextDouble()*2-1;
-                rub+=.21f*(noise-rub);
-                float tap=Max(0,t-.013f);
-                samples[i]=(.36f*Sin(2*PI*t*(158-540*t))+.44f*rub)*Exp(-58*t)
-                    +(.18f*Sin(2*PI*925*tap)+.16f*noise)*Min(1,tap*4000)*Exp(-220*tap);
-            }
-            var clip=AudioClip.Create("Tool grip",samples.Length,1,rate,false);
-            clip.SetData(samples,0);
-            return clip;
-        }
         bool hauling,lowering;
         readonly CellHands cells;
         MoverRig mover;
@@ -309,7 +289,6 @@ namespace Heliopause
 
         public void Dispose()
         {
-            Object.Destroy(gripSeat);
             if(crude) Object.Destroy(crude);
             folded?.Dispose();
             back.Dispose();
@@ -763,7 +742,7 @@ namespace Heliopause
             bool drawing=BeltDraw(desired) && !lowering;
             float last=change;
             change=MoveTowards(change,1,dt*game.HandSpeed/(drawing?.2f:.19f));
-            if(drawing && last<Contact && change>=Contact) game.sounds?.GripSound(gripSeat);
+            if(drawing && last<Contact && change>=Contact) game.sounds?.Grasp(Current);
             if(lowering)
             {
                 if(change<1) desired=Current;
@@ -1181,8 +1160,19 @@ namespace Heliopause
             if(sweep)
             {
                 p.Circle(center,radius*.5f,.55f,Grid);
-                if(reflections && scan.Operating)
-                    p.Circle(center,radius*.5f,radius,CabinLight.Alpha(Cyan,.13f*light),42,scan.Bearing-42);
+                if(scan.Operating)
+                {
+                    // Rim first keeps the clockwise sweep facing the player.
+                    const int slices=48;
+                    for(int i=0;i<=slices;i++)
+                    {
+                        float t=(float)i/slices;
+                        var rim=center+Axis(scan.Bearing-64*(1-t))*radius;
+                        var tint=CabinLight.Alpha(Cyan,.72f*light*t);
+                        p.ChartPoint(rim.x,rim.y,tint,2,0,i);
+                        p.ChartPoint(center.x,center.y,tint,2,1,i);
+                    }
+                }
                 p.Line(center,center+Axis(scan.Bearing)*radius,.85f,Cyan);
                 for(int i=0;i<scan.Count;i++)
                 {

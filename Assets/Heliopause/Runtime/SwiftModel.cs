@@ -14,6 +14,9 @@ namespace Heliopause
         internal readonly Dictionary<Material,(uint bit,Color glow)> Lenses=new();
         readonly List<Material> bezels=new();
         bool reflecting;
+        readonly List<(Material wood,Transform drawer,Vector3 strip)> drawerLights=new();
+        static readonly int DrawerLight=Shader.PropertyToID("_DrawerLight");
+        bool cabinLit;
         float turn, speed;
 
         internal void ReflectScreens(bool on)
@@ -42,6 +45,8 @@ namespace Heliopause
 
         internal void WorkLights(bool dim,CabinSystems systems)
         {
+            // A new Swift starts with cabin power on the night setting.
+            cabinLit=systems.IsOn("Cabin") || systems.IsOn("Night");
             foreach(var (light,fitting) in lamps.Lights)
             {
                 // Deck metres, from SwiftPlan and the working faces in ShipType.
@@ -69,7 +74,7 @@ namespace Heliopause
             foreach(var (paint,lens) in Lenses)
             {
                 bool on;
-                if(lens.bit==Bit("Cabin")) on=systems.IsOn("Cabin") || systems.IsOn("Night");
+                if(lens.bit==Bit("Cabin")) on=cabinLit;
                 else if(lens.bit==Bit("Deck")) on=systems.IsOn("Deck");
                 else if(lens.bit==Bit("Cab")) on=systems.IsOn("Cab");
                 else continue;
@@ -104,6 +109,7 @@ namespace Heliopause
                     int index=CabinSystems.SwitchIndex(VesselLighting.Circuit(lamp.circuit));
                     Lenses.Add(paint,(index<0 ? 0 : 1u<<index,paint.GetColor("_EmissionColor")));
                 }
+                if(SwiftPaint.BellShields(level) is Material copper && copper) Own(copper);
                 if(SwiftPaint.Beams(level) is Material made && made) Own(made);
             }
             int near=Array.FindIndex(Rig.Plan.levels,l=>l.asset=="SwiftNear");
@@ -125,6 +131,15 @@ namespace Heliopause
                     if(part.Name=="fine" || HullSkin.Clear(part)) part.Renderer.shadowCastingMode=ShadowCastingMode.Off;
                     var body=Rig.At(part.Parent);
                     if(!body) throw new System.IO.InvalidDataException("Swift plan has no body "+part.Parent);
+                    // The doors share this ash. Give each moving box its own light
+                    // at each detail level. ship.py drawer() has a 12 mm back.
+                    if(part.Parent.StartsWith("Bunk drawer ",StringComparison.Ordinal) && part.Material=="Swift cabin doors / Ash")
+                    {
+                        var wood=Own(new Material(part.Paint));
+                        part.Wear(wood);
+                        var box=part.Bounds;
+                        drawerLights.Add((wood,body,new(box.min.x+.012f,box.max.y-.019f,box.center.z)));
+                    }
                     // The lining crosses the helm bulkhead. Each level splits it between
                     // rooms at different triangle edges, so switch both halves together.
                     var group=part.Path;
@@ -172,6 +187,12 @@ namespace Heliopause
         // The fans run on for a while when the engines are cut.
         private protected override void Tend()
         {
+            foreach(var (wood,drawer,strip) in drawerLights)
+            {
+                bool lit=cabinLit && drawer.localPosition.x>.005f;
+                if(lit==(wood.GetVector(DrawerLight).w>0)) continue;
+                wood.SetVector(DrawerLight,lit ? new Vector4(strip.x,strip.y,strip.z,1) : Vector4.zero);
+            }
             speed=Mathf.MoveTowards(speed,game.EngineOn && !game.Lost ? 340+900*game.EngineSpool : 0,220*Time.deltaTime);
             if(speed==0) return;
             turn=Mathf.Repeat(turn+speed*Time.deltaTime,360);

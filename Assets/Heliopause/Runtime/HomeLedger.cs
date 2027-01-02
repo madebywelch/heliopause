@@ -339,6 +339,16 @@ namespace Heliopause
             return false;
         }
 
+        // A finished door into the open has a raised frame outside. An older home
+        // may have a lamp in its place, and that lamp stays.
+        internal bool Rimmed(in HomePart door)
+        {
+            if(door.Kind!=HomeKind.Door || door.Framed || HomeShape.Beside(door.Key,door.Is(HomePart.Flipped)?0:1,out var outer) && Cells.ContainsKey(outer)) return false;
+            foreach(var f in Fittings.Values)
+                if(HomeShape.Host(f,out var host) && host==door.Key && !HomeShape.HoldsPlate(door,f,true)) return false;
+            return true;
+        }
+
         // One ship cable per grid. A separate post moves its outlet out into the yard.
         internal bool CableOutlet(out HomeFitting outlet)
         {
@@ -927,11 +937,17 @@ namespace Heliopause
             return Spend(site,peer,kg,near,ship?stores[peer]:0,ref carried);
         }
 
-        HomeRefusal Spend(HomeSite site,int peer,int kg,int near,int aboard,ref int carried)
+        internal static (int home,int ship,int shortfall,int opened) BlockPayment(int kg,int near,int aboard)
         {
             int own=Math.Min(near,kg), shipped=Math.Min(aboard,kg-own), shortfall=kg-own-shipped;
-            if(shortfall>carried) return HomeRefusal.Stock;
             int opened=(shortfall+Items.KitKg-1)/Items.KitKg*Items.KitKg;
+            return (own,shipped,shortfall,opened);
+        }
+
+        HomeRefusal Spend(HomeSite site,int peer,int kg,int near,int aboard,ref int carried)
+        {
+            var (own,shipped,shortfall,opened)=BlockPayment(kg,near,aboard);
+            if(shortfall>carried) return HomeRefusal.Stock;
             // Away from a home, keep change on the pilot's stock account.
             if(site==null && opened>shortfall && !Provisioned(peer)) return HomeRefusal.Changed;
             carried-=opened;
@@ -974,7 +990,7 @@ namespace Heliopause
             if(had && (other && HomeShape.Upright(now.Kind) || now.Framed) && Hung(site,now.Key)) return HomeRefusal.Hung;
             if(!other && now.Kind is HomeKind.Door or HomeKind.Window && was.Is(HomePart.Flipped)!=now.Is(HomePart.Flipped))
                 foreach(var f in site.Fittings.Values)
-                    if(HomeShape.Host(f,out var host) && host==now.Key && !HomeShape.HoldsPlate(now,f)) return HomeRefusal.Hung;
+                    if(HomeShape.Host(f,out var host) && host==now.Key && !HomeShape.HoldsPlate(now,f,false)) return HomeRefusal.Hung;
             if(had && other && Celled(site,was,world)) return HomeRefusal.Cell;
             if(had)
             {
@@ -1477,7 +1493,7 @@ namespace Heliopause
             }
             else if(!HomeShape.Host(spot,out var host) || !site.Parts.TryGetValue(host,out var face) || face.Kind is HomeKind.Steps or HomeKind.FieldDoor) return HomeRefusal.Loose;
             else if(face.Framed) return HomeRefusal.Framed;
-            else if(face.Kind is HomeKind.Door or HomeKind.Window && !HomeShape.HoldsPlate(face,spot)) return HomeRefusal.Loose;
+            else if(face.Kind is HomeKind.Door or HomeKind.Window && !HomeShape.HoldsPlate(face,spot,site.Rimmed(face))) return HomeRefusal.Loose;
             else if(face.Kind is HomeKind.Roof or HomeKind.FieldRoof && spot.Kind!=HomeKind.Solar && HomeShape.Wired(spot.Kind)) return HomeRefusal.Loose;
             else if(spot.Kind==HomeKind.Locker)
             {

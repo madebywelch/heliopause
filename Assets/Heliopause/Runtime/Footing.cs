@@ -69,6 +69,7 @@ namespace Heliopause
         internal float Gait => gait;
         // Measured ground speed, so a blocked player does not tire.
         internal float Pace { get; private set; }
+        internal bool Sprinting { get; private set; }
         // What a load leaves of the pace, and how far it has bent him by now.
         float ease=1, bent;
         float Stooped => .13f*bent*(1-stance);
@@ -595,6 +596,7 @@ namespace Heliopause
         internal void Walk(Vector3 input,bool fast,bool jumpPressed,bool crouch,float dt,bool control,bool ascend=false)
         {
             if (dt <= 0) return;
+            Sprinting=false;
             if(input!=Vector3.zero) Causes|=Motion.Input;
             // Whoever swims has his hands free for the load again, and for the way back.
             if(Grounded || Swimming) released=false;
@@ -735,6 +737,8 @@ namespace Heliopause
             // Under water a swimmer goes where they look.
             float dive = Swimming && Water>StandingHeight ? input.z*Vector3.Dot(game.eyes.transform.forward,up) : 0;
             if (Swimming) desired *= Mathf.Sqrt(1-dive*dive);
+            // A strafe, a crouch or a short stick throw still asks for a walk.
+            bool sprinting=fast && !low && desired.sqrMagnitude>walk*walk;
             var carried = momentum;
             Vector3 step = default;
             bool pushing = false;
@@ -761,8 +765,6 @@ namespace Heliopause
                 // The deck's own field also holds the boots on the treads in orbit.
                 bool deck = !outside || game.InOrbit;
                 bool laden = game.Cells?.Held != null || game.Home?.Carried != null || game.Freight?.CarriedBy(game.FreightPeer) != null;
-                // A strafe, a crouch or a short stick throw still asks for a walk.
-                bool sprinting=fast && !low && desired.sqrMagnitude>walk*walk;
                 var legs = Legs.For(deck,gravity,(laden ? .75f : 1)*(stagger>0 ? .6f : 1)*Mathf.Lerp(.45f,1,groundPace),Style,sprinting);
                 bool wants = input!=Vector3.zero;
                 if (wants) hold=0;
@@ -982,6 +984,7 @@ namespace Heliopause
             float distance = Mathf.Min(travel.magnitude, step.magnitude);
             float actual = distance / dt;
             Pace = actual;
+            Sprinting=sprinting && Grounded && !Swimming && actual>walk;
             if (leaping && outside) Mount(travelDirection,speed,supported && !jump,soft,crouch,dt);
             // The more she leans, the longer the head takes to come upright.
             float far=1+Quaternion.Angle(Quaternion.identity,lean)/90;

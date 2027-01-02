@@ -11,10 +11,11 @@ namespace Heliopause
             public readonly Vector3 Point;
             public readonly string Label;
             public readonly float Radius;
-            public readonly bool Critical;
-            public DamageSite(Vector3 point,string label,float radius,bool critical)
+            public readonly bool Critical, Flowing;
+            public Color Tone => Critical ? CabinLight.Flare : CabinLight.Cabin;
+            public DamageSite(Vector3 point,string label,float radius,bool critical,bool flowing=false)
             {
-                Point=point; Label=label; Radius=radius; Critical=critical;
+                Point=point; Label=label; Radius=radius; Critical=critical; Flowing=flowing;
             }
         }
 
@@ -37,15 +38,28 @@ namespace Heliopause
 
         // Rebuild from live components so repairs, detached landing gear and
         // moving fixtures cannot leave stale markers on the overlay.
-        public IReadOnlyList<DamageSite> SurveySites()
+        public IReadOnlyList<DamageSite> SurveySites(bool operating=false)
         {
             sites.Clear();
-            foreach(var hole in openings) sites.Add(new(hole.Point+Carried(hole),hole.Fault,.96f,true));
+            foreach(var hole in openings) sites.Add(new(hole.Point+Carried(hole),hole.Fault,.96f,true,VentFlow(hole,out _)>0));
             for(int i=0;i<broken.Length;i++)
                 if(broken[i]) sites.Add(new(gear.Socket(i),"Landing leg broken",.81f,true));
             if(game && game.VesselLights is { NeedsService:true } lights)
                 for(int i=0;i<lights.Count;i++)
                     if(lights.Broken(i)) sites.Add(new(lights.Center(i),lights.Label(i),.42f,true));
+            if(operating && game && ObservedHull==ShipType.Swift)
+            {
+                var entry=ObservedHull.Entry;
+                if(game.SideHatchOpen)
+                    sites.Add(new(new(entry.Out*entry.Seal,1,entry.Z),"Side door open",.84f,false));
+                if(game.ObservedRamp!=null && game.RampUnsealed) sites.Add(new(ObservedHull.Aft.Sill,"Ramp open",.84f,false));
+                if(!game.EngineOn || Debris)
+                    foreach(var outlet in KestrelDrives.VanOutlets)
+                        if(outlet.Radius>0)
+                            sites.Add(new(outlet.Point,Debris?"Drive lost":"Engine off",.54f,Debris));
+            }
+            // The guest's own paint history belongs to the parked ship.
+            if(guestHull) return sites;
             if(game && game.steps && game.steps.OuterPlate is { } plate)
                 foreach(var hit in strikes)
                     if(hit.OuterDoor) sites.Add(new(hit.Point+plate.transform.localPosition,"Door dented",.48f,false));
@@ -265,7 +279,7 @@ namespace Heliopause
             if(observer && game && game.Model && game.Model.Works is TurnstoneModel ship && game.Well is { Attached:true } well)
                 ShowString(ship,well);
             else if(stringView && stringView.enabled) HideString();
-            SurveySites();
+            SurveySites(operating:true);
             int count=Mathf.Min(anchors.Length,sites.Count);
             for(int i=0;i<count;i++)
             {
@@ -343,7 +357,7 @@ namespace Heliopause
             if(extra!=null) Text(42,rowY+24,extra,14,amber,285);
             var camera=game.eyes;
             int shown=0;
-            var sites=hull.SurveySites();
+            var sites=hull.SurveySites(operating:true);
             // Name the place of every fault, also of those behind the camera.
             float bottom=24+height+4;
             for(int i=0,listed=0;i<sites.Count && listed<4;i++)
@@ -361,7 +375,7 @@ namespace Heliopause
                 var site=sites[index];
                 var p=camera.WorldToViewportPoint(site.Point);
                 float x=p.x*w, y=(1-p.y)*h;
-                var tone=site.Critical?critical:amber;
+                var tone=site.Tone;
                 if(p.z<=0 || x<0 || x>w || y<0 || y>h)
                 {
                     // Projection mirrors points behind us. Take the bearing

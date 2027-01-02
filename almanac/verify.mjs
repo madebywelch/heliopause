@@ -10,12 +10,16 @@ import { dirname, join } from "node:path";
 import { checkControls } from "./controls.mjs";
 
 const base = "https://playheliopause.com";
+const downloads = {
+  Windows: "https://dl.playheliopause.com/HeliopauseSetup.exe",
+  Linux: "https://dl.playheliopause.com/linux/Heliopause-Linux.tar.zst",
+};
 const elsewhere = [
   "https://account.playheliopause.com/",
   "mailto:privacy@playheliopause.com",
   "https://x.com/madebywelch",
   "https://github.com/madebywelch/heliopause",
-  "https://dl.playheliopause.com/HeliopauseSetup.exe",
+  ...Object.values(downloads),
   "https://discord.gg/VMpyR253W8",
 ];
 const errors = new Set();
@@ -39,6 +43,11 @@ for (const file of errors404) {
 for (const file of readdirSync("out", { recursive: true }).filter((f) => f.endsWith(".html"))) {
   const html = readFileSync(join("out", file), "utf8");
   checkControls(file, html, errors);
+  if (file === "index.html" || file === "almanac/getting-started/index.html") {
+    for (const [platform, href] of Object.entries(downloads)) {
+      if (!html.includes(`href="${href}"`)) errors.add(`${file}: missing ${platform} download`);
+    }
+  }
   if (!errors404.has(file.replace(/^almanac\//, ""))) {
     const url = new URL(file.replace(/index\.html$/, ""), base).href;
     if (!html.includes(`rel="canonical" href="${url}"`))

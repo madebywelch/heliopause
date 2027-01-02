@@ -193,6 +193,36 @@ namespace Heliopause
             }
         }
 
+        [LookView("claw-run")]
+        static IEnumerator ClawRun(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            game.Pack.Reset();
+            Helmet(false);
+            game.GetComponent<Instruments>().enabled=false;
+            var ship=game.Model.transform;
+            var start=ship.TransformPoint(new Vector3(19,0,-9));
+            float yaw=Quaternion.LookRotation(ship.position-start).eulerAngles.y;
+            Place(start,yaw);
+            yield return Frames(60);
+            yield return TakeMultiTool();
+            SetMode(Mode.Dig);
+            Face(yaw,5);
+            yield return Frames(45);
+            float prior=Time.captureDeltaTime;
+            Time.captureDeltaTime=1f/60;
+            Press(Key.W,Key.LeftShift);
+            for(int i=0;i<100;i++)
+            {
+                yield return Frames(1);
+                if(i>40 && game.Feet.Sprinting && Mathf.Sin(2*Mathf.PI*game.Feet.StridePhase)>.94f) break;
+            }
+            Debug.Log($"LOOK claw-run sprinting={game.Feet.Sprinting} pace={game.Feet.Pace:F1}");
+            Save("claw-run");
+            Press();
+            Time.captureDeltaTime=prior;
+        }
+
         [LookView("claw-hand")]
         static IEnumerator ClawHand(Vector3 spot,Vector3 light)
         {

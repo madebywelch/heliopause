@@ -60,7 +60,7 @@ export default {
     {
       // Runtime/FloraTrees.cs (Trees, TreeKindAt).
       heading: "Trees and shrubs by habitat",
-      body: "On dry meadow edges, look under a Burrowbush. Its arching stems leave a hollow beneath a low dome of leaves.\nIn damp woodland gaps, Skirtleaf grows in overlapping tiers. On sunny edges, Bowfall hangs in long curtains. Look for a spire of Needlekeep on wet valley floors.\nOn wet banks, Rushbrush has upright tufts. Splitfin fans out from a low fork. In sheltered gullies by seeps, five crowns rise from one Organwood.\nOn lower slopes, daylight shows between the shelves of a Stairpine. Cairnwood carries separate clumps of leaves on dry, sheltered slopes. In ridge hollows, Knifefan has stiff folded blades. On exposed ridges, Windhook grows in two tiers swept downwind.",
+      body: "On dry meadow edges, look under a Burrowbush. Its arching stems leave a hollow beneath a low dome of leaves.\nIn damp woodland gaps, Skirtleaf grows in overlapping tiers. On sunny edges, Bowfall hangs in long curtains. Look for a spire of Needlekeep on wet valley floors.\nOn wet banks, Rushbrush has upright tufts. Splitfin fans out from a low fork. In sheltered gullies by seeps, five crowns rise from one Organwood.\nOn lower slopes, daylight shows between the shelves of a Stairpine. Cairnwood carries separate clumps of leaves on dry, sheltered slopes. In ridge hollows, Knifefan has stiff folded blades. A young one stands as a tight spear and spreads as it ages. On exposed ridges, Windhook grows in two tiers swept downwind.",
       picture: {
         src: "/0553-burrowbush.webp",
         alt: "A low dome of green leaves arches over the bare stems of a Burrowbush at the edge of a meadow.",

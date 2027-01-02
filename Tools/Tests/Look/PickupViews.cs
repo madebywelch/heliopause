@@ -18,6 +18,28 @@ namespace Heliopause
             Call(game,"TakePile");
         }
 
+        [LookView("pickup-destination")]
+        static IEnumerator PickupDestination(Vector3 spot,Vector3 light)
+        {
+            yield return VisorStage();
+            SunBetween(.55f,1);
+            var start=game.Hull.Side.Sill+game.Hull.Side.Out*16;
+            Place(start,Mathf.Atan2(-start.x,-start.z)*Mathf.Rad2Deg);
+            yield return Frames(60);
+            var iron=Stuff.Lump(Matter.Iron,.75f).Item;
+            foreach(bool wide in new[]{false,true})
+            {
+                Resize(wide?2560:1920,1080);
+                typeof(Hands).GetProperty("OnPad").SetValue(game.Hands,wide);
+                yield return Frames(10);
+                string box=wide?"yard":null;
+                game.Collected(iron,box,false);
+                game.Collected(iron,box,false);
+                yield return Frames(4);
+                Save(wide?"pickup-box":"pickup-pack");
+            }
+        }
+
         [LookView("pickup-feed")]
         static IEnumerator PickupFeed(Vector3 spot,Vector3 light)
         {

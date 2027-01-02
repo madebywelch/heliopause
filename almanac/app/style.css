@@ -346,6 +346,28 @@ a:focus-visible,
 .fleet a {
   color: var(--gold);
 }
+.downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.downloads .button {
+  color: #0a131a;
+  text-align: center;
+}
+.downloads .button + .button {
+  background: #0a131ad9;
+  color: var(--gold);
+  box-shadow: inset 0 0 0 1px;
+}
+.downloads .button + .button:is(:hover, :focus-visible) {
+  color: #88dbdc;
+}
+@media (max-width: 560px) {
+  .downloads .button {
+    width: 100%;
+  }
+}
 .button {
   display: inline-block;
   padding: 12px 24px;
@@ -669,7 +691,8 @@ body:has(.front) > header {
   text-wrap: pretty;
 }
 .words small {
-  margin-left: 16px;
+  display: block;
+  margin-top: 12px;
   color: var(--rain);
   font-size: 15px;
 }

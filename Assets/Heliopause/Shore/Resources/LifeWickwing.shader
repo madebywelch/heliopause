@@ -143,8 +143,13 @@ Shader "Heliopause/Life Wickwing"
                     float gap=min(f,1-f)*.46*r,wide=lerp(.00026,.00010,i.sail.w),pixel=max(1e-6,fwidth(gap));
                     float rib=saturate((wide-gap)/pixel+.5)*saturate(2*wide/pixel);
                     albedo*=1+.10*4*f*(1-f);
+                    // The skin dips between ribs, so carry the gold farther out there.
+                    float edge=i.sail.w-(.70+.10*4*f*(1-f));
+                    float feather=max(.025,.5*fwidth(edge));
+                    float border=smoothstep(-feather,feather,edge);
+                    albedo=lerp(albedo,float3(.090,.045,.025),border);
                     albedo=lerp(albedo,float3(.050,.028,.018),rib);
-                    web=1-rib;
+                    web=(1-rib)*(1-.8*border);
                 }
                 float3 wrap=lerp(float3(.22,.18,.12),0,saturate(i.colour.a*2-1));
                 HideSurface surface=PrepareHide(albedo,n,v,i.colour.a,.035,wrap,0);

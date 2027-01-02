@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
-import { currentRequirements, macHelp, windowsAndLinux } from "../lib/platforms.mjs";
+import { currentRequirements, linuxStart, windowsAndLinux } from "../lib/platforms.mjs";
 import { system } from "../lib/source";
 import { deeds, keyboard, label, limits, type Place, suits } from "../lib/start";
-
+import Downloads from "./downloads";
 import { Flight } from "./flight-chart";
 
-export const download = "https://dl.playheliopause.com/HeliopauseSetup.exe";
 // Runtime/Snapshots.cs, ShotReview.cs and SettingsMenu.cs.
 export const shotReview =
   "Press U or Create on a PlayStation controller. Middle-click or press Create again while the shot number is visible. You can also choose Report a problem in the pause menu. If you have no picture, the game takes one. When flying with friends, close chat first. Crew pictures hide chat and instrument text. Select Read everything to see the full report, including your position and frame times. Add a note if you like. Nothing leaves your computer until you press Send. Look for “Arrived” to confirm delivery. We store reports privately and delete them when we no longer need them. To finish later, add a note and choose Close.";
@@ -17,10 +16,7 @@ export const refresh = windowsAndLinux
 
 const Key = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 
-// README.md and Tools/Windows/build.sh describe the public download.
-export const requirements = windowsAndLinux
-  ? `${currentRequirements} ${macHelp}`
-  : "The download is for Windows only. There is no download for Mac, Linux, consoles or phones. You need a PC with 64-bit Windows 10 or 11, an up-to-date driver for a graphics card that supports Direct3D 12 (level 12.1) or Vulkan, and internet for the first download.";
+export const requirements = currentRequirements;
 
 // Runtime/SessionDisplay.cs (confirmNew) and Journey.cs (Start, Keep).
 export const replaceSave =
@@ -31,12 +27,12 @@ function Install() {
     <section className="chart" id="install">
       <h2>Get the game</h2>
       <p className="mb-6">{requirements}</p>
-      <a className="button" href={download}>
-        Download for Windows
-      </a>
+      <Downloads />
+      <h3 className="mt-6">Linux</h3>
+      <p>{linuxStart}</p>
       <ol className="steps grid md:grid-cols-2 gap-8">
         <li>
-          <h3>{windowsAndLinux ? "Open the Windows installer" : "Open the file"}</h3>
+          <h3>Open the Windows installer</h3>
           <p>
             Check your browser’s downloads for <b>HeliopauseSetup.exe</b> from{" "}
             <b>dl.playheliopause.com</b>. If both match, double-click the file in Downloads.

@@ -28,6 +28,37 @@ namespace Heliopause
             Check(resumed.State.Done==.5f && resumed.Pending(Substance.Steel)==2,"the furnace record keeps the half melt and its grade");
             resumed.Run(tray,half,false,false);
             Check(tray.Holds(steel)==2 && resumed.Pending(Substance.Steel)==0,"the two bars count only in the tray once ready");
+
+            var site=new HomeSite { Id=1 };
+            site.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.Furnace };
+            site.Lockers[1]=tray;
+            site.Furnaces[1]=resumed;
+            tray.Add(Stuff.Lump(Matter.Iron,.6f));
+            resumed.Run(tray,half,false,false);
+            var power=site.Power;
+            power.Batteries.Add(new HomePower.Store { Id=2, Charge=HomePower.Battery*HomePower.Keep });
+            void Step(double sun)
+            {
+                power.Step(1,sun,0,new HomePower.Load { Lights=HomePower.PanelKW, Heat=Furnaces.Load(site) });
+                Furnaces.Run(site,true,1);
+            }
+            Step(0);
+            var paused=HomeField.GlassReading(site,1,out _,out bool melting,out bool warn);
+            Check(power.PanelsPowered && resumed.State is { Starved:true, Heat:0, Done:.5f } &&
+                !melting && warn && paused==("No coil power","Ready   2 Steel"),"reserve keeps the drawer count beside stopped heat");
+            power.Set(2,true,0);
+            Step(0);
+            Check(!power.PanelsPowered && HomeField.GlassReading(site,1,out _,out _,out _)==("",""),
+                "the glass goes black even with steel ready");
+            power.Set(2,true,HomePower.Battery*HomePower.Keep);
+            Step(0);
+            Step(0);
+            Check(tray.Take(steel) && tray.Take(steel) &&
+                HomeField.GlassReading(site,1,out _,out _,out _)==("No coil power",""),"collecting steel clears the count");
+            Step(21);
+            var live=HomeField.GlassReading(site,1,out string ready,out melting,out warn);
+            Check(melting && !warn && resumed.State.Done>.5f && live.title=="Making Steel" && ready=="",
+                "the same batch resumes with an empty drawer");
         }
 
         static bool Sent(MakerState state,out MakerState read)

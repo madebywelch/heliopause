@@ -69,7 +69,7 @@ namespace Heliopause
                 "home-blade" or "home-blade-grass" or "home-strip-grade" or "home-edge-grade" or
                 "home-grade-pairs" or "ridge-flight" => 1,
                 // Recorded pastures, bank surveys and the Tidewillow edge.
-                "bank-gusts" or "foldray" or "foldray-return" or "foldray-cost" or
+                "bank-gusts" or "foldray" or "foldray-return" or "foldray-cost" or "foldray-wings" or
                 "foldray-range" or "foldray-banks" or "wickwing" or "wickwing-cost" or
                 "wick-flight" or "meadow-pair" or "wick-nest" or "pasture-rest" or "pasture-bite" or
                 "pasture-nitrogen" or "pocketbill-wild" or "sand-plug" or "marsh-wake" or "marsh-sneak" or
@@ -1836,7 +1836,7 @@ namespace Heliopause
         // The star map away from the helm, and the places it leaves behind.
         static IEnumerator Chart(Vector3 start,float sunward)
         {
-            string[] labels={"map-closed","map-foot","map-path","map-name","map-places","map-near","map-full","map-you","place-ground","place-far","map-trike","place-trike","map-helm","place-helm"};
+            string[] labels={"map-closed","map-foot","map-path","map-scroll","map-name","map-places","map-near","map-full","map-you","place-ground","place-far","map-trike","place-trike","map-helm","place-helm"};
             if(!Array.Exists(labels,Wanted)) yield break;
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
@@ -1870,12 +1870,120 @@ namespace Heliopause
             Place(start,sunward+110);
             yield return Frames(60);
             var stood=game.transform.position;
+            if(Only=="map-scroll")
+            {
+                typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+                Resize(1920,1080);
+                yield return Frames(10);
+                map.ClearSurfacePins();
+                int world=OceanWorld.World;
+                void Mark(string label,int metres,PlaceKind kind) =>
+                    map.AddPlace(world,game.Latitude+metres/OceanWorld.Radius,game.SurfaceAngle,label,kind);
+                Mark("Ridge",90,PlaceKind.View);
+                // The globe has exactly one row. The ground also lists Swift.
+                map.OpenChart(game,world);
+                yield return Frames(15);
+                var row=map.RowPixels(0).center;
+                yield return Mousing(row,null,120);
+                yield return Frames(15);
+                Expect((int)Get(map,"VisibleRows")==1 && map.Zoom>1 && !(bool)Get(map,"ScrollPlaces"),"one row lets the wheel zoom");
+                Save("map-scroll-short");
+                var pad=HomeViews.DualSense();
+                IEnumerator PointAtRow()
+                {
+                    foreach(var direction in new[]{Vector2.right,Vector2.zero})
+                    {
+                        using(StateEvent.From(pad,out var ev))
+                        {
+                            pad.leftStick.WriteValueIntoEvent(direction,ev);
+                            InputSystem.QueueEvent(ev);
+                        }
+                        InputSystem.Update();
+                        yield return Frames(1);
+                    }
+                    game.Hands.Put(row);
+                    yield return Frames(2);
+                }
+                IEnumerator Trigger(bool up,int frames)
+                {
+                    foreach(float value in new[]{1f,0f})
+                    {
+                        using(StateEvent.From(pad,out var ev))
+                        {
+                            (up?pad.rightTrigger:pad.leftTrigger).WriteValueIntoEvent(value,ev);
+                            InputSystem.QueueEvent(ev);
+                        }
+                        InputSystem.Update();
+                        yield return Frames(value>0?frames:1);
+                    }
+                }
+                yield return PointAtRow();
+                float zoom=map.Zoom;
+                yield return Trigger(true,2);
+                Expect(game.Hands.OnPad && map.Zoom>zoom,"trigger zooms over one row");
+                yield return Tap(Key.M);
+                yield return Tap(Key.M);
+                yield return Frames(10);
+                int shown=(int)Get(map,"RowsShown");
+                string[] names={"Spring","North camp","Lake","East pass","Shelf","Bluff","River bend","Overlook","West camp","Bay","Hilltop"};
+                for(int i=0;i<shown;i++) Mark(names[i],130+45*i,PlaceKind.Flag);
+                yield return Frames(6);
+                int Scroll()=>(int)Get(map,"scroll");
+                float Partial()=>(float)Get(map,"rolled");
+                row=map.RowPixels(2).center;
+                zoom=map.Zoom;
+                yield return Mousing(row,null,120);
+                Expect(Scroll()==0 && (bool)Get(map,"ScrollPlaces"),"top keeps wheel");
+                yield return Mousing(row,null,-120);
+                Expect(Scroll()==1,"wheel moves one row");
+                Save("map-scroll");
+                for(int i=0;i<4;i++) yield return Mousing(row,null,-120);
+                int last=((System.Collections.IList)Get(map,"rows")).Count-shown;
+                Expect(Scroll()==last && map.Zoom==zoom,"bottom keeps wheel");
+                yield return PointAtRow();
+                yield return Trigger(false,2);
+                Expect(Scroll()==last && Partial()==0 && map.Zoom==zoom,"bottom keeps trigger");
+                yield return Trigger(true,1);
+                Expect(Partial()>0 && Scroll()==last,"partial trigger");
+                var outside=new Vector2(Screen.width*.55f,Screen.height*.5f);
+                game.Hands.Put(outside);
+                yield return Frames(2);
+                Expect(Partial()==0 && !(bool)Get(map,"ScrollPlaces"),"leaving clears the fraction");
+                yield return Trigger(true,2);
+                Expect(map.Zoom>zoom && Scroll()==last,"trigger zooms off list");
+                yield return Frames(25);
+                zoom=map.Zoom;
+                game.Hands.Put(row);
+                yield return Trigger(true,1);
+                Expect(Scroll()==last,"no stray row on return");
+                Save("map-scroll-pad");
+                for(int i=0;i<60 && Scroll()>0;i++) yield return Trigger(true,3);
+                yield return Trigger(true,2);
+                Expect(Scroll()==0 && Partial()==0 && map.Zoom==zoom,"top keeps trigger");
+                Resize(2560,1080);
+                yield return Frames(12);
+                row=map.RowPixels(2).center;
+                game.Hands.Put(row);
+                yield return Frames(5);
+                Save("map-scroll-pad-wide");
+                yield return Mousing(row,null,-120);
+                Save("map-scroll-wide");
+                yield return Mousing(outside,null,-120);
+                Expect(map.Zoom<zoom && Scroll()==1,"wheel zooms off list");
+                yield return Mousing(row,MouseButton.Left);
+                Expect((bool)Get(map,"HasChoice"),"row opens Follow");
+                var follow=(Rect)Call(map,"Pixels",Get(map,"followAction"));
+                yield return Mousing(follow.center,MouseButton.Left);
+                Expect(map.FollowedName(world)!="","Follow sets guidance");
+                InputSystem.RemoveDevice(pad);
+                Debug.Log("LOOK Places wheel, triggers, ends, leave, return and Follow passed");
+            }
             yield return Hold("map-closed");
-            yield return Tap(Key.M);
+            if(Only!="map-scroll") yield return Tap(Key.M);
             yield return Frames(20);
             Expect(map.Open && map.FocusedWorld==OceanWorld.World && !game.Paused,"M opens it on foot over a running world");
             yield return Hold("map-foot");
-            if(Only=="map-path")
+            if(Only is "map-path" or "map-scroll")
             {
                 yield return Mousing(Box("PlacesButton").center,MouseButton.Left);
                 yield return Mousing(Box("WorldPathButton").center,MouseButton.Left);

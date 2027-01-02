@@ -430,8 +430,11 @@ namespace Heliopause
         // Picture window in Tools/Blender/home.py, before the glazing gasket.
         internal const float WindowHalf=1.16f, WindowLow=.58f, WindowHigh=Clear-WindowLow;
 
+        // Raised frame outside a door, door_rim in Tools/Blender/home.py.
+        internal const float RimHalf=.76f, RimReach=1, RimHead=2.25f, RimTop=2.49f, RimDeep=.4f;
+
         // Keep the whole plate on fixed skin, clear of the trim in Tools/Blender/home.py.
-        internal static bool HoldsPlate(in HomePart face,in HomeFitting plate)
+        internal static bool HoldsPlate(in HomePart face,in HomeFitting plate,bool rimmed)
         {
             if(plate.Mount!=HomeMount.Wall) return false;
             float halfWidth=.168f, halfHeight=.092f;
@@ -461,6 +464,7 @@ namespace Heliopause
             // Only the lining side carries the sliding leaves and their guide.
             // Each collider reaches .278 + .57/2 past centre, then travels another .5 m.
             if(inside) return !Overlaps(1.063f,0,2.1f) && !Overlaps(1.33f,2.082f,2.186f);
+            if(rimmed && Overlaps(RimReach,0,RimTop) && (x+halfWidth>RimHalf || high>RimHead)) return false;
             // The grab rails project from the outer jambs.
             return !Overlaps(.5f,0,2.09f) && !Overlaps(.705f,.885f,1.515f);
         }

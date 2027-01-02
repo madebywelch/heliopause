@@ -195,7 +195,7 @@ namespace Heliopause
         internal readonly CragField Crags;
         readonly DuneSkin skin;
         readonly DuneSkin.Lay carve;
-        bool atlasDirty, recut;
+        bool atlasDirty, shoreDirty, chartsPublished, recut;
         // Ruts whose tiles are still on their way.
         readonly List<(int world, double east, double north, float reach)> ruts = new();
         bool standing;
@@ -319,7 +319,7 @@ namespace Heliopause
             for (int j = 0; j < Stride; j++)
             for (int i = 0; i < Stride; i++)
                 coasts[slot + j * AtlasSize + i] = (half2)(float2)cell.coast[j * Stride + i];
-            atlasDirty = true;
+            shoreDirty = true;
         }
 
         // Metres by which the ground is still seen above where it already lies.
@@ -730,7 +730,7 @@ namespace Heliopause
             Wear(x, z, focus, altitude + observer.y);
             if (dunes.Active) FollowDesert(east, north, altitude, observer, offset, x, z, radius);
             if (dunes.Active) crests.Update(east, north, altitude, inverse, observer, new Vector2(wind.x, wind.z), rain, radius);
-            if (atlasDirty || x != riverX || z != riverZ)
+            if (atlasDirty || shoreDirty || x != riverX || z != riverZ)
             {
 #if UNITY_EDITOR
                 bool crossing = x != riverX || z != riverZ;
@@ -743,13 +743,21 @@ namespace Heliopause
                     (System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency);
 #endif
             }
-            if (atlasDirty)
+            if (atlasDirty || shoreDirty)
             {
-                floor.SetPixelData(atlas, 0);
-                floor.Apply(false);
-                shore.SetPixelData(coasts, 0);
-                shore.Apply(false);
-                atlasDirty = false;
+                // Publish both default fills even if the first survey is still in progress.
+                if (atlasDirty || !chartsPublished)
+                {
+                    floor.SetPixelData(atlas, 0);
+                    floor.Apply(false);
+                }
+                if (shoreDirty || !chartsPublished)
+                {
+                    shore.SetPixelData(coasts, 0);
+                    shore.Apply(false);
+                }
+                chartsPublished = true;
+                atlasDirty = shoreDirty = false;
             }
             if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
         }
@@ -1441,7 +1449,7 @@ namespace Heliopause
                 System.Array.Fill(atlas, Unknown, start + row * AtlasSize, Stride);
                 System.Array.Fill(coasts, OpenSea, start + row * AtlasSize, Stride);
             }
-            atlasDirty = true;
+            atlasDirty = shoreDirty = true;
         }
 
         Groundwork Idle()

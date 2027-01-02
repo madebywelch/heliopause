@@ -24,10 +24,12 @@ namespace Heliopause
             Verify(!Land.Creative && game.Poor,"a first shared session is a journey");
             Verify(LandingSite.Host.Finds.Length==3 && Strata.BaySchist,"it starts where a new journey does");
             Verify(game.Map.SurfacePinCount(0)==3,"three ore marks on the map");
-            Verify(game.Pack.Store.Slots[0].Item==Tool.Grip && game.Pack.Store.Slots[1].Item==Tool.Builder && game.Stores.Empty,"the pack of a new journey");
+            Verify(game.Pack.Store.Slots[0].Item==Tool.Grip && game.Pack.Store.Slots[1].Item==Tool.Builder,"the pack of a new journey");
             Verify(game.QuestPin==Quest.Iron && !game.QuestDone(Quest.Iron),"First iron comes first");
             yield return Wait("180 blocks each",()=>Land.Stock(host)==Expedition.PoorStock && Land.Stock(guest)==Expedition.PoorStock);
             yield return Wait("in play on land",()=>!game.Boarding && crew.Me.Frame.Landed,240);
+            yield return Wait("cabin suit in Swift's hold",()=>game.Stores.Holds(Tool.CabinSuit)==1);
+            Verify(game.Stores.Slots.Count(s=>!s.Empty)==1 && game.Closet.Empty,"only the cabin suit in storage");
             yield return Wait("starting guest pack",()=>crew.Get<CrewGear>().For(guest).Pack!=null);
             if(!IsHost)
             {

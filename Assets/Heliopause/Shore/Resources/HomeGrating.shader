@@ -34,7 +34,7 @@ Shader "Heliopause/Home grating"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/CommonMaterial.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
-            float4 _HomeFinish[76];
+            float4 _HomeFinish[80];
 
             struct Attributes { float3 position : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings

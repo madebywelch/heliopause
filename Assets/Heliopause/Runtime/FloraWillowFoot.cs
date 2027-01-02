@@ -111,6 +111,36 @@ namespace Heliopause
             else for (int i = 1; i < foot-1; i++) Tri(start,start+i+1,start+i);
             if (part == WillowPart.Stump) CutFace(last,before,false);
             else for (int i = 1; i < sides-1; i++) Tri(last,last+i,last+i+1);
+
+            if (!collision && Willow && lineage.TreeKind == 0 && lod < 2)
+                WillowShoots(part);
+        }
+
+        // Four buds on one face of the bole. Keep the gaps and the two buds
+        // on either side of the saw cut when the tree falls.
+        void WillowShoots(WillowPart part)
+        {
+            var fresh = Color.Lerp(light,new Color32(157,191,72,255),.46f);
+            for (int tier = 0; tier < 4; tier++)
+            {
+                float t = .139f + .041f*tier;
+                if (part == WillowPart.Stump && t > CutT || part == WillowPart.Log && t < CutT) continue;
+                float a = (tier%2 == 0 ? -.24f : .24f) + .25f*(Sample(8200+tier)-.5f);
+                var outward = Ray(a);
+                var bud = Axis.At(t) + outward*.17f;
+                float size = tier switch { 0 => .72f, 1 => .87f, 2 => 1, _ => .68f };
+                int half = lod == 0 ? 3 : 1;
+                for (int i = -half; i <= half; i++)
+                {
+                    int id = 8210 + tier*8 + i;
+                    float k = Sample(id), b = a + i*(1.34f/half);
+                    float length = size*(.39f+.11f*k);
+                    var leaf = new Shoot(bud, outward*.14f + Ray(b)*length - up*(length*(.13f+.19f*k)),
+                        outward*.05f + up*(length*(.19f+.09f*k)));
+                    Blade(leaf,Ray(b+PI*.5f),size*(lod == 0 ? .102f : .19f),-.34f,.5f*k-.25f,
+                        shade,fresh*(.88f+.24f*k),.045f,lod == 0 ? 5 : 2,lod == 0,bud:id);
+                }
+            }
         }
 
         // A separate rim keeps the pale wood flat and the bark normals radial.

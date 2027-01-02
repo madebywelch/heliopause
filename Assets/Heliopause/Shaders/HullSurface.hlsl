@@ -35,7 +35,7 @@ float Joint(float d,float reach,float pixel)
 // What HullWound left on this spot of the skin.
 struct Wear
 {
-    half crush, scrape, eaten, soil, burnt;
+    half crush, scrape, eaten, soil, burnt, torn;
     half3 way, dust;
 };
 
@@ -453,6 +453,14 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used,bo
         metal*=1-packed;
         coat*=1-packed;
         roughness=lerp(roughness,.95,packed);
+
+        // The coating splits at the free edge of the fold, exposing fresh alloy
+        // even where the scrape packed soil into the surrounding paint.
+        float lip=smoothstep(.51,.62,wear.torn+.32*(chips.y-.5)+.18*(fine.b-.5));
+        albedo=lerp(albedo,float3(.68,.77,.84)*(.9+.2*fine.g),lip);
+        metal=lerp(metal,1,lip);
+        roughness=lerp(roughness,.24+.14*fine.g,lip);
+        coat*=1-lip;
     }
     #endif
 
@@ -467,6 +475,22 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used,bo
     s.smoothness=GeometricNormalFiltering(1-clamp(roughness,.07,.96),n,.12,.20);
     s.occlusion=1-.55*corner;
     s.emission=_EmissionColor.rgb;
+    #ifndef HULL_TABLE
+    // Swift's bunk drawers. In rest space the box slides with the light.
+    // Only the inner back, bottom and cheeks receive the strip's wash.
+    [branch] if(_DrawerLight.w>0)
+    {
+        float3 d=p-_DrawerLight.xyz;
+        float endFade=saturate((.433-abs(d.z))/.035);
+        float back=abs(d.x)<.004 && n.x>.8 ? 1 : 0;
+        float inside=max(back,max(step(.8,n.y)*step(.04,-d.y),step(.32,-d.z*n.z)));
+        float lens=back*Joint(abs(d.y),.003,pixel)*Joint(abs(d.z),.433,pixel);
+        float slot=back*Joint(abs(d.y),.006,pixel)*Joint(abs(d.z),.436,pixel);
+        s.albedo*=1-.9*slot;
+        float wash=inside*(.6+.4*endFade)/(1+65*dot(d.xy,d.xy));
+        s.emission+=wash*s.albedo*half3(3.6,1.85,.72)+lens*half3(6,3.2,1.2);
+    }
+    #endif
     s.alpha=1;
     s.clearCoatMask=saturate(coat);
     s.clearCoatSmoothness=GeometricNormalFiltering(_ClearCoatSmoothness-.10*broad.g-.05*chips.x,n,.12,.20);

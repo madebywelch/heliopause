@@ -1589,6 +1589,7 @@ namespace Heliopause
             }
             if(!open) doorsLocked=false;
             RequestHatch(!open);
+            if(!guest && open && handHatch && slide==0) sounds.Suit.PullHatch();
         }
 
         void RequestHatch(bool value)

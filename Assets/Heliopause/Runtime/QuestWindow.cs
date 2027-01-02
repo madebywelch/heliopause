@@ -572,22 +572,25 @@ namespace Heliopause
             Text(664,y,"What it takes",18,Ivory,300);
             y+=37;
             int steps=plan.Steps.Length;
+            int unfinished=done?steps:0;
+            while(unfinished<steps && plan.Checked(unfinished)) unfinished++;
+            float Instruction(int i,float top,bool draw) => i==unfinished
+                ? QuestLines(new Rect(736,top,494,0),plan.Steps[i],19,Brass,draw)
+                : QuestLines(new Rect(704,top,526,0),plan.Steps[i],15,Ivory,draw);
+
             System.Span<float> heights=steps<=32?stackalloc float[steps]:new float[steps];
             float total=0;
             for(int i=0;i<steps;i++)
             {
-                heights[i]=QuestLines(new Rect(0,0,526,0),plan.Steps[i],15,Ivory,false)+11;
+                // Keep single-line rows at the same pitch, including the larger instruction.
+                heights[i]=Instruction(i,0,false)+(i==unfinished?7:11);
                 total+=heights[i];
             }
             const float bottom=536;
             float heading=y-37;
             lastStep=0;
             while(total>bottom-y && lastStep<steps-1) total-=heights[lastStep++];
-            if(firstStep<0)
-            {
-                firstStep=0;
-                if(!done) while(firstStep<lastStep && plan.Checked(firstStep)) firstStep++;
-            }
+            if(firstStep<0) firstStep=unfinished<steps?unfinished:0;
             firstStep=Mathf.Min(firstStep,lastStep);
             if(lastStep>0)
             {
@@ -601,9 +604,15 @@ namespace Heliopause
             {
                 int i=end++;
                 Fill(664,y,566,1,Lip);
-                if(plan.Checked(i)) QuestSign(680,y+12,true);
+                if(i==unfinished)
+                {
+                    for(int dy=-11;dy<=11;dy++)
+                        Fill(666,y+16+dy,16-1.3f*Mathf.Abs(dy),1.5f,Brass);
+                    Text(690,y,$"{i+1:00}",19,Brass,40);
+                }
+                else if(plan.Checked(i)) QuestSign(680,y+12,true);
                 else Text(664,y+1,$"{i+1:00}",14,water,36);
-                QuestLines(new Rect(704,y,526,0),plan.Steps[i],15,Ivory);
+                Instruction(i,y,true);
                 y+=heights[i];
             }
             if(lastStep>0)

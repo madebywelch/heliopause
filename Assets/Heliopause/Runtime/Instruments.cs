@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0557";
+        public const string BuildNumber="0558";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -784,7 +784,36 @@ namespace Heliopause
             }
             if(game.Walk.Floating && game.RelayHands!=null) above=175;
             if(text==Expedition.CrateRefusal) CrateWarning(w*.5f,h-above+35);
+            else if(answer && Stuff.IsOre(game.Pickup)) PickupPlate(w*.5f,h-above);
             else MessagePlate(text,w*.5f,h-above,w,answer?water:frost);
+        }
+
+        void PickupPlate(float center,float y)
+        {
+            using var type=Printed();
+            var item=game.Pickup;
+            var (weight,target)=game.PickupParts;
+            string name=Items.Of(item).Name;
+            var style=face.fontStyle;
+            face.fontSize=14;
+            float label=face.CalcSize(new GUIContent(name)).x+10;
+            float amount=face.CalcSize(new GUIContent(weight)).x+14;
+            face.fontStyle=FontStyle.Bold;
+            face.fontSize=17;
+            float end=face.CalcSize(new GUIContent(target)).x+26;
+            float width=36+label+amount+end;
+            var card=new Rect(center-width/2,y,width,35);
+            var cell=new Rect(card.xMax-end,y,end,35);
+            VisorStrip(card);
+            KitCard(card,Lip);
+            Plate(cell,CabinLight.Selected,8);
+            Plate(cell,CabinLight.Sounding,8,1);
+            Plain(cell.x,y+2,target,17,CabinLight.Sounding,end,TextAnchor.MiddleCenter);
+            face.fontStyle=style;
+            game.Map.Signs.Draw(new Vector2(card.x+18,card.center.y),19,PlaceKind.Ore,
+                Landmark.Tint(PlaceKind.Ore),Crafting.Plain(Stuff.Ore(item)));
+            Plain(card.x+36,y+3.5f,name,14,Ivory,label,TextAnchor.MiddleLeft);
+            Plain(card.x+36+label,y+3.5f,weight,14,CabinLight.Sounding,amount,TextAnchor.MiddleLeft);
         }
 
         static Texture2D warningTriangle;

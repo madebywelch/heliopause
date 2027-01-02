@@ -237,6 +237,9 @@ Shader "Heliopause/Pressure glass"
                     mirror=max(mirror,_Crown*(i.crown.x+coating)*SkyShare(reflected));
                     specular*=lerp(half3(1,1,1),half3(.48,.72,1),coating);
                 }
+                // Swift's coated windscreen fades out the helm reflection through dusk.
+                if(inside && _Crown>0 && i.world.z>2.72)
+                    mirror*=smoothstep(-.10,0,_LocalSun.x);
                 float fresnel=mirror*(1-wet)*(1-fracture);
                 float transmitted=alpha*(1-fresnel);
                 float opacity=transmitted+fresnel;

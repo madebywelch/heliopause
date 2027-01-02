@@ -77,6 +77,38 @@ namespace Heliopause
             }
         }
 
+        // Hold the alarm at its peak on the same shore as reedhart-stand.
+        [LookView("reedhart-ridge")]
+        static IEnumerator ReedhartRidge(Vector3 spot,Vector3 light)
+        {
+            deadline+=600;
+            using var s=new Scene();
+            yield return Settle(s,0,0,(float)(SunAt(24,true)-BinarySystem.Time));
+            Direct(s,LifeSeason.Plenty,new RunChecks.Leg(LifeStation.Lookout,s.E(58,0),s.N(58,0),9999,FaunaAct.Watch));
+            RunChecks.Family(s.Field,904,s.Kind,s.E(58,0),s.N(58,0),7,1);
+            yield return s.Until(()=>false,45,lives);
+            using var models=new Disposer(new FaunaModels());
+            light=-RenderSettings.sun.transform.forward;
+            game.eyes.fieldOfView=60;
+            foreach(int metres in new[]{2,24,60})
+            {
+                var eye=CoatSeat(s,light,metres,out int who);
+                var hart=s.Field[who];
+                hart.Alarm=1;
+                var aim=hart.Position+Vector3.up*(metres==2?1.24f:.95f);
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye));
+                models.All.Look(game.eyes);
+                for(int i=0;i<35 || ShaderUtil.anythingCompiling;i++)
+                {
+                    game.weather.Simulate(game,1f/4000);
+                    models.All.Draw(in hart,true,20);
+                    models.All.Flush();
+                    yield return Frames(1);
+                }
+                Save($"reedhart-ridge-{metres}m");
+            }
+        }
+
         // Keep the coats, footing and sight line fixed as the sun sets.
         [LookView("vesper-markings")]
         static IEnumerator VesperMarkings(Vector3 spot,Vector3 light)

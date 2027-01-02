@@ -23,6 +23,8 @@ namespace Heliopause
         const char MouseBase='\uE1F0', KeyBase='\uE200', KeyEnd='\uE300';
         internal const char LeftClick=MouseBase, RightClick=(char)(MouseBase+1), MouseWheel=(char)(MouseBase+2);
         internal static char Sign(Key key) => (char)(KeyBase+(int)key);
+        internal static char UpArrow => Sign(Key.UpArrow);
+        internal static char DownArrow => Sign(Key.DownArrow);
         internal static Key Cap(char c) => c>=KeyBase && c<KeyEnd ? (Key)(c-KeyBase) : Key.None;
         internal static bool Drawn(char c) => Button(c)!=Btn.None || Cap(c)!=Key.None || c is LeftClick or RightClick or MouseWheel;
         internal static Btn Button(char c) => c>=Base && c<Base+(int)Btn.List ? (Btn)(c-Base) : Btn.None;
@@ -333,7 +335,7 @@ namespace Heliopause
             GUI.color=saved;
         }
 
-        static void Stamp(Rect box,char sign,Color ink)
+        internal static void Stamp(Rect box,char sign,Color ink)
         {
             var saved=GUI.color;
             GUI.color=ink;

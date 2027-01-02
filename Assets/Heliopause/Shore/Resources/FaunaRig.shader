@@ -99,7 +99,9 @@ Shader "Heliopause/Fauna rig"
             bool quill=v.part.x>1.5 && v.part.x<2.5;
             if(quill)
             {
-                p+=v.t.xyz*(v.part.y*sqrt(v.part.y)*v.part.w*_Hair.x*coat.w*step(.02,v.part.w));
+                // ReedhartRidge packs the full ring displacement in the tangent.
+                float lift=v.t.w>1.5?1:v.part.y*sqrt(v.part.y)*v.part.w*_Hair.x*step(.02,v.part.w);
+                p+=v.t.xyz*(lift*coat.w);
                 // Lift the white tips out from under the dark guard hairs.
                 if(_AlarmBrush>0 && v.part.w>.02)
                 {

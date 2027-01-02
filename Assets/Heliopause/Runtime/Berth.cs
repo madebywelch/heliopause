@@ -108,6 +108,8 @@ namespace Heliopause
 
         // From Swift's aisle to the centre of the closed cabin door.
         const float DoorYaw=6;
+        // The part of the move after which both soles are on the deck.
+        const float Landed=.85f;
         float duration;
         internal bool Waking => duration>0;
         internal float Shade => Mathf.SmoothStep(1,0,elapsed/.32f);
@@ -134,8 +136,17 @@ namespace Heliopause
         {
             float t=elapsed/duration;
             if(!TitleView.Covers) elapsed+=dt;
-            if(t<.16f && elapsed>=duration*.16f && game.sounds) game.sounds.Bunk(false);
+            float before=t;
             t=elapsed/duration;
+            if(game.sounds)
+            {
+                bool At(float moment) => before<moment && t>=moment;
+                if(before==0 && t>0) game.sounds.Stir();
+                if(At(.16f)) game.sounds.Quilt();
+                if(At(.58f)) game.sounds.Rim();
+                if(At(Landed)) game.sounds.Sole(false);
+                if(At(Landed+.05f)) game.sounds.Sole(true);
+            }
             if(t>=1)
             {
                 FinishWake(ref yaw,ref pitch);
@@ -164,6 +175,8 @@ namespace Heliopause
 
         internal void FinishWake(ref float yaw,ref float pitch)
         {
+            // Cut short, the feet still have to meet the deck.
+            if(elapsed<Landed*duration && game.sounds) game.sounds.Sole(false);
             duration=0;
             Moving=false;
             yaw=DoorYaw;

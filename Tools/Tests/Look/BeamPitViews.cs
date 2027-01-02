@@ -16,7 +16,10 @@ namespace Heliopause
         [LookView("lamp-pit")]
         static IEnumerator LampPit(Vector3 spot,Vector3 light) => OpenPit(spot,true);
 
-        static IEnumerator OpenPit(Vector3 spot,bool lamp)
+        [LookView("claw-flood")]
+        static IEnumerator ClawFlood(Vector3 spot,Vector3 light) => OpenPit(spot,false,true);
+
+        static IEnumerator OpenPit(Vector3 spot,bool lamp,bool flood=false)
         {
             yield return Home();
             Resize(1920,1080);
@@ -38,18 +41,32 @@ namespace Heliopause
 
             // Cut an open shaft and stand on its floor, as in the mining run.
             for(int t=0;t<400000;t+=120)
-                if(SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+t).Direction.y>.3f)
-                {
-                    BinarySystem.Advance(t);
-                    break;
-                }
+            {
+                float height=SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+t).Direction.y;
+                if(flood?height>-.22f:height<=.3f) continue;
+                BinarySystem.Advance(t);
+                break;
+            }
             GroundWrecks.game=game;
             double x=GroundWrecks.East+38,z=GroundWrecks.North-30;
             float turf=OceanWorld.IntactHeight(x,z);
-            for(int i=0;i<5;i++) GroundWrecks.Dig(x,turf-i,z,2f);
+            // A shallow shaft keeps the rim in sight from the floor.
+            int cuts=flood?2:5;
+            for(int i=0;i<cuts;i++) GroundWrecks.Dig(x,turf-i,z,2f);
             for(int i=0;i<900;i++) { yield return null; if(i>30 && DugGround.Idle) break; }
-            Stand(GroundWrecks.Here(x,turf-5,z),0,0);
+            Stand(GroundWrecks.Here(x,turf-cuts,z),0,0);
             yield return Frames(90);
+
+            if(flood)
+            {
+                SetMode(Mode.Dig);
+                Face(0,-10);
+                yield return Frames(60);
+                if(!game.Cutter.Lit || game.Sun.Direction.y>=0)
+                    throw new InvalidOperationException("Expected the work light in a night cut");
+                Save("claw-flood");
+                yield break;
+            }
 
             if(lamp)
             {

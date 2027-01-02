@@ -17,7 +17,9 @@ namespace Heliopause
             {
                 if(game.Seat!=Expedition.Station.Walking) Take(Expedition.Station.Walking);
                 yield return Wait("standing on deck to suit up",()=>Inventory.OnFoot(game) && game.Feet.Grounded);
-                Verify(game.ChangeInto(game.Closet,0) && game.Outfit==Outfit.Cabin,"put on the cabin suit");
+                yield return Wait("cabin suit in Swift's hold",()=>game.Stores.Holds(Inventory.Tool.CabinSuit)>0);
+                int suit=Array.FindIndex(game.Stores.Slots,s=>s.Item==Inventory.Tool.CabinSuit);
+                Verify(game.ChangeInto(game.Stores,suit,true) && game.Outfit==Outfit.Cabin,"put on the cabin suit");
                 yield return Sync("walk-suits");
             }
             yield return JoinFreighter("boarding");

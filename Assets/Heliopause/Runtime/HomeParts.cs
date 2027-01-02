@@ -23,6 +23,8 @@ namespace Heliopause
             // The large solar array, in the order of HomeArray.
             ArrayBase, ArrayMid, ArrayInner, ArrayHead, ArrayCollar, ArrayStay, ArrayRod, ArrayLeg, ArrayJack,
             ArrayHalf, ArrayRow, ArrayNear, ArrayOver, ArrayOuter, ArraySpar, ArrayTip,
+            // Outside a door that leads into the open.
+            DoorRim,
             // Light steel, made by HomeSteel when the parts are loaded.
             FrameDeck, FrameWall, FrameWindow, FrameDoor, FrameRoof, FrameRim,
             // Its likeness, for the wheel and the place it is to stand on.
@@ -34,13 +36,14 @@ namespace Heliopause
             // Its outline alone, for the preview.
             Robot, Bin, Litter, Humus, OilTank, SandBed, PeatBed, Rip,
             // Rods and Rime are drawn over the heater and the cooler while they run.
-            Heater, Rods, Cooler, Rime, Outlet, Thermometer, FieldSkirt, ToolRack, SuitStand
+            Heater, Rods, Cooler, Rime, Outlet, Thermometer, FieldSkirt, ToolRack, SuitStand,
+            Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9
         }
-        internal const int Count=(int)Part.SuitStand+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
+        internal const int Count=(int)Part.Digit9+1, Sculpted=(int)Part.DoorRim+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
         internal const bool BootPath=true;
         const int Gasket=0, Tread=7;
-        const int Laminate=8, Glow=10, Glass=11, Entrance=18, Finishes=19;
+        const int Laminate=8, Glow=10, Glass=11, Entrance=18, Finishes=20;
         internal static readonly Color Warm=new(1,.81f,.58f);
 
         // One submesh in all opaque finishes. The number of each finish lies in
@@ -130,6 +133,7 @@ namespace Heliopause
         internal static Mesh Of(Part part,int level) => models[(int)part*Levels+level];
         internal static (Mesh mesh,Material[] finish) Drawing(Part part) => drawings[(int)part];
         internal static Mesh Shade(Part part) => casters[(int)part];
+        internal static bool IsDigit(Part part) => part>=Part.Digit0 && part<=Part.Digit9;
         internal static bool Lit(Part part) => part is Part.FieldGlow or Part.Lens;
         // Shown only while the machine that carries it runs.
         internal static bool Running(Part part) => part is Part.Rods or Part.Rime;
@@ -228,7 +232,8 @@ namespace Heliopause
                 Surface("Peat",Kind.Grit,0x2b211a,0x58432d,.9f),
                 Surface("Rime",Kind.Grit,0xe6eef2,0xf4f8fa,.8f),
                 Surface("Power post orange",Kind.Paint,0xff9028,0xff9028,.5f),
-                Surface("Shelter entrance",Kind.Cloth,0xd95618,0xff822e,.8f)
+                Surface("Shelter entrance",Kind.Cloth,0xd95618,0xff822e,.8f),
+                Surface("Home door rim",Kind.Paint,0xeceae2,0xeceae2,.36f)
             };
             // Lamps need no dirt of their own.
             finishes[Glow].SetFloat("_Soil",0);

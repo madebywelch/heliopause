@@ -4,13 +4,13 @@
 // Stock purchases: FreightDepot.cs, CourierManifest.cs, FreightEconomy.cs, Items.cs (KitKg).
 // Ore and power: OreDisplay.cs, Substance.cs, HomeLedger.cs, HomeBoard.cs, HomeFire.cs.
 import { highPort, photos } from "../../lib/home";
-import { linuxStart, windowsAndLinux } from "../../lib/platforms.mjs";
+import { linuxNeeds, linuxStart } from "../../lib/platforms.mjs";
 
 export default {
   name: "Getting started",
   since: "0399",
   // PilotExperience.cs (QuestXP, Levels), Instruments.cs (HoldHint), MakerDisplay.cs.
-  changed: "0553",
+  changed: "0556",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -39,31 +39,24 @@ export default {
   sections: [
     {
       // Tools/Updater/src/account/mod.rs (Session), draw.rs and view.rs.
-      heading: windowsAndLinux ? "Start on Windows or Linux" : "Install and play on Windows",
+      heading: "Start on Windows or Linux",
       keywords: ["launcher", "guest", "sign in", "reserved pilot name"],
       picture: {
         src: "/0504-launcher.webp",
         alt: "The Windows launcher shows Pilot and Sign out below the Heliopause logo. Play is at the bottom left.",
       },
-      body: `${windowsAndLinux ? `${linuxStart}\n` : ""}On Windows 10 or 11, choose Download for Windows. Check your browser’s downloads for HeliopauseSetup.exe from dl.playheliopause.com. If both match, double-click the file in Downloads.\nIf “Windows protected your PC” says the app is unrecognized, choose More info. The launcher is unsigned. Choose Run anyway only if you trust the download. If Windows reports a threat or blocks the app, stop and leave protection on.\nCheck the download size above Install, then choose Install.\nWhen the launcher says “Ready to play”, choose Play to fly as a guest.\nTo fly under your reserved name, choose Sign in below the logo and finish in your browser. Wait for your name to appear in the launcher, then choose Play.\nNext time, open Heliopause from the Start menu to check for updates. Downloads pause while you play and resume when you quit. If you chose Pause, choose Resume in the launcher.\nChoose Make a report to save a ZIP on your desktop. Review it before sharing.`,
+      body: `Linux\n${linuxNeeds}\n${linuxStart}\n\nWindows 10 or 11\nChoose Download for Windows. Check your browser’s downloads for HeliopauseSetup.exe from dl.playheliopause.com. If both match, double-click the file in Downloads.\nIf “Windows protected your PC” says the app is unrecognized, choose More info. The launcher is unsigned. Choose Run anyway only if you trust the download. If Windows reports a threat or blocks the app, stop and leave protection on.\nCheck the download size above Install, then choose Install.\nWhen the launcher says “Ready to play”, choose Play to fly as a guest.\nTo fly under your reserved name, choose Sign in below the logo and finish in your browser. Wait for your name to appear in the launcher, then choose Play.\nNext time, open Heliopause from the Start menu to check for updates. Downloads pause while you play and resume when you quit. If you chose Pause, choose Resume in the launcher.\nChoose Make a report to save a ZIP on your desktop. Review it before sharing.`,
     },
     {
       // SessionDisplay.cs, LoadingView.cs, WayIn.cs, Pipelines.cs, JourneyQuests.cs (BeginQuests, AdvanceQuestPin).
       heading: "Start a new journey",
       // Runtime/WayIn.cs (PrepareShaders), Tools/Windows/WindowsBuilder.cs.
-      keywords: [
-        "Windows",
-        "Direct3D 12",
-        "Vulkan",
-        "Preparing shaders",
-        "main menu",
-        ...(windowsAndLinux ? [] : ["Mac loading pause"]),
-      ],
+      keywords: ["Windows", "Direct3D 12", "Vulkan", "Preparing shaders", "main menu"],
       picture: {
         src: "/0413-menu.webp",
         alt: "New journey is highlighted above Creative in the menu beside Kestrel on the dunes.",
       },
-      body: `In the game, choose New journey. On Windows your ship stays in view while the game loads. On Direct3D 12 and Vulkan, “Preparing shaders” gets the flight graphics ready before you enter the cabin.${windowsAndLinux ? "" : " On Mac, New journey now skips the long pause just before you see the door."}\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake in Swift’s bunk on Vesper. Look at the top left of your visor for First iron. Your visor follows each unfinished quest automatically through “A light to carry”.`,
+      body: `In the game, choose New journey. On Windows your ship stays in view while the game loads. On Direct3D 12 and Vulkan, “Preparing shaders” gets the flight graphics ready before you enter the cabin.\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake in Swift’s bunk on Vesper. Look at the top left of your visor for First iron. Your visor follows each unfinished quest automatically through “A light to carry”.`,
     },
     {
       // CrewParty.cs (LockedFor), CrewDoor.cs (ForDeck), HomeField.cs (ShipNear).
@@ -216,9 +209,11 @@ If the socket names a crewmate, they have the cable. Let them connect it.`,
 Inside the shelter, press Tab or D-pad up to open your pack.
 Choose Craft, then select Furnace.
 Choose “Craft furnace”. That spends 110 blocks and leaves 70.
+Spare blocks from an opened crate stay at the nearby home or go back to your ship if no home is in reach.
 
 Place the furnace
 Check the belt slot the Building crate left empty.
+If your belt is full, move an item into your pack first.
 If the furnace is in your pack, select it and choose “Move to belt”.
 Close the pack. Equip the furnace with the belt number or button shown.
 Aim at the shelter floor. Move the preview away from the door if it won’t fit.

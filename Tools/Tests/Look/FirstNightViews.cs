@@ -69,8 +69,13 @@ namespace Heliopause
             yield return Shot("vesper-pair",eye,eye+Quaternion.Inverse(game.Rotation)*aim*100,36);
         }
 
+        [LookView("moon-bank")]
+        static IEnumerator MoonBank(Vector3 spot,Vector3 light) => FirstNight(true);
+
         [LookView("first-night")]
-        static IEnumerator FirstNight(Vector3 spot,Vector3 light)
+        static IEnumerator FirstNight(Vector3 spot,Vector3 light) => FirstNight(false);
+
+        static IEnumerator FirstNight(bool bank)
         {
             game.enabled=true;
             yield return Home();
@@ -110,13 +115,14 @@ namespace Heliopause
                 if(toward.y<lowest) (lowest,clear)=(toward.y,t);
                 // A high phase is no use if the doorway fills the picture.
                 var local=Quaternion.Inverse(game.Rotation)*toward;
-                if(toward.y<.15f || Vector3.Dot(outward,local)<0) continue;
+                if(toward.y<.15f || (!bank && Vector3.Dot(outward,local)<0)) continue;
                 float value=radius*(1-Vector3.Dot(toward,sun))/(1+5*Mathf.Abs(toward.y-.32f));
                 if(value>quality) (quality,moon,lunar)=(value,t,toward);
             }
             if(quality<0) throw new InvalidOperationException("No moon above the landing at night");
             foreach(var sky in new[]{"clear","moon","overcast"})
             {
+                if(bank && sky!="moon") continue;
                 double epoch=sky=="moon"?moon:clear;
                 BinarySystem.Reset(epoch);
                 game.weather.Airflow.Seek((float)epoch,land.Deck,OceanWorld.Point(land.Latitude,land.Longitude));
@@ -126,13 +132,17 @@ namespace Heliopause
                 yield return Frames(180);
                 foreach(bool away in new[]{false,true})
                 {
+                    if(bank && !away) continue;
                     var from=away?far:Ground(door);
                     var direction=away?home/2-from:-from;
                     if(sky=="moon") direction=Quaternion.Inverse(game.Rotation)*lunar;
                     float yaw=Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg;
-                    Stand(from+Vector3.up*.05f,yaw,sky=="moon"?-Mathf.Asin(lunar.y)*Mathf.Rad2Deg*.75f:2);
+                    // Match the original 50 m lamp-off view used for the waterline sketch.
+                    float pitch=sky=="moon"?-Mathf.Asin(lunar.y)*Mathf.Rad2Deg*.75f:2;
+                    Stand(from+Vector3.up*.05f,yaw,bank?-10:pitch);
                     yield return Frames(60);
-                    var name=$"first-night-{sky}-{(away?"50m":"door")}";
+                    if(bank) Log($"moon-bank strength {Shader.GetGlobalFloat("_GroundMoon"):F3}");
+                    var name=bank?"moon-bank":$"first-night-{sky}-{(away?"50m":"door")}";
                     Log($"{name} {game.Hull.Name} hour {epoch/3600:F1} sun {Shader.GetGlobalVector("_LocalSun"):F3} lamp {game.Pack.LampOn} home {Vector3.Distance(home,game.transform.position):F1} ship {game.transform.position.magnitude:F1}");
                     Save(name);
                 }

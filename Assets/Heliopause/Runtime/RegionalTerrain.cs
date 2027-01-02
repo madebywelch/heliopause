@@ -55,23 +55,45 @@ namespace Heliopause
             root.gameObject.SetActive(false);
         }
 
+        struct GridVertex
+        {
+            public Vector3 position;
+            public Vector2 step;
+        }
+
+        static readonly VertexAttributeDescriptor[] Layout =
+        {
+            new(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2)
+        };
+
         static Mesh Grid(int[] bands)
         {
             int half = 0;
             foreach (int n in bands) half += n;
             int width = 2 * half + 1;
-            var vertices = new Vector3[width * width];
-            var steps = new Vector2[vertices.Length];
-            var indices = new int[6 * (width - 1) * (width - 1)];
+            // Both directions use the same band boundaries and spacing.
+            Span<(float position, float step)> axis = stackalloc (float, float)[width];
+            for (int i = 0; i < width; i++) axis[i] = Axis(i - half, bands);
+
+            var data = Mesh.AllocateWritableMeshData(1);
+            var gridData = data[0];
+            gridData.SetVertexBufferParams(width * width, Layout);
+            gridData.SetIndexBufferParams(6 * (width - 1) * (width - 1), IndexFormat.UInt32);
+            var vertices = gridData.GetVertexData<GridVertex>();
+            var indices = gridData.GetIndexData<int>();
             int count = 0;
             for (int j = 0; j < width; j++)
             for (int i = 0; i < width; i++)
             {
                 int k = j * width + i;
-                var x = Axis(i - half, bands);
-                var z = Axis(j - half, bands);
-                vertices[k] = new Vector3(x.position, 0, z.position);
-                steps[k] = new Vector2(x.step, z.step);
+                var x = axis[i];
+                var z = axis[j];
+                vertices[k] = new GridVertex
+                {
+                    position = new Vector3(x.position, 0, z.position),
+                    step = new Vector2(x.step, z.step)
+                };
                 if (i == 0 || j == 0) continue;
                 indices[count++] = k - width - 1;
                 indices[count++] = k - 1;
@@ -80,12 +102,11 @@ namespace Heliopause
                 indices[count++] = k - 1;
                 indices[count++] = k;
             }
-            var mesh = new Mesh
-            {
-                name = "Planet approach grid", indexFormat = IndexFormat.UInt32,
-                vertices = vertices, uv = steps, triangles = indices,
-                bounds = new Bounds(Vector3.zero, new Vector3(22800, 1800, 22800))
-            };
+            gridData.subMeshCount = 1;
+            gridData.SetSubMesh(0, new SubMeshDescriptor(0, count, MeshTopology.Triangles));
+            var mesh = new Mesh { name = "Planet approach grid" };
+            Mesh.ApplyAndDisposeWritableMeshData(data, mesh);
+            mesh.bounds = new Bounds(Vector3.zero, new Vector3(22800, 1800, 22800));
             mesh.UploadMeshData(true);
             return mesh;
         }

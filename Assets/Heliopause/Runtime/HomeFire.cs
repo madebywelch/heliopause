@@ -189,15 +189,15 @@ namespace Heliopause
             FireReading(site,id,false,creative,out _,out _,out _);
 
         static (string title,string detail) FireReading(HomeSite site,ushort id,bool glass,bool creative,
-            out string ready,out bool dark,out bool warn,bool brief=false)
+            out string ready,out bool needsPower,out bool warn,bool brief=false)
         {
             var furnace=Furnaces.Of(site,id);
             var state=furnace.State;
             var store=site.Lockers[id];
-            dark=!site.Power.PanelsPowered || state.Starved || !state.Running && Cold(site);
+            needsPower=!site.Power.PanelsPowered || state.Starved || !state.Running && Cold(site);
             warn=false;
             ready="";
-            if(glass && dark) return ("No power","");
+            if(glass && !site.Power.PanelsPowered) return ("","");
             string first=null;
             foreach(var stack in store.Slots)
                 if(Stuff.IsMaterial(stack.Item))
@@ -205,11 +205,19 @@ namespace Heliopause
                     first=Items.Of(stack.Item).Name;
                     break;
                 }
-            if(glass && first!=null) ready=ReadyBars(store);
+            if(glass)
+            {
+                if(first!=null) ready=ReadyBars(store);
+                if(needsPower)
+                {
+                    warn=true;
+                    return ("No coil power","");
+                }
+            }
             if(state.Running)
             {
                 string name=Items.Of(Stuff.Item(Furnace.Row(state).Makes)).Name;
-                if(dark) return (name+" needs power",PowerTip(site,creative));
+                if(needsPower) return (name+" needs power",PowerTip(site,creative));
                 return ("Making "+name,brief?"":state.Heat<=0?"Heating up":glass?$"{BatchSeconds(state)} s left":"");
             }
             if(state.Finished || furnace.Full)
@@ -220,7 +228,7 @@ namespace Heliopause
             int next=furnace.Next(store);
             if(next>0)
             {
-                if(dark) return ("Needs power",PowerTip(site,creative));
+                if(needsPower) return ("Needs power",PowerTip(site,creative));
                 return ("Next batch",Items.Of(Stuff.Item(Smelt.Table[next-1].Makes)).Name);
             }
             bool loaded=false;
@@ -229,7 +237,7 @@ namespace Heliopause
             if(!loaded)
             {
                 // The glass can show the partial Wire above its separate Ready line.
-                if(!dark && furnace.WirePercent>0 && store.Holds(Inventory.Tool.Wire)==0)
+                if(!needsPower && furnace.WirePercent>0 && store.Holds(Inventory.Tool.Wire)==0)
                 {
                     string wire=$"Next Wire {furnace.WirePercent}%";
                     if(first==null) return brief?(wire,""):(wire,"Needs Copper");
@@ -244,7 +252,7 @@ namespace Heliopause
                 }
             }
             warn=true;
-            if(dark && first==null) return ("Needs power",PowerTip(site,creative));
+            if(needsPower && first==null) return ("Needs power",PowerTip(site,creative));
             return Waits(site,furnace,store,glass,creative);
         }
 
@@ -263,13 +271,11 @@ namespace Heliopause
             return kinds>2?line+"   + more":line;
         }
 
-        // The 680 x 224 mm glass in the tilted head. The model owns the atlas and redraw schedule.
-        internal static void DrawFire(Panel panel,Font type,Material ink,HomeSite site,ushort id,
-            Vector3 eye,float sun,bool reflections)
+        internal static (string title,string detail) GlassReading(HomeSite site,ushort id,
+            out string ready,out bool melting,out bool warn)
         {
-            var (title,detail)=FireReading(site,id,true,false,out string ready,out bool dark,out bool warn);
-            var state=Furnaces.Of(site,id).State;
-            bool melting=state.Running && !dark;
+            var (title,detail)=FireReading(site,id,true,false,out ready,out bool needsPower,out warn);
+            melting=Furnaces.Of(site,id).State.Running && !needsPower;
             if(ready.Length>0)
             {
                 ready="Ready   "+ready;
@@ -277,16 +283,26 @@ namespace Heliopause
                 {
                     if(detail.Length>0) title+="   "+detail;
                     detail=ready;
+                    ready="";
                 }
             }
-            type.RequestCharactersInTexture(title+detail+(melting?ready:""),64);
+            return (title,detail);
+        }
+
+        // The 680 x 224 mm glass in the tilted head. The model owns the atlas and redraw schedule.
+        internal static void DrawFire(Panel panel,Font type,Material ink,HomeSite site,ushort id,
+            Vector3 eye,float sun,bool reflections)
+        {
+            var (title,detail)=GlassReading(site,id,out string ready,out bool melting,out bool warn);
+            var state=Furnaces.Of(site,id).State;
+            type.RequestCharactersInTexture(title+detail+ready,64);
             ink.mainTexture=type.material.mainTexture;
 
             var power=site.Power;
             float supply=power.Capacity>0?Mathf.Clamp01(power.Full/.15f):1;
             float light=Mathf.Lerp(.55f,1,sun)*Mathf.Lerp(.4f,1,supply);
             var value=Color.Lerp(CabinLight.Rain,CabinLight.Porcelain,supply);
-            var accent=dark || warn?CabinLight.Cabin:CabinLight.Sounding;
+            var accent=warn?CabinLight.Cabin:CabinLight.Sounding;
             Instruments.KitPane(panel,new Rect(-340,-112,680,224));
             if(melting)
             {
@@ -313,20 +329,16 @@ namespace Heliopause
             float y=twoRows?54:0;
             if(reflections) panel.Bar(-332,y,9,84,CabinLight.Alpha(accent,.13f*light));
             panel.Bar(-329,y,3,84,CabinLight.Alpha(accent,light));
-            if(dark) panel.Text(0,-26,title,76,accent,true,624);
-            else
+            panel.Text(-312,twoRows?25:-26,title,70,warn?accent:value,false,624);
+            if(melting)
             {
-                panel.Text(-312,twoRows?25:-26,title,70,warn?accent:value,false,624);
-                if(melting)
-                {
-                    // Keep the clock in place as the first bars reach the drawer.
-                    for(int i=0;i<=10;i++)
-                        panel.Bar(-313+i*62.4f,-3,2,i%5==0?22:12,CabinLight.Rain);
-                    panel.Text(-312,-78,detail,52,Color.Lerp(CabinLight.Rain,accent,supply),false,228,keepHeight:true);
-                    if(ready.Length>0) panel.Text(-64,-78,ready,46,CabinLight.Rain,false,376);
-                }
-                else if(twoRows) panel.Text(-312,-78,detail,52,CabinLight.Rain,false,624);
+                // Keep the clock in place as the first bars reach the drawer.
+                for(int i=0;i<=10;i++)
+                    panel.Bar(-313+i*62.4f,-3,2,i%5==0?22:12,CabinLight.Rain);
+                panel.Text(-312,-78,detail,52,Color.Lerp(CabinLight.Rain,accent,supply),false,228,keepHeight:true);
+                if(ready.Length>0) panel.Text(-64,-78,ready,46,CabinLight.Rain,false,376);
             }
+            else if(twoRows) panel.Text(-312,-78,detail,52,CabinLight.Rain,false,624);
             panel.Present();
         }
     }

@@ -15,7 +15,10 @@ namespace Heliopause
         [LookView("willow-rain")]
         static IEnumerator WillowRain(Vector3 spot,Vector3 light) => WillowStand(true);
 
-        static IEnumerator WillowStand(bool rain)
+        [LookView("willow-shoots")]
+        static IEnumerator WillowShoots(Vector3 spot,Vector3 light) => WillowStand(false,true);
+
+        static IEnumerator WillowStand(bool rain,bool shoots=false)
         {
             Helmet(false);
             HideShip(true);
@@ -26,8 +29,7 @@ namespace Heliopause
                 return normal.y>.97f && bed.Suitable(0) && bed.Wooded>.5f && bed.Glade<.5f;
             }
             double east=0,north=0;
-            yield return Settle(9,Wood,0,6,(x,z)=>(east,north)=(x,z));
-            var plants=game.weather.GetComponent<FloraField>();
+            FloraField plants=null;
             IEnumerator Grow()
             {
                 for(int frame=0;frame<90;frame++)
@@ -38,16 +40,47 @@ namespace Heliopause
                 }
                 plants.Refresh(true);
             }
-            if(rain && !game.weather.DebugPanel.Set(game,WeatherPreset.Rain))
-                throw new InvalidOperationException("Rain unavailable in the wood.");
-            yield return Grow();
-            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
-            var trees=UnityEngine.Object.FindObjectsByType<FloraTrunk>()
-                .Where(t=>t.field==plants && t.shape.enabled && t.transform.position.magnitude<45)
-                .OrderByDescending(t=>t.transform.lossyScale.y).ToArray();
+            // A suitable wood can be entirely other species. Check the actual
+            // stand before choosing the eye point for the shoots.
+            bool Tidewillow(FloraTrunk tree) => plants.Lineage(tree).SpeciesName=="Tidewillow";
+            FloraTrunk[] trees;
+            for(int attempt=0;;attempt++)
+            {
+                yield return Settle(9+attempt,Wood,0,6,(x,z)=>(east,north)=(x,z));
+                plants=game.weather.GetComponent<FloraField>();
+                if(rain && !game.weather.DebugPanel.Set(game,WeatherPreset.Rain))
+                    throw new InvalidOperationException("Rain unavailable in the wood.");
+                yield return Grow();
+                trees=UnityEngine.Object.FindObjectsByType<FloraTrunk>()
+                    .Where(t=>t.field==plants && t.shape.enabled && t.transform.position.magnitude<45)
+                    .OrderByDescending(t=>t.transform.lossyScale.y).ToArray();
+                if(!shoots || trees.Any(Tidewillow)) break;
+                if(attempt==7) throw new InvalidOperationException("No standing Tidewillow in eight woods.");
+            }
             if(trees.Length==0) throw new InvalidOperationException("No standing trees in the wood.");
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
             var sun=Vector3.ProjectOnPlane(SolarSystem.Observe(game).Direction,Vector3.up).normalized;
             sun=Quaternion.Inverse(game.Rotation)*sun;
+            if(shoots)
+            {
+                // The buds face local +X. Look from standing height with the
+                // light over one shoulder and room to stand clear of other trees.
+                var view=trees.Where(Tidewillow)
+                    .Select(t=>{
+                        var root=t.transform.position;
+                        var way=Vector3.ProjectOnPlane(t.transform.right,up).normalized;
+                        var eye=root+way*2.6f+up*1.8f;
+                        float room=trees.Where(other=>other!=t)
+                            .Select(other=>Vector3.ProjectOnPlane(other.transform.position-eye,up).magnitude)
+                            .DefaultIfEmpty(3).Min();
+                        float scale=t.transform.lossyScale.y;
+                        return (eye,aim:root+up*(1.1f*scale),score:Mathf.Min(room,2)+Vector3.Dot(way,sun)-Mathf.Abs(scale-1));
+                    }).OrderByDescending(v=>v.score).First();
+                game.eyes.transform.position=view.eye;
+                for(int frame=0;frame<60;frame++) { plants.Refresh(true); yield return Frames(1); }
+                yield return Still("willow-shoots",view.eye,view.aim,up,52);
+                yield break;
+            }
             (Vector3 root,Vector3 way) Stand(int i,float far)
             {
                 var root=trees[i].transform.position;

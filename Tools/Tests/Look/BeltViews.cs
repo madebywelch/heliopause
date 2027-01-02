@@ -37,28 +37,43 @@ namespace Heliopause
             Face(yaw,8);
             yield return Frames(60);
             Time.captureDeltaTime=1f/30;
-            using var film=File.Create(Path.Combine(Folder,"belt.mjpeg.txt"));
-            using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"belt.pcm.txt")));
             float volume=AudioListener.volume;
             if(!AudioRenderer.Start()) throw new InvalidOperationException("No audio");
             AudioListener.volume=game.Settings.volume;
             Debug.Log($"LOOK belt Hz {AudioSettings.outputSampleRate} {AudioSettings.speakerMode}");
             try
             {
-                // Six digit presses, ending with the second press of Builder to stow.
-                int[] keys={0,1,2,3,4,4};
-                for(int frame=-15;frame<144;frame++)
+                IEnumerator Film(string label,int[] keys,int gap)
                 {
-                    if(frame>=0 && frame%24==0) Press(Key.Digit1+keys[frame/24]);
-                    else Press();
-                    yield return Frames(1);
-                    int n=AudioRenderer.GetSampleCountForCaptureFrame();
-                    using var buffer=new NativeArray<float>(2*n,Allocator.Temp);
-                    if(n==0 || !AudioRenderer.Render(buffer)) throw new InvalidOperationException("Missing audio");
-                    foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
-                    film.Write(Jpeg());
-                    if(frame>=0 && frame%24==17) Save("belt-"+frame/24+"-"+pack.Held);
+                    ResetBelt();
+                    using var film=File.Create(Path.Combine(Folder,label+".mjpeg.txt"));
+                    using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,label+".pcm.txt")));
+                    for(int frame=-15;frame<keys.Length*gap+15;frame++)
+                    {
+                        if(frame>=0 && frame%gap==0 && frame/gap<keys.Length) Press(Key.Digit1+keys[frame/gap]);
+                        else Press();
+                        yield return Frames(1);
+                        int n=AudioRenderer.GetSampleCountForCaptureFrame();
+                        using var buffer=new NativeArray<float>(2*n,Allocator.Temp);
+                        if(n==0 || !AudioRenderer.Render(buffer)) throw new InvalidOperationException("Missing audio");
+                        foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                        film.Write(Jpeg());
+                        if(label=="belt" && frame>=0 && frame%gap==17) Save("belt-"+frame/gap+"-"+pack.Held);
+                    }
                 }
+                // Six presses, ending with the second press of Builder to stow.
+                int[] six={0,1,2,3,4,4};
+                yield return Film("belt",six,24);
+                // Ten changes in five seconds.
+                yield return Film("ten",new[]{0,2,0,1,2,0,4,0,2,0},15);
+                // The other version for Robert: the hand alone, whatever it holds.
+                var silent=new Takes("None",0);
+                object steel=Part<Takes>(game.sounds,"steel"), glass=Part<Takes>(game.sounds,"glass");
+                Set(game.sounds,"steel",silent);
+                Set(game.sounds,"glass",silent);
+                yield return Film("hand",six,24);
+                Set(game.sounds,"steel",steel);
+                Set(game.sounds,"glass",glass);
             }
             finally { AudioRenderer.Stop(); AudioListener.volume=volume; }
             var roots=Part<Transform[]>(game.Tools,"items");

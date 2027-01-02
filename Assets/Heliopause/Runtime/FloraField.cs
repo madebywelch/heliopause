@@ -130,7 +130,7 @@ namespace Heliopause
             int[] faces;
             Bounds bounds;
             Bounds[] blocks;
-            List<Vector4> folds, buds;
+            List<Vector4> folds, buds, spears;
             const int Block=3*64;
 
             public void ClearMesh()
@@ -140,12 +140,12 @@ namespace Heliopause
                 points=null;
                 faces=null;
                 blocks=null;
-                folds=buds=null;
+                folds=buds=spears=null;
             }
 
             // A batch shares one indexed surface among all its instances.
             // Resolve only rays passing the local bounds. Leaves are two-sided.
-            public bool Hit(Ray ray,float scale,ref float nearest,float curl,byte broken,float leafLoss,bool any=false)
+            public bool Hit(Ray ray,float scale,ref float nearest,float curl,byte broken,float leafLoss,float age,bool any=false)
             {
                 if(!mesh) return false;
                 if(points==null)
@@ -154,6 +154,8 @@ namespace Heliopause
                     points=mesh.vertices;
                     faces=mesh.triangles;
                     if(curl>=0) mesh.GetUVs(2,folds=new List<Vector4>(points.Length));
+                    mesh.GetUVs(1,spears=new List<Vector4>(points.Length));
+                    if(spears.Count==0 || !FloraGeometry.Spears(spears[^1])) spears=null;
                     // Geometry is emitted in shoot order. Group adjacent
                     // triangles to skip whole boughs on a trunk scan.
                     blocks=new Bounds[(faces.Length+Block-1)/Block];
@@ -168,6 +170,8 @@ namespace Heliopause
                             box.Encapsulate(points[v]);
                             if(folds!=null) box.Encapsulate(points[v]+(Vector3)folds[v]);
                         }
+                        // Young blades swing through most of the plant.
+                        if(spears!=null) box=mesh.bounds;
                         blocks[i]=box;
                         bounds.Encapsulate(box);
                     }
@@ -176,7 +180,7 @@ namespace Heliopause
                 if(leafLoss>0 && buds==null) mesh.GetUVs(3,buds=new List<Vector4>(points.Length));
                 // The scanner must follow the rolled lip. The boxes above
                 // cover every intermediate pose without rebuilding the mesh.
-                Vector3 Vertex(int i) => folds==null?points[i]:points[i]+curl*(Vector3)folds[i];
+                Vector3 Vertex(int i) => spears!=null?FloraGeometry.Raise(points[i],spears[i],age):folds==null?points[i]:points[i]+curl*(Vector3)folds[i];
                 bool hit=false;
                 var direction=ray.direction;
                 for(int b=0;b<blocks.Length;b++)
@@ -1787,7 +1791,7 @@ namespace Heliopause
                     {
                         float far=reach;
                         var ray=new Ray(local*(points[j]-root)/plant.scale,beam);
-                        if(!batch.Hit(ray,plant.scale,ref far,world==2?1-plant.thaw:-1,plant.plumes,plant.ecology.LeafLoss,true)) continue;
+                        if(!batch.Hit(ray,plant.scale,ref far,world==2?1-plant.thaw:-1,plant.plumes,plant.ecology.LeafLoss,plant.ecology.Age,true)) continue;
                         points[j]=points[--n];
                         if(n==0) return 0;
                     }
@@ -1849,7 +1853,7 @@ namespace Heliopause
                             plant.harm.Any?plant.harm.Lay(plant.rotation,game.EcologyTime):plant.rotation);
                         var local=new Ray(turn*(-relative/plant.scale),turn*direction);
                         float curl=world==2 && species is 0 or 2?1-plant.thaw:-1;
-                        if(batches[3*plant.Model+plant.drawn-1].Hit(local,plant.scale,ref nearest,curl,plant.plumes,plant.ecology.LeafLoss))
+                        if(batches[3*plant.Model+plant.drawn-1].Hit(local,plant.scale,ref nearest,curl,plant.plumes,plant.ecology.LeafLoss,plant.ecology.Age))
                         {
                             selected=plant.Model;
                             ecology=plant.ecology;

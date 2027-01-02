@@ -831,6 +831,16 @@ float3 UplandRock(float3 p, float footprint, float2 xz, float3 normal, Upland u,
     return UplandSurface(green,grit,p,footprint,xz,normal,u,stained,grains,fern);
 }
 
+// Adapt to the moonlit bank and slopes, leaving the foreground in darkness.
+// Apply before haze on both meshes. Roll off the gain on bright reflections.
+float _GroundMoon;
+float3 MoonlitGround(float3 light, float dist)
+{
+    [branch] if (_GroundMoon<=0) return light;
+    float gain = 7*_GroundMoon*smoothstep(5,24,dist)*(1-smoothstep(1200,3500,dist));
+    return light*(1+gain/(1+45*max(light.r,max(light.g,light.b))));
+}
+
 float3 HighlandLight(float3 rock, float facing, float beam, Upland u)
 {
     float open = lerp(.34,1,u.open*u.open);
@@ -942,6 +952,7 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
     }
     [branch] if (_PaneBedCount>0 && _WorldVariant==1)
         rock = PanewortPaint(rock,xz,dx,dy,TerrainLight(dot(TransformObjectToWorldNormal(up),_MainLightPosition.xyz),CloudBeam(pos)));
+    rock = MoonlitGround(rock,distanceToEye);
     float extinction = distanceToEye*_MarineFog.w;
     float fog = 1-exp(-min(36,extinction*extinction));
     float3 haze = HazeRadiance(PlanetVector(TransformWorldToObjectDir(pos-_WorldSpaceCameraPos)));

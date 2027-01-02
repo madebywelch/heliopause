@@ -1617,9 +1617,13 @@ namespace Heliopause
             if(game.Hull==ShipType.Swift)
             {
                 Place(new Vector3(-.2f,.05f,-2.75f));
+                // Place moves the controller, but Grounded still describes the previous spot
+                // until Footing moves again. ChangeInto needs both feet on the deck.
+                yield return Frames(2);
                 yield return Until(() => !game.Outside && game.Feet.Grounded,5,"in Swift's cabin");
                 int lies=System.Array.FindIndex(game.Stores.Slots,s=>s.Item==Inventory.Tool.CabinSuit);
-                Require(lies>=0 && game.ChangeInto(game.Stores,lies,true) && game.Outfit==Outfit.Cabin,"the cabin suit comes out of the hold");
+                Require(lies>=0 && game.ChangeInto(game.Stores,lies,true) && game.Outfit==Outfit.Cabin,
+                    $"the cabin suit comes out of the hold, slot {lies}, grounded {game.Feet.Grounded}");
             }
             game.SpendAir(game.SuitSeconds*.5);
             yield return Frames(2);

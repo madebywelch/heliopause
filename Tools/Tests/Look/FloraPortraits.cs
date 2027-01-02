@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Heliopause
 {
@@ -44,6 +45,33 @@ namespace Heliopause
                 yield break;
             }
             throw new InvalidOperationException("No mature Brook Lantern Mat in six hollows.");
+        }
+
+        [LookView("sedge-gust")]
+        static IEnumerator SedgeGust(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            var field=game.weather.GetComponent<FloraField>();
+            var tuft=field.Portraits(3,spot,22).Find(p=>p.name.Contains("Ribbon Sedge"));
+            if(tuft.tall<=0) throw new InvalidOperationException("No mature Ribbon Sedge in view");
+            var way=Quaternion.AngleAxis(48,Vector3.up)*Vector3.ProjectOnPlane(light,Vector3.up).normalized;
+            var eye=Ground(tuft.at+way*1.05f)+Vector3.up*.83f;
+            var target=tuft.at+Vector3.up*(.54f*tuft.tall);
+            // Hold the camera and weather steady. Change only the filtered
+            // leaf wind after FloraField.LateUpdate, before the camera draws.
+            var flow=Vector3.zero;
+            void Wind(ScriptableRenderContext context,Camera camera)
+            {
+                if(camera==game.eyes) Shader.SetGlobalVector("_FloraWind",flow);
+            }
+            RenderPipelineManager.beginCameraRendering+=Wind;
+            try
+            {
+                yield return Photograph("sedge-calm",eye,target,39);
+                flow=Vector3.Cross(way,Vector3.up)*14;
+                yield return Photograph("sedge-gust",eye,target,39);
+            }
+            finally { RenderPipelineManager.beginCameraRendering-=Wind; }
         }
 
         // Rainfern, Lantern Mat and Ribbon Sedge as a walker finds them in the

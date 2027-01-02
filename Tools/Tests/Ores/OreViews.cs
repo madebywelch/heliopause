@@ -189,7 +189,8 @@ namespace Heliopause
             bool Asked(string prefix,string label) => Array.IndexOf(Only.Split(','),prefix)>=0 && !label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-any")>=0 && label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-"+label)>=0;
             bool iron=Only is "ore-swift-iron" or "ore-loose-iron";
             bool loose=Only is "ore-loose-copper" or "ore-loose-iron";
-            bool swift=iron || loose || Only=="ore-swift-graphite";
+            bool rim=Only=="ore-graphite-rim";
+            bool swift=iron || loose || rim || Only=="ore-swift-graphite";
             var mineral=iron?Matter.Iron:loose?Matter.Copper:Matter.Graphite;
             foreach(var (world,ore,main) in swift || Only=="ores-vesper-graphite"?new[]{(0,mineral.ToString(),false)}:Showpieces)
             {
@@ -237,6 +238,86 @@ namespace Heliopause
                     var stone=LooseStone(heart,light,mineral,offset);
                     game.transform.position=On(heart-light*70,.05f);
                     yield return OreStill(iron?"loose-iron":"loose-copper",stone+offset,stone,39);
+                    yield break;
+                }
+                if(rim)
+                {
+                    heart=Local3(site.x,site.height,site.z);
+                    var target=Nearest(heart,light,back,out var normal,Matter.Graphite);
+                    var side=new Vector3(normal.x+light.x*.6f,0,normal.z+light.z*.6f).normalized;
+                    bool Graphite(Vector3 eye,Vector3 direction,out RaycastHit hit) =>
+                        Physics.Raycast(eye,direction,out hit,GroundTool.Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                        GroundBed.Stone(hit.collider) && Mathf.RoundToInt(GroundBed.OreTag(hit).y)==(int)Matter.Graphite;
+                    Transform rock=null;
+                    Vector3 local=default;
+                    // Keep a clear line to the tagged face from walking height.
+                    for(int i=0;i<24;i++)
+                    {
+                        var feet=target+Quaternion.Euler(0,(i%2==0?1:-1)*((i+1)/2)*15,0)*side*3.2f;
+                        var eye=Ground(feet)+Vector3.up*1.68f;
+                        if(!Graphite(eye,target-eye,out var hit)) continue;
+                        Place(feet,0);
+                        rock=hit.transform;
+                        local=rock.InverseTransformPoint(hit.point);
+                        break;
+                    }
+                    if(!rock) throw new InvalidOperationException("No walking view of tagged graphite");
+                    var hud=game.GetComponent<Instruments>();
+                    hud.enabled=true;
+                    game.Settings.hud=game.Settings.markers=true;
+                    typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+                    game.Map.ClearSurfacePins();
+                    int pin=game.Map.AddPlace(world,site.x/OceanWorld.Radius,site.z/OceanWorld.Radius,"Graphite",PlaceKind.Ore);
+                    game.Map.Follow(game,world,pin);
+                    game.DrawChoice(Inventory.Tool.Detector);
+                    for(int i=0;i<40;i++) { Look(rock.TransformPoint(local)); yield return Frames(1); }
+                    // From the settled walking eye, favour the middle of a broad
+                    // face. A ray grazing the edge can read the bed through soil.
+                    var lens=game.eyes.transform;
+                    var aim=rock.TransformPoint(local)-lens.position;
+                    int best=-1;
+                    for(int i=0;i<400 && best<16;i++)
+                    {
+                        var direction=aim+Quaternion.AngleAxis(i*137.5f,lens.forward)*lens.right*(.08f*Mathf.Sqrt(i));
+                        if(!Graphite(lens.position,direction,out var hit)) continue;
+                        int score=0;
+                        for(int j=0;j<16;j++)
+                        {
+                            var offset=Quaternion.AngleAxis(j*45,lens.forward)*lens.right*(j<8?.12f:.32f);
+                            if(Graphite(lens.position,direction+offset,out _)) score++;
+                        }
+                        if(score<=best) continue;
+                        best=score;
+                        rock=hit.transform;
+                        local=rock.InverseTransformPoint(hit.point);
+                    }
+                    // Correct for the offset between the head and the turn axis.
+                    var correction=Vector3.zero;
+                    void AimAtFace()
+                    {
+                        var facePoint=rock.TransformPoint(local);
+                        var delta=facePoint-lens.position;
+                        correction+=.3f*(delta-lens.forward*delta.magnitude);
+                        Look(facePoint+correction);
+                    }
+                    for(int i=0;i<24;i++) { AimAtFace(); yield return Frames(1); }
+                    if(!game.Outside || !Graphite(lens.position,lens.forward,out var direct))
+                        throw new InvalidOperationException($"Graphite outside aim, coverage {best}/16, outside {game.Outside}");
+                    Log($"Graphite face at {direct.distance} m, coverage {best}/16");
+                    for(int i=0;i<8;i++)
+                    {
+                        AimAtFace();
+                        InputSystem.QueueStateEvent(Mouse.current,new MouseState().WithButton(MouseButton.Right));
+                        InputSystem.Update();
+                        yield return Frames(1);
+                    }
+                    var reading=game.Pack.Scanner;
+                    if(!reading.RimRock || reading.RimOre!=Matter.Graphite)
+                        throw new InvalidOperationException($"Expected exposed graphite, read {reading.Name} at {reading.Distance} m");
+                    InputSystem.QueueStateEvent(Mouse.current,new MouseState());
+                    InputSystem.Update();
+                    yield return Frames(7);
+                    Save("ore-graphite-rim");
                     yield break;
                 }
                 if(iron)
@@ -425,7 +506,7 @@ namespace Heliopause
         }
 
         // The block nearest the heart of the outcrop, or the ground itself.
-        static Vector3 Nearest(Vector3 heart,Vector3 light,float back,out Vector3 normal)
+        static Vector3 Nearest(Vector3 heart,Vector3 light,float back,out Vector3 normal,Matter wanted=Matter.Air)
         {
             var best=Ground(heart);
             normal=Vector3.up;
@@ -437,6 +518,7 @@ namespace Heliopause
                 float a=i*2.39996f, r=(back>4?.42f:.17f)*Mathf.Sqrt(i);
                 var from=heart+new Vector3(Mathf.Cos(a)*r,.6f,Mathf.Sin(a)*r)+toward*5;
                 if(!Physics.Raycast(from,-toward,out var hit,9) || hit.collider.name!="Fractured basalt" || GroundBed.OreTag(hit).y<3.5f) continue;
+                if(wanted!=Matter.Air && Mathf.RoundToInt(GroundBed.OreTag(hit).y)!=(int)wanted) continue;
                 float score=r-2*Vector3.Dot(hit.normal,toward)-1.5f*Mathf.Min(1,hit.point.y-Ground(hit.point+Vector3.up*.01f-toward*.0f).y+.5f);
                 if(score>=nearest) continue;
                 nearest=score;

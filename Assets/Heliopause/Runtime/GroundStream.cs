@@ -61,7 +61,8 @@ namespace Heliopause
         readonly GroundStream own;      // Null for the own one
         readonly Grain[] grains=new Grain[Most];
         readonly Puff[] puffs=new Puff[Puffs];
-        readonly Matrix4x4[][] poses=new Matrix4x4[Batches][];
+        Matrix4x4[] poses;
+        readonly int[] starts=new int[Batches];
         readonly int[] posed=new int[Batches];
         readonly Material[] stuffs=new Material[Batches];
         readonly ParticleSystem.Particle[] drawn=new ParticleSystem.Particle[Puffs];
@@ -429,17 +430,31 @@ namespace Heliopause
                 rates.xyz=due.xyz=float3.zero;
             }
             else handful=0;
-            // Loose chips stay near the face, so fewer fill the same patch.
-            if(hose.Spill) rates*=.32f;
+            // One narrow fall at the cut, even with a wide brush.
+            if(hose.Spill) rates=spray*new float4(175,260,105,145);
             due+=dt*rates;
             // Clay sticks together, and tears off a handful at a time.
             gulp-=dt;
             bool torn=gulp<=0;
             if(torn) { gulp=Random.Range(.10f,.24f); plop=mix.z>.25f; }
             for(int stuff=0;stuff<Kinds;stuff++)
-            for(;due[stuff]>=1 && (stuff!=Clay || torn);due[stuff]--)
+            for(;due[stuff]>=1 && (stuff!=Clay || torn || hose.Spill);due[stuff]--)
             {
                 if(count==Most) { due[stuff]=0; break; }
+                if(hose.Spill)
+                {
+                    // Clear the lip towards the open hole, then let gravity stretch the stream.
+                    float grain=Random.value;
+                    grains[count++]=new Grain {
+                        position=at+normal*.08f+out_*.18f+Any()*.085f,
+                        bend=normal*.18f+Vector3.down*Random.Range(.35f,.75f)+Any()*.14f,
+                        falling=true, seed=grain, stuff=stuff==Rock?chipBatch:stuff,
+                        size=Mathf.Lerp(.018f,.055f,grain*grain)*(stuff==Sand?.6f:1),
+                        swirl=Random.Range(-1f,1f), life=Random.Range(.48f,.65f),
+                        age=-Random.value*dt
+                    };
+                    continue;
+                }
                 // Sample the face of the brush. A dense core feeds the hose.
                 float turn=Random.value*2*Mathf.PI, r=wide*Random.value;
                 var offset=(side*Mathf.Cos(turn)+over*Mathf.Sin(turn))*r;
@@ -458,16 +473,6 @@ namespace Heliopause
                 // Pull crumbs together just above the cut. The spray travels
                 // farther before it spreads and falls onto the growing mound.
                 var ground=at+offset*(give?.63f*Mathf.Min(1,loose):.50f);
-                if(hose.Spill)
-                {
-                    // Start free of the face. Fly already drops shed crumbs under local gravity.
-                    grains[count++]=new Grain {
-                        position=ground+normal*.05f, bend=normal*Random.Range(.8f,2.1f)+Any()*1.25f,
-                        falling=true, seed=seed, stuff=stuff==Rock?chipBatch:stuff, size=size, swirl=Random.Range(-1f,1f),
-                        life=Random.Range(.32f,.58f)
-                    };
-                    continue;
-                }
                 var bend=at+normal*lift+(offset*(give?.44f:.10f)+Any()*.035f)*loose;
                 // Equal flight times preserve the spacing at emission. Keep most
                 // fragments close to the centreline right into the mouth.
@@ -498,8 +503,8 @@ namespace Heliopause
                     startLifetime=Random.Range(.14f,.5f), startSize=Random.Range(.004f,.011f), startColor=new Color(1,Random.Range(.45f,.7f),.24f) },1);
         }
 
-        // 64 kB for each kind of ground, from the first grain of it.
-        void Pose(int stuff,Matrix4x4 pose) => (poses[stuff]??=new Matrix4x4[Most])[posed[stuff]++]=pose;
+        // One 64 kB buffer per hose, allocated on the first visible grain.
+        void Pose(int stuff,Matrix4x4 pose) => (poses??=new Matrix4x4[Most])[starts[stuff]+posed[stuff]++]=pose;
 
         struct Path
         {
@@ -550,12 +555,15 @@ namespace Heliopause
             for(int i=0;i<count;i++)
             {
                 ref var g=ref grains[i];
+                posed[g.stuff]++;
                 if(g.falling)
                 {
                     // Once free, bend holds velocity. Keep the same obstruction
                     // checks as the parent clod on airless ground.
-                    var end=g.position+g.bend*dt+Vector3.down*(.5f*gravity*dt*dt);
-                    g.bend.y-=gravity*dt;
+                    // New crumbs break free throughout the frame.
+                    float step=Mathf.Min(dt,g.age);
+                    var end=g.position+g.bend*step+Vector3.down*(.5f*gravity*step*step);
+                    g.bend.y-=gravity*step;
                     if(clip) paths[i]=new Path { from=g.position,to=end };
                     g.position=end;
                     continue;
@@ -572,6 +580,15 @@ namespace Heliopause
                     g.age=0;
                     g.life=Mathf.Min(1.6f,Mathf.Sqrt(1.5f/Mathf.Max(.1f,gravity)));
                 }
+            }
+            // Reserve a range per material before clipping. Stopped grains leave
+            // unused space at the end of each range. Draw only the poses written.
+            int first=0;
+            for(int k=0;k<Batches;k++)
+            {
+                starts[k]=first;
+                first+=posed[k];
+                posed[k]=0;
             }
             if(clip)
                 new Clip { field=game.weather.exhaust.Regolith.Obstacles(game),paths=paths,count=count }.Run();
@@ -592,7 +609,7 @@ namespace Heliopause
                 }
                 if(g.runs)
                 {
-                    Pose(Sand,Matrix4x4.TRS(p,Quaternion.Euler(g.seed*900+g.age*900,g.seed*521,g.age*700*g.swirl),Vector3.one*(g.size*Mathf.Min(1,4*(1-g.age/g.life)))));
+                    Pose(g.stuff,Matrix4x4.TRS(p,Quaternion.Euler(g.seed*900+g.age*900,g.seed*521,g.age*700*g.swirl),Vector3.one*(g.size*Mathf.Min(1,4*(1-g.age/g.life)))));
                     continue;
                 }
                 float t=Progress(g), u=1-t;
@@ -645,7 +662,7 @@ namespace Heliopause
             if(!SystemInfo.supportsInstancing) return;
             var bounds=new Bounds(middle,Vector3.one*40);
             for(int k=0;k<Batches;k++)
-                if(posed[k]>0) Graphics.RenderMeshInstanced(new RenderParams(stuffs[k]) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, worldBounds=bounds },clod,0,poses[k],posed[k]);
+                if(posed[k]>0) Graphics.RenderMeshInstanced(new RenderParams(stuffs[k]) { shadowCastingMode=ShadowCastingMode.Off, receiveShadows=true, worldBounds=bounds },clod,0,poses,posed[k],starts[k]);
         }
 
         // What is left of another pilot's hose at this one's ears. The own one is in his hands.

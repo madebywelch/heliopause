@@ -83,6 +83,7 @@ namespace Heliopause
             {
                 v.wear=new Color32(Unit(wear.crush),Unit(wear.scrape),0,Unit(wear.soil));
                 v.dust=wear.dust;
+                v.dust.a=0; // Reserved for the folded edge after cutting.
                 v.way=new Color32(Unit(.5f+.5f*wear.way.x),Unit(.5f+.5f*wear.way.y),Unit(.5f+.5f*wear.way.z),Unit(wear.burnt));
             }
 

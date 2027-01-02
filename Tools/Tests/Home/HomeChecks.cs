@@ -153,7 +153,7 @@ namespace Heliopause
         {
             misses.Clear();
             Application.logMessageReceived+=Hear;
-            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Founders,Nursery,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers,ArrayCargo,ArrayTransfer,ListenerRocks);
+            All(Addresses,Bearing,Rooms,DoorRims,Slopes,Refusals,Kits,Edits,Order,Air,Founders,Nursery,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers,ArrayCargo,ArrayTransfer,ListenerRocks);
             if(misses.Count>0) throw new InvalidOperationException(string.Join("\n",misses));
             Debug.Log("PASS home checks completed");
         }
@@ -464,6 +464,28 @@ namespace Heliopause
                 }
             }
             return parts;
+        }
+
+        static void DoorRims()
+        {
+            var hill=new Hill();
+            var ledger=Started(hill,out var site);
+            ushort front=K(0,0,2,HomeShape.South), between=K(1,0,2,HomeShape.West);
+            var plan=Box(2,1);
+            plan[front]=new HomePart(front,HomeKind.Door);
+            plan[between]=new HomePart(between,HomeKind.Door);
+            for(int t=0;t<9;t++) foreach(var p in plan.Values) if(!site.Parts.ContainsKey(p.Key)) Do(ledger,hill,site,p.Kind,p.Key);
+            Check(site.Parts.Count==plan.Count && site.Rooms.Count==2,"two rooms with a door between them");
+            Check(site.Rimmed(site.Parts[front]) && !site.Rimmed(site.Parts[between]),"only the door into the open has a raised frame");
+            Check(!site.Rimmed(new HomePart(front,HomeKind.Door,HomePart.Frame)) && !site.Rimmed(new HomePart(front,HomeKind.Door,HomePart.Flipped)),
+                "neither a bare frame nor a door that faces inwards has one");
+            HomeRefusal Hang(float x,float y) => Fit(ledger,hill,site,HomeKind.Lamp,new Vector3(x,y,-1.55f),180,HomeMount.Wall);
+            Check(Hang(1,2)==HomeRefusal.Loose && Hang(0,2.4f)==HomeRefusal.Loose,"no lamp goes into the raised frame");
+            Check(Hang(1.25f,2)==HomeRefusal.None && site.Rimmed(site.Parts[front]),"a lamp beside it fits");
+            var old=new HomeFitting { Id=99, Kind=HomeKind.Lamp, Mount=HomeMount.Wall };
+            old.Set(new Vector3(0,2.4f,-1.55f),180);
+            site.Fittings[old.Id]=old;
+            Check(!site.Rimmed(site.Parts[front]),"a lamp from an older save stays in sight");
         }
 
         static List<HomeShape.Room> Rooms(Dictionary<ushort,HomePart> parts,out Dictionary<ushort,HomeShape.Room> cells)

@@ -72,7 +72,7 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
                 {
                     float mass = HeapTorn(b,HeapOutline(h,b.shape));
                     if (k<1) mass += (CloudDetail(q.air+float3(b.shape.b-.5,0,.5-b.shape.b)*150,1300,q.see).b-.40)*.34*smoothstep(-.05,.1,mass);
-                    optical += CloudThick*saturate((mass-.06)*3)*step;
+                    optical += CloudRolls(b,q)*CloudThick*saturate((mass-.06)*3)*step;
                 }
                 along += step;
                 step *= 3.4;
@@ -90,7 +90,7 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
             {
                 float3 curl = float3(shape.b-.5,c.broad.a-.5,.5-shape.b)*lerp(150,300,c.deep);
                 if (j<1) mass += (CloudDetail(q.air+curl,1300,q.see).b-.40)*.34*smoothstep(-.05,.1,mass);
-                optical += CloudThick*saturate((mass-.06)*3)*exp(-8*c.melt)*step;
+                optical += CloudRolls(c,q)*CloudThick*saturate((mass-.06)*3)*exp(-8*c.melt)*step;
             }
             if (anvil>0) optical += CloudAnvil(c,q,false)*step;
             along += step;
@@ -131,7 +131,9 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
     {
         float3 away = (p.surface+p.up*p.y-_CloudBolt[k].xyz)/1000;
         float gone = dot(away,away);
-        light += _CloudBolt[k].w*float3(.66,.76,1)*exp(-sqrt(gone)/3.2)/(1+.5*gone)*(.4+.6*o.sky);
+        // Distant strokes light the bank. Only a little spills into the rain below.
+        float scatter = k>0 && world==0 ? 1-.92*rain/extinction : 1;
+        light += scatter*_CloudBolt[k].w*float3(.66,.76,1)*exp(-sqrt(gone)/3.2)/(1+.5*gone)*(.4+.6*o.sky);
     }
     return light;
 }

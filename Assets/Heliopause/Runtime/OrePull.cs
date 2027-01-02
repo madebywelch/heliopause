@@ -79,7 +79,7 @@ namespace Heliopause
             Vector3 start, normal;
             float age=1, radius, clock;
             int seed;
-            bool running, iron;
+            bool running, iron, ironPiece;
             internal float Kick => 1-SmoothStep(0,1,age/.15f);
 
             internal OrePull(Expedition game,ClawRig rig,bool remote=false)
@@ -178,6 +178,7 @@ namespace Heliopause
                     piece.SetWay(beam.way);
                     age=0;
                     seed=ore.Serial;
+                    ironPiece=ore.PieceOre==Matter.Iron;
                     // The receipt can be buried in the cut, and Mining may
                     // already be describing the next face. Leave from the old one.
                     start=strength>0?goal:ore.PiecePoint;
@@ -224,6 +225,7 @@ namespace Heliopause
                     if(lit) { contact=goal; leap=1; }
                 }
                 if(lit) Shine(ore,lens,air,plain);
+                if(ironPiece && !plain && age<.18f) Sparks();
                 bool gritty=lit && !plain;
                 spot.enabled=gritty;
                 spot.transform.position=contact+face*.09f;
@@ -385,6 +387,26 @@ namespace Heliopause
                 }
                 return Via(middle+eye.up*.18f) || Through(.22f) || Through(0) || Via(middle+eye.up*.55f) ||
                      Via(middle+eye.up*.95f) || Via(middle-eye.right*.55f) || Via(middle+eye.right*.55f);
+            }
+
+            // Scatter from the broken face even as the beam seeks the next one.
+            void Sparks()
+            {
+                var across=Vector3.Cross(normal,Abs(normal.y)<.95f?Vector3.up:Vector3.right).normalized;
+                var along=Vector3.Cross(normal,across);
+                var origin=start+normal*.025f;
+                for(int i=0;i<22;i++)
+                {
+                    float angle=i*2.4f+seed%37;
+                    float speed=1.1f+.26f*((i*5+seed)%8);
+                    var velocity=(across*Cos(angle)+along*Sin(angle))*speed+normal*(.65f+.22f*(i%5));
+                    float fade=1-SmoothStep(0,1,InverseLerp(.055f,.12f+.015f*(i%5),age));
+                    var tip=origin+velocity*age+Vector3.down*(4.9f*age*age);
+                    var tail=tip-(velocity+Vector3.down*(9.8f*age))*Min(age,.012f+.004f*(i%3));
+                    var gold=new Color(5f,2.6f,.38f)*fade;
+                    Line(tail,tip,.004f+.0015f*(i%3),gold);
+                    Puff(tip,.012f,gold);
+                }
             }
 
             void Shine(OreContact ore,Vector3 lens,float air,bool plain)

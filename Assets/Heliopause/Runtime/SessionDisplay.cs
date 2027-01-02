@@ -437,11 +437,14 @@ namespace Heliopause
             bool losing=Elements.Loses(game.Outfit,climate.Felt);
             var danger=CabinLight.Flare;
             string Heat(float c) => game.Settings.Heat(c*1.8f+32);
-            // Each column a little lower, along the curve of the line below.
-            Text(x+116,y+2,"Outside",13,SteelText,68,true);
-            Text(x+116,y+23,Heat(climate.Felt),17,losing?danger:Ivory,68,true);
-            Text(x+186,y+4,"In suit",13,SteelText,68,true);
-            Text(x+186,y+25,Heat(climate.SuitCelsius),17,climate.Body>.02f?danger:Ivory,68,true);
+            void Temperature(float top,string label,float c,bool warning)
+            {
+                Text(x+122,top+2,label,13,SteelText,56);
+                Plain(x+178,top,Heat(c),17,warning?danger:Ivory,73,TextAnchor.MiddleRight);
+            }
+            Temperature(y,"Outside",climate.Felt,losing);
+            Fill(x+122,y+27,129,1,CabinLight.Alpha(SteelText,.35f));
+            Temperature(y+24,"In suit",climate.SuitCelsius,climate.Body>.02f);
             // A moving marker shows both the direction and extent of exposure.
             Fill(x+191,y+56,58,1,SteelText);
             float shift=27*climate.Warmth;

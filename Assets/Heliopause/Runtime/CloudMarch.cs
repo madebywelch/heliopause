@@ -112,7 +112,12 @@ namespace Heliopause
                 var there=air.Front(latitude,angle);
                 if(there.Storm<.6f || there.Coverage<.5f) continue;
                 var origin=OceanWorld.Point(latitude,angle);
-                at=origin+(origin/(float)OceanWorld.Radius+Vector3.up)*(there.CloudBase+2600+2400*Hash(slot,70+i));
+                // A fixed rise can put both pulses above a shallow Vesper bank.
+                float rise=Hash(slot,70+i);
+                float altitude=OceanWorld.World==0
+                    ? Mathf.Lerp(there.CloudBase,there.CloudTop,.40f+.32f*rise)
+                    : there.CloudBase+2600+2400*rise;
+                at=origin+(origin/(float)OceanWorld.Radius+Vector3.up)*altitude;
                 bolts[i]=new Vector4(at.x,at.y,at.z,14*soft*pulse);
             }
             Shader.SetGlobalVectorArray(Bolts,bolts);

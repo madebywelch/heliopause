@@ -1,3 +1,45 @@
+0558
+- The 3D Swift on the panel turns to show damage and open doors
+- Swift can land safely at all 90 varied starts on Vesper
+- Swift has white landing lights and a clear windscreen at night
+- Craft shows where spare blocks go and warns when your belt is full
+- The furnace still shows finished bars when the coil loses power
+- Places lights up when the wheel or triggers scroll the list
+- Moonlight reveals pond banks and hillside folds on Vesper
+- Ribbon Sedge twists in gusts and flashes its pale undersides
+- When the Soil Hose fills, crumbs fall in a stream down the wall
+- Outer airlock doors have a raised white frame with an orange edge
+- Deep grooves fade into the pale forks of Vesper's Organwood trees
+- Fallen leaves form broken drifts along Vesper's grass edges
+- Each home locker has a number stencilled on its left door
+- Gold sparks fly when your multi-tool cuts iron free
+- A warm strip lights the inside of Swift's open bunk drawers
+- Young Knifefans stand as tight spears and open as they age
+- Sunlight glints in a broken path across Vesper's rivers
+- Foldray wings now fade from dark to amber at the tips
+- Four fans of young leaves step up each Tidewillow trunk
+- Heavy clouds over Vesper form long folds with light between them
+- Distant lightning lights Vesper's storm clouds from within
+- Scanning exposed ore up close briefly lights up its edges
+- The work light spreads across the pit wall and rim as you dig
+- Vesper's distant ridges turn bluer with distance in daylight
+- Swift's porch light now lights the front edge of each step
+- An alarmed Reedhart raises its mane in one high ridge
+- Wickwings now have wide dark brown borders around their gold fans
+- Stitchcase shelters now have bands of straw and dark reeds
+- Hear one dry crunch when a nearby Pocketbill splits a Keepnut
+- You carry the multi-tool low and nose down while running
+- The message above your belt highlights where your ore went
+- A gold arrow and larger text mark your next quest step
+- Rain beads catch the light on Swift's painted hull up close
+- Compare outside and suit temperatures beside your oxygen clock
+- Tears in Swift's hull now show a thin lip of bright bare metal
+- Swift's main exhaust now has a satin copper ring around the bell
+- Your sleeve rubs as you pull Swift's side door open without power
+- Hear clothes brush the quilt as you sit up and tools meet your palm
+- A light click and a lower clack tell you a fuel cell is full
+- A cyan fan fades behind the life detector's sweep line
+
 0557
 - Swift's helm is one sheet of glass with eight lit touch switches
 - Hear the full Soil Hose cut and see loose earth fall back

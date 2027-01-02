@@ -62,7 +62,8 @@ impl Keys {
 /// harder to find and beyond it easier, so most pieces come out near it (FastCDC).
 /// Measured on eight real builds: smaller pieces save nothing more, because each one costs a line in the list.
 fn cuts(data: &[u8]) -> Vec<usize> {
-    let gear: Vec<u64> = (0..256u32).map(|i| u64::from_le_bytes(blake3::hash(&i.to_le_bytes()).as_bytes()[..8].try_into().unwrap())).collect();
+    static GEAR: std::sync::LazyLock<Vec<u64>> = std::sync::LazyLock::new(|| (0..256u32).map(|i| u64::from_le_bytes(blake3::hash(&i.to_le_bytes()).as_bytes()[..8].try_into().unwrap())).collect());
+    let gear = &*GEAR;
     let (hard, easy) = (!0u64 << (64 - 18), !0u64 << (64 - 14));
     let (least, usual, most) = (16 * 1024, 64 * 1024, PIECE_LIMIT as usize);
     let (mut out, mut from) = (Vec::new(), 0);
@@ -80,10 +81,59 @@ fn cuts(data: &[u8]) -> Vec<usize> {
     out
 }
 
+struct Part { id: String, offset: u64, bytes: usize }
+
+/// Keep only the index between scanning and compression, even for a single large asset.
+fn scan(path: &Path) -> Done<(Vec<Part>, bool)> {
+    const WINDOW: usize = 4 * PIECE_LIMIT as usize;
+    let mut file = fs::File::open(path)?;
+    let size = file.metadata()?.len();
+    let mut data = Vec::new();
+    let mut parts = Vec::new();
+    let mut offset = 0;
+    let mut runs = false;
+    loop {
+        let carried = data.len();
+        data.resize((size - offset).min(WINDOW as u64) as usize, 0);
+        file.read_exact(&mut data[carried..])?;
+        if offset == 0 { runs = program(path, &data); }
+        let last = offset + data.len() as u64 == size;
+        let mut from = 0;
+        for to in cuts(&data) {
+            // The end of a window can force a cut. Reconsider its last piece with more input.
+            if !last && to == data.len() { break; }
+            parts.push(Part { id: mark(&data[from..to]), offset: offset + from as u64, bytes: to - from });
+            from = to;
+        }
+        if last { return Ok((parts, runs)); }
+        data.drain(..from);
+        offset += from as u64;
+    }
+}
+
 /// Where a piece lies: the pack (or the piece, inside of one), begin, length there, length unpacked.
 type Place = (String, u64, u32, u32);
 struct Feeder<'a> { shelf: &'a Shelf, pending: Option<Vec<(String, Vec<u8>)>>, known: HashMap<String, Place>, sizes: HashMap<String, u64>, fresh: u64, names: Vec<String>, sent: HashSet<String> }
 impl Feeder<'_> {
+    fn finish_pack(&mut self, data: Vec<u8>, inside: Vec<Place>, named: &mut Vec<(String, Vec<u8>)>) -> Done<()> {
+        let name = pack_name(&data);
+        self.fresh += data.len() as u64;
+        self.sizes.insert(name.clone(), data.len() as u64);
+        for (id, at, packed, bytes) in inside { self.known.insert(id, (name.clone(), at, packed, bytes)); }
+        self.sent.insert(name.clone());
+        if let Some(pending) = &mut self.pending {
+            // Only write after verifying the external signature.
+            pending.push((name, data));
+        } else {
+            named.push((name, data));
+            if named.len() == 6 {
+                all(6, named, |(name, data)| self.shelf.put(name, data, Rule::Forever))?;
+                named.clear();
+            }
+        }
+        Ok(())
+    }
+
     /// Cuts, packs and sends what is new, and writes the list of all files.
     fn release(&mut self, build: u32, root: &Path, only: Option<&str>, run: &str, notes: Vec<String>) -> Done<Release> {
         let hands = std::thread::available_parallelism().map_or(4, |n| n.get());
@@ -96,48 +146,43 @@ impl Feeder<'_> {
         found.sort();
         if let Some((path, _)) = found.iter().find(|(path, _)| !safe_path(path)) { return stop(format!("{path} is a name that does not work on every system.")); }
         let files = all(hands, &found, |(path, link)| {
-            if link.is_some() { return Ok((Vec::new(), Vec::new(), false)); }
             let full = if single { root.to_owned() } else { root.join(path) };
-            let data = fs::read(&full)?;
-            let mut from = 0;
-            let parts: Vec<(String, usize, usize)> = cuts(&data).into_iter().map(|to| { let part = (mark(&data[from..to]), from, to); from = to; part }).collect();
-            let runs = program(&full, &data);
-            Ok((data, parts, runs))
+            let (parts, runs) = if link.is_some() { (Vec::new(), false) } else { scan(&full)? };
+            Ok((full, parts, runs))
         })?;
 
         let mut taken = HashSet::new();
-        let new: Vec<(&str, &[u8])> = files.iter().flat_map(|(data, parts, _)| parts.iter().map(move |(id, from, to)| (id.as_str(), &data[*from..*to])))
-            .filter(|(id, _)| !self.known.contains_key(*id) && taken.insert(*id)).collect();
-        let packed = all(hands, &new, |(id, part)| {
-            let packed = zstd::bulk::compress(part, 19)?;
-            // Read back with the reader of the launcher, which is another program than the writer.
-            if !unpack(&packed, PIECE_LIMIT as u64).is_ok_and(|p| mark(&p) == *id) { return stop("A piece cannot be read back."); }
-            Ok(packed)
-        })?;
-        let mut packs: Vec<(Vec<u8>, Vec<Place>)> = Vec::new();
-        for ((id, part), packed) in new.iter().zip(&packed) {
-            if packs.last().is_none_or(|(data, _)| data.len() + packed.len() > PACK) { packs.push(Default::default()); }
-            let (data, inside) = packs.last_mut().unwrap();
-            inside.push((id.to_string(), data.len() as u64, packed.len() as u32, part.len() as u32));
-            data.extend(packed);
-        }
+        let new: Vec<_> = files.iter().flat_map(|(path, parts, _)| parts.iter().map(move |part| (path, part)))
+            .filter(|(_, part)| !self.known.contains_key(&part.id) && taken.insert(&part.id)).collect();
+        let (mut data, mut inside) = (Vec::new(), Vec::new());
         let mut named = Vec::new();
-        for (data, inside) in packs {
-            let name = pack_name(&data);
-            self.fresh += data.len() as u64;
-            self.sizes.insert(name.clone(), data.len() as u64);
-            for (id, at, packed, bytes) in inside { self.known.insert(id, (name.clone(), at, packed, bytes)); }
-            named.push((name, data));
+        // all returns results in input order. Neither batch boundaries nor worker count end a pack.
+        for batch in new.chunks(128) {
+            let packed = all(hands, batch, |(path, part)| {
+                use std::os::unix::fs::FileExt;
+                let mut source = vec![0; part.bytes];
+                fs::File::open(path)?.read_exact_at(&mut source, part.offset)?;
+                let packed = zstd::bulk::compress(&source, 19)?;
+                // Launcher readback also checks that the source still matches the scan.
+                if !unpack(&packed, PIECE_LIMIT as u64).is_ok_and(|p| mark(&p) == part.id) { return stop("A piece cannot be read back or changed during packing."); }
+                Ok(packed)
+            })?;
+            for ((_, part), packed) in batch.iter().zip(packed) {
+                if data.len() + packed.len() > PACK {
+                    self.finish_pack(std::mem::take(&mut data), std::mem::take(&mut inside), &mut named)?;
+                }
+                inside.push((part.id.clone(), data.len() as u64, packed.len() as u32, part.bytes as u32));
+                data.extend_from_slice(&packed);
+            }
         }
-        self.sent.extend(named.iter().map(|n| n.0.clone()));
-        if let Some(pending) = &mut self.pending { pending.extend(named); }
-        else { all(6, &named, |(name, data)| self.shelf.put(name, data, Rule::Forever))?; }
+        if !data.is_empty() { self.finish_pack(data, inside, &mut named)?; }
+        all(6, &named, |(name, data)| self.shelf.put(name, data, Rule::Forever))?;
 
         let mut list = List::default();
         let (mut packs, mut pieces) = (HashMap::new(), HashMap::new());
         for ((path, link), (_, parts, program)) in found.into_iter().zip(files) {
             let mut own = Vec::new();
-            for (id, ..) in parts {
+            for Part { id, .. } in parts {
                 let next = list.pieces.len() as u32;
                 let index = *pieces.entry(id.clone()).or_insert(next);
                 if index == next {
@@ -671,6 +716,27 @@ fn pictures(out: &Path) -> Done<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scanning_windows_preserves_whole_file_cuts() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let mut data = vec![0; 12 * PIECE_LIMIT as usize + 17];
+        blake3::Hasher::new().finalize_xof().fill(&mut data);
+        for len in [0, 1, 4 * PIECE_LIMIT as usize, data.len()] {
+            let input = &data[..len];
+            fs::write(file.path(), input).unwrap();
+            let (parts, _) = scan(file.path()).unwrap();
+            let ends = cuts(input);
+            assert_eq!(parts.len(), ends.len());
+            let mut from = 0;
+            for (part, to) in parts.iter().zip(ends) {
+                assert_eq!(part.offset, from as u64);
+                assert_eq!(part.bytes, to - from);
+                assert_eq!(part.id, mark(&input[from..to]));
+                from = to;
+            }
+        }
+    }
+
     #[test]
     fn a_change_in_the_middle_costs_little() {
         let mut data: Vec<u8> = Vec::new();

@@ -57,6 +57,7 @@ Shader "Heliopause/Breakers"
             #include "PackIce.hlsl"
             #include "Ripples.hlsl"
             #include "Lamps.hlsl"
+            float _HideRiverGlints;
             float _RiverTreeOn, _RiverSurface, _RiverActive, _HorizonBand, _MarineVisible, _RainAmount;
             #include "DeckSheet.hlsl"
             TEXTURE2D(_MarineLayer); SAMPLER(sampler_MarineLayer);
@@ -425,6 +426,23 @@ Shader "Heliopause/Breakers"
                 [branch] if (dist<110)
                     lamps = FindLamps(i.pos,screen,TransformObjectToWorldDir(skin.n),GetWorldSpaceNormalizeViewDir(i.pos),lerp(420,60,skin.roughness));
                 WaterLook look = WaterRadiance(skin,v,sun,incident,illumination,minerals,sky,clear,foam,lamps.matt/(1+.05*max(lamps.matt.r,lamps.matt.g)));
+                // Small wind ripples resolve the sun into individual flashes.
+                // Keep the broader reflection for the sky and distant water.
+                [branch] if (river && pixel<.18 && sun.y>0 && _HideRiverGlints<.5)
+                {
+                    float breeze = smoothstep(0,3,_SeaWind.w);
+                    float resolved = 1-smoothstep(.045,.18,pixel);
+                    float2 tilt = skin.ripple*(.48+.52*breeze);
+                    float3 facet = normalize(skin.n-float3(tilt.x,0,tilt.y));
+                    float facing = saturate(dot(facet,v));
+                    float alignment = saturate(dot(reflect(-v,facet),sun));
+                    // Widen the highlight as a pixel spans more of a ripple.
+                    float width = .00038+.22*pixel*pixel;
+                    float flash = width/(width+1-alignment);
+                    float strength = smoothstep(.001,.04,standing)*resolved*(.2+.8*breeze);
+                    strength *= smoothstep(0,.12,facing)*saturate(dot(facet,sun))*(1-foam.cover);
+                    look.light += incident*(strength*flash*flash*(.008/width));
+                }
                 look.light += lamps.glint*(1-foam.cover);
                 float3 water = look.light;
                 // In a hand's depth the ground's own picture has hardly moved.

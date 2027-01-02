@@ -22,6 +22,7 @@ namespace Heliopause
 
         void ScanMarks(float w,float h,float scale,bool helm,Landmark? labeledOre,(Rect icon,Rect caption) oreMark)
         {
+            if(!helm && !game.Pack.Scanner.Aiming) DrawOreRim(w,h);
             var sweep=game.avionics.Minerals;
             if(!game.avionics.OreMode || !sweep.Active || Event.current.type!=EventType.Repaint || TitleView.Covers ||
                 game.AtTitle || game.Lost || game.Crew?.Visiting==true || sweep.Origin.World!=OceanWorld.World) return;

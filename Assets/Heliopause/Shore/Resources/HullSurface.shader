@@ -16,6 +16,7 @@ Shader "Heliopause/Hull surface"
         _Relief("Relief slope",Float)=.05
         _Turn("Grain runs vertically",Float)=0
         _Veneer("Mapped figure, 2 for a hull with a picture round it",Float)=0
+        _DrawerLight("Drawer strip in deck space",Vector)=(0,0,0,0)
         _CarvingZ("Ceramic relief plane in deck space",Float)=0
         _Wear("Bare edges",Range(0,1))=0
         _Soil("Soiling",Range(0,1))=0
@@ -44,8 +45,8 @@ Shader "Heliopause/Hull surface"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         // One layout for every pass keeps the SRP batcher and resident drawer.
         CBUFFER_START(UnityPerMaterial)
-        float4 _BaseMap_ST;
         float4 _DisplayPair, _DisplayGlass;
+        float4 _BaseMap_ST, _DrawerLight;
         half4 _BaseColor, _Tint, _EmissionColor;
         float4 _Shift, _Engines, _Scour, _ScourDust;
         half _Metallic, _Smoothness, _ClearCoatMask, _ClearCoatSmoothness;
@@ -101,7 +102,7 @@ Shader "Heliopause/Hull surface"
             #if defined(UNITY_INSTANCING_ENABLED)
             // Homes draw all copies of a part at once, in every finish it has.
             // The mesh numbers the finish and HomeParts writes the table.
-            float4 _HomeFinish[76], _HomePaint[4];
+            float4 _HomeFinish[80], _HomePaint[4];
             float _HomeEvening; // From 0 to 1, how much brighter low sun makes a lit room look from outside.
             static float4 homeColor, homeTint, homeGrain, homeDirt;
             static float3 homeGlow;
@@ -119,6 +120,45 @@ Shader "Heliopause/Hull surface"
             #include "../../Shaders/HullSurface.hlsl"
             #include "../../Shaders/Snow.hlsl"
             #include "../WetHull.hlsl"
+            #include "../../Shaders/RainShelter.hlsl"
+
+            float _RainAmount;
+
+            // Round caps on Swift's enamel. Project in rest metres so a drop
+            // stays on its plate as the ship moves or the door slides.
+            void PaintDrops(float3 p,float3 n,float3 world,float pixel,inout SurfaceData s)
+            {
+                float3 up=TransformObjectToWorldNormal(n);
+                float rain=smoothstep(0,.65,_RainAmount)*smoothstep(-.18,.24,up.y);
+                // Sample just clear of the plate to avoid shadowing itself.
+                if(rain<=0 || Sheltered(world+.03*up)) return;
+
+                float3 axis=abs(n);
+                float3 u=axis.z>max(axis.x,axis.y) ? float3(1,0,0) : float3(0,0,1);
+                float3 v=axis.y>max(axis.x,axis.z) ? float3(1,0,0) : float3(0,1,0);
+                float2 q=float2(dot(p,u),dot(p,v))*40;
+                float2 cell=floor(q);
+                float size=Scatter(cell+17);
+                float radius=.085+.17*size*size;
+                float2 jitter=float2(Scatter(cell),Scatter(cell+53))-.5;
+                float2 offset=(frac(q)-.5-jitter*(.96-2*radius))/radius;
+                float r=length(offset);
+                float footprint=pixel*40/radius;
+                float cover=rain*(1-smoothstep(.55,1.4,footprint))*
+                    (1-smoothstep(1-.5*footprint,1+.5*footprint,r));
+                if(cover<=0) return;
+
+                float3 slope=u*offset.x+v*offset.y;
+                slope-=n*dot(n,slope);
+                float3 cap=normalize(n*sqrt(max(.08,1-dot(slope,slope)))+slope);
+                s.normalTS=normalize(lerp(s.normalTS,cap,cover));
+                s.smoothness=lerp(s.smoothness,.96,cover);
+                s.albedo*=1-cover*(.12+.43*smoothstep(.52,1,r));
+                // A small reflection of the bright sky even under cloud.
+                float3 reflection=reflect(-GetWorldSpaceNormalizeViewDir(world),TransformObjectToWorldNormal(cap));
+                float glint=smoothstep(.84,.995,reflection.y);
+                s.emission+=cover*glint*max(0,EvaluateAmbientProbe(float3(0,1,0)));
+            }
 
             struct Attributes
             {
@@ -145,7 +185,7 @@ Shader "Heliopause/Hull surface"
                 #ifdef _CRUMPLED
                 half4 wear : TEXCOORD4;
                 half4 way : TEXCOORD5;
-                half3 dust : TEXCOORD6;
+                half4 dust : TEXCOORD6;
                 #endif
                 half4 used : TEXCOORD7;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -191,7 +231,7 @@ Shader "Heliopause/Hull surface"
                 o.local=v.rest;
                 o.wear=v.wear;
                 o.way=half4(v.way.xyz*2-1,v.way.w);
-                o.dust=v.dust.rgb;
+                o.dust=v.dust;
                 #endif
                 return o;
             }
@@ -267,7 +307,7 @@ Shader "Heliopause/Hull surface"
                 Wear wear;
                 wear.crush=i.wear.x; wear.scrape=i.wear.y; wear.eaten=i.wear.z; wear.soil=i.wear.w;
                 wear.way=i.way.xyz; wear.burnt=i.way.w;
-                wear.dust=i.dust;
+                wear.dust=i.dust.rgb; wear.torn=sheltered ? 0 : i.dust.a;
                 #else
                 Wear wear=(Wear)0;
                 #endif
@@ -294,6 +334,9 @@ Shader "Heliopause/Hull surface"
                     s.smoothness=.3;
                 }
                 #endif
+                float pixel=max(.00001,max(length(ddx(rest)),length(ddy(rest))));
+                [branch] if(_Veneer>1.5 && _RainAmount>0 && !sheltered && pixel<.009)
+                    PaintDrops(rest,normal,i.world,pixel,s);
                 // WetHull takes screen derivatives, before any per-pixel selection.
                 [branch] if(_Field>0)
                 {

@@ -17,6 +17,7 @@ namespace Heliopause
         TouchPlate panel;
         internal TouchPlate DoorPanel => panel;
         SillLamp sillLamp;
+        TreadLamps treadLamps;
         float depth, struck;
         int sensed=-1;
         string Door => game.Hull.Air.Leaf(ShipAir.Control.Hatch);
@@ -50,6 +51,7 @@ namespace Heliopause
             {
                 deck=rig.Solid(rig.Plan.stair.body,"Steps");
                 sillLamp=new SillLamp(rig.Root);
+                treadLamps=new TreadLamps(rig.Works);
                 (stairFoot,stairTop)=(rig.Plan.stair.foot,rig.Plan.stair.top);
                 pitch=0;
                 extension=-FoldLow/FoldSpan;
@@ -73,6 +75,7 @@ namespace Heliopause
         {
             ladder?.Dispose();
             sillLamp?.Dispose();
+            treadLamps?.Dispose();
             flight.Dispose();
         }
 
@@ -187,6 +190,7 @@ namespace Heliopause
         const float FoldLow=-.10f, FoldHigh=.24f, FoldSpan=.5f, FoldAway=.97f;
         // The door is free to open, but the treads stay in the belly.
         internal static bool Treadless(float deployment,float extension) => deployment==1 && extension>.9f;
+        internal static bool TreadsDown(float deployment,float extension) => deployment==1 && extension<=.9f;
         Vector3 stairFoot,stairTop;
         float posed=float.PositiveInfinity;
         int Out => game.Hull.Entry.Out;

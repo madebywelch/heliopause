@@ -20,6 +20,7 @@ namespace Heliopause
         internal HomeSteel(Part part,int level)
         {
             this.level=level;
+            if(HomeParts.IsDigit(part)) { Stencil(part-Part.Digit0); return; }
             switch(part)
             {
                 case Part.ToolRack: ToolRack(); break;
@@ -53,6 +54,35 @@ namespace Heliopause
                     break;
                 default: Rim(); break;
             }
+        }
+
+        // Flat ink, viewed from +Z. Leave bridges across the enclosed spaces.
+        void Stencil(int digit)
+        {
+            static Vector3 Point(float x,float y) => new(-x,y,0);
+            void Bar(float left,float bottom,float right,float top) =>
+                Quad(Point(left,bottom),Point(right,bottom),Point(right,top),Point(left,top),Vector3.forward,5);
+
+            if(digit==1)
+            {
+                Bar(-36,-62,36,-42);
+                Bar(-10,-42,14,62);
+                Quad(Point(-36,27),Point(-10,40),Point(-10,62),Point(-36,49),Vector3.forward,5);
+                return;
+            }
+            void Across(int y,bool split)
+            {
+                if(!split) { Bar(-44,y-11,44,y+11); return; }
+                Bar(-44,y-11,-4,y+11);
+                Bar(4,y-11,44,y+11);
+            }
+            if(digit!=4) Across(51,digit is 0 or 8 or 9);
+            if(digit is not (0 or 7)) Across(0,false);
+            if(digit is not (4 or 7)) Across(-51,digit is 0 or 6 or 8);
+            if(digit is not (2 or 3 or 7)) Bar(-44,digit==0?0:11,-21,digit==4?62:40);
+            if(digit is not (5 or 6)) Bar(21,digit is 0 or 7?0:11,44,digit==4?62:40);
+            if(digit is 0 or 2 or 6 or 8) Bar(-44,-40,-21,digit==0?0:-11);
+            if(digit!=2) Bar(21,digit is 4 or 7?-62:-40,44,digit is 0 or 7?0:-11);
         }
 
         // Four open-ended spanners on spring clips, facing into the room.

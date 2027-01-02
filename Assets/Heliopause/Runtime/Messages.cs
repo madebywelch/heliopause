@@ -29,7 +29,8 @@ namespace Heliopause
         float remaining;
         string[] noticeLines;
         int lastPaint=-1;
-        Tool pickup;
+        internal Tool Pickup { get; private set; }
+        internal (string weight,string target) PickupParts { get; private set; }
         string destination;
         int lumps;
 
@@ -47,7 +48,7 @@ namespace Heliopause
             if(advice?.Text==notice) advice=null;
             remaining=seconds;
             noticeLines=lines;
-            pickup=Tool.None;
+            Pickup=Tool.None;
             AnswerAt=ScreenNow;
             if(AnswerAt!=Surface.World) AnswerPoint=Hands.Point;
         }
@@ -59,12 +60,13 @@ namespace Heliopause
                 Map.Mined(this,Stuff.Ore(item));
                 Reward(FreightPeer,Experience.Ore,(int)Stuff.Ore(item));
             }
-            int count=remaining>0 && pickup==item && destination==box?lumps+1:1;
+            int count=remaining>0 && Pickup==item && destination==box?lumps+1:1;
             string where=box==null?"Pack":"ore box";
-            Notify(PickupNotice(item,count,where,full));
+            Notify(PickupNotice(item,count,where,full,out var parts));
+            PickupParts=parts;
             // A lump can land after the pilot has opened a window.
             AnswerAt=Surface.World;
-            pickup=item;
+            Pickup=item;
             destination=box;
             lumps=count;
         }
@@ -77,10 +79,13 @@ namespace Heliopause
             if(item!=Tool.None && notice==Items.Of(item).Name+" taken") remaining=0;
         }
 
-        internal static string PickupNotice(Tool item,int count,string where,bool full)
+        internal static string PickupNotice(Tool item,int count,string where,bool full) =>
+            PickupNotice(item,count,where,full,out _);
+
+        static string PickupNotice(Tool item,int count,string where,bool full,out (string weight,string target) parts)
         {
-            string amount=$"{Items.Of(item).Name} +{count*Stuff.LumpKg:0} kg";
-            return full?$"{amount}. Box full":$"{amount} → {where}";
+            parts=($"+{count*Stuff.LumpKg:0} kg",full?"Box full":"→ "+where);
+            return $"{Items.Of(item).Name} {parts.weight}{(full?". ":" ")}{parts.target}";
         }
 
         // One contextual offer, never a backlog. A covered clue is still

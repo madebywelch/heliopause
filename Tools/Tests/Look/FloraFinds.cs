@@ -144,6 +144,26 @@ namespace Heliopause
             }
         }
 
+        // A Knifefan still shut in its spear with an open adult beside it.
+        internal List<(Vector3 young,Vector3 old,float tall)> KnifefanPairs()
+        {
+            double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
+            var layer=layers[0];
+            var fans=new List<(Vector3 at,float age,float tall)>();
+            foreach(var patch in layer.patches)
+                foreach(ref readonly var plant in patch.plants[..patch.count])
+                    if(lines[plant.line].Name=="Knifefan" && !plant.harm.Any && !plant.buried && plant.remaining>.95f)
+                        fans.Add((new Vector3((float)(patch.x*(double)layer.side+plant.root.x-east),plant.ground-game.Local.Position.y,
+                            (float)(patch.z*(double)layer.side+plant.root.z-north)),plant.ecology.Age,plant.scale*Body(plant.line).Height));
+            var pairs=new List<(Vector3 young,Vector3 old,float tall)>();
+            foreach(var y in fans)
+                foreach(var o in fans)
+                    if(y.age is >.05f and <.09f && o.age is >.2f and <.75f && (y.at-o.at).magnitude is >2 and <7)
+                        pairs.Add((y.at,o.at,o.tall));
+            pairs.Sort((a,b)=>(a.young-a.old).sqrMagnitude.CompareTo((b.young-b.old).sqrMagnitude));
+            return pairs;
+        }
+
         internal void CheckSunroof(double e,double n)
         {
             int i=(int)Math.Floor(e/TreeSide),j=(int)Math.Floor(n/TreeSide);

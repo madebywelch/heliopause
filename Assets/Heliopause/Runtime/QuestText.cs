@@ -887,7 +887,10 @@ namespace Heliopause
                     return new($"{packKey}   {instruction}",kind,stage:QuestStage.Craft);
                 }
                 if(slot>=Inventory.BeltSize)
-                    return new($"{packKey}   Move the {name} to your belt.",kind,stage:QuestStage.Belt,slot:slot);
+                {
+                    string move=Pack.FreeBelt(Inventory.Tool.Fitting)<0?"Free a belt slot.":$"Move the {name} to your belt.";
+                    return new($"{packKey}   {move}",kind,stage:QuestStage.Belt,slot:slot);
+                }
                 if(Pack.HeldFitting!=kind)
                 {
                     string key=pad?BeltButton(slot):KeyMap.Cap($"Digit{slot+1}");

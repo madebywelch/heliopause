@@ -11,6 +11,8 @@ import {
   recipes,
 } from "../../lib/ores";
 
+import Lamp, { OreSign } from "../lamp";
+
 const word = { common: "Common", some: "Some", none: "No" } as const;
 
 function OreTable() {
@@ -26,19 +28,7 @@ function OreTable() {
         {ores.map((o) => (
           <div key={o.id} id={o.id.toLowerCase()} className="ore">
             <h3>
-              {o.sign && (
-                <svg viewBox="-14 -14 28 28" width="28" height="28" aria-hidden="true">
-                  <path
-                    d={o.sign}
-                    transform="scale(1 -1)"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              )}
+              <OreSign sign={o.sign} />
               {o.name}
             </h3>
             {o.mark && <p>{o.mark}</p>}
@@ -193,6 +183,7 @@ export default function Material({ id }: { id: string }) {
   if (id === "ores")
     return (
       <>
+        <Lamp />
         <OreTable />
         <Recipes />
       </>

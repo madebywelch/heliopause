@@ -265,6 +265,45 @@ namespace Heliopause
             resizeBoard(1920,1080);
         }
 
+        static IEnumerator CrateBalance()
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            game.Settings.hud=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            game.Equip(true);
+            game.BeginQuests(null);
+            var ground=new HomeSite { Anchor=Find(1,1,2,from:78,to:100) };
+            place(World(ground,Vector3.zero),90);
+            yield return Settle(70);
+            var pack=game.Pack;
+            var slots=pack.Store.Slots;
+            slots[2]=ItemStack.Of(Tool.Lamp);
+            slots[4]=ItemStack.Of(Tool.Box);
+            slots[5]=ItemStack.Of(Tool.Foam);
+            slots[6]=ItemStack.Of(Tool.Canister);
+            slots[7]=ItemStack.Of(Tool.Monocular);
+            slots[Inventory.BeltSize]=ItemStack.Of(Tool.Kit,4);
+            pack.Store.Revision++;
+            pack.Recount();
+            yield return Tap(Key.Tab);
+            pack.SelectPackPage(true);
+            yield return frames(15);
+            var quote=game.Build.Recipe(HomeKind.Furnace);
+            Require(pack.Open && quote.Balance==(0,10),"four crates away from Swift");
+            keepsake("crate-preview");
+            int before=Ledger.Stock(game.FreightPeer);
+            Require(game.Build.Craft(HomeKind.Furnace)==HomeRefusal.None && pack.CraftBalance==(0,10) &&
+                Ledger.Stock(game.FreightPeer)==before+10,"ten spare blocks returned");
+            pack.Use(game,quote.Slot);
+            yield return frames(15);
+            Require(pack.At(quote.Slot).Fitting==HomeKind.Furnace && pack.FreeBelt(Tool.Fitting)<0,"full belt keeps furnace in pack");
+            keepsake("crate-receipt");
+            Require(pack.BeginDrag(7) && pack.Drop(Inventory.BeltSize) && pack.FreeBelt(Tool.Fitting)==7,"free one slot");
+            pack.Use(game,quote.Slot);
+            Require(pack.At(7).Fitting==HomeKind.Furnace,"furnace moves to belt");
+        }
+
         static IEnumerator PlacementViews()
         {
             var hud=game.GetComponent<Instruments>();
@@ -630,6 +669,7 @@ namespace Heliopause
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,Detached,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
             if(only is "home-placement" or "home-crafting" or "home-crate-opening" or "home-soil-pack") { yield return PlacementViews(); yield break; }
+            if(only=="home-crate-balance") { yield return CrateBalance(); yield break; }
             if(only=="home-short") { yield return ShortBlocks(); yield break; }
             game.gameObject.AddComponent<Painter>();
             if(only is "home-quest" or "home-minute-15" or "home-helm-proof" || only is "home-hour-robert" or "home-hour-oil") { yield return QuarterHour(); yield break; }
@@ -704,7 +744,7 @@ namespace Heliopause
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
-            if(Wanted("home-order") || only is "home-furnace" or "home-furnace-ready" or "home-workshop-mark" or "home-quests" or "home-oil-plan" or "home-copper-plan") yield return PrinterOrder();
+            if(Wanted("home-order") || only is "home-furnace" or "home-furnace-ready" or "home-furnace-paused" or "home-workshop-mark" or "home-quests" or "home-oil-plan" or "home-copper-plan") yield return PrinterOrder();
             if(Wanted("home-lived") || only is "home-chair" or "home-tool-rack") yield return Lived();
             if(Wanted("home-printer") || only is "home-printer-door" or "home-printer-dead" or "home-suit-stand") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
@@ -1608,6 +1648,7 @@ namespace Heliopause
                 BinarySystem.Reset(0);
                 yield return frames(30);
                 yield return View("home-day",site,new Vector3(-7.5f,0,-6.5f),new Vector3(3,1.4f,1),46);
+                yield return View("home-day-door",site,new Vector3(4.1f,1.6f,-5.3f),new Vector3(3,1.25f,-1.5f),50,false);
                 yield return View("home-day-steps",site,new Vector3(6.4f,0,-6.6f),new Vector3(3,.3f,-2.8f),46);
             }
             if(Wanted("home-tower"))

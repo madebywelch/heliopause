@@ -70,14 +70,14 @@ export default {
       // Footing.cs and GravityMotor.cs (AlongSwift), Expedition.cs, SwiftModel.cs.
       heading: "Leave Swift and climb back aboard",
       keywords: ["side hatch", "boarding", "stuck on steps", "walking in place"],
-      body: "After landing, press F or Triangle to stand. If the inner doorway is clear, you face the side door. If the helm door is shut, aim anywhere on it and tap E or Square. A red light on the switch means you need a suit on the other side. Walk to the side door and press E or Square if it’s closed. Wait for the steps to unfold, then walk down. Look under the landing feet for prints in soft soil. Bare rock stays unmarked. To reach the stern, turn along the hull. You can run past the rear engine and keep the path in sight.\nAt night, look for the light on the sill and both steps. You can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.",
+      body: "After landing, press F or Triangle to stand. If the inner doorway is clear, you face the side door. If the helm door is shut, aim anywhere on it and tap E or Square. A red light on the switch means you need a suit on the other side. Walk to the side door and press E or Square if it’s closed. Wait for the steps to unfold, then walk down. Look under the landing feet for prints in soft soil. Bare rock stays unmarked. To reach the stern, turn along the hull. You can run past the rear engine and keep the path in sight.\nAt night, look for the porch light on the sill and the warm line along the edge of each step. One switch works both. You can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.",
       picture: {
         src: "/0515-porch.webp",
         alt: "A lamp above Swift’s open door lights the sill and both orange-edged steps at night.",
       },
     },
     {
-      // BoardingSteps.cs, SillLamp.cs, CapsizeClimb.cs (BoardSwift).
+      // BoardingSteps.cs, SillLamp.cs, TreadLamps.cs, CapsizeClimb.cs (BoardSwift).
       // Runtime/WreckExit.cs (AimWreck, BelowSill).
       heading: "When the steps are blocked",
       keywords: ["amber sill", "no steps", "climb aboard"],

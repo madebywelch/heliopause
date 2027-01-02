@@ -198,6 +198,8 @@ namespace Heliopause
                     Quaternion.LookRotation(-normal,Vector3.right),1.08f,true);
             }
             else rigPanel?.Mount.gameObject.SetActive(false);
+            survey?.Dispose();
+            survey=null;
             board?.Dispose();
             board=null;
             focus=-1;
@@ -206,10 +208,13 @@ namespace Heliopause
         }
 
         DrayScreens board;
+        SwiftSurvey survey;
         SwiftModel surround;
 
         void OnDestroy()
         {
+            survey?.Dispose();
+            survey=null;
             board?.Dispose();
             rigPanel?.Dispose();
             foreach(var p in screens) p?.Dispose();
@@ -1735,14 +1740,25 @@ namespace Heliopause
                         approach && contact>limit ? contact>8?Red:Gold:Cyan);
                 }
             }
+            float footer=Swift?69:0, width=Swift?330:465;
+            if(Swift)
+            {
+                var vessel=game.Crew?.Visiting==true ? game.Crew.Deck : game.Model;
+                if(vessel && vessel.Works is SwiftModel)
+                {
+                    survey??=new SwiftSurvey(game,vessel,ink);
+                    survey.Show(game,p);
+                }
+                p.Bar(-96,-107,331,1.5f,Grid);
+            }
+            else p.Bar(-235,-107,470,1.5f,Grid);
             if(warp)
             {
-                p.Bar(-235,-107,470,1.5f,Grid);
                 // The field keeps the heat of the star off. Whoever leaves it here burns.
                 if(game.Sun.Flux>HullDamage.SolarLimit)
-                    p.Text(0,-135,"PASSING THE STAR   /   STAY IN WARP",18,Gold,true,465);
-                else if(game.HoldCaution is string transferAlert) p.Text(0,-135,transferAlert,18,Gold,true,465);
-                else p.Text(0,-135,"IN WARP   /   AUTO CAPTURE",18,White,true,465);
+                    p.Text(footer,-135,"PASSING THE STAR   /   STAY IN WARP",18,Gold,true,width);
+                else if(game.HoldCaution is string transferAlert) p.Text(footer,-135,transferAlert,18,Gold,true,width);
+                else p.Text(footer,-135,"IN WARP   /   AUTO CAPTURE",18,White,true,width);
                 return;
             }
             void VerticalSpeed(bool large=false)
@@ -1752,9 +1768,9 @@ namespace Heliopause
                 var ink=approach && contact>limit ? contact>8?Red:Gold:Cyan;
                 string value=speed>=10000?$"{speed*.001f:0.00} KM/S":$"{speed:0.0} M/S";
                 bool moving=speed>=.05f;
-                if(moving) p.VerticalArrow(large?-120:88,large?-127:-87,Mathf.Sign(rate)*(large?36:23),ink);
+                if(moving) p.VerticalArrow(large?footer-120:88,large?-127:-87,Mathf.Sign(rate)*(large?36:23),ink);
                 else value="V/S  "+value;
-                p.Text(large?25:168,large?-141:-95,value,large?39:23,large?White:ink,true,large?240:134,keepHeight:true);
+                p.Text(large?footer+25:168,large?-141:-95,value,large?39:23,large?White:ink,true,large?240:134,keepHeight:true);
             }
 
             float thrustScale=mass.AccelerationScale;
@@ -1806,9 +1822,9 @@ namespace Heliopause
                 if(Swift && engine && !game.Local.Embedded)
                 {
                     VerticalSpeed();
-                    p.Bar(-230,-124,460,46,Red);
-                    p.Text(0,-123,action,28,CabinLight.Hull,true);
-                    p.Text(0,-142,$"EST DROP  {Distance(drop)}",19,CabinLight.Hull,true);
+                    p.Bar(footer-width*.5f,-124,width,46,Red);
+                    p.Text(footer,-123,action,28,CabinLight.Hull,true,width);
+                    p.Text(footer,-142,$"EST DROP  {Distance(drop)}",19,CabinLight.Hull,true,width);
                     return;
                 }
                 cue=engine?$"{action}    /    EST DROP  {Distance(drop)}":"ENGINE OFF";
@@ -1875,9 +1891,8 @@ namespace Heliopause
             else if(space && game.Warp>1) { cue="TIME 30X"; color=Gold; }
             else if(space && game.GuidingOrbit && !game.Debris.Anchored)
             {
-                p.Bar(-235,-107,470,1.5f,Grid);
                 VerticalSpeed();
-                p.Text(0,-142,OrbitCue(),34,game.Path.OrbitSafe?Cyan:Gold,true,465,keepHeight:true);
+                p.Text(footer,-142,OrbitCue(),34,game.Path.OrbitSafe?Cyan:Gold,true,width,keepHeight:true);
                 return;
             }
             else if(fastLevel)
@@ -1930,7 +1945,6 @@ namespace Heliopause
             else if(game.Holding) cue="HOLDING POSITION";
             else if(Swift && !game.Local.Lifting && !game.Local.Embedded)
             {
-                p.Bar(-235,-107,470,1.5f,Grid);
                 if(offAtDial) p.Text(Dial.x,-99,"ENGINE OFF",19,Gold,true,132);
                 VerticalSpeed(true);
                 return;
@@ -1940,10 +1954,9 @@ namespace Heliopause
             if(Swift && cue==Expedition.BrokenLeg && game.damage.LegsIntact<4 && !game.Local.Embedded)
             {
                 if(offAtDial) p.Text(Dial.x,-99,"ENGINE OFF",19,Gold,true,132);
-                LegDiagram(p);
+                LegLocation(p);
                 return;
             }
-            p.Bar(-235,-107,470,1.5f,Grid);
             // A timed hazard or urgent descent can already carry the engine state.
             if(offAtDial && !cue.EndsWith("ENGINE OFF",System.StringComparison.Ordinal))
                 p.Text(Dial.x,-99,"ENGINE OFF",19,Gold,true,132);
@@ -1957,37 +1970,21 @@ namespace Heliopause
             // Keep the footer to the right of the Heron desk in the air close-up.
             if(game.pointer.AirFocused && game.ObservedHull==ShipType.Heron)
                 p.Text(68,-135,cue,18,color,true,328);
-            else p.Text(0,-135,cue,18,color,true,465);
+            else p.Text(footer,-135,cue,18,color,true,width,keepHeight:Swift);
         }
 
-        void LegDiagram(Panel p)
+        void LegLocation(Panel p)
         {
-            // The space below PITCH lets the plan extend above the warning row.
-            p.Bar(-104,-107,339,1.5f,Grid);
-            const float x=-165;
-            for(int i=0;i<3;i++) p.ChartPoint(x+25*(i-1),-143,Grid,3,i,0);
-            p.ChartPoint(x-25,-94,Grid,3,0,1);
-            p.ChartPoint(x,-73,Grid,3,1,1);
-            p.ChartPoint(x+25,-94,Grid,3,2,1);
-
             string location="";
             var legs=ShipType.Swift.Legs;
             for(int i=0;i<legs.Length;i++)
             {
+                if(game.damage.LegIntact(i)) continue;
                 var sole=legs[i].Sole;
-                bool left=sole.x<0, front=sole.z>0;
-                Vector2 foot=new(x+(left?-36:36),front?-92:-132);
-                if(game.damage.LegIntact(i))
-                    p.Circle(foot,4.5f,9,Cyan,segmentDegrees:18);
-                else
-                {
-                    p.Line(foot-new Vector2(9,9),foot+new Vector2(9,9),5,Red);
-                    p.Line(foot-new Vector2(9,-9),foot+new Vector2(9,-9),5,Red);
-                    location=front ? left?"FRONT LEFT":"FRONT RIGHT" : left?"REAR LEFT":"REAR RIGHT";
-                }
+                location=sole.z>0 ? sole.x<0?"FRONT LEFT":"FRONT RIGHT" : sole.x<0?"REAR LEFT":"REAR RIGHT";
             }
             bool single=game.damage.LegsIntact==3;
-            p.Text(-31,-137,single?"BROKEN LEG":"BROKEN LEGS",20,Muted,true,145);
+            p.Text(-23,-137,single?"BROKEN LEG":"BROKEN LEGS",20,Muted,true,145);
             p.Text(142,-139,single?location:$"{4-game.damage.LegsIntact} OF 4",26,Red,true,175,keepHeight:true);
         }
 

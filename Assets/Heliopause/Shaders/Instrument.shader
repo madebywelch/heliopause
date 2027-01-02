@@ -1,6 +1,6 @@
 Shader "Heliopause/Instrument"
 {
-    Properties { _MainTex("Font",2D)="white"{} }
+    Properties { _MainTex("Font",2D)="white"{} _HullImage("Hull",2D)="black"{} }
     SubShader
     {
         Tags { "Queue"="Transparent-20" "RenderType"="Transparent" }
@@ -11,7 +11,7 @@ Shader "Heliopause/Instrument"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            sampler2D _MainTex;
+            sampler2D _MainTex, _HullImage;
             float4 _MainTex_TexelSize;
             float _HideInstrumentText;
             struct Display { float4 position : SV_POSITION; float2 uv:TEXCOORD0; float4 glyph:TEXCOORD1; float4 color:COLOR; };
@@ -32,6 +32,7 @@ Shader "Heliopause/Instrument"
             }
             half4 Frag(Display i):SV_Target
             {
+                if(i.uv.x<-1.5) return tex2D(_HullImage,i.uv+float2(3,0));
                 half4 c=i.color;
                 // Filter the unmipped dynamic font atlas over the projected pixel.
                 float2 h=ddx(i.uv)*.25, v=ddy(i.uv)*.25;

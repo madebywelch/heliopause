@@ -1397,6 +1397,13 @@ namespace Heliopause
                     continue;
                 }
                 Door(part,0,at,turn,room,ahead,back,warm,cold,flipped,fabric);
+                if(site.Rimmed(part))
+                {
+                    Add(Part.DoorRim,at,turn,Vector3.one,Sides(back,back),part.Key,0,false,cold,cold);
+                    foreach(var (x,y,w,h) in RimBars)
+                        v.Blocks.Add(new Block { Key=part.Key, Turn=turn, Centre=at+turn*new Vector3(x,y,-(HomeShape.RimDeep+.055f)/2),
+                            Half=new Vector3(w,h,(HomeShape.RimDeep-.055f)/2) });
+                }
                 Porch();
             }
             void Door(HomePart part,ushort id,Vector3 at,Quaternion turn,Vector4 room,float ahead=0,float back=0,
@@ -1511,6 +1518,19 @@ namespace Heliopause
                 }
                 if(f.Kind==HomeKind.SolarArray) bounds.Encapsulate(new Bounds(at+Vector3.up*4,Vector3.one*16));
                 else if(f.Kind is not (HomeKind.Furnace or HomeKind.Printer or HomeKind.Closet)) Add(HomeParts.Of(f),at,turn,HomeShape.FittingScale(f.Kind),room,0,f.Id,false,warm,warm);
+                if(f.Kind==HomeKind.Locker)
+                {
+                    // The saved fitting ID stays with this locker even if its neighbours go.
+                    // Centre on the lower panel of the left door in home.py, facing +Z.
+                    string number=f.Id.ToString("D2");
+                    float scale=2f/number.Length;
+                    for(int i=0;i<number.Length;i++)
+                    {
+                        float x=.216f+((number.Length-1)*.5f-i)*.116f*scale;
+                        var origin=at+turn*new Vector3(x,HomeShape.LockerHeight*.52f/1.864f,.241f);
+                        Add(Part.Digit0+(number[i]-'0'),origin,turn,Vector3.one*scale,room,0,f.Id,false,warm,warm);
+                    }
+                }
                 if(f.Kind==HomeKind.Cooler)
                 {
                     var outlet=f.Outlet;
@@ -1551,6 +1571,14 @@ namespace Heliopause
 
         internal static readonly (float x,float y,float w,float h)[] Jambs=
             { (-1.03f,1.375f,.53f,1.375f),(1.03f,1.375f,.53f,1.375f),(0f,2.42f,.5f,.33f) };
+
+        // Two posts and the head of the raised frame outside a door.
+        const float RimPost=(HomeShape.RimReach+HomeShape.RimHalf)/2, RimWide=(HomeShape.RimReach-HomeShape.RimHalf)/2;
+        static readonly (float x,float y,float w,float h)[] RimBars=
+        {
+            (-RimPost,HomeShape.RimTop/2,RimWide,HomeShape.RimTop/2), (RimPost,HomeShape.RimTop/2,RimWide,HomeShape.RimTop/2),
+            (0,(HomeShape.RimTop+HomeShape.RimHead)/2,HomeShape.RimHalf,(HomeShape.RimTop-HomeShape.RimHead)/2)
+        };
 
         internal static Block GreenhouseBlock(ushort id,HomeKind kind,Vector3 centre,Quaternion facing)
         {
@@ -2169,10 +2197,12 @@ namespace Heliopause
                         Ember(v,piece,frame,distance);
                     }
                     if(HomeParts.Lit(piece.Part) && !piece.Dark && (piece.Key==0 || !v.Rising.ContainsKey(piece.Key))) Hang(v,piece,frame,distance,room);
+                    bool stencil=HomeParts.IsDigit(piece.Part);
+                    if(stencil && seen>20) continue;
                     if(seen>60 && piece.Part==Part.Light || seen>150 && piece.Part is Part.Leg or Part.Pad or Part.Step or Part.Handrail or Part.Stanchion or Part.Stringer or Part.Lamp) continue;
                     var pose=frame*(v.Rising.Count>0 && piece.Key!=0 && !piece.Still && v.Rising.TryGetValue(piece.Key,out var rise)?Fold(v.Site,piece,rise,v.Closing.Contains(piece.Key)):piece.Pose);
                     bool glass=HomeParts.Clear(piece.Part);
-                    if(!glass && !HomeParts.Lit(piece.Part) && !HomeParts.Running(piece.Part) && piece.Part!=Part.Light && distance<95) Push(shade,(int)piece.Part,pose,piece);
+                    if(!stencil && !glass && !HomeParts.Lit(piece.Part) && !HomeParts.Running(piece.Part) && piece.Part!=Part.Light && distance<95) Push(shade,(int)piece.Part,pose,piece);
                     // Wide enough for the turn of the head that is allowed before the next sorting.
                     bool visible=true;
                     for(int i=0;i<4 && visible;i++) visible=frustum[i].GetDistanceToPoint(centre)>-piece.Radius-.5f-.14f*distance;

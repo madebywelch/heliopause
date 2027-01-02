@@ -5,22 +5,18 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("suit-temperatures")]
+        static IEnumerator SuitTemperatures(Vector3 spot,Vector3 light)
+        {
+            Resize(1920,1080);
+            yield return VesperGauge();
+        }
+
         // The Dray carries the trike. Keep the player's camera and live visor.
         [LookView("suit-gauge")]
         static IEnumerator SuitGauge(Vector3 spot,Vector3 light)
         {
-            var hud=game.GetComponent<Instruments>();
-            hud.enabled=true;
-            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
-            Helmet(false);
-            game.Settings.hud=true;
-            game.Settings.celsius=true;
-            game.Wear(Outfit.Field);
-            yield return Home();
-            Place(new Vector3(18,0,-25),-34);
-            Set(game,"suitSeconds",600d);
-            yield return Frames(100);
-            Save("01-vesper");
+            yield return VesperGauge();
             Resize(1280,800);
             game.Settings.celsius=false;
             Set(game,"suitSeconds",270d);
@@ -44,6 +40,22 @@ namespace Heliopause
             yield return Turn(()=>side.Doorway,90);
             yield return Frames(10);
             Save("06-spacewalk");
+        }
+
+        static IEnumerator VesperGauge()
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            game.Settings.hud=true;
+            game.Settings.celsius=true;
+            game.Wear(Outfit.Field);
+            yield return Home();
+            Place(new Vector3(18,0,-25),-34);
+            Set(game,"suitSeconds",600d);
+            yield return Frames(100);
+            Save("01-vesper");
         }
     }
 }

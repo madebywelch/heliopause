@@ -10,6 +10,14 @@ namespace Heliopause
         {
             yield return RainHelm(spot,light);
             yield return VesperStars(spot,light);
+            yield return VesperRanges(true);
+        }
+
+        [LookView("vesper-noon")]
+        static IEnumerator VesperNoon(Vector3 spot,Vector3 light) => VesperRanges(false);
+
+        static IEnumerator VesperRanges(bool includeDusk)
+        {
             game.weather.DebugPanel.Set(game,WeatherPreset.Live);
 
             // Fly over the same broken cloud field at noon and as the sun sets.
@@ -18,6 +26,8 @@ namespace Heliopause
                 game.weather.Airflow.Front(a,b).Coverage is >.22f and <.68f);
             sizing="vesper-noon";
             yield return Sky(sizing,at,Height(at.Latitude,at.Angle)+340,30,-9,62);
+            sizing=null;
+            if(!includeDusk) yield break;
             for(int i=0;i<1000;i++)
             {
                 at.Epoch+=SolarSystem.Period/2000;

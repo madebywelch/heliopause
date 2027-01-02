@@ -29,6 +29,7 @@ namespace Heliopause
         readonly Takes catchBreath=new("Suit/Catch",6), swallow=new("Suit/Swallow",6);
         readonly Takes groan=new("Suit/Groan",7), pulse=new("Suit/Pulse",15);
         readonly Takes cloth=new("Suit/Fabric",4);
+        readonly AudioClip sleeve=Resources.Load<AudioClip>("Suit/HatchSleeve");
         // Up: a catch lets go and the shell slides back. Down: it lands on the seal.
         readonly Takes catches=new("Ship/Release",3), slides=new("Flight/CellSlide",3);
         readonly AudioClip paddedSeal=Resources.Load<AudioClip>("Suit/PaddedSeal");
@@ -308,7 +309,7 @@ namespace Heliopause
                 sway=0;
                 facing=game.transform.eulerAngles.y;
                 crouched=game.Feet.Crouched;
-                if(fabric.isPlaying) fabric.Stop();
+                if(fabric.isPlaying && fabric.clip!=sleeve) fabric.Stop();
             }
             Exposure(bare && present,dt);
             bool exposure=!bare && Elements.Loses(game.Outfit,game.Elements.Felt);
@@ -349,6 +350,17 @@ namespace Heliopause
             }
             else if(valve.isPlaying) valve.Stop();
             if(!bare) Fabric(dt);
+        }
+
+        // The first tug is close to the ear even without a pressure suit.
+        // The sleeve leads at hand level (-30 LUFS) and fades out by 350 ms.
+        internal void PullHatch()
+        {
+            if(!sleeve || game.Exterior || game.Settings.steps<=0) return;
+            fabric.clip=sleeve;
+            fabric.volume=game.Settings.steps*owner.Others;
+            fabric.pitch=1;
+            fabric.Play();
         }
 
         // Cloth is heard when the wearer turns quickly and when the knees fold.

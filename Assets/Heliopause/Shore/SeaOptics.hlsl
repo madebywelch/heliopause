@@ -58,6 +58,7 @@ float3 SeaPackets(float2 p, float pixel, float depth,
 struct SeaSkin
 {
     float3 n;
+    float2 ripple;
     float roughness;
     float rise;
     float breaking;
@@ -98,6 +99,7 @@ SeaSkin WaterFacet(float2 tangent, float3 wave, float pixel, float churn, float 
     float2 downwind = _SeaWind.xz/max(1,_SeaWind.w);
     float lip = steep-.44*dot(wave.yz,downwind);
     SeaSkin skin;
+    skin.ripple = .54*(chop.ra-.5)+.24*(fine.ar-.5);
     skin.n = normalize(float3(-slope.x,1,-slope.y));
     // Transfer subpixel normal variance into the reflection lobe, so that
     // glints crossing a pixel boundary retain energy without flashing.

@@ -148,7 +148,8 @@ namespace Heliopause
             float lastFold=-1;
             private protected int lastLost;
             readonly SillLamp sillLamp;
-            bool powered;
+            readonly TreadLamps treadLamps;
+            bool powered,porch;
 
             private protected PlanPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
@@ -162,6 +163,7 @@ namespace Heliopause
                         s=>s.body==rig.Plan.stair.body && s.name=="Stair slope","stair slope");
                     shoe=BoardingSteps.Shoe(slope);
                     sillLamp=new SillLamp(rig.Root);
+                    treadLamps=new TreadLamps(rig.Works);
                 }
             }
 
@@ -169,6 +171,7 @@ namespace Heliopause
             {
                 if(stair && owner.game.steps) owner.game.steps.visiting.Remove(stair);
                 sillLamp?.Dispose();
+                treadLamps?.Dispose();
                 base.Dispose();
             }
 
@@ -196,6 +199,7 @@ namespace Heliopause
                 Open(ShipAir.Control.WetRoom,frame.WetProgress);
                 // The outside door only gets a new stroke when it moves.
                 powered=frame.Power>0;
+                porch=powered && owner.game.Crew.Get<CrewSystems>()?.IsOn(peer,"Porch",false)==true;
                 foreach(var plate in controls.Values) plate?.PowerDoor(powered);
                 if(storeSlot<0 || owner.game.Crew.Get<CrewSystems>() is not { } systems ||
                     !systems.TryStroke(peer,storeSlot,out float progress) || progress==lastDrawer) return;
@@ -237,6 +241,7 @@ namespace Heliopause
                 {
                     BoardingSteps.Fold(rig,deployment,extension,deployment==1,walk ? stair : null);
                     sillLamp.Show(powered && door>0 && BoardingSteps.Treadless(deployment,extension));
+                    treadLamps.Show(porch && BoardingSteps.TreadsDown(deployment,extension));
                 }
 
                 bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;

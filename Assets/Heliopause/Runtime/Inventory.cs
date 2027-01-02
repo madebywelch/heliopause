@@ -208,8 +208,6 @@ namespace Heliopause
             Open=Scoped=ChoosingItems=false;
             StockTab=CraftTab=false;
             RecipeKind=HomeKind.Furnace;
-            CraftSlot=-1;
-            CraftError=null;
             Beside=null;
             LockerSite=null;
             DropShelves();
@@ -539,6 +537,12 @@ namespace Heliopause
             if(Open) Inspect(game,accepted);
         }
 
+        internal int FreeBelt(Tool item)
+        {
+            for(int i=0;i<BeltSize;i++) if(Store.Slots[i].Empty && Store.Takes(i,item)) return i;
+            return -1;
+        }
+
         // A suit is put on from the pack, and from a hold or locker that is his to change.
         internal bool CanWear(int slot) => Outfits.Is(At(slot).Item) &&
             (slot<SlotCount || Remote==null && Oven==null && Printer==null);
@@ -566,8 +570,7 @@ namespace Heliopause
             }
             if(slot>=BeltSize && !Outfits.Is(this[slot]))
             {
-                int free=-1;
-                for(int i=BeltSize-1;i>=0;i--) if(Store.Slots[i].Empty && Store.Takes(i,this[slot])) free=i;
+                int free=FreeBelt(this[slot]);
                 if(free>=0 && BeginDrag(slot)) Drop(free);
                 return;
             }
@@ -587,7 +590,8 @@ namespace Heliopause
             Close(game);
             int mode=Hands.ModeIndex(equipped);
             if(mode>=0) game.sounds?.ToolLatch((ToolMode)mode);
-            else if(!HeldTools.BeltDraw(equipped)) game.SwitchSound(equipped!=Tool.None);
+            else if(equipped==Tool.None) game.sounds?.Pouch();
+            else if(!HeldTools.BeltDraw(equipped)) game.SwitchSound(true);
         }
 
         // All pages share one footprint, including hit testing.
@@ -865,9 +869,34 @@ namespace Heliopause
 
         internal bool StockTab { get; private set; }
         internal bool CraftTab { get; private set; }
-        internal HomeKind RecipeKind=HomeKind.Furnace;
-        internal int CraftSlot=-1;
-        internal string CraftError;
+        HomeKind recipeKind=HomeKind.Furnace;
+        internal HomeKind RecipeKind
+        {
+            get => recipeKind;
+            set { recipeKind=value; ClearCraft(); }
+        }
+        internal int CraftSlot { get; private set; }=-1;
+        internal string CraftError { get; private set; }
+        internal (int left,int sent) CraftBalance { get; private set; }
+
+        internal void ClearCraft()
+        {
+            CraftSlot=-1;
+            CraftError=null;
+            CraftBalance=default;
+        }
+
+        internal void CraftResult(HomeKind kind,int slot,HomeRefusal no,(int left,int sent) balance)
+        {
+            if(kind!=RecipeKind) return;
+            ClearCraft();
+            if(no!=HomeRefusal.None) CraftError=HomeLedger.Explain(no);
+            else
+            {
+                CraftSlot=slot;
+                CraftBalance=balance;
+            }
+        }
 
         void OpenStock(Expedition game)
         {
@@ -971,7 +1000,7 @@ namespace Heliopause
             }
             else if(shortcut>=0) Use(game,shortcut);
             else if(step!=0) Change(game,step);
-            else if(k.Down(Act.Away) && equipped!=Tool.None) { Stow(); game.SwitchSound(false); }
+            else if(k.Down(Act.Away) && equipped!=Tool.None) { Stow(); game.sounds?.Pouch(); }
             else Cycle(game,k);
             // A live shortcut must not skip a frame of movement or life support.
             return false;
@@ -1641,8 +1670,6 @@ namespace Heliopause
                 if(kit.Dragging<0 && game.Hands.Push(tile) && !selected)
                 {
                     kit.RecipeKind=kind;
-                    kit.CraftError=null;
-                    kit.CraftSlot=-1;
                 }
             }
             for(int i=0;i<choices.Length;i++) Choice(choices[i],i);
@@ -1674,13 +1701,14 @@ namespace Heliopause
             Text(648,408,detail,16,SteelText,492);
 
             bool pending=kit.Store.Reserved>=0;
-            bool made=kit.CraftSlot>=0 && kit.At(kit.CraftSlot).Fitting==kind;
+            if(kit.CraftSlot>=0 && kit.At(kit.CraftSlot).Fitting!=kind) kit.ClearCraft();
+            bool made=kit.CraftSlot>=0;
             int cost=quote.Cost.Blocks;
-            int left=quote.Blocks-cost;
+            var (remaining,sent)=made?kit.CraftBalance:quote.Balance;
             WindowRow(new Rect(648,463,492,76),false,false);
             BlockSign(new Rect(658,473,56,56));
             Text(728,469,cost==0?"Blocks":made?$"{cost} blocks spent":$"Costs {cost} blocks",18,Ivory,218);
-            Text(946,483,cost==0?"Free":$"{quote.Blocks} available",20,!made && left<0?CabinLight.Flare:water,182,true);
+            Text(946,483,cost==0?"Free":$"{quote.Blocks} available",20,!made && remaining<0?CabinLight.Flare:water,182,true);
             if(cost>0)
             {
                 string source=quote.Home>0?$"Home {quote.Home}    ":"";
@@ -1688,21 +1716,22 @@ namespace Heliopause
                 if(quote.Carried>0) source+=$"Pack {quote.Carried}";
                 Text(728,500,source.Length==0?"None in reach":source,14,SteelText,314);
                 int post=HomeCost.Of(HomeKind.PowerPost).Blocks;
-                int remaining=made?quote.Blocks:left;
                 string balance=remaining<0?$"Need {-remaining} more blocks":$"{remaining} blocks left";
-                if(furnace) balance+=$". A power post costs {post}.";
+                if(sent>0) balance=$"{remaining} left here. {sent} {(made?"sent":"go")} to {game.Hull.Name}.";
+                if(furnace) balance+=(sent>0?" ":". ")+$"A power post costs {post}.";
                 Text(648,554,balance,16,remaining<(furnace?post:0)?Brass:SteelText,492);
                 if(quote.Cost.Steel>0)
                 {
                     int bars=quote.Cost.Steel;
                     string steel=made?$"{bars} steel spent":$"Steel in pack   {quote.Steel} / {bars}";
-                    Text(896,554,steel,16,!made && quote.Steel<bars?CabinLight.Flare:SteelText,244,true);
+                    Text(896,sent>0?576:554,steel,16,!made && quote.Steel<bars?CabinLight.Flare:SteelText,244,true);
                 }
             }
 
             int slot=made?kit.CraftSlot:quote.Slot;
             string destination=slot<0?"Pack full":slot<Inventory.BeltSize?$"Belt {slot+1}":$"Pack slot {slot-Inventory.BeltSize+1}";
-            if(made) destination=slot<Inventory.BeltSize?$"{name} on belt {slot+1}":$"{name} in pack. Move it to the belt.";
+            if(made) destination=slot<Inventory.BeltSize?$"{name} on belt {slot+1}":
+                kit.FreeBelt(Inventory.Tool.Fitting)<0?$"{name} in pack. Free a belt slot.":$"{name} in pack. Move it to the belt.";
             else if(pending) destination="Waiting for crew";
             else if(quote.Why==HomeRefusal.Stock)
                 destination=quote.Ship==0 && game.Home.Ledger.Stock(game.FreightPeer)>0?
@@ -1735,9 +1764,7 @@ namespace Heliopause
                 Text(button.x,672,quote.Slot<0?"Free a pack slot":label,17,SteelText,button.width,true);
             else if(KitButton(button,label,true,first:false))
             {
-                var no=game.Build.Craft(kind);
-                kit.CraftSlot=no==HomeRefusal.None?quote.Slot:-1;
-                kit.CraftError=no==HomeRefusal.None?null:HomeLedger.Explain(no);
+                game.Build.Craft(kind);
             }
             if(wanted && (enabled || quote.Why==HomeRefusal.Pack))
                 QuestDiamond(new Vector2(button.x-23,button.center.y));
@@ -1885,7 +1912,9 @@ namespace Heliopause
             string action=Outfits.Is(item)?"Put on":stored?"Move to belt":oxygen?!Outfits.Suited(game.Outfit)?"No suit":kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
             if(kit.Printer==null && (thread || item==Inventory.Tool.Cuttings)) DrawThread(kit,item);
             if(Stuff.Loose(item)) return;
-            if(kit.Dragging>=0 || !stored && oxygen && !kit.Ready)
+            if(stored && !Outfits.Is(item) && kit.FreeBelt(item)<0)
+                Text(314,589,"Free a belt slot",17,SteelText,300,true);
+            else if(kit.Dragging>=0 || !stored && oxygen && !kit.Ready)
                 Text(314,589,action,17,SteelText,300,true);
             else
             {

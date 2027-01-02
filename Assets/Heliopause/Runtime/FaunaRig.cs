@@ -199,6 +199,39 @@ namespace Heliopause
             return (bones,skins);
         }
 
+        // anatomy.locks stores each hank as triangular rings from root to tip.
+        // Give each ring one displacement so the ribbon keeps its width when
+        // raised. The shader blends to this pose before the neck bones turn.
+        static void ReedhartRidge(Skin skin,int level)
+        {
+            int vertices=level==2?9:12;
+            Vector3 Centre(int j)=>(skin.points[j]+skin.points[j+1]+skin.points[j+2])/3;
+            for(int i=0;i+vertices<=skin.points.Length;i++)
+            {
+                var part=skin.extra[i];
+                if(part.x!=2 || part.y!=0 || part.w<=.02f) continue;
+                if(skin.uv[i].y!=1) continue;
+                var root=Centre(i);
+                if(root.z<.12f || root.z>1.04f) continue;
+                float neck=Mathf.InverseLerp(.45f,.82f,root.z);
+                float taper=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.12f,.4f,root.z));
+                var rise=new Vector3(0,.22f-.08f*neck,-.13f-.07f*neck);
+                rise*=(.84f+.2f*part.z)*Mathf.SmoothStep(.25f,1,Mathf.InverseLerp(.2f,.57f,root.z));
+                for(int j=i;j<i+vertices;j+=3)
+                {
+                    float t=skin.extra[j].y;
+                    var shift=root+rise*t-Centre(j);
+                    for(int k=j;k<j+3;k++)
+                    {
+                        Vector3 normal=skin.tangents[k];
+                        var delta=Vector3.Lerp(normal*(t*Mathf.Sqrt(t)*part.w*.9f),shift,taper);
+                        skin.tangents[k]=new Vector4(delta.x,delta.y,delta.z,2);
+                    }
+                }
+                i+=vertices-1;
+            }
+        }
+
         // Keep submesh zero whole for sleepers and for matching body and mane levels.
         // Other batches share its vertices, bone rows and shadow settings.
         void SplitMane(Skin skin,Level level,int k)
@@ -255,6 +288,7 @@ namespace Heliopause
                 var mesh=new Mesh{name=$"{name} {k}",indexFormat=IndexFormat.UInt32};
                 mesh.SetVertices(s.points);
                 mesh.SetNormals(s.normals);
+                if(bodies!=null && k<3) ReedhartRidge(s,k);
                 mesh.SetTangents(s.tangents);
                 mesh.SetUVs(0,s.uv);
                 mesh.SetUVs(1,s.weights);
@@ -397,7 +431,12 @@ namespace Heliopause
                 Add(bodies[level],pose);
                 Add(manes[mane],pose);
             }
-            else Add(open[Mathf.Min(level,open.Length-1)],pose);
+            else
+            {
+                Add(open[Mathf.Min(level,open.Length-1)],pose);
+                // The two distant bodies have no hair of their own.
+                if(bodies!=null && level>=3 && mind.Crest>.55f) Add(manes[3],pose);
+            }
             used++;
             swept=Mathf.Max(swept,seconds);
         }

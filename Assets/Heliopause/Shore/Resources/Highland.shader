@@ -323,6 +323,7 @@ Shader "Heliopause/Highland"
                     water = lerp(water,skyLight,reflection);
                     rock = lerp(rock,water,smoothstep(-bank,bank,i.column));
                 }
+                rock = MoonlitGround(rock,dist);
                 rock = ExteriorAir(lerp(rock,horizon,fog),i.world,dist,fog,1);
                 rock = HighlandDryAir(rock,horizon,dist,dry,_RiverTreeOn);
                 #if _CLOUD_MARCH

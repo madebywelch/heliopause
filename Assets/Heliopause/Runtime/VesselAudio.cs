@@ -109,6 +109,14 @@ namespace Heliopause
             var ramp=Group("Ramp cues");
             fabric=Voice();
             relay=Voice();
+            hum=Voice();
+            stirring=Resources.Load<AudioClip>("Ship/WakeHum");
+            quilt=Resources.Load<AudioClip>("Ship/WakeQuilt");
+            rim=Resources.Load<AudioClip>("Ship/WakeHand");
+            palm=new Takes("Suit/HoldPalm",3);
+            steel=new Takes("Suit/HoldSteel",4);
+            glass=new Takes("Suit/HoldGlass",3);
+            pouch=new Takes("Suit/HoldCloth",3);
             cruise=Voice();
             brakeCall=Voice();
             gearCall=Voice();
@@ -358,11 +366,52 @@ namespace Heliopause
         internal void LampClick(bool on) => GripSound((on?relays:released).Next());
 
         // A switch in the hand is audible outside the cabin too.
-        internal void GripSound(AudioClip clip)
+        void GripSound(AudioClip clip,float gain=1)
         {
             if(!Listening || !clip) return;
-            claw.Strike(clip,Answer*game.Settings.steps*Hearing.Glove(game,glove));
+            claw.Strike(clip,gain*Answer*game.Settings.steps*Hearing.Glove(game,glove));
         }
+
+        Takes palm, steel, glass, pouch;
+        float grasped;
+        int grasps;
+
+        // The same hand every time, and over it what the tool is made of.
+        // Changing back and forth sinks by 3 dB and comes back after a pause.
+        internal void Grasp(Inventory.Tool tool)
+        {
+            float gain=Handled();
+            GripSound(palm.Next(),gain);
+            GripSound((tool==Inventory.Tool.Lamp?glass:steel).Next(),.8f*gain);
+        }
+
+        // A tool slides back to the belt and leaves the hand empty.
+        internal void Pouch() => GripSound(pouch.Next(),.5f*Handled());
+
+        float Handled()
+        {
+            grasps=Time.unscaledTime-grasped<1.2f ? Mathf.Min(6,grasps+1) : 0;
+            grasped=Time.unscaledTime;
+            return Mathf.Pow(10,-.025f*grasps);
+        }
+
+        // Getting out of the bunk: the quilt, a palm on the rim, both soles.
+        // Clothes brushing the quilt lead the first sit-up, about 7 dB above the palm.
+        internal void Quilt() => Handle(quilt,.8f);
+        internal void Rim() => Handle(rim,.45f);
+        internal void Sole(bool second) => Handle((soles??=new Takes("Footsteps/Cabin",4)).Next(),second?.3f:.5f);
+        AudioClip quilt, rim;
+        Takes soles;
+
+        // What the sleeper hears of Swift first. News for a few seconds, then
+        // silence again, so the recording runs once and is never looped.
+        internal void Stir()
+        {
+            hum.volume=0;
+            if(game.Power.Live) Cue(hum,stirring);
+        }
+        AudioSource hum;
+        AudioClip stirring;
 
         // Drawers, lockers and cargo are wood and steel, not a relay.
         internal void Locker(bool opening) => Handle((opening?lockerOpen:lockerClose).Next());
@@ -999,6 +1048,9 @@ namespace Heliopause
             if(valve.clip) valve.volume=outside?0:Answer*settings.cabin;
             fabric.volume=Answer*settings.steps*cabin;
             relay.volume=Answer*settings.cabin*cabin;
+            if(hum.isPlaying)
+                hum.volume=.35f*settings.cabin*cabin*Yield*Others*
+                    Mathf.SmoothStep(0,1,hum.time/1.4f)*Mathf.SmoothStep(1,0,Mathf.InverseLerp(4,8.8f,hum.time));
             // His click, as loud as on the day he asked for it.
             cruise.volume=settings.cabin*cabin;
             if(AudioSettings.dspTime<reserveUntil)
@@ -1099,7 +1151,7 @@ namespace Heliopause
             cells=null;
             smoke?.Dispose();
             smoke=null;
-            foreach(var source in new[]{fabric,relay,cruise,brakeCall,gearCall,seatThud,door,starter,crank,takeoff,crossing,transit,water,music,compressor,valve,carriage,collision,thermal,stairs,stern,handling,pack,bowl})
+            foreach(var source in new[]{fabric,relay,hum,cruise,brakeCall,gearCall,seatThud,door,starter,crank,takeoff,crossing,transit,water,music,compressor,valve,carriage,collision,thermal,stairs,stern,handling,pack,bowl})
             {
                 source.Stop();
                 source.clip=null;

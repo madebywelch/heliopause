@@ -30,7 +30,8 @@ namespace Heliopause
         // its exact outline even where the grain twists over a root.
         void OrganStool(WillowPart part, Vector3 fork)
         {
-            int sides = Pick(18,7,4), cut = Pick(5,2,1), steps = cut+Pick(9,3,1);
+            bool furrows = lod==0 && !collision;
+            int sides = furrows ? 48 : Pick(18,7,4), cut = Pick(5,2,1), steps = cut+Pick(9,3,1);
             int start = points.Count;
             int first = part==WillowPart.Log ? cut : 0;
             int last = part==WillowPart.Stump ? cut : steps;
@@ -41,14 +42,28 @@ namespace Heliopause
                     : Mathf.Lerp(1.05f,fork.y,(float)(j-cut)/(steps-cut));
                 float t = Clamp01(y/fork.y);
                 var centre = up*y+right*(fork.x*t)+forward*(.14f*Sin(PI*t));
+                float fade = SmoothStep(1,0,InverseLerp(.68f,.98f,t));
                 int row = points.Count;
                 for (int i=0; i<sides; i++)
                 {
                     float a = -2*PI*i/sides;
+                    // Each furrow has a recessed floor between two high lips.
+                    // Let the grain wander without crossing the next groove.
+                    if (furrows)
+                        a += .11f*t+.044f*Sin(3*a+6*t)+.022f*Sin(7*a-9*t);
                     float rib = Sin(5*a+3*t);
                     float r = .55f-.18f*t+.14f*Exp(-Max(0,y))+.028f*rib;
+                    float tone = .83f+.16f*t+.1f*rib;
+                    if (furrows)
+                    {
+                        bool groove = i%3==0;
+                        float depth = .048f+.021f*Sample(340+i/3);
+                        r += fade*(groove ? -depth : .012f);
+                        tone *= Mathf.Lerp(1,groove ? .18f : 1.08f,fade);
+                    }
+                    else if (!collision) tone *= 1-.22f*fade;
                     var radial = Ray(a)*r;
-                    Vertex(centre+radial,bark*(.83f+.16f*t+.1f*rib),a,t,margin:radial,blade:WillowBark);
+                    Vertex(centre+radial,bark*tone,a,t,margin:radial,blade:WillowBark);
                     if (j==first) continue;
                     int p = row+i, q = row+(i+1)%sides;
                     Tri(p-sides,q-sides,p);
@@ -56,7 +71,20 @@ namespace Heliopause
                 }
             }
             int top = points.Count-sides;
-            for (int i=1; i<sides-1; i++)
+            // The fluted outline is concave. Fan from the axis on both cut faces.
+            if (furrows)
+            {
+                int bottomCentre = points.Count;
+                Vertex(points[start]-(Vector3)tissue[start],bark,0,uv[start].y,blade:WillowBark);
+                Vertex(points[top]-(Vector3)tissue[top],bark,0,uv[top].y,blade:WillowBark);
+                for (int i=0; i<sides; i++)
+                {
+                    int next = (i+1)%sides;
+                    Tri(bottomCentre,start+next,start+i);
+                    Tri(bottomCentre+1,top+i,top+next);
+                }
+            }
+            else for (int i=1; i<sides-1; i++)
             {
                 Tri(start,start+i+1,start+i);
                 Tri(top,top+i,top+i+1);

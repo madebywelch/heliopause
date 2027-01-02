@@ -23,8 +23,9 @@ DEST = trike.DEST.with_name("Home.bytes")
 # HomeParts.cs names these finishes in this order.
 rubber, alloy, enamel, orange, steel, dark, liner, tread, cloth, lining, glow, glass, screen, cells = range(14)
 post_orange = 17  # After the procedural sand, peat and rime finishes.
+rim_white = 19  # After the shelter entrance. Paint chosen for the walls leaves it white.
 trike.colors = (0x24282a, 0x86857f, 0xcfc4ac, 0xd9702c, 0xb4bcbe, 0x1a1f22, 0xb6ae9d, 0x4c5050, 0xcdbf9e, 0xb5a27c,
-                0xffd9a0, 0x9fc4cf, 0x0c1518, 0x20262c, 0xb87f4c, 0x2b211a, 0xe6eef2, 0xff9028)
+                0xffd9a0, 0x9fc4cf, 0x0c1518, 0x20262c, 0xb87f4c, 0x2b211a, 0xe6eef2, 0xff9028, 0xd95618, 0xeceae2)
 sides = (-1, 1)
 front = -forward
 CELL, HIGH, DEEP = 3000, 2750, 110
@@ -246,6 +247,24 @@ def door():
     # Call plate beside the frame.
     block(dark, (half + 122, half + 178), (1130, 1270), (52, 66), 10, 4)
     block(dark, (-half - 178, -half - 122), (1130, 1270), (-72, -56), 10, 4)
+
+
+def door_rim():
+    """Raised frame outside a door that leads into the open. Match HomeShape.Rim*."""
+    # Clear of the grab rails, which reach 705 from the middle, and of a flight's handrails at 714.
+    half, top, r = 760, 2250, 90
+    steps = (8, 4, 2)[level]
+    path = [(Vector((half, -4, 0)), right)]
+    for s, first in ((1, 0), (-1, pi / 2)):
+        for i in range(steps + 1):
+            t = first + pi / 2 * i / steps
+            out = right * cos(t) + up * sin(t)
+            path.append((Vector((s * (half - r), top - r, 0)) + out * r, out))
+    path.append((Vector((-half, -4, 0)), -right))
+    for mat, (a, b), (z0, z1), edge in ((rim_white, (10, 240), (-400, -30), 26), (orange, (0, 14), (-392, -240), 5),
+                                        (dark, (0, 14), (-242, -30), 2)):
+        section = box((a + b) / 2, (z0 + z1) / 2, b - a, z1 - z0, edge, None, (4, 2, 1)[level])
+        sweep(mat, [[p + out * q.x + forward * q.y for q in section] for p, out in path])
 
 
 def leaf(high=HEAD, skin_mat=enamel, inner=liner):
@@ -1571,7 +1590,7 @@ PARTS = (deck, wall, window, door, leaf, roof, field_floor, field_wall, field_ro
          solar_stand, solar_face, turbine, rotor, battery, light, power_post, lever, plug, cell_dock,
          press, ram, bale, bunk, table, chair, shelf, eave, eave_corner, downpipe, cowl, hatch,
          array_base, array_mid, array_inner, array_head, array_collar, array_stay, array_rod, array_leg, array_jack,
-         array_half, array_row, array_near, array_over, array_outer, array_spar, array_tip)
+         array_half, array_row, array_near, array_over, array_outer, array_spar, array_tip, door_rim)
 BUDGET = (24000, 9000, 2000)
 
 

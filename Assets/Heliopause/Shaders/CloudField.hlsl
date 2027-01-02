@@ -530,6 +530,24 @@ float HeapFray(CloudColumn c, float mass)
 // The same for the light, which reads no threads: what they take on the whole.
 float HeapTorn(CloudColumn c, float mass) { return mass-.45*HeapFray(c,mass); }
 
+// Long rolls across the trade wind. Carve upwards only, so the empty-air
+// bounds still hold. Keep the lower rolls inside the 250 m overlap with rain.
+// The eye and both lengths of the sun trace see the same hollows.
+float CloudRolls(CloudColumn c, CloudPlace p)
+{
+    float rise = p.y-c.base;
+    float heavy = smoothstep(.64,.92,c.cover)*smoothstep(.18,.55,max(c.storm,c.deep));
+    if (_CloudCentre.w!=0 || heavy<=0 || rise>=610 || p.see>=462) return 1;
+    float3 layer = p.air-p.up*p.y;
+    float bend = CloudShape(layer,19500,max(180,p.see)).b-.5;
+    float scale = c.base==HeapFoot ? 760 : 2100;
+    float phase = (dot(layer,_CloudTrade.xyz)+1150*bend)*(6.2831853/scale);
+    float hollow = .5+.5*cos(phase);
+    float lift = min(.32*c.depth,scale*.29)*hollow*hollow;
+    lift *= heavy*(1-smoothstep(.08,.22,p.see/scale));
+    return smoothstep(lift-min(125,scale*.10),lift,rise);
+}
+
 // The skin of a cloud, for a point so far inside its outline and so high up in it.
 CloudPoint CloudSkin(CloudColumn c, CloudPlace p, float mass, float hn, float clear)
 {
@@ -601,6 +619,7 @@ CloudPoint CloudSkin(CloudColumn c, CloudPlace p, float mass, float hn, float cl
         // Far off a sample holds many small clouds and the gaps between them.
         float share = saturate(body*lerp(lerp(.55,1.15,c.cover),.98*c.cover*c.cover*(2-c.cover),smoothstep(110,300,see)));
         o.extinction = lerp(o.extinction,-log(1-.992*share)/max(300,c.depth*.8),max(smoothstep(1.4,3.6,lod),smoothstep(110,300,see))*(1-.6*c.deep));
+        o.extinction *= CloudRolls(c,p);
         // Open sky reaches the tops and the skin. The foot sees little of it.
         float inside = saturate(mass*3.2);
         float column = saturate(dot(shape.rga,float3(.64,.33,.18))-.12)*saturate(.35+.9*c.cover);
@@ -624,7 +643,7 @@ float CloudBulk(CloudColumn c, CloudPlace p)
 {
     float hn, mass = CloudMass(c,c.shape,p.y,hn);
     float body = saturate((mass-.10)*3.4)*smoothstep(0,.05,hn);
-    body *= CloudThick*.8*lerp(1,.6,c.sheet)*exp(-8*c.melt);
+    body *= CloudRolls(c,p)*CloudThick*.8*lerp(1,.6,c.sheet)*exp(-8*c.melt);
     // Few samples lie on the long way to a low sun. The foot of a great storm
     // and the air under its shield are closed to it.
     float gloom = max(smoothstep(.25,.8,c.great),c.place.z*smoothstep(15,11,length(c.place.xy)));
@@ -728,7 +747,7 @@ float HeapBulk(CloudPlace p, float share)
     Heap h;
     CloudColumn c = HeapColumn(p,share,1,h);
     if (h.mass<=-.5 || h.hn<=0) return 0;
-    return CloudThick*.8*saturate((HeapTorn(c,HeapOutline(h,c.shape))-.06)*3.4)*smoothstep(0,.05,h.hn);
+    return CloudRolls(c,p)*CloudThick*.8*saturate((HeapTorn(c,HeapOutline(h,c.shape))-.06)*3.4)*smoothstep(0,.05,h.hn);
 }
 
 // Where on the tangent plane a cell stands. The inverse of LightCell.

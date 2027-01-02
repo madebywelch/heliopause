@@ -692,6 +692,7 @@ namespace Heliopause
             yield return Look("swift-windows",At(-5.8f,1.75f,5.1f),At(-1.72f,2.35f,.7f),29);
             yield return Look("swift-day-port",At(-6.2f,1.75f,6.2f),At(-.3f,1.7f,-.05f),44);
             yield return Look("swift-day-stern",At(9.3f,2.35f,-11.6f),At(.15f,1.72f,-.25f),25,Open);
+            yield return Look("swift-bell",At(0,1.72f,-6.75f),At(0,2.02f,-4.65f),52);
             yield return Look("swift-close",At(4.6f,1.72f,3.9f),At(1.75f,1.5f,1.35f),37,Open);
             yield return Look("swift-leg",At(4.4f,1.0f,5.6f),At(1.4f,.5f,3.5f),36);
             yield return Look("swift-belly",At(4.2f,.35f,3.4f),At(-.2f,.7f,-.4f),60);
@@ -769,6 +770,7 @@ namespace Heliopause
             yield return Look("swift-drill-bay",At(-.62f,2.6f,-3.02f),At(1.05f,1.42f,-3.26f),68);
             yield return Look("swift-washroom",At(.6f,2.56f,-1.24f),At(1.22f,1.72f,-2.1f),73.7f);
             yield return Look("swift-drawers",At(.35f,2.3f,.9f),At(-1.3f,1.5f,-.1f),60,()=>{ rig["drawer 2 3"]=1; rig["drawer 1 2"]=.6f; rig["drawer 3 1"]=.8f; });
+            yield return Look("swift-bunk-light",At(.11f,2.32f,-3.63f),At(-.65f,1.51f,-3.20f),39,()=>rig["bunk drawer 1"]=1);
             yield return Look("swift-bunk-step",At(.25f,2.5f,-3.6f),At(-1.0f,1.5f,-2.1f),66,()=>{ rig["bunk step"]=1; rig["bunk drawer 1"]=1; });
             yield return Look("swift-roof-window",At(.2f,2.4f,-3.4f),At(-.7f,3.3f,-2.5f),70,()=>rig["roof window"]=1);
             // Where one level hands over to the next, and from far away.
@@ -810,12 +812,13 @@ namespace Heliopause
                     game.systems.FollowSwitches(switches,true);
                 }
             }
-            if(Asked("swift-rain") || Asked("swift-rain-near"))
+            if(Asked("swift-rain") || Asked("swift-rain-near") || Asked("swift-rain-paint"))
             {
                 BinarySystem.Reset(0);
                 game.weather.DebugPanel.Set(game,WeatherPreset.Rain);
                 yield return Frames(300);
                 yield return Look("swift-rain",At(8.6f,1.7f,9.6f),At(.1f,1.6f,.3f),32);
+                yield return Look("swift-rain-paint",At(2.62f,1.82f,.56f),At(1.72f,2.22f,1.02f),51);
                 yield return Look("swift-rain-near",At(4.6f,1.72f,3.9f),At(1.75f,1.5f,1.35f),40);
             }
             if(Asked("swift-ice"))

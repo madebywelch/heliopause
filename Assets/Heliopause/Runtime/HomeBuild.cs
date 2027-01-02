@@ -1114,6 +1114,7 @@ namespace Heliopause
                 return;
             }
             Field.Preview(HomeParts.Of(part),pose,no);
+            if(site.Rimmed(part)) Field.Preview(Part.DoorRim,pose,no);
             if(HomeShape.Doorway(part.Kind) && !part.Framed)
                 foreach(int s in new[]{1,-1}) Field.Preview(part.Kind==HomeKind.Door?Part.Leaf:Part.FieldLeaf,pose*Matrix4x4.Scale(new Vector3(s,1,1)),no);
         }

@@ -612,6 +612,7 @@ namespace Heliopause
         Rect RowAt(int shown)=>new(Left,RowTop+shown*RowHeight,ListWidth,RowHeight);
         float ListEnd=>RowTop+RowHeight*VisibleRows;
         Rect Board=>Rect.MinMaxRect(Left-8,plot.Local && VisibleRows==0?MarkHere.y-8:ListTop,Left+ListWidth+8,ListEnd+6);
+        bool ScrollPlaces=>placesOpen && !Naming && rows.Count>RowsShown && Board.Contains(pointer);
         Rect editPin=>new(1157,set.y+86,74,36);
         internal Rect EditPinButton=>Pixels(editPin);
         internal Rect TravelButton=>Pixels(Travels);
@@ -739,6 +740,11 @@ namespace Heliopause
                     { chosen=i; break; }
             if(chosen<0) selection=null;
             scroll=Mathf.Clamp(scroll,0,Math.Max(0,rows.Count-RowsShown));
+            UpdateHoverRow();
+        }
+
+        void UpdateHoverRow()
+        {
             hoverRow=-1;
             if(placesOpen) for(int i=0;i<VisibleRows;i++) if(RowAt(i).Contains(pointer)) hoverRow=i+scroll;
         }
@@ -870,13 +876,17 @@ namespace Heliopause
         bool Places(Expedition game,Hands k,bool click,bool right,ref float wheel)
         {
             Survey(game);
-            if(placesOpen && Board.Contains(pointer) && wheel!=0)
+            if(!ScrollPlaces || !k.OnPad) rolled=0;
+            if(ScrollPlaces && wheel!=0)
             {
-                // A trigger rolls by degrees, a wheel by notches.
+                // Keep both ends of the list from passing motion to the map.
+                int last=rows.Count-RowsShown;
                 rolled+=k.OnPad?wheel:Math.Sign(wheel);
                 int by=(int)rolled;
-                scroll-=by;
+                scroll=Mathf.Clamp(scroll-by,0,last);
                 rolled-=by;
+                if(scroll==0 && rolled>0 || scroll==last && rolled<0) rolled=0;
+                if(by!=0) UpdateHoverRow();
                 wheel=0;
             }
             if(k.Down(Act.Mark) || click && placesOpen && MarkHere.Contains(pointer)) { Mark(game,false); return true; }
@@ -1280,12 +1290,7 @@ namespace Heliopause
                 Text(new Rect(r.x+42,r.y,166,r.height),Fit(row.Display.Label,166,16,true),16,selected?gold:paper,bold:true);
                 Text(new Rect(r.x+208,r.y,86,r.height),Range(row.Metres),15,ink,TextAnchor.MiddleRight);
             }
-            if(rows.Count>RowsShown)
-            {
-                float track=RowsShown*RowHeight;
-                Fill(new Rect(Left+ListWidth+2,RowTop,3,track),rule);
-                Fill(new Rect(Left+ListWidth+2,RowTop+track*scroll/rows.Count,3,track*RowsShown/rows.Count),aqua);
-            }
+            DrawPlaceScroll(game);
         }
 
         void DrawFollowCard()
@@ -1325,10 +1330,31 @@ namespace Heliopause
                 Text(new Rect(r.x+214,r.y,ListWidth-218,r.height),far,13,muted,TextAnchor.MiddleRight);
                 if(row.Place.Shared && row.Index>=0) Fill(new Rect(r.x+24,r.center.y-7,3,3),gold);
             }
+            DrawPlaceScroll(game);
+        }
+
+        void DrawPlaceScroll(Expedition game)
+        {
             if(rows.Count<=RowsShown) return;
             float track=RowsShown*RowHeight;
             Fill(new Rect(Left+ListWidth+2,RowTop,3,track),rule);
             Fill(new Rect(Left+ListWidth+2,RowTop+track*scroll/rows.Count,3,track*RowsShown/rows.Count),aqua);
+            if(!ScrollPlaces) return;
+
+            var edge=new Rect(Board.xMax+3,RowTop,42,Mathf.Min(track,280));
+            GUI.DrawTexture(Board,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,aqua,1.5f,6);
+            GUI.DrawTexture(edge,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,field,0,7);
+            GUI.DrawTexture(edge,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,aqua,1,7);
+            float x=edge.center.x;
+            PadSigns.Stamp(new Rect(x-17,edge.y+10,34,34),Hands.UpArrow,scroll>0?aqua:muted);
+            PadSigns.Stamp(new Rect(x-17,edge.yMax-44,34,34),Hands.DownArrow,scroll+RowsShown<rows.Count?aqua:muted);
+            float y=edge.center.y;
+            if(game.Hands.OnPad)
+            {
+                Text(new Rect(edge.x,y-36,edge.width,34),Hands.Sign(Btn.R2).ToString(),17,paper,TextAnchor.MiddleCenter);
+                Text(new Rect(edge.x,y+2,edge.width,34),Hands.Sign(Btn.L2).ToString(),17,paper,TextAnchor.MiddleCenter);
+            }
+            else PadSigns.Stamp(new Rect(x-21,y-21,42,42),Hands.MouseWheel,aqua);
         }
 
         // Every frame asks for the same few distances. A planet has only some

@@ -107,9 +107,39 @@ namespace Heliopause
             return false;
         }
 
-        // Thickest at the trunk, thinning out to the edge of the crown. A young
-        // tree has dropped little. Draw every number before a scrap is refused,
-        // so that a dig does not shuffle the ones beside it.
+        // Use the two spatial terms of GrassPocket. The potential edge stays
+        // put even when the grass patch itself is beyond drawing distance.
+        static float LitterGrass(double x,double z)
+        {
+            var point=Point(x/Radius,z/Radius);
+            return .54f*Noise(RotateBand(point)*.27f)+.46f*Noise(point*.93f);
+        }
+
+        // Compare three short crossings of the turf. Bank the leaves on the
+        // thinner side, favouring a sharp change over uniformly bare soil.
+        static (Vector3 centre,Vector3 across) LeafBank(double x,double z,float size,float angle,float u)
+        {
+            float best=float.NegativeInfinity;
+            Vector3 centre=default,across=default;
+            for(int i=0;i<3;i++)
+            {
+                float a=angle+(i-1)*.55f;
+                var radial=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
+                var p=radial*(size*(1.55f+1.15f*u));
+                var step=radial*(.38f*size);
+                float inner=LitterGrass(x+p.x-step.x,z+p.z-step.z);
+                float outer=LitterGrass(x+p.x+step.x,z+p.z+step.z);
+                float score=Mathf.Abs(inner-outer)-Mathf.Abs(Mathf.Min(inner,outer)-.39f);
+                if(score<=best) continue;
+                best=score;
+                centre=p+(inner<outer?-step:step);
+                across=radial;
+            }
+            return (centre,across);
+        }
+
+        // Keep the limb and four possible antler sites. Group the remaining
+        // handfuls before clearance checks so a dig leaves a gap in the drift.
         Scrap[] Shed(in Specimen tree,double x,double z)
         {
             scrapWork.Clear();
@@ -118,12 +148,25 @@ namespace Heliopause
             uint state=tree.lineageSite^0x5d1e77a3u;
             if(state==0) state=1;
             int first=tree.line*FloraGeometry.LitterForms;
+            Vector3 centre=default,across=default;
+            float start=0;
             for(int i=0;i<count;i++)
             {
                 float u=Draw(ref state),angle=2*Mathf.PI*Draw(ref state),yaw=360*Draw(ref state),k=Draw(ref state),pick=Draw(ref state);
                 bool limb=i==0 && old>.5f && pick<.6f;
                 float reach=size*(limb?1.3f+1.2f*u:.45f+3.3f*u);
                 var at=new Vector3(reach*Mathf.Cos(angle),0,reach*Mathf.Sin(angle));
+                if(i>=5)
+                {
+                    int slot=(i-5)%5;
+                    if(i==5) start=angle;
+                    if(slot==0)
+                        (centre,across)=LeafBank(x,z,size,start+2.4f*((i-5)/5),u);
+                    var along=new Vector3(-across.z,0,across.x);
+                    float offset=(slot-2)*.61f+.34f*(k-.5f);
+                    at=centre+size*(along*offset+across*(.36f*(yaw/360-.5f)-.16f*offset*offset));
+                    yaw=Mathf.Atan2(-along.z,along.x)*Mathf.Rad2Deg+48*(u-.5f)+(angle>Mathf.PI?180:0);
+                }
                 double e=x+at.x,n=z+at.z;
                 float scale=(limb?.75f+.35f*k:.7f+.5f*k)*Mathf.Lerp(1,.75f,u);
                 // Include the offset of each twig or blade from the handful's centre.
@@ -334,10 +377,10 @@ namespace Heliopause
             }
             for(int i=0;i<4;i++)
             {
-                float k=Sample(seed+i+37),a=Turn*i+4*k,length=(.34f+.36f*Sample(seed+i+41))*lineage.Length;
+                float k=Sample(seed+i+37),a=(i%2)*Mathf.PI+1.65f*(k-.5f),length=(.34f+.36f*Sample(seed+i+41))*lineage.Length;
                 var along=Ray(a)*length;
                 var side=Vector3.Cross(along,Vector3.up).normalized;
-                var middle=Ray(a+2)*(.10f+.36f*Sample(seed+i+53));
+                var middle=new Vector3((i-1.5f)*.20f,0,.30f*(Sample(seed+i+53)-.5f));
                 var dry=Dried(k);
                 Blade(new Shoot(middle-.5f*along+Vector3.up*(.014f+.008f*i),along,Vector3.up*(.01f+.035f*k)+side*(.10f*(k-.5f))),
                     side,.15f*length,.24f,k-.5f,dry.shade,dry.light,0,5,true,pairs:7);

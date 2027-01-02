@@ -64,6 +64,12 @@ namespace Heliopause
         FloraField flora;
         uint? aimedAnimal;
         Vector3 held;
+        internal Collider RimRock { get; private set; }
+        internal Matter RimOre { get; private set; }
+        internal float RimStart { get; private set; }
+        internal readonly Vector3[] Rim=new Vector3[64];
+        bool flashed;
+
         readonly RaycastHit[] stones=new RaycastHit[8];
 
         public void Forget(uint id)
@@ -95,6 +101,8 @@ namespace Heliopause
         internal void Reset()
         {
             ClearAim();
+            RimRock=null;
+            flashed=false;
             Focus=-1;
             Steadiness=0;
             Sighted=false;
@@ -121,7 +129,11 @@ namespace Heliopause
                 Identify(game,ray,surface);
                 game.Book?.Remember(this);
             }
-            else if(Aiming) ClearAim();
+            else if(Aiming)
+            {
+                flashed=false;
+                ClearAim();
+            }
             Sighted=!aiming && surface && Readable(game,ray);
             if(!surface) return;
             if(forward.x*forward.x+forward.z*forward.z<.0001f)
@@ -365,6 +377,10 @@ namespace Heliopause
             }
             if(ore<Matter.Quartz) return;
             ReadOre(ore,grade,limit,clarity);
+            // A nearby or buried reading has no visible face to trace.
+            if(!flashed && game.Outside && limit<=GroundTool.Range && GroundBed.Stone(hit.collider) &&
+                Mathf.RoundToInt(GroundBed.OreTag(hit).y)==(int)ore)
+                TraceRock(game.eyes.transform,hit,ore);
             float deep=math.length(way);
             if(nearby is float offset)
             {
@@ -372,6 +388,44 @@ namespace Heliopause
                 else OrePosition(offset,"beside");
             }
             else if(deep>=.1f) OrePosition(deep,way.y<-.9f*deep?"down":"in");
+        }
+
+        // Once per press, walk out from the reading in the eye plane. Stop at
+        // the first different surface, including soil covering the foot of the rock.
+        // Keep the last visible points in tile space as the view zooms back out.
+        void TraceRock(Transform eye,RaycastHit centre,Matter ore)
+        {
+            flashed=true;
+            RimStart=Time.time;
+            RimRock=centre.collider;
+            RimOre=ore;
+            var frame=RimRock.transform;
+            var origin=eye.position;
+            var ahead=centre.point-origin;
+            for(int i=0;i<Rim.Length;i++)
+            {
+                float angle=i*(2*Mathf.PI/Rim.Length);
+                var across=eye.right*Mathf.Cos(angle)+eye.up*Mathf.Sin(angle);
+                var point=centre.point;
+                bool Inside(float radius)
+                {
+                    if(!Physics.Raycast(origin,ahead+across*radius,out var edge,GroundTool.Range+3,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                        !GroundBed.Stone(edge.collider) || Mathf.RoundToInt(GroundBed.OreTag(edge).y)!=(int)ore) return false;
+                    point=edge.point;
+                    return true;
+                }
+                float lo=0,hi=.04f;
+                while(hi<6 && Inside(hi)) { lo=hi; hi*=1.55f; }
+                if(hi>=6) { Rim[i]=Vector3.positiveInfinity; continue; }
+                for(int step=0;step<7;step++)
+                {
+                    float mid=(lo+hi)*.5f;
+                    if(Inside(mid)) lo=mid;
+                    else hi=mid;
+                }
+                Rim[i]=frame.InverseTransformPoint(point);
+            }
         }
 
         // ClearAim clears the visible reading each frame. Only a fresh ore hit restores it.
@@ -481,6 +535,35 @@ namespace Heliopause
 
     public sealed partial class Instruments
     {
+        void DrawOreRim(float w,float h)
+        {
+            var scanner=game.Pack.Scanner;
+            float age=Time.time-scanner.RimStart;
+            if(Event.current.type!=EventType.Repaint || age>=1.6f || !scanner.RimRock ||
+                !scanner.RimRock.enabled || !scanner.RimRock.gameObject.activeInHierarchy || !game.Pack.ScannerEquipped) return;
+            var frame=scanner.RimRock.transform;
+            var rim=scanner.Rim;
+            var ink=scanner.RimOre==Matter.Graphite?new Color(.84f,.80f,1):Color.Lerp(OreEye.Tint(scanner.RimOre),Color.white,.4f);
+            float alpha=Mathf.SmoothStep(1,0,Mathf.InverseLerp(.55f,1.6f,age));
+            lines.Clear();
+            Vector3 previous=default;
+            for(int i=0;i<=rim.Length;i++)
+            {
+                var local=rim[i%rim.Length];
+                var p=float.IsFinite(local.x)?game.eyes.WorldToViewportPoint(frame.TransformPoint(local)):default;
+                if(p.z>.1f && previous.z>.1f)
+                {
+                    var a=new Vector2(previous.x*w,(1-previous.y)*h);
+                    var b=new Vector2(p.x*w,(1-p.y)*h);
+                    // Leave a gap instead of bridging separate lobes of the outcrop.
+                    if((a-b).sqrMagnitude<h*h*.04f) GlowEdge(a,b,ink,alpha,2.6f);
+                }
+                previous=p;
+            }
+            Plot(w,h);
+            lines.Clear();
+        }
+
         void DrawScanner(float w,float h)
         {
             var scanner=game.Pack.Scanner;
@@ -492,6 +575,7 @@ namespace Heliopause
                 Fill(mx-2,my-2,4,4,water);
                 return;
             }
+            DrawOreRim(w,h);
             var tint=scanner.State switch {
                 HandheldScanner.Verdict.Read or HandheldScanner.Verdict.Steady=>water,
                 HandheldScanner.Verdict.None=>frost, _=>amber

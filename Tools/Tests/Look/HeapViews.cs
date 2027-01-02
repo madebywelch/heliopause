@@ -91,6 +91,24 @@ namespace Heliopause
             UnityEngine.Object.Destroy(image);
         }
 
+        [LookView("coastal-rolls")]
+        static IEnumerator CoastalRolls(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+            var air=game.weather.Airflow;
+            // Look up from clear air over water along the underside of a wet bank.
+            var at=Scout("coastal-rolls",.24f,.52f,65,(a,b,bearing)=>
+            {
+                var p=Along(a,b,bearing,5200);
+                var bank=air.Front(p.latitude,p.angle);
+                if(bank.Coverage<.92f || bank.Storm<.5f || air.Front(a,b).Rain>.01f) return false;
+                if(!Sees(a,b,bearing,h=>h<0,0,600,1800)) return false;
+                return Sees(a,b,bearing,h=>h>0,12500) || Sees(a,b,bearing+1,h=>h>0,6000);
+            });
+            yield return Sky("coastal-rolls",at,680,5,29,76);
+        }
+
         [LookView("offshore-shower")]
         static IEnumerator OffshoreShower(Vector3 spot,Vector3 light)
         {

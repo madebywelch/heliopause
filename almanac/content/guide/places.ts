@@ -28,10 +28,20 @@ export default {
   },
   sections: [
     {
-      // StarMap.cs (Back, HerePixel), StarPlot.cs, SpotMap.cs (ChooseSpot, DrawSpot).
-      heading: "Follow a spot on foot",
-      keywords: ["ground map", "pointer", "close map", "sunrise", "sunset"],
-      body: "Press M on the ground. The map opens around you. The pointer stays on your position until you move it. Pick a saved place and choose Follow, or click bare ground for a temporary marker. Look for the line from your position. Press Escape or Circle once to close the ground map and follow the marker. As you turn the globe, the card follows the spot. Choose Name place on the card to keep it.",
+      // PlaceMap.cs (ScrollPlaces), StarMap.cs (Back), SpotMap.cs (ChooseSpot).
+      heading: "Find and follow a known place",
+      keywords: [
+        "wheel",
+        "zoom",
+        "triggers",
+        "ore",
+        "ground map",
+        "pointer",
+        "close map",
+        "sunrise",
+        "sunset",
+      ],
+      body: "Press M on the ground. Choose Places if the list is hidden. It shows marks you already know, including ore you’ve identified. Point at a long list to light its edge. Use the wheel or triggers to scroll. Move off the list to zoom. If all rows fit, you can zoom over the list too. Pick a saved place and choose Follow, or click bare ground for a temporary marker. Choose Name place on the card to keep it. Press M to close the map and follow the marker.",
       picture: {
         src: "/0394-ground.webp",
         alt: "Iron lies 90 m from You. The selected place has a Follow button.",
@@ -40,7 +50,7 @@ export default {
     {
       // StarMap.cs (Inspect, scale and daylight), SpotMap.cs (DrawSpot).
       heading: "Check daylight before landing",
-      body: "Choose System to see the planets and moons around the star. Click one for its details. Double-click to zoom in. Drag to turn the globe and use the wheel to zoom. The shaded half shows where it’s night. Zoom in until the scale shows the distance across the map. Click a spot or select a marked place. Read how long until sunset by day or sunrise at night. On foot, choose Follow. At the helm in orbit, choose Set course for a distant spot.",
+      body: "Choose the world’s name to return to the globe or System to see the planets and moons around the star. Click one for its details. Double-click to zoom in. Drag to turn the globe and use the wheel to zoom. The shaded half shows where it’s night. Zoom in until the scale shows the distance across the map. Click a spot or select a marked place. Read how long until sunset by day or sunrise at night. On foot, choose Follow. At the helm in orbit, choose Set course for a distant spot.",
       picture: {
         src: "/0417-map.webp",
         alt: "Swift is above the sunlit side of Vesper. The map controls run along the bottom.",

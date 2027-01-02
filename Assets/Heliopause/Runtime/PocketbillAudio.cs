@@ -12,7 +12,7 @@ namespace Heliopause
 
         internal PocketbillAudio(Transform parent)
         {
-            crack=new(parent,"PocketbillCrack",5);
+            crack=new(parent,"PocketbillCrunch",5);
             tamp=new(parent,"PocketbillTamp",2);
             alarm=new(parent,"PocketbillAlarm",CallRange,3);
             hop=new(parent,"PocketbillHop",16,1.5f);

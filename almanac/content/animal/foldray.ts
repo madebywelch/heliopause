@@ -5,7 +5,8 @@ export default {
   changed: "0396",
   related: ["creative", "vesper", "vesper-plants", "wickwing", "thimbleback"],
   keywords: ["pearls", "Knotbloom", "nectar"],
-  summary: "The Foldray is a low-flying pollinator with long, pale-edged wings.",
+  summary:
+    "The Foldray is a low-flying pollinator with long, dark wings that fade to amber at the tips.",
   action: "On Vesper, follow one back from the Knotbloom to a nest under a flat stone.",
   facts: [
     // Runtime/FaunaFoldrayMeadow.cs (FoldrayMeadow), FaunaFoldray.cs (Foldrays).

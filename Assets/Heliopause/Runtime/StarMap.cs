@@ -290,6 +290,7 @@ namespace Heliopause
             }
             selection=null;
             scroll=0;
+            rolled=0;
             if(!articleWorld.HasValue && FocusedWorld>=0 && game.Outside && Inventory.OnFoot(game) && !game.InOrbit && !game.Walk.Floating)
                 plot.OpenGround();
             plot.RememberOpening();
@@ -336,6 +337,7 @@ namespace Heliopause
                 pointer=(new Vector2(pos.x,Screen.height-pos.y)-Origin)/Scale;
                 wheel=k.Wheel;
             }
+            if(rolled!=0 && (!k.Pointing || !k.OnPad || FreightOpen || !ScrollPlaces)) rolled=0;
             bool right=k.Down(Act.Edit) && !k.Held(Act.Click);
             // Letters belong to a place name. A touchpad tap can still close and keep it.
             if(!(toggle && k.OnPad) && Edit(game,k,click,right)) return true;
@@ -422,8 +424,9 @@ namespace Heliopause
                 if(overPath) click=right=false;
                 if(SpotInput(game,click,right)) return true;
                 if(Scale>0 && Places(game,k,click,right,ref wheel)) return true;
-                bool covered=overPath || overCard || SpotVisible && spotCard.Contains(pointer) || HasChoice && followCard.Contains(pointer) || placesOpen && Board.Contains(pointer);
+                bool covered=overPath || overCard || SpotVisible && spotCard.Contains(pointer) || HasChoice && followCard.Contains(pointer);
                 if(covered) wheel=0;
+                covered|=placesOpen && Board.Contains(pointer);
                 Step(game,wheel);
                 if(k.Spin!=Vector2.zero) plot.Drag(k.Spin/Mathf.Max(.01f,Scale)*new Vector2(-1,1));
                 int hit=plot.Input(pointer,click && !covered,k.Held(Act.Click),k.Up(Act.Click));
@@ -1018,11 +1021,12 @@ namespace Heliopause
             bool pad=game.Hands.OnPad;
             char Sign(Btn b)=>Hands.Sign(game.Settings.Physical(Ctx.Map,b));
             string back=HasChoice || Inspecting || plot.CanBack?"Back":"Close";
+            string zoom=ScrollPlaces?"":pad?$"{Sign(Btn.L2)} {Sign(Btn.R2)}  Zoom       ":"Wheel   Zoom       ";
             string guide=say!=null && Time.unscaledTime<sayUntil?say:
                 Naming?game.Hands.Prompt("Place name     /     Enter to save"):
                 !plot.Local && under>=0 && rows[under].Hint is string hint?game.Hands.Prompt(hint):
-                pad?$"{Sign(Btn.Circle)}  {back}       {Hands.Sign(Btn.LS)}  Point       {Hands.Sign(Btn.RS)}  Turn       {Sign(Btn.L2)} {Sign(Btn.R2)}  Zoom       {Sign(Btn.Cross)}  Choose       {Sign(Btn.Square)}  Edit"+(FocusedWorld<0?$"       Hold {Sign(Btn.Right)}  Look ahead":""):
-                game.Hands.Prompt($"Esc   {back}       Wheel   Zoom       Drag   Turn       Click   Choose       "+(FocusedWorld<0?$"Double-{Hands.LeftClick}   Zoom in       Hold T   Look ahead":"Right-click   Name a place"));
+                pad?$"{Sign(Btn.Circle)}  {back}       {Hands.Sign(Btn.LS)}  Point       {Hands.Sign(Btn.RS)}  Turn       {zoom}{Sign(Btn.Cross)}  Choose       {Sign(Btn.Square)}  Edit"+(FocusedWorld<0?$"       Hold {Sign(Btn.Right)}  Look ahead":""):
+                game.Hands.Prompt($"Esc   {back}       {zoom}Drag   Turn       Click   Choose       "+(FocusedWorld<0?$"Double-{Hands.LeftClick}   Zoom in       Hold T   Look ahead":"Right-click   Name a place"));
             Text(new Rect(Left+12,740,984-Left,40),guide,16,paper);
             string scale=FocusedWorld>=0?(plot.Zoom>40?$"{Range(plot.GroundWidth)} across":"15° grid"):
                 plot.Family>=0?"True to scale":"Worlds enlarged";

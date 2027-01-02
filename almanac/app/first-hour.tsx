@@ -1,5 +1,5 @@
 import type { Entry } from "../lib/catalog";
-import { download } from "./guide";
+import Downloads from "./downloads";
 import GuidePicture from "./guide-picture";
 import GuideStep from "./guide-step";
 
@@ -65,13 +65,9 @@ export function Walkthrough({ guide }: { guide: Entry }) {
               Step {i + 1} of {guide.sections.length}
             </span>
             <h2>{heading}</h2>
+            {i === 0 && <Downloads />}
             <GuideStep body={body} />
-            {i === 0 && (
-              <div className="flex flex-wrap gap-x-5">
-                <a href={download}>Download for Windows ↗</a>
-                <a href="/almanac/launch-help/">Trouble launching?</a>
-              </div>
-            )}
+            {i === 0 && <a href="/almanac/launch-help/">Trouble launching on Windows?</a>}
             {heading === "Find graphite" && <a href="/almanac/ores/">Read the ore scanner ↗</a>}
             {heading === "Copper by air" && (
               <a href="/almanac/freight/">Ore boxes and Swift’s slings ↗</a>

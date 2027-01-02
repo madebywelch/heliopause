@@ -2,7 +2,8 @@
 
 Source hp-go95v, wings reckoned in hp-qwbu3: 88 mm from tip to tip, 880 mm2 without the body.
 All numbers below are millimetres of the living animal. The pack is twenty times
-its size, and FaunaBuildFoldray.cs brings it back. Follow with far.py -- Foldray=120.
+its size, and FaunaBuildFoldray.cs brings it back. Follow with far.py -- Foldray=120,
+then foldray_tips.py, which paints the amber wing tips.
 """
 import sys
 from pathlib import Path

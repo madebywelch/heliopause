@@ -12,6 +12,9 @@ namespace Heliopause
         [LookView("vesper-organwood")]
         static IEnumerator VesperOrganwood(Vector3 spot,Vector3 light) => WildTree("Organwood","organwood-gully",13);
 
+        [LookView("vesper-organwood-bark")]
+        static IEnumerator OrganwoodBark(Vector3 spot,Vector3 light) => WildTree("Organwood","organwood-bark",13,bark:true);
+
         [LookView("vesper-sunroof")]
         static IEnumerator VesperSunroof(Vector3 spot,Vector3 light) => WildTree("Sunroof","sunroof-plain",13);
 
@@ -27,6 +30,9 @@ namespace Heliopause
         [LookView("vesper-knifefan")]
         static IEnumerator VesperKnifefan(Vector3 spot,Vector3 light) => WildTree("Knifefan","knifefan-ridge",13);
 
+        [LookView("vesper-knifefan-young")]
+        static IEnumerator VesperKnifefanYoung(Vector3 spot,Vector3 light) => WildTree("Knifefan","knifefan-young",13,young:true);
+
         [LookView("vesper-stairpine")]
         static IEnumerator VesperStairpine(Vector3 spot,Vector3 light) => WildTree("Stairpine","stairpine-slope",13);
 
@@ -39,7 +45,7 @@ namespace Heliopause
         [LookView("vesper-red-arch")]
         static IEnumerator VesperRedArch(Vector3 spot,Vector3 light) => WildTree("Bowfall","red-arch",12,true);
 
-        static IEnumerator WildTree(string name,string label,float clearance,bool fruit=false)
+        static IEnumerator WildTree(string name,string label,float clearance,bool fruit=false,bool bark=false,bool young=false)
         {
             Helmet(false);
             HideShip(true);
@@ -88,6 +94,18 @@ namespace Heliopause
                 var tree=wood.Where(t=>t.name==name)
                     .OrderByDescending(t=>(name=="Burrowbush" ? -6*Mathf.Abs(t.tall-2.6f) : t.tall)-wood.Count(w=>(w.at-t.at).sqrMagnitude<clearance*clearance))
                     .FirstOrDefault();
+                if(young)
+                {
+                    var pairs=field.KnifefanPairs();
+                    Log($"Young Knifefans beside an adult: {pairs.Count}");
+                    if(pairs.Count==0) continue;
+                    var pair=pairs[0];
+                    // Aim between the two and look across the line that joins them.
+                    wood.RemoveAll(t=>t.at==pair.old);
+                    tree=(.5f*(pair.young+pair.old),pair.tall,name);
+                    var line=pair.young-pair.old;
+                    facing[tree.at]=new Vector3(-line.z,0,line.x).normalized;
+                }
                 if(tree.tall<=0) continue;
                 double e=game.Latitude*OceanWorld.Radius+tree.at.x;
                 double n=game.SurfaceAngle*OceanWorld.Radius+tree.at.z;
@@ -131,11 +149,11 @@ namespace Heliopause
                     game.enabled=true;
                     yield break;
                 }
-                float distance=name switch
+                float distance=young ? 6.5f : name switch
                 {
                     "Skirtleaf" or "Rushbrush" => Mathf.Clamp(1.95f*tree.tall,5,28),
                     "Knifefan" => Mathf.Clamp(2.05f*tree.tall,3.8f,7),
-                    "Organwood" => 1.52f*tree.tall,
+                    "Organwood" => (bark ? .43f : 1.52f)*tree.tall,
                     "Stairpine" => 1.53f*tree.tall,
                     "Needlekeep" => 1.42f*tree.tall,
                     "Burrowbush" => Mathf.Clamp(2.35f*tree.tall,4,8),
@@ -144,12 +162,12 @@ namespace Heliopause
                 // Check the whole sight line for trees hanging over the smaller plant.
                 float Clearance(Vector3 offset,Vector3 direction)
                 {
-                    if(gully || name=="Sunroof") return (offset-direction*distance*.68f).magnitude;
+                    if((gully && !bark) || name=="Sunroof") return (offset-direction*distance*.68f).magnitude;
                     offset.y=0;
                     float along=Mathf.Clamp(Vector3.Dot(offset,direction),0,distance);
                     return (offset-direction*along).magnitude;
                 }
-                float Broadside(Vector3 d) => (gully ? 12 : name=="Burrowbush" ? 8 : 0)*Mathf.Abs(Vector3.Dot(d,facing[tree.at]));
+                float Broadside(Vector3 d) => (gully || young ? 12 : name=="Burrowbush" ? 8 : 0)*Mathf.Abs(Vector3.Dot(d,facing[tree.at]));
                 var way=Enumerable.Range(-4,9).Select(k=>Quaternion.AngleAxis(21*k,Vector3.up)*sun)
                     .OrderByDescending(d=>wood.Where(w=>w.at!=tree.at)
                         .Select(w=>Clearance(w.at-tree.at,d)).DefaultIfEmpty(30).Min()
@@ -157,7 +175,7 @@ namespace Heliopause
                 double x=e+distance*way.x,z=n+distance*way.z;
                 if(!Bare(x,z,out float floor)) continue;
                 Log($"{name} at {e:F1},{n:F1}, height {tree.tall:F1} m, view {way}");
-                yield return Still(label,Place(x,z,floor+1.7f),root+up*(tree.tall*.49f),up,48);
+                yield return Still(label,Place(x,z,floor+1.7f),root+up*(tree.tall*(bark ? .17f : .49f)),up,48);
                 if(name=="Sunroof")
                 {
                     var approach=way*.96f+Vector3.up*.28f;
@@ -189,7 +207,7 @@ namespace Heliopause
                     field.CheckSunroof(e,n);
                     yield return Still("sunroof-1000m",Place(farX,farZ,y+284),Place(e,n,y+4),Quaternion.Inverse(game.Rotation)*Vector3.up,38);
                 }
-                else if(name!="Burrowbush" && name!="Knifefan" && name!="Rushbrush" && name!="Skirtleaf") yield return Still(name.ToLowerInvariant()+"-300m",root+inv*(way*288+Vector3.up*84),root+up*4,up,38);
+                else if(!bark && name!="Burrowbush" && name!="Knifefan" && name!="Rushbrush" && name!="Skirtleaf") yield return Still(name.ToLowerInvariant()+"-300m",root+inv*(way*288+Vector3.up*84),root+up*4,up,38);
                 if(name=="Stairpine") yield return StairpineShelves(field);
                 if(name=="Needlekeep")
                 {

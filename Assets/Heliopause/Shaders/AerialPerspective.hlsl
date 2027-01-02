@@ -36,14 +36,20 @@ float HighlandFog(float eye, float height, float extinction, out float dry)
 float3 HighlandDryAir(float3 color, float3 horizon, float dist, float dry, float riverTree)
 {
     float path = max(0,dist-400);
-    // The river terrain uses wavelength-dependent extinction. Keep its
-    // existing scattering on both sides of the contact tile boundary.
+    // Leave the first ridge clear. As the column thickens, scatter blue
+    // skylight into the view before the longer path fades to the horizon.
+    float daylight = smoothstep(-.08,.22,_LocalSun.x)*(1-saturate(_CloudLayer.z));
+    float column = dry*path/5200;
+    float depthBlue = .85*daylight*saturate(_LocalSun.z)*smoothstep(.04,.35,_LocalSun.x)
+                    * column*column/(1+column*column);
+    color = lerp(color,horizon*float3(.36,.66,1.15),1-exp(-depthBlue));
+
+    // River terrain also has wavelength-dependent extinction.
     if (riverTree>.5)
     {
         float3 spectralDepth = dry*path*float3(.000018,.000033,.000056);
         return lerp(color,horizon,1-exp(-spectralDepth));
     }
-    float daylight = smoothstep(-.08,.22,_LocalSun.x)*(1-saturate(_CloudLayer.z));
     float depth = path/58000 + .20*daylight*path/(3000+path);
     float air = 1-exp(-dry*depth);
     float3 sky = horizon*lerp(1,float3(.10,.38,1),daylight*(1-air));

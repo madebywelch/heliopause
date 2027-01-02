@@ -57,6 +57,29 @@ namespace Heliopause
             hull.SetFloat("_Soil",.25f);
         }
 
+        // The shields and their four webs share enamel with the engine arms in the export.
+        // Only the stern pocket gets copper. Beyond it the arms and bell merge into Swift/Afar.
+        internal static Material BellShields(KestrelModel level)
+        {
+            Material copper=null;
+            foreach(var part in level.Parts)
+            {
+                if(part.Path!="Swift/Bell" || part.Material!="Swift yoke web  /  Gear  /  Enamel") continue;
+                if(!copper)
+                {
+                    var tone=HullFinish.Rgb(0xf69b62);
+                    copper=HullFinish.Create("Swift  /  Drive  /  Satin copper",HullFinish.Kind.Metal,HullFinish.Place.Drive,tone,tone,1,.48f,0);
+                    // Little sky reaches the recess. Keep some diffuse light on the plates.
+                    copper.SetFloat("_Metallic",.55f);
+                    copper.SetFloat("_Relief",.045f);
+                    copper.SetFloat("_Soil",.2f);
+                    copper.SetVector("_Engines",level.Type.Exhaust);
+                }
+                part.Wear(copper);
+            }
+            return copper;
+        }
+
         // The side beams, the lower engine arms and the clamp rings of the engines are blasted, not polished, or a low sun draws a white line along them.
         // Gives back the finish it made.
         internal static Material Beams(KestrelModel level)

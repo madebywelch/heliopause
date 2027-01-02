@@ -22,7 +22,7 @@ namespace Heliopause
         // beside the night floor, zero below the horizon or at new moon.
         internal static float Moon(Expedition game,out Vector3 direction)
         {
-            direction=Vector3.up;
+            direction=Vector3.down;
             const int moon=OceanWorld.PlanetCount;
             if(OceanWorld.World!=OceanWorld.Parent(moon) || game.InOrbit) return 0;
             double t=BinarySystem.Time;
@@ -32,16 +32,22 @@ namespace Heliopause
             var sun=math.normalize(SolarSystem.Centre(t)-BinarySystem.Centre(moon,t));
             double phase=Math.Acos(math.clamp(-math.dot(toward,sun),-1,1));
             double lit=(Math.Sin(phase)+(Math.PI-phase)*Math.Cos(phase))/Math.PI;
-            return (float)lit*SolarSystem.AtWorld(moon,t).Visibility*
-                Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.02f,.22f,direction.y));
+            return (float)lit*SolarSystem.AtWorld(moon,t).Visibility*AboveHorizon(direction);
         }
+
+        static float AboveHorizon(Vector3 direction) =>
+            Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.02f,.22f,direction.y));
 
         // After dark the scene's one directional light belongs to the moon.
         internal static void Moonlight(Expedition game,SolarLight star,Light lamp,Quaternion inverse,float cover)
         {
             float night=Mathf.InverseLerp(-.02f,-.10f,star.Direction.y);
-            if(night<=0) return;
-            float strength=Moon(game,out var direction)*night*(1-.9f*cover);
+            var direction=Vector3.down;
+            float sky=night*(1-.9f*cover);
+            float strength=night>0 ? Moon(game,out direction)*sky : 0;
+            // Eyes can still pick out the bank by sky light when Cinder is
+            // in shadow. Only direct moonlight should move the scene light.
+            Shader.SetGlobalFloat("_GroundMoon",Mathf.Max(strength,.75f*sky*AboveHorizon(direction)));
             if(strength<=.01f) return;
             // Silver on water and stone, with the same perceived brightness.
             lamp.color=new Color(.80f,.82f,.84f);
@@ -58,6 +64,7 @@ namespace Heliopause
         // ground, from the planet overhead and from the stars.
         internal static void Airless(Expedition game,Light lamp,Quaternion inverse,bool reflections)
         {
+            Shader.SetGlobalFloat("_GroundMoon",0);
             var star=SolarSystem.Observe(game);
             float shine=FlightScenery.Reflected(OceanWorld.World,BinarySystem.Time,out var axis);
             var overhead=Tangent(game,axis);

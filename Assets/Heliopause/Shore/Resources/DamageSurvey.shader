@@ -13,6 +13,7 @@ Shader "Heliopause/Hull survey"
             #pragma fragment Fragment
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
+            #include "SurveyGlass.hlsl"
             struct SamplePoint { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normal : TEXCOORD1; };
             float4 _Anchors[16];
             float _Stations, _Shell;
@@ -32,20 +33,6 @@ Shader "Heliopause/Hull survey"
                 float3 p=i.positionWS;
                 float3 normal=SafeNormalize(i.normal);
                 float3 view=SafeNormalize(GetCameraPositionWS()-p);
-                float grazing=1-abs(dot(normal,view));
-                float rim=grazing*grazing*grazing;
-                // Take sections of the current skin, including its crushed regions.
-                // Use the screen derivatives to keep distant contours readable.
-                float station=p.z*max(_Stations,.5);
-                float dx=max(.001,fwidth(station));
-                float rib=1-smoothstep(.008,.008+dx,abs(frac(station+.5)-.5));
-                rib*=1-smoothstep(.12,.5,dx);
-                float keel=1-smoothstep(.012,.012+fwidth(p.x),abs(p.x));
-                float cut=max(keel,rib)*_Shell;
-                float surface=abs(dot(normal,float3(.36,.8,.48)));
-                half3 tone=lerp(half3(.024,.13,.18),half3(.12,.46,.54),surface);
-                tone=lerp(tone,half3(.44,1.10,1.24),saturate(rim+cut));
-                half opacity=lerp(.067,.062,_Shell)+rim*.37+cut*.49;
                 float damage=0, fault=0;
                 [loop] for(int k=0;k<(int)_DamageCount;k++)
                 {
@@ -56,8 +43,7 @@ Shader "Heliopause/Hull survey"
                     // Negative radii are cosmetic dents and sealed cracks.
                     if(radius>0) fault=max(fault,strength);
                 }
-                half3 heat=lerp(half3(1.45,.49,.035),half3(1.96,.061,.012),smoothstep(.02,.48,fault));
-                return half4(lerp(tone,heat,smoothstep(0,.74,damage)),max(opacity,.92*damage));
+                return SurveyGlass(p,normal,view,_Stations,_Shell,damage,fault);
             }
             ENDHLSL
         }

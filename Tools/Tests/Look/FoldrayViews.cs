@@ -20,6 +20,9 @@ namespace Heliopause
         [LookView("foldray-cost")]
         static IEnumerator FoldrayCost(Vector3 spot,Vector3 light) => FoldrayHome(true);
 
+        [LookView("foldray-wings")]
+        static IEnumerator FoldrayWings(Vector3 spot,Vector3 light) => FoldrayHome(false,wings:true);
+
         static void ClearNest(FloraField field,double east,double north,Vector3 face,List<Knotbloom.Flower> blooms)
         {
             // Sedge makes room for the stone, for the eye and for the way home.
@@ -41,7 +44,7 @@ namespace Heliopause
             field.sedgeBeds.Clear();
         }
 
-        static IEnumerator FoldrayHome(bool cost,bool wild=false)
+        static IEnumerator FoldrayHome(bool cost,bool wild=false,bool wings=false)
         {
             deadline+=600;
             Helmet(false);
@@ -161,6 +164,36 @@ namespace Heliopause
                         game.weather.Simulate(game,30);
                     }
                     UnityEngine.Object.Destroy(probe);
+                }
+
+                if(wings)
+                {
+                    // On its way home over the meadow, from above and from a walker's side.
+                    yield return Sunlight();
+                    var flies=Ray(3);
+                    flies.Throat=1;
+                    FoldrayFlight.Home(ref flies,home.MultiplyPoint3x4(FoldrayNest.Lip),facing,up,1.0f,0);
+                    flies.Position+=up*.12f;
+                    var ahead=flies.Forward;
+                    var right=Vector3.Cross(up,ahead);
+                    foreach(var (label,from,fov) in new[]{("above",up*.30f-ahead*.16f,24f),("behind",up*.13f-ahead*.34f+right*.10f,22f),("walker",up*.55f+ahead*.9f+right*.5f,20f)})
+                    {
+                        Eye(flies.Position+from,flies.Position,fov);
+                        // One wingbeat lasts about five of these frames, so one of six has them spread.
+                        for(int i=-90;i<6 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                        {
+                            clock+=step;
+                            game.weather.Simulate(game,step);
+                            field.Refresh(false);
+                            models.Look(eyes);
+                            models.Draw(in flies,true,clock);
+                            nest.Draw(home,5);
+                            models.Flush();
+                            yield return Frames(1);
+                            if(i is >=0 and <6) Save($"foldray-wings-{label}-{i}");
+                        }
+                    }
+                    yield break;
                 }
 
                 if(cost)

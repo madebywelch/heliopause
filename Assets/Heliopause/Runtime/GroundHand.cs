@@ -1301,7 +1301,7 @@ namespace Heliopause
         }
 
         float dark, asking, adapted;
-        bool inTube;
+        bool inTube, belowLip;
         Light bounce;
 
         // The sun height is local to the ground. The renderer uses scene axes.
@@ -1326,7 +1326,7 @@ namespace Heliopause
                 var feet=Planet(game.transform.position);
                 bool cut=afoot && GroundLedger.Open(feet.x,feet.z);
                 asking=Time.time+(cut?.08f:.25f);
-                bool belowLip=cut && IntactHeight(feet.x,feet.z)-feet.y>.6;
+                belowLip=cut && IntactHeight(feet.x,feet.z)-feet.y>.6;
                 var p=Planet(game.eyes.transform.position);
                 bool cave=afoot && (GroundLedger.Cover(p.x,(float)p.y,p.z)>.8f ||
                     LifeLake.InBell(p.x,(float)p.y,p.z,out var field) && p.y<field.pit.low+RimePit.Roof);
@@ -1398,10 +1398,12 @@ namespace Heliopause
             // From the rim the same wall is several metres away. Compensate
             // for falloff only on a night cut, keeping the arm's length setting.
             float power=30+90*adapted*near;
+            bool flood=belowLip && !inTube;
             if(!inTube && game.Sun.Direction.y<.02f && GroundLedger.Count>0 &&
                 Physics.Raycast(eye.position,eye.forward,out var face,6,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
                 CutFace(face))
             {
+                flood=true;
                 // Pull the cone back before the nozzle crosses the face.
                 source=Vector3.Lerp(walking,source,Mathf.InverseLerp(.5f,1.5f,face.distance));
                 power*=Mathf.Clamp(face.distance*face.distance/2.25f,1,4);
@@ -1429,6 +1431,9 @@ namespace Heliopause
                     intensity=target*ratio*ratio;
                 }
             }
+            // Light the bank up to the lip without raising the peak at the cut.
+            float inner=flood?86:26;
+            if(spot.innerSpotAngle!=inner) spot.innerSpotAngle=inner;
             spot.transform.SetPositionAndRotation(source,eye.rotation);
             spot.intensity=intensity;
             // Keep the reflected light behind the hands as the cave beam moves forward.

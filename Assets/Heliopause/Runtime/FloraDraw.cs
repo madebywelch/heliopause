@@ -16,6 +16,12 @@ namespace Heliopause
         // the full picture. Everybody keeps the same plants and trunks.
         internal static float Shape=1, Distance=1;
 
+#if UNITY_EDITOR
+        // The clearing comparison varies only the first transition. Leave
+        // the handover to unshadowed meshes and the plant population alone.
+        internal static float ClearingDetail=1;
+#endif
+
         // One patch as the workers see it, relative to the ship in arc metres.
         struct Bed
         {
@@ -407,6 +413,10 @@ namespace Heliopause
                 // Follow the deployed kit each frame so packing it uncovers the same grass.
                 ref var kit=ref field.game.Drill.Portable;
                 bool pumpSet=species==3 && kit.Set && kit.Site.World==field.world;
+                float near=layer.near*Shape;
+#if UNITY_EDITOR
+                if(ClearingDetail>1) near=math.min(near*ClearingDetail,.75f*layer.mid*Shape);
+#endif
                 handle=new Sprout {
                     pumpSet=pumpSet,
                     pump=pumpSet?new float2((float)(kit.Site.East-field.east),
@@ -417,7 +427,7 @@ namespace Heliopause
                     matSpans=field.matSpans,
                     twoPixelRange=species==2 && field.matSpans.Length>0
                         ? 270f/Mathf.Tan(.5f*Mathf.Deg2Rad*field.game.eyes.fieldOfView) : 0,
-                    near=layer.near*Shape,mid=layer.mid*Shape,far=reach*(species==0?1:Distance),meadow=meadow,
+                    near=near,mid=layer.mid*Shape,far=reach*(species==0?1:Distance),meadow=meadow,
                     treeSlots=TreeSlots,
                     species=species,firstLine=species==4?LineCount:species*LinesPerSpecies,sun=field.sun,now=field.game.EcologyTime,
                     patches=count

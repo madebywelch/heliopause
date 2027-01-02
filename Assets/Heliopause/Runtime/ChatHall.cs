@@ -42,6 +42,30 @@ namespace Heliopause
             internal readonly HashSet<int> Done=new();
         }
 
+        // Roster indices only. Prepending in reverse keeps delivery in roster order
+        // without allocating a list for every solo deck on every publish.
+        sealed class Members
+        {
+            readonly Dictionary<int,(int first,int count)> groups=new();
+            internal int[] Next=Array.Empty<int>();
+
+            internal void Reset(int size)
+            {
+                groups.Clear();
+                if(Next.Length<size) Next=new int[Math.Max(size,Next.Length*2)];
+            }
+            internal void Add(int group,int index)
+            {
+                Next[index]=groups.TryGetValue(group,out var chain)?chain.first:-1;
+                groups[group]=(index,chain.count+1);
+            }
+            internal int First(int group,int minimum) =>
+                groups.TryGetValue(group,out var chain) && chain.count>=minimum?chain.first:-1;
+        }
+
+        readonly Members decks=new(),parties=new();
+        internal (int roster,int members) RecallVisits;
+
         readonly Func<int,int,double> apart;
         readonly Func<int,bool> stuck,absent;
         readonly Action<int,ChatWire.Line> give;
@@ -136,20 +160,33 @@ namespace Heliopause
                 seat.ToldAt=now;
                 seat.Missed=0;
             }
-            for(int i=kept.Count-1;i>=0;i--)
+            RecallVisits=default;
+            if(kept.Count==0) return;
+            decks.Reset(people.Length);
+            parties.Reset(people.Length);
+            // A reserved seat keeps its group alive even while the link is down.
+            for(int i=people.Length-1;i>=0;i--)
             {
-                var old=kept[i];
-                int members=0;
-                foreach(var p in people) if(Group(old.Line.Channel,p)==old.Group) members++;
-                // One person is not a party. An empty ship keeps nothing.
-                if(now-old.At>RecallFor || members<(old.Line.Channel==ChatText.Party?2:1)) kept.RemoveAt(i);
+                RecallVisits.roster++;
+                decks.Add(people[i].Aboard,i);
+                parties.Add(people[i].Leader,i);
             }
+            // Compact in place, keeping Ship and Party interleaved by time.
+            int retained=0;
             for(int i=0;i<kept.Count;i++)
             {
                 var old=kept[i];
-                foreach(var p in people)
+                if(now-old.At>RecallFor) continue;
+                bool party=old.Line.Channel==ChatText.Party;
+                var members=party?parties:decks;
+                int first=members.First(old.Group,party?2:1);
+                if(first<0) continue;
+                kept[retained++]=old;
+                for(int j=first;j>=0;j=members.Next[j])
                 {
-                    if(Group(old.Line.Channel,p)!=old.Group || old.Done.Contains(p.Peer) || !Live(p,absent)) continue;
+                    RecallVisits.members++;
+                    var p=people[j];
+                    if(old.Done.Contains(p.Peer) || !Live(p,absent)) continue;
                     old.Done.Add(p.Peer);
                     var seat=At(p.Peer);
                     if((seat.Hidden>>old.Line.Channel&1)!=0 || !seat.Reads(old.Line.Speaker)) continue;
@@ -159,6 +196,7 @@ namespace Heliopause
                     Give(p.Peer,line,now);
                 }
             }
+            kept.RemoveRange(retained,kept.Count-retained);
         }
 
         // False if there is nothing to answer: a stranger, or a number that is

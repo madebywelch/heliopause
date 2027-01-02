@@ -330,7 +330,7 @@ namespace Heliopause
             Room(ref site,Find(3,3,2.2f),0,2,0,1,new Dictionary<ushort,HomeKind> { [K(0,0,0,2)]=HomeKind.Door, [K(0,1,0,1)]=HomeKind.Window });
             Fit(site,HomeKind.Lamp,new Vector3(1.5f,2.75f,1.5f),0,HomeMount.Ceiling);
             Fit(site,HomeKind.Lamp,new Vector3(4.5f,2.75f,1.5f),0,HomeMount.Ceiling);
-            if(only!="home-furnace-ready") Fit(site,HomeKind.Printer,new Vector3(3,0,3.9f),180,HomeMount.Floor);
+            if(only!="home-furnace-ready" && only!="home-furnace-paused") Fit(site,HomeKind.Printer,new Vector3(3,0,3.9f),180,HomeMount.Floor);
             Fit(site,HomeKind.Furnace,new Vector3(4.7f,0,3.95f),180,HomeMount.Floor);
             Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
             Fill(site,9);
@@ -526,22 +526,31 @@ namespace Heliopause
                 Clear();
                 yield break;
             }
-            if(only is "home-furnace" or "home-furnace-ready")
+            if(only is "home-furnace" or "home-furnace-ready" or "home-furnace-paused")
             {
                 game.GetComponent<Instruments>().enabled=true;
                 var door=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Furnace);
                 var oven=Furnaces.Of(site,door.Id);
                 Stand(World(site,door.Position+new Vector3(.12f,.05f,-1.35f)));
                 yield return Settle(25);
-                if(only=="home-furnace-ready")
+                if(only is "home-furnace-ready" or "home-furnace-paused")
                 {
                     var store=site.Lockers[door.Id];
-                    store.Slots[Furnace.Half]=ItemStack.Of(Tool.Carbon,2);
+                    bool paused=only=="home-furnace-paused";
+                    var bars=paused?Tool.Steel:Tool.Carbon;
+                    store.Slots[Furnace.Half]=ItemStack.Of(bars,2);
+                    if(paused)
+                    {
+                        store.Add(Stuff.Lump(Matter.Quartz,.6f));
+                        oven.Run(store,oven.Due(store)/2,false,false);
+                        Fill(site,HomePower.Battery*HomePower.Keep);
+                    }
                     store.Revision++;
                     Stand(World(site,door.Position+new Vector3(-.22f,.05f,-.87f)));
                     yield return Settle(45);
                     yield return Aim(World(site,door.Position+new Vector3(-.29f,1.37f,-.205f)));
-                    Require(game.AtFurnace(out _,out _) && store.Holds(Tool.Carbon)==2,"aim at ready Carbon");
+                    Require(game.AtFurnace(out _,out _) && store.Holds(bars)==2,"aim at finished bars");
+                    if(paused) Require(site.Power.PanelsPowered && oven.State.Starved,"lit glass and stopped coil");
                     keepsake(only);
                     yield return Tap(Key.E);
                     Require(game.Pack.Oven==oven,"E opens the ready furnace");

@@ -32,6 +32,7 @@ Work in sketches. They skip the remesh and write no game files. The views are `s
 | `galekite.py` | Vesper, Ochre and Rime. A scavenger on wings of bare skin |
 | `stitchcase.py` | Vesper. A water larva in the case of reed it carries, packed from two Tripo files as one body |
 | `stitchcase_split.py` | Tears the packed case open along its back. Plain Python, run after `stitchcase.py` and `far.py` |
+| `foldray_tips.py` | Paints the amber wing tips onto the packed Foldray. Plain Python, run once after `foldray.py` |
 | `stitchcase_adult.py` | Vesper. The winged adult that leaves the case, sculpted without a source file |
 | `leafturner.py` | Vesper. A litter crawler on 28 legs with a scoop for a head, bound to joints measured on its Tripo file |
 | `tuftling.py` | Lumen. A ball of wool on two feet that hops and rides on Lowmanes. Bill and feet from a Tripo file, ball and curled wool made here |

@@ -1041,7 +1041,12 @@ namespace Heliopause
                 w.Write((byte)(no==HomeRefusal.None && edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None));
                 w.Write(delta.Steel); w.Write(delta.Glass); w.Write(delta.Aluminium); w.Write(delta.Wire); w.Write(delta.Cells); w.Write(delta.Carbon); w.Write(delta.Alloy);
                 w.Write(no==HomeRefusal.None && edit.Action!=HomeAction.TakeBread?Ledger.Spilled:0);
-                if(edit.Action==HomeAction.Craft && no==HomeRefusal.None) w.Write(crates-pack.Holds(Inventory.Tool.Kit));
+                if(edit.Action==HomeAction.Craft && no==HomeRefusal.None)
+                {
+                    w.Write(crates-pack.Holds(Inventory.Tool.Kit));
+                    w.Write(Ledger.CraftBalance.left);
+                    w.Write(Ledger.CraftBalance.sent);
+                }
                 if(edit.Action==HomeAction.Oil && no==HomeRefusal.None) w.Write((int)pack.Slots[edit.State].Charge);
             });
             receipts[source]=(number,reply,delta.Beyond(default).Kg);
@@ -1057,7 +1062,10 @@ namespace Heliopause
             var left=(HomeRefusal)r.ReadByte();
             var delta=new HomeCost(0,r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
             int spilled=r.ReadInt32();
-            int crates=action==HomeAction.Craft && no==HomeRefusal.None?r.ReadInt32():0;
+            bool crafted=action==HomeAction.Craft && no==HomeRefusal.None;
+            int crates=crafted?r.ReadInt32():0;
+            (int left,int sent) balance=crafted?(r.ReadInt32(),r.ReadInt32()):default;
+            if(balance.left<0 || balance.sent<0 || balance.sent>=Items.KitKg) return false;
             int oil=action==HomeAction.Oil && no==HomeRefusal.None?r.ReadInt32():0;
             if(!End(r) || number==0 || no>HomeRefusal.LockerAbove || left>HomeRefusal.SolarRamp) return false;
             if(number!=Building || BuyingPrint) return true;
@@ -1081,7 +1089,12 @@ namespace Heliopause
                 else game.BreadResult(no);
                 return true;
             }
-            if(no!=HomeRefusal.None) { game.Build.Heard(no); return true; }
+            if(no!=HomeRefusal.None)
+            {
+                if(action==HomeAction.Craft) game.Pack.CraftResult(requested.Kind,requested.State,no,default);
+                game.Build.Heard(no);
+                return true;
+            }
             if(action is HomeAction.Unpack or HomeAction.Repack or HomeAction.Craft)
             {
                 var store=game.Pack.Store;
@@ -1095,7 +1108,8 @@ namespace Heliopause
                 {
                     if(!slot.Empty) return false;
                     for(int i=0;i<crates;i++) store.Take(Inventory.Tool.Kit);
-                    slot=ItemStack.Case(action==HomeAction.Craft?requested.Kind:requested.Found);
+                    slot=ItemStack.Case(crafted?requested.Kind:requested.Found);
+                    if(crafted) game.Pack.CraftResult(requested.Kind,requested.State,no,balance);
                 }
                 store.Revision++;
             }

@@ -728,6 +728,13 @@ Shader "Heliopause/Flora"
             return turning;
         }
 
+        void Raise(inout float3 p, float2 ray, float2 turn)
+        {
+            float across = dot(p.xz,ray), y = p.y;
+            p.xz += ray*(across*(turn.y-1)-y*turn.x);
+            p.y = across*turn.x+y*turn.y;
+        }
+
         // Unfold a shared mesh before wind or contact. The same geometry feeds
         // colour, shadows, depth and normals. Gallery specimens omit life data.
         half2 Unfurl(inout Bud v, out Harm harm)
@@ -741,6 +748,25 @@ Shader "Heliopause/Flora"
                 return 0;
             }
             [branch] if (IsKeepnut(v)) return half2(Shrub(v,life,harm),0);
+            // Young Knifefan blades stand in a tight spear. The outer rank
+            // opens first. FloraGeometry.Raise gives the scanner this pose.
+            if (_WorldVariant==0 && v.joint.w==.25)
+            {
+                float turn = length(v.joint.xy);
+                float open = any(life) ? smoothstep(0,1,(life.x-.12+.03*min(1,turn))/.06) : 1;
+                if (turn>0 && open<1)
+                {
+                    float2 ray = v.joint.xy/turn, swing;
+                    sincos(turn*(1-open),swing.x,swing.y);
+                    float3 pivot = float3(ray.x*.07,.206,ray.y*.07);
+                    v.pos -= pivot;
+                    Raise(v.pos,ray,swing);
+                    v.pos += pivot;
+                    Raise(v.normal,ray,swing);
+                    Raise(v.tissue.xyz,ray,swing);
+                }
+                v.joint = 0;
+            }
             if (v.crown.w==-2 || v.crown.w==-3)
             {
                 // A single rooted dome carries eight cohorts. Only the oldest
@@ -1002,8 +1028,9 @@ Shader "Heliopause/Flora"
             return true;
         }
 
-        float3 Bend(Bud v, Harm harm, out float fade, out float hue, out float oil, out float3 tilt, out int spoil)
+        float3 Bend(inout Bud v, Harm harm, out float fade, out float hue, out float oil, out float3 tilt, out int spoil, out float ribbon)
         {
+            ribbon = 0;
             oil = 0;
             float3 root = TransformObjectToWorld(float3(0,0,0));
             float3 p = TransformObjectToWorld(v.pos);
@@ -1061,6 +1088,23 @@ Shader "Heliopause/Flora"
             float3 trunk = Deflection(_TrunkWind.xyz*(open*.038*(1+.43*bank))+.42*jet);
             float3 bough = Deflection(_BoughWind.xyz*(open*.051*(1+.54*bank+.22*detail.x))+.79*jet);
             float3 twig = Deflection(_FloraWind.xyz*(open*.064*(1+.62*bank+.51*eddy))+jet);
+            // Ribbon Sedge. Thin has already narrowed the edges for the LOD
+            // exchange. Turn that remaining span and its normal together.
+            [branch] if (_WorldVariant==0 && v.joint.w==3 && v.crown.w>=1 && harm.dead==0)
+            {
+                float standing = smoothstep(.025,.14,v.pos.y)*(1-harm.lie);
+                float id = frac(v.crown.w);
+                float gust = smoothstep(.12,.71,length(twig));
+                ribbon = standing*gust*smoothstep(.08,.83,v.blade.y);
+                float s,c;
+                sincos(ribbon*(id<.5 ? -1.95 : 1.95),s,c);
+                float2x2 turn = float2x2(c,-s,s,c);
+                float3 edge = v.tissue.xyz;
+                edge.xz = mul(turn,edge.xz);
+                v.normal.xz = mul(turn,v.normal.xz);
+                float width = 1+standing*(.42+.91*id);
+                p += TransformObjectToWorldDir(width*edge-v.tissue.xyz,false);
+            }
             float3 trunkFlow = lerp(lerp(bough,twig,grass),trunk,tree);
             float lift = max(0,v.pos.y);
             float stiffness = lerp(.043,.0051,tree);
@@ -1304,7 +1348,7 @@ Shader "Heliopause/Flora"
                 float3 uv : TEXCOORD2;
                 float3 local : TEXCOORD3;
                 float seed : TEXCOORD4;
-                half2 condition : TEXCOORD5; // age fading, surface frost
+                half3 condition : TEXCOORD5; // age fading, surface frost, ribbon turn
                 float4 crown : TEXCOORD6; // outward normal, shelter
                 nointerpolation float blade : TEXCOORD7;
                 half4 tint : COLOR;
@@ -1335,11 +1379,12 @@ Shader "Heliopause/Flora"
                 UNITY_SETUP_INSTANCE_ID(v);
                 Plant o = (Plant)0;
                 Harm harm;
-                o.condition = Unfurl(v,harm);
+                o.condition.xy = Unfurl(v,harm);
                 bool thin = Thin(v);
-                float hue, oil;
+                float hue, oil, ribbon;
                 float3 tilt;
-                o.p = Bend(v,harm,o.uv.z,hue,oil,tilt,o.spoil);
+                o.p = Bend(v,harm,o.uv.z,hue,oil,tilt,o.spoil,ribbon);
+                o.condition.z = ribbon;
                 if (thin) o.uv.z = 1;
                 o.normal = BentNormal(v.normal,tilt);
                 o.uv.xy = v.blade.xy;
@@ -1505,6 +1550,10 @@ Shader "Heliopause/Flora"
                     // A few millimetres of grass show parallel veins and little else.
                     float u = abs(i.uv.x), vein = 3.5*u, spacing = fwidth(vein);
                     float ribs = (1-smoothstep(.02,.09+spacing,abs(frac(vein)-.5)))*(1-saturate(spacing*2));
+                    // Only the underside catches the pale streak. Keep the
+                    // parallel veins visible across it as the gust passes.
+                    albedo = lerp(albedo,float3(.69,.67,.32),
+                        IS_FRONT_VFACE(front,0,1)*i.condition.z*(1-i.condition.x*.65));
                     albedo *= (.92+.22*u+.20*ribs)*(1-i.condition.x*.34*id);
                     relief = .0002*ribs;
                     [branch] if (skin.y>=2)
@@ -1798,10 +1847,10 @@ Shader "Heliopause/Flora"
             Unfurl(v,harm);
             bool thin = Thin(v);
             Depth o;
-            float hue, oil;
+            float hue, oil, ribbon;
             float3 tilt;
             o.uv = float4(v.blade.xy,0,v.color.a);
-            o.p = Bend(v,harm,o.uv.z,hue,oil,tilt,o.spoil);
+            o.p = Bend(v,harm,o.uv.z,hue,oil,tilt,o.spoil,ribbon);
             if (thin) o.uv.z = 1;
             o.blade = v.crown.w;
             o.positionCS = TransformWorldToHClip(o.p);
@@ -1831,10 +1880,10 @@ Shader "Heliopause/Flora"
                 Unfurl(v,harm);
                 bool thin = Thin(v);
                 Depth o;
-                float hue, oil;
+                float hue, oil, ribbon;
                 float3 tilt;
                 o.uv = float4(v.blade.xy,0,v.color.a);
-                float3 p = Bend(v,harm,o.uv.z,hue,oil,tilt,o.spoil);
+                float3 p = Bend(v,harm,o.uv.z,hue,oil,tilt,o.spoil,ribbon);
                 if (thin) o.uv.z = 1;
                 o.blade = v.crown.w;
                 o.p = p;

@@ -107,8 +107,27 @@ namespace Heliopause
             Read("example\nInvalid!",true,null,false);
         }
 
+        static void SwiftSurveyFocus()
+        {
+            var focus=new SurveyFocus();
+            var leg=new HullDamage.DamageSite(new(-1,-.3f,3),"Landing leg broken",.8f,true);
+            var door=new HullDamage.DamageSite(new(1.8f,1,0),"Side door open",.8f,false);
+            var hole=new HullDamage.DamageSite(new(-2,1,-2),"Hull",1,true);
+            int Read(params HullDamage.DamageSite[] sites) => focus.Update(sites);
+            Check(Read()==-1,"calm at rest");
+            Check(Read(leg)==0,"first leg");
+            Check(Read(leg,door)==1,"door opens after leg breaks");
+            Check(Read(hole,leg,door)==0,"new hole faces the seat");
+            Check(Read(door,hole,leg)==1,"refresh order cannot turn the hull");
+            Check(Read(leg,door)==1,"patched hole leaves door");
+            Check(Read(leg)==0,"shut door leaves leg");
+            Check(Read()==-1,"service clears all markers");
+            Check(Read(leg)==0,"same leg can break again");
+        }
+
         static int Main()
         {
+            Run("SwiftSurveyFocus",SwiftSurveyFocus);
             Run("ChatChecks.Run",()=>ChatChecks.Run(Check));
             Run("RockFindChecks.Marks",()=>RockFindChecks.Marks(Check));
             Run("RockFindChecks.Kept",()=>RockFindChecks.Kept(Check));

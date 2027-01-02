@@ -104,6 +104,16 @@ namespace Heliopause
             }
         }
 
+        // Negative U below -1 selects the cached hull image in the instrument shader.
+        internal void HullImage(Rect box)
+        {
+            Quad(new(box.xMin,box.yMax),box.max,new(box.xMax,box.yMin),box.min,Color.white);
+            uvs.Add(new(-3,1,0,0));
+            uvs.Add(new(-2,1,0,0));
+            uvs.Add(new(-2,0,0,0));
+            uvs.Add(new(-3,0,0,0));
+        }
+
         public void Line(Vector2 a,Vector2 b,float size,Color tint)
         {
             var h=Vector2.Perpendicular(b-a).normalized*(size*.5f);

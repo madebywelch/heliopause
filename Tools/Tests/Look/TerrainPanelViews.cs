@@ -5,6 +5,99 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("helm-survey")]
+        static IEnumerator HelmSurvey(Vector3 spot,Vector3 light)
+        {
+            game.enabled=true;
+            game.Settings.music=0;
+            yield return Home();
+            SitMinute(Expedition.Station.Helm);
+            Set("Exterior",false);
+            groundEast=LandingSite.Current.East;
+            groundNorth=LandingSite.Current.North;
+            Time.captureDeltaTime=1f/30;
+            var screen=game.avionics.transform.Find("MFD 1");
+            var view=game.eyes;
+            float normal=view.fieldOfView;
+            var frame=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            foreach(string sky in new[]{"day","night"})
+            {
+                game.enabled=true;
+                view.fieldOfView=normal;
+                for(int i=0;i<2000;i++)
+                {
+                    var sun=SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,BinarySystem.Time);
+                    if(sky=="day" ? sun.Direction.y>.35f && sun.Visibility>.99f : sun.Direction.y<-.4f) break;
+                    BinarySystem.Reset(BinarySystem.Time+SolarSystem.Period/2000);
+                }
+                Drop(135,0,Quaternion.identity,true);
+                Call(game,"RequestHatch",false);
+                yield return Frames(90);
+                game.enabled=false;
+                var eye=view.transform.position;
+                view.transform.LookAt(screen.position,view.transform.up);
+                float close=2*Mathf.Rad2Deg*Mathf.Atan2(.24f*screen.lossyScale.x,Vector3.Distance(eye,screen.position));
+                view.fieldOfView=close;
+                yield return Frames(24);
+
+                int redraws=0,held=0;
+                double render=0,cached=0;
+                SwiftSurvey.Sample=(redraw,ms)=>{
+                    if(redraw) { redraws++; render+=ms; }
+                    else { held++; cached+=ms; }
+                };
+                string size="glass";
+                void Step(int i)
+                {
+                    if(i==30) game.damage.Contact(LandingGear.Feet[0],Vector3.up,8,2);
+                    if(i==66) Call(game,"RequestHatch",true);
+                    if(i==108)
+                    {
+                        var damage=game.damage;
+                        if(damage.skin.Surface(new(-8,.6f,-2),Vector3.right,out var skin))
+                            damage.Contact(skin,Vector3.right,40,0,true);
+                    }
+                    if(i==150)
+                    {
+                        Call(game,"RequestHatch",false);
+                        game.damage.Service();
+                    }
+                    if(i>=66)
+                    {
+                        Set(game,"slide",Mathf.Clamp01(Mathf.Min(i-66,171-i)/21f));
+                        Call(game,"MoveHatch");
+                    }
+                    if(i is 24 or 60 or 144 or 198)
+                    {
+                        string state=i==24?"calm":i==60?"leg":i==144?"three":"repaired";
+                        Save($"helm-{sky}-{size}-{state}");
+                        Debug.Log($"LOOK helm {sky} {state} legs {game.damage.LegsIntact} hatch {game.SideHatchOpen} holes {game.damage.LeakCount} sites {game.damage.SurveySites(operating:true).Count}");
+                    }
+                }
+                if(sky=="day")
+                {
+                    using var film=System.IO.File.Create(System.IO.Path.Combine(Folder,"helm.mjpg"));
+                    int i=0;
+                    yield return Minute("helm",7,_=>{
+                        Step(i++);
+                        Grab(frame);
+                        var jpg=frame.EncodeToJPG(94);
+                        film.Write(jpg,0,jpg.Length);
+                    });
+                }
+                else for(int i=0;i<210;i++) { Step(i); yield return Frames(1); }
+                SwiftSurvey.Sample=null;
+                size="seat";
+                view.fieldOfView=normal;
+                for(int i=0;i<210;i++) { Step(i); yield return Frames(1); }
+                Debug.Log($"LOOK helm {sky} editor CPU including submission {redraws} redraws {render/Mathf.Max(1,redraws):F4} ms, {held} held {cached/Mathf.Max(1,held):F4} ms");
+            }
+            Object.Destroy(frame);
+            view.fieldOfView=normal;
+            Time.captureDeltaTime=0;
+            game.enabled=true;
+        }
+
         [LookView("broken-leg")]
         static IEnumerator BrokenLegView(Vector3 spot,Vector3 light) => HelmCloseup(true);
 

@@ -811,6 +811,8 @@ namespace Heliopause
                 if(c.y>ceiling || c.y+HomeShape.Pitch<ceiling) continue;
                 var turn=Quaternion.Euler(0,HomeShape.Yaw(part),0);
                 fixedWay.Avoid(c,turn*Vector3.right*.72f,turn*Vector3.forward*.22f);
+                if(v.Site.Rimmed(part)) fixedWay.Avoid(c+turn*Vector3.back*HomeShape.RimDeep/2,
+                    turn*Vector3.right*(HomeShape.RimReach+.065f),turn*Vector3.forward*(HomeShape.RimDeep/2+.065f));
             }
             fixedWay.FixedTo(end,corners);
             corners.Add(end);

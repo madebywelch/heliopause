@@ -38,9 +38,7 @@ export default {
   name: "First flight",
   keywords: [
     "Almanac F1 touchpad scanner jump uphill",
-    windowsAndLinux
-      ? "Mac macOS Windows Linux requirements take off lift off launch"
-      : "Mac macOS Windows requirements take off lift off launch",
+    "Mac macOS Windows Linux requirements take off lift off launch",
     "automatic resolution picture size blurry graphics vsync Match the screen",
     windowsAndLinux ? "fullscreen windowed Alt+Enter" : "fullscreen windowed Alt+Enter Ctrl+Cmd+F",
     "coast drift hover sinking slow down stop landing gear Join mega server",
@@ -77,7 +75,7 @@ export default {
   action:
     "At the helm, press I or D-pad left to start the engines. Hold Space or the right trigger (R2 on PlayStation, RT on Xbox) to rise above the trees. Release to coast. Press X or H to brake and hold, or Circle on a controller.",
   facts: [
-    ["Needs", windowsAndLinux ? "Windows 10 or 11 or Linux" : "Windows 10 or 11", "(64-bit)"],
+    ["Needs", "Windows 10 or 11 or Linux", "(64-bit)"],
     // Runtime/FlightOptions.cs, KeyMap.cs and SettingsMenu.cs (ToggleScreen).
     ["Toggle full screen", "Alt+Enter", "on Windows"],
     cabin ? ["Air in the cabin suit", String(cabin.minutes), "minutes"] : omitted,

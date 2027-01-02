@@ -31,20 +31,20 @@ namespace Heliopause
         }
 
         // The lamp shares this reach when looking down.
-        (Vector3 grip,Quaternion turn,float scale) InstrumentPose(float raised,float kick)
+        (Vector3 grip,Quaternion turn,float scale) InstrumentPose(float raised,float kick,float carry=0)
         {
             var cam=game.eyes;
             float half=Tan(cam.fieldOfView*Deg2Rad*.5f), span=Min(half/.5f,half*cam.aspect/.86f), scale=.92f*Min(1,.82f*span+.1f);
             float sway=SmoothStep(0,1,game.Feet.Gait), phase=game.Feet.StridePhase*PI, breath=game.Visor.Lungs.Swell-.5f, give=game.Settings.Motion;
-            var grip=new Vector3(Min(.225f,.2f*span),half*(-.41f-.75f*(1-raised)+.011f*breath+.014f*sway*Sin(2*phase)),.42f);
+            var grip=new Vector3(Min(.225f,.2f*span),half*(-.41f-.11f*carry-.75f*(1-raised)+.011f*breath+.014f*sway*Sin(2*phase)),.42f);
             grip.z-=.014f*give*kick;
             var heave=game.Feet.Heave;
             grip+=(Vector3)game.Tremor*.009f+new Vector3(heave.x-.5f*game.Feet.Trail,-.4f*heave.magnitude,.8f*heave.z)*(.04f*give);
-            var turn=Quaternion.Euler(-8+34*(1-raised)+6*give*heave.z,-27-5*give*game.Feet.Trail,2*sway*Cos(phase)-6*give*heave.x);
+            var turn=Quaternion.Euler(-8+34*carry+34*(1-raised)+6*give*heave.z,-27-5*give*game.Feet.Trail,2*sway*Cos(phase)-6*give*heave.x);
             return (grip,turn,scale);
         }
 
-        float rockPressure;
+        float rockPressure,runCarry;
         internal void HoldClaw(float raised,float dt,float progress=1)
         {
             // Load the grip steadily in hard ground. The ore kick remains a separate impulse.
@@ -52,7 +52,12 @@ namespace Heliopause
             float load=tool.Doing==GroundTool.Work.Take && !tool.ClawContact.Aimed && tool.Layers!=GroundTool.Profile.Today
                 ? tool.FaceLayer switch { GroundTool.Layer.Dense=>1f, GroundTool.Layer.Firm=>.5f, _=>0f } : 0;
             rockPressure=MoveTowards(rockPressure,load,dt*5);
-            var (grip,turn,scale)=InstrumentPose(raised,Max(rockPressure,pull?.Kick??0));
+            // Let the wrist settle into the run. Working always takes priority.
+            bool running=game.Feet.Sprinting && tool.Doing==GroundTool.Work.None && !game.Zooming &&
+                !game.Hands.Held(Act.Dig) && !game.Hands.Held(Act.Pour);
+            runCarry=MoveTowards(runCarry,running?1:0,dt/(running?.2f:.1f));
+            float carry=SmoothStep(0,1,runCarry)*raised*progress;
+            var (grip,turn,scale)=InstrumentPose(raised,Max(rockPressure,pull?.Kick??0),carry);
             // Wider than the nose, for the ore that flies into it. Even 62% of
             // the normal reach puts the nose through a wall 30 cm away.
             float close=Retract(game.eyes.transform,grip,turn,new Vector3(.10f,.10f,.14f),new Vector3(0,-.122f,-.09f),scale,dt);

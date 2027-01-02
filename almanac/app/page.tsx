@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { entries } from "../lib/entries";
-import { currentRequirements, macHelp, windowsAndLinux } from "../lib/platforms.mjs";
+import { currentRequirements } from "../lib/platforms.mjs";
 import { updates } from "../lib/updates";
 import Clip from "./clip";
-import { download } from "./guide";
+import Downloads from "./downloads";
 
 const title = "Heliopause: see it from orbit, walk on it";
-const description = `A first-person space game. Fly a small ship down to three planets and their moons, meet what lives there and build a home. ${windowsAndLinux ? "Play on Windows or Linux." : "Download for Windows."}`;
+const description = `A first-person space game. Fly a small ship down to three planets and their moons, meet what lives there and build a home. Play on Windows or Linux.`;
 const card = {
   url: "/front/card.jpg",
   width: 1200,
@@ -39,14 +39,6 @@ const animals = [
   { id: "reedhart", src: "reedhart", line: "Grazes the plains on six legs." },
   { id: "thimbleback", src: "thimbleback", line: "Nests under the marsh ferns." },
 ];
-
-function Get({ children = "Download for Windows" }: { children?: string }) {
-  return (
-    <a className="button" href={download}>
-      {children}
-    </a>
-  );
-}
 
 const latest = updates[0];
 const headlines = latest?.picks.slice(0, 2).map((c) => c.text.replace(/([^.!?])$/, "$1.")) ?? [];
@@ -324,12 +316,8 @@ export default function Home() {
             A first-person space game with three planets and their moons, a small ship and a home
             you build yourself.
           </p>
-          <Get />
-          <small>
-            {windowsAndLinux
-              ? "64-bit Windows 10 or 11 · Linux with Vulkan"
-              : "64-bit Windows 10 or 11"}
-          </small>
+          <Downloads />
+          <small>64-bit Windows 10 or 11 · Linux with Vulkan</small>
         </div>
       </section>
 
@@ -345,18 +333,8 @@ export default function Home() {
         </div>
         <div className="wrap words">
           <h2>Your ship is waiting.</h2>
-          <Get />
-          {windowsAndLinux ? (
-            <>
-              <p>{currentRequirements}</p>
-              <p>{macHelp}</p>
-            </>
-          ) : (
-            <p>
-              You need 64-bit Windows 10 or 11, a graphics card with Direct3D 12 (level 12.1) or
-              Vulkan and an up-to-date driver, and internet for the first download.
-            </p>
-          )}
+          <Downloads />
+          <p>{currentRequirements}</p>
         </div>
       </section>
     </main>
