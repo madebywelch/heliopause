@@ -1172,6 +1172,18 @@
                         crust = lerp(crust,ribs,smoothstep(2,30,dist));
                     }
                     float3 bed = SnowRelief(dx,dy,normalize(i.normal),skin.height,pixel);
+                    [branch] if (_WorldVariant==2)
+                    {
+                        // Take the slope before masking it so a print or a patch
+                        // of bare ground cannot turn into a steep rim.
+                        float crest;
+                        float ripple = LumenRipple(local.xz,crest);
+                        float exposed = smoothstep(.18,.65,depth)*smoothstep(.78,.96,normalize(i.normal).y)
+                            *(1-saturate(woods+tread.packing))*(1-smoothstep(.06,.24,pixel));
+                        float3 ribbed = SnowRelief(dx,dy,bed,ripple,0);
+                        bed = lerp(bed,ribbed,exposed);
+                        crust = lerp(crust,crest,.48*exposed);
+                    }
                     bed.xz -= tread.slope+.10*(float2(split.a,gritBand.r)-.5)*(1-smoothstep(4,30,dist))
                         +.34*(float2(mineral.r,gritBand.a)-.5)*(1-smoothstep(40,160,dist));
                     snow = skin.cover;

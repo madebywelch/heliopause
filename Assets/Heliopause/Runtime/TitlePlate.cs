@@ -11,9 +11,15 @@ namespace Heliopause
     {
         // The lens that took it: degrees from top to bottom, width over height, metres
         // to the ship, on which the slow camera turns, and what the nearest depth means.
-        public const float Lens=37.95f, Aspect=3584f/1936, Berth=54, Nearest=4;
+        public const float Aspect=3584f/1936, Berth=54, Nearest=4;
+        // Swift fills a third of the opening view. Bake at this angle so the
+        // windows and landing gear keep the full resolution of the picture.
+        public static float Lens(ShipType ship) => ship==ShipType.Swift ? 17.4f : 37.95f;
+        public static Vector2 Aim(ShipType ship) => ship==ShipType.Swift ? new(.625f,.5f) : new(.665f,.531f);
+
         // Height of the lens over the sand at the ship and how far it looks down.
-        public const float Eye=7.2f, Fall=3.8f;
+        public const float Eye=7.2f;
+        public float Fall => Ship==ShipType.Swift ? 5f : 3.8f;
 
         public readonly ShipType Ship;
         internal readonly Texture2D Colour, Depth;

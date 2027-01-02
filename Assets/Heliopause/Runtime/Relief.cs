@@ -791,6 +791,25 @@ namespace Heliopause
             return tall * peak * y;
         }
 
+        static float Divide(Place q, float height, float hard, float flow, float px, ref float3 hill)
+        {
+            // Fractures crossing a divide wear down to saddles. Hard rock
+            // retains wider shoulders on either side. Carry both slopes
+            // into Gullies so the cuts follow the new faces.
+            float keep = Keep(px, 192) * (1 - saturate(2 * flow));
+            if (height <= 45 || keep <= 0) return height;
+            float t = saturate((height - 45) / 200);
+            float weight = keep * t * t * (3 - 2 * t);
+            float4 joint = Swell(q, 1, 182u);
+            float width = lerp(.42f, .26f, hard);
+            float u = saturate(abs(joint.w) / width);
+            float rise = lerp(140, 240, hard);
+            float lift = rise * u * u * (3 - 2 * u) - 40;
+            hill *= 1 + keep * lift * 6 * t * (1 - t) / 200;
+            hill += joint.xyz * (weight * rise * 6 * u * (1 - u) * sign(joint.w) / (512 * width));
+            return height + weight * lift;
+        }
+
         static float3 Coastline(in Place p, float px)
         {
             float3 bend = 0;
@@ -825,6 +844,7 @@ namespace Heliopause
             float rill = -1;
             float hard = revision >= 2 ? Ease(-.34f, .34f, Swell(p, -3, 179).w) : .5f;
             float knoll = sea < 1 && px < 2250 ? Hills(q, n, px, relief, (1 - sea) * lerp(1, Ease(.04f, .5f, away), land), hard, out hill) : 0;
+            if (revision == 4) knoll = Divide(q, knoll, hard, s.flow, px, ref hill);
             h += knoll;
             if (sea < 1 && px < 840)
             {

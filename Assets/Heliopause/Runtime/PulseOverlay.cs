@@ -20,7 +20,7 @@ namespace Heliopause
             game.Seat==Expedition.Station.Helm && game.Hull==ShipType.Swift && questCard.width>0 &&
             (point-new Vector2(w*.5f,h*.5f)).sqrMagnitude>52*52 && Subdued(PlaceKind.Ore,name);
 
-        void ScanMarks(float w,float h,float scale,bool helm,Landmark? labeledOre)
+        void ScanMarks(float w,float h,float scale,bool helm,Landmark? labeledOre,(Rect icon,Rect caption) oreMark)
         {
             var sweep=game.avionics.Minerals;
             if(!game.avionics.OreMode || !sweep.Active || Event.current.type!=EventType.Repaint || TitleView.Covers ||
@@ -72,7 +72,7 @@ namespace Heliopause
                     (hit.Liquid || elapsed>=OreSweep.GlowSeconds-.5f) &&
                     DepositTag(hit,position,w,h,scale,bottom,distance,i<0)) marked++;
             }
-            var pen=helm?pulseMask?.Pen(w,h,game.Hull==ShipType.Swift?questCard:default):null;
+            var pen=helm?pulseMask?.Pen(w,h,game.Hull==ShipType.Swift?questCard:default,oreMark):null;
             if(helm && !pen) { lines.Clear(); return; }
             windowFrame.Clear();
             if(helm && !game.Exterior && (sweep.Running || deposits.Count>0)) pulseMask.Windows(windowFrame,w,h);

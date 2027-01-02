@@ -86,6 +86,7 @@ namespace Heliopause
             else QuestHelm(w,h,scale);
             bool localQuest=placeTags.Count>beforeQuest;
             Landmark? labeledOre=null;
+            (Rect icon,Rect caption) oreMark=default;
             // Reaching a vein still leaves the walker looking for the exact patch to dig.
             bool digging=guide?.Kind==PlaceKind.Ore && Inventory.OnFoot(game);
             if(visible && !localQuest && (digging || distance>Arrived) && guide is Landmark place)
@@ -96,15 +97,19 @@ namespace Heliopause
                 var (icon,caption)=DrawPin(w,h,scale,point,place.Label,tint,freight,navigation,place.Kind);
                 placeTags.Add(icon);
                 placeTags.Add(caption);
-                if(place.Kind==PlaceKind.Ore && (caption.width>0 || icon.width>0 && OreIconOnly(icon.center,w,h,place.Label)))
-                    labeledOre=place;
+                if(place.Kind==PlaceKind.Ore)
+                {
+                    if(game.Hull==ShipType.Swift && !game.Exterior) oreMark=(icon,caption);
+                    if(caption.width>0 || icon.width>0 && OreIconOnly(icon.center,w,h,place.Label))
+                        labeledOre=place;
+                }
             }
             bool pilot=game.Seat==Expedition.Station.Helm;
             if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
                 (pilot || game.Outside && Inventory.OnFoot(game)))
             {
                 if(pilot) GridHomes(w,h);
-                ScanMarks(w,h,scale,pilot,labeledOre);
+                ScanMarks(w,h,scale,pilot,labeledOre,oreMark);
             }
             if(CanShowPin() && game.ReturnMark is Landmark back &&
                 (localQuest || guide is not Landmark lead || !StarMap.SameAnchor(lead,back)))

@@ -208,7 +208,7 @@ float WoodShare(float3 q, Slope s, float4 region, float2 bands, float footprint)
 
 // Slopes from afar, with the woods painted on. near is the share of them that
 // the caller draws itself.
-float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4 kind, out float2 climate, out float wood, out float3 cover, out float3 grit, float snowHold = 1)
+float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4 kind, out float2 climate, out float wood, out float3 cover, out float3 grit, float snowHold = 1, float canopySpan = 0)
 {
     float3 climateField = Climate(q,0);
     kind = BiomeWeights(q,s.rise,footprint,climateField,0);
@@ -220,11 +220,22 @@ float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4
     cover = PlantHold(bands.z,up,0,0);
     float3 erosion = Erosion(q,s,footprint);
     wood = cover.x*WoodShare(q,s,kind,climate,footprint)*(1-near);
-    // Crowns too small to draw still darken the slope and catch the light.
+    // At grazing angles one pixel can cross a dozen crowns in depth.
+    // Fade the 11 m clumps over that span. Keep a finer, lower contrast
+    // variation across the stand while a crown still spans a pixel sideways.
     float crown = .5;
-    [branch] if (footprint<14) crown = lerp(Field(q*.09),.5,smoothstep(3,14,footprint));
+    [branch] if (wood>0 && footprint<14)
+    {
+        float clumps = 1-smoothstep(3,14,max(footprint,canopySpan));
+        // On the nearer slopes a clump can still span several rows but
+        // stretch five times as far across them. Switch to tips there too.
+        clumps *= 1-smoothstep(2,5,canopySpan/max(.01,footprint));
+        [branch] if (clumps>0) crown += clumps*(Field(q*.09)-.5);
+        float tips = (1-clumps)*(1-smoothstep(2,6,footprint));
+        [branch] if (tips>0) crown += .52*tips*(Field(RotateBand(q)*.32)-.5);
+    }
     float stand = .5;
-    [branch] if (footprint<70) stand = lerp(Field(q*.021),.5,smoothstep(18,70,footprint));
+    [branch] if (footprint<70) stand = lerp(Field(q*.021),.5,smoothstep(18,70,max(footprint,canopySpan)));
     // Thin both the frost tint and the snow above it without changing the woods.
     float2 surface = float2(climate.x*snowHold,climate.y);
     return lerp(OpenSlope(q,s,footprint,kind,surface,cover,erosion,grit),lerp(float3(.021,.043,.022),float3(.044,.066,.024),stand)*(.45+1.1*crown),wood);

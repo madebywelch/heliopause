@@ -252,7 +252,7 @@ namespace Heliopause
             {
                 world.collected.Add((change.East,change.North));
                 world.pickedTiles.Add((Cell(change.X,IslandStream.Side),Cell(change.Z,IslandStream.Side)));
-                if(planet==OceanWorld.World) GroundJudge.Islands?.Picked(change.X,change.Z);
+                if(planet==OceanWorld.World && GroundLog.Order.rebuilding?.world!=world) GroundJudge.Islands?.Picked(change.X,change.Z);
                 return;
             }
             if(world.live.Count==0) { Enter(planet,world,change,settled); return; }

@@ -12,9 +12,19 @@ namespace Heliopause
         // at .61, where even the last sedge tiller is admitted (FloraField.Grow).
         internal static bool Site(int planet,string biome,float mean,float soil,float trees,float pocket,uint site) =>
             MeadowPair.Arrived && planet==0 && biome=="Meadow" && mean>3 && soil>.4f &&
-            trees<.30f && pocket<.61f && Family(site);
+            trees<.30f && pocket<.61f && Stock(site)==0;
 
-        internal static bool Family(uint site) => FloraLineage.Branch(site,17)%5==0;
+        // Keep the original pink families at their old roots. The next fifth
+        // of the lattice can carry white tables, only in open sweeps of turf.
+        static uint Stock(uint site) => FloraLineage.Branch(site,17)%5;
+        internal static bool Family(uint site) => Stock(site)<=1;
+        internal static byte Form(uint site,bool placed=false) =>
+            (byte)(!placed && Stock(site)==1 ? PinkForms+site%TableForms : site%PinkForms);
+
+        internal static bool TableSite(in Habitat bed,Vector3 point,uint site) =>
+            Stock(site)==1 && bed.BiomeName=="Meadow" && bed.Zone.Celsius>3 &&
+            bed.Soil>.4f && bed.Abundance(0)<.30f && bed.StandingCanopy<.18f &&
+            Noise(RotateBand(point)*.21f)>.58f+.09f*Hash(site^0xbd371u);
 
         internal struct Flower
         {
@@ -145,7 +155,7 @@ namespace Heliopause
             if(!Channel(e,n,flower.ground,out _) && !ChannelBank(e,n,flower.ground,flower.rotation*Vector3.up)) return;
             // Keep the nectar ledger, dawn refill and dusk visitors on the same
             // root. Flowers passes its model to the pollinator landing lookup.
-            flower.ivory=true;
+            flower.flowerForm=Knotbloom.Ivory;
             approaching[flower.Model]=true;
         }
 

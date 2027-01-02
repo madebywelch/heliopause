@@ -41,10 +41,54 @@ namespace Heliopause
 
         static float Density(in Site site,double seconds) => site.Air.At(BinarySystem.Time,seconds).FogDensity;
 
+        // Radiation fog (Met Office, "How fog forms"). Cold air pools in
+        // the low valleys overnight. Reconstruct that night even on joining
+        // a crew mid-morning. The weather clock starts at a selected front,
+        // so only differences in time come from the astronomical clock.
+        internal static float Valley(double latitude,double longitude,double epoch,double seconds)
+        {
+            if(epoch<3600) return 0; // Keep the first landing clear even at the terminator.
+            var day=WorldClimate.DayAt(0,latitude,longitude,0,epoch);
+            double age=day.Length-day.Sunrise;
+            if(age>day.Length*.5) age-=day.Length;
+            float hour=(float)(age/day.Length);
+            if(hour<=-.045f || hour>=.13f || day.High-day.Low<.5f) return 0;
+            double dawn=seconds-age;
+            // About one dawn in three has enough moisture, before wind and cloud.
+            int cycle=(int)Math.Floor(dawn/SolarSystem.Period);
+            if(OceanWorld.SiteSeed(0,cycle,-37)%3!=0) return 0;
+            float cool=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.07f,.34f,
+                (day.Now-day.Low)/(day.High-day.Low)));
+            float formed=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.045f,0,hour));
+            float lift=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.035f,.13f,hour));
+            var point=OceanWorld.PointOn(0,latitude,longitude);
+            float cloud=0,wind=0;
+            // Sample the last hours of night, not the gust at the observer.
+            for(int i=0;i<4;i++)
+            {
+                var air=Squall.Sample(point,(float)(dawn-i*3600),out float cover);
+                cloud+=cover*.25f;
+                wind+=air.Wind.magnitude*.25f;
+            }
+            float clear=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.16f,.4f,cloud));
+            float calm=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(6,10,wind));
+            return formed*lift*cool*clear*calm*Mathf.InverseLerp(3600,7200,(float)epoch);
+        }
+
         // East and north are map metres of the scenery's origin, height its datum.
         internal void Upload(Expedition game,double east,double north,float height,float altitude,bool roofed,float dt)
         {
             Haze=0;
+            if(OceanWorld.World==0 && !roofed && altitude<5000)
+            {
+                float strength=Valley(game.Latitude,game.SurfaceAngle,BinarySystem.Time,game.weather.Airflow.SeaTime);
+                strength*=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(3000,5000,altitude));
+                float top=35+85*strength;
+                float density=.009f*strength;
+                Haze=density*Mathf.Clamp01((top-altitude)/35);
+                Shader.SetGlobalVector(Fog,new Vector4(0,0,density,top-height));
+                return;
+            }
             if(OceanWorld.World!=OceanWorld.Ochre || altitude>=300 || roofed || SolarSystem.Observe(game).Direction.y>.05f)
             {
                 Shader.SetGlobalVector(Fog,Vector4.zero);

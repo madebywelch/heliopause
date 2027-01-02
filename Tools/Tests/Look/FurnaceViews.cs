@@ -64,6 +64,7 @@ namespace Heliopause
                 Clear();
                 yield break;
             }
+            if(only is "home-electric-melt" or "home-electric-finish") { yield return FirstMelt(); Clear(); yield break; }
             if(only=="home-electric-screen") { yield return Screen(); yield break; }
             if(night || only=="home-electric-open") { yield return InTheOpen(); yield break; }
             if(only=="home-electric-full") { yield return Overfull(); yield break; }
@@ -97,6 +98,54 @@ namespace Heliopause
                 yield return Settle(200);
                 yield return shot("E5-full",World(site,eye),World(site,aim),62);
                 Clear();
+            }
+
+            // Keep both the mouth and the glass in view from the same two places throughout.
+            IEnumerator FirstMelt()
+            {
+                Stand(World(site,new Vector3(0,.05f,-.7f)));
+                face(180,0);
+                oven=Furnaces.Of(site,outside.Id);
+                store=site.Lockers[outside.Id];
+                IEnumerator Pair(string stage,string time)
+                {
+                    foreach(int metres in new[]{1,4})
+                    {
+                        var from=new Vector3(6,1.64f,.629f-Mathf.Sqrt(metres*metres-.319f*.319f));
+                        var target=new Vector3(6,metres==1?1.08f:.86f,.75f);
+                        yield return shot($"{stage}-{time}-{metres}m",World(site,from),World(site,target),58);
+                    }
+                }
+                // Start each live melt after the clock change. Jumping to night can finish the whole tray.
+                bool finish=only=="home-electric-finish";
+                store.Put(Stuff.Item(Matter.Iron),12,0);
+                store.Put(Stuff.Item(Matter.Graphite),3,1);
+                if(!finish)
+                {
+                    foreach(string time in new[]{"day","night"})
+                    {
+                        yield return ScreenLight(time);
+                        yield return Pair("01-cold",time);
+                    }
+                }
+                string light=finish?"night":"day";
+                yield return ScreenLight(light);
+                Fill(site,9);
+                yield return Until(()=>store.Holds(Tool.Steel)>0 && oven.State.Running && oven.State.Done is >.35f and <.65f,5000,"steel in drawer and pot");
+                yield return Pair("02-melting",light);
+                if(!finish) yield break;
+
+                // Finish the remaining batches and leave two kinds of bars on the glass.
+                store.Put(Stuff.Item(Matter.Graphite),1,1);
+                oven.Run(store,2,false,false);
+                Require(!oven.State.Running && store.Holds(Tool.Carbon)>0,"finished steel and carbon");
+                foreach(string time in new[]{"night","day"})
+                {
+                    yield return ScreenLight(time);
+                    Fill(site,9);
+                    yield return Settle(100);
+                    yield return Pair("03-done",time);
+                }
             }
 
             // Eye height stays fixed. Measure both distances from the centre of the glass.

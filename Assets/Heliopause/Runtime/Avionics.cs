@@ -952,7 +952,12 @@ namespace Heliopause
             else p.Bar(area.x,area.center.y,area.width,area.height-4,Grid);
             float size=ReadingGlass?28:20;
             p.Text(area.center.x+inset*.5f,area.center.y-size*.35f,label,size,tint,true,area.width-8-inset,keepHeight:ReadingGlass);
-            p.Bar(area.x,area.y,area.width,2.5f,lit || focus==index?tint:Muted);
+            if(Swift && p==screens[0])
+            {
+                if(lit || focus==index) GlassEdge(p,area.x,area.y+2,area.width,tint);
+                else p.Bar(area.x,area.y+2,area.width,1.5f,Grid);
+            }
+            else p.Bar(area.x,area.y,area.width,2.5f,lit || focus==index?tint:Muted);
         }
 
         void NavigationHeader(Panel p,string state,bool warn=false)
@@ -1113,10 +1118,17 @@ namespace Heliopause
             }
         }
 
+        void MapSurface(Panel p,Vector2 center,bool wide,bool weather=false,float radius=TerrainChart.Radius)
+        {
+            int rear=p.VertexCount;
+            chart.Draw(p,center,game,wide,weather,radius);
+            if(Swift) p.Recess(rear,.003f);
+        }
+
         void WeatherMap(Panel p)
         {
             var c=WeatherCentre;
-            chart.Draw(p,c,game,Wide,true);
+            MapSurface(p,c,Wide,true);
             var air=game.weather.Airflow;
             float heading=TerrainChart.Heading(game);
             // Leave the rim clear for the rotating north indicator.
@@ -1189,7 +1201,12 @@ namespace Heliopause
 
         void Navigation(Panel p)
         {
-            if(Swift) SwiftGlass(p);
+            if(Swift)
+            {
+                SwiftGlass(p,true);
+                p.ReadingPower=Mathf.Clamp01(game.PowerPercent/15);
+                CanopyReflection(p);
+            }
             chartHeading=TerrainChart.Heading(game);
             if(!CanSurvey)
             {
@@ -1231,7 +1248,7 @@ namespace Heliopause
             var pin=pinned?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,guide.Value.Latitude,guide.Value.Longitude):Vector2.zero;
             if(home && pin.magnitude<5) pinned=false;
             var flat=pinned?pin:site.Valid?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,site.Latitude,site.Longitude):Vector2.zero;
-            chart.Draw(p,c,game,Wide);
+            MapSurface(p,c,Wide);
             Finds(p,c,heading);
             p.Circle(c,48,1.5f,Muted);
             p.Circle(c,95,1.5f,Muted);
@@ -1264,8 +1281,8 @@ namespace Heliopause
             void SurfaceReading(float y,string key,string value,Color tint)
             {
                 if(!Swift) { Readout(p,y,key,value,tint); return; }
-                p.Text(8,y+14,key,23,Muted,false,226,keepHeight:true);
-                p.Text(8,y-16,value,30,tint,false,226,keepHeight:true);
+                p.Text(8,y+14,key,21,Muted,false,226,keepHeight:true);
+                p.Text(8,y-22,value,38,tint,false,226,keepHeight:true);
             }
 
             if(!low && (pinned || site.Valid))
@@ -1385,27 +1402,30 @@ namespace Heliopause
         const float PitchScale=2.55f;
         static readonly Color Sky=new(.024f,.14f,.235f);
 
+        float GlassSun => Mathf.InverseLerp(-.1f,.3f,game.Sun.Direction.y);
+        float GlassLight => Mathf.Lerp(.55f,1,GlassSun)*Mathf.Lerp(.4f,1,game.PowerPercent/15);
+
+        void CanopyReflection(Panel p)
+        {
+            if(!game.Settings.reflections) return;
+            var eye=p.Mount.InverseTransformPoint(game.eyes.transform.position);
+            float x=Mathf.Clamp(eye.x/Mathf.Max(.1f,-eye.z)*180,-150,150);
+            p.Line(new(x-44,87),new(x+44,-92),48,CabinLight.Alpha(Muted,.012f+.028f*GlassSun));
+        }
+
+        void GlassEdge(Panel p,float x,float y,float width,Color tint)
+        {
+            float light=GlassLight;
+            if(game.Settings.reflections) p.Bar(x,y,width,9,CabinLight.Alpha(tint,.13f*light));
+            p.Bar(x,y,width,3,CabinLight.Alpha(tint,light));
+        }
+
         void FlightGlass(Panel p,Vector2 attitude,bool engine,bool gear,Color gearColor,bool takeover)
         {
-            float sun=Mathf.InverseLerp(-.1f,.3f,game.Sun.Direction.y);
-            float light=Mathf.Lerp(.55f,1,sun)*Mathf.Lerp(.4f,1,Mathf.Clamp01(game.PowerPercent/15));
-            bool reflections=game.Settings.reflections;
-            HorizonBand(p,Dial,attitude,light,reflections);
-            // A shallow reflection of the bright canopy tracks the eye on the
-            // cover, below the ink. No camera, bloom pass or extra material.
-            if(reflections)
-            {
-                var eye=p.Mount.InverseTransformPoint(game.eyes.transform.position);
-                float x=Mathf.Clamp(eye.x/Mathf.Max(.1f,-eye.z)*180,-150,150);
-                p.Line(new(x-44,87),new(x+44,-92),48,CabinLight.Alpha(Muted,.012f+.028f*sun));
-            }
-            void Edge(float center,float y,Color tint)
-            {
-                if(reflections) p.Bar(center-41,y,82,9,CabinLight.Alpha(tint,.13f*light));
-                p.Bar(center-41,y,82,3,CabinLight.Alpha(tint,light));
-            }
-            if(gear && !takeover) Edge(-16,107,gearColor==White?Cyan:gearColor);
-            if(engine) Edge(0,-76,game.Boosting?Gold:Cyan);
+            HorizonBand(p,Dial,attitude,GlassLight,game.Settings.reflections);
+            CanopyReflection(p);
+            if(gear && !takeover) GlassEdge(p,-57,107,82,gearColor==White?Cyan:gearColor);
+            if(engine) GlassEdge(p,-41,-76,82,game.Boosting?Gold:Cyan);
         }
 
         static void Horizon(Panel p,Vector2 attitude,Vector2 dial,bool glass)

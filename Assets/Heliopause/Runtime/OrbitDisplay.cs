@@ -237,7 +237,7 @@ namespace Heliopause
             }
             else
             {
-                chart.Draw(p,c,game,false,radius:ViewRadius);
+                MapSurface(p,c,false,radius:ViewRadius);
                 p.Circle(c,ViewRadius-1,1.5f,Muted);
             }
             var velocity=game.Path.LocalVelocity;

@@ -1,3 +1,20 @@
+0552
+- New trees, fruit and white flowers grow across Vesper
+- Swift fills more of the menu. Her map and scanner sit under glass
+- The dirty patch below Swift's door window is gone
+- On busy crews, your landing ground loads before distant pits
+- Hear rock crack more clearly as the digging beam quiets down
+- Distant Tidewillows fade into the haze in Vesper's woods
+- The hand lamp no longer washes nearby leaves out to white
+- Morning fog sometimes fills Vesper's valleys, then lifts
+- Base windows now have one large pane centered in the wall
+- Swift's ore outline stays clear of the guidance icon and label
+- Vesper's preview ridges now dip into saddles between peaks
+- Crew servers keep homes and locker withdrawals across restarts
+- Distant trees cast shadows that match their crowns
+- Woods and clearings look clearer when flying low over Vesper
+- Long wind ripples now cross the open snow on Lumen
+
 0551
 - The multi-tool has a plain nose with a lens that glows as it cuts
 - Hear boots brush grass, scrape stone and the beam deepen in rock

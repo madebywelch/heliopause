@@ -51,11 +51,13 @@ namespace Heliopause
             return Mathf.Lerp(chance,Mathf.Max(chance,warmth),fill);
         }
 
+        internal static bool RiverBank(in Habitat h) =>
+            h.Clearance<=2.4f && h.Ground+OpenOcean.Draft-h.Clearance>OpenOcean.Draft;
+
         static float BankCover(double x,double z,int species,in Habitat h,float abundance)
         {
-            if(h.Clearance>2.4f || abundance<=0) return abundance;
+            if(abundance<=0 || !RiverBank(in h)) return abundance;
             float level=h.Ground+OpenOcean.Draft-h.Clearance;
-            if(level<=OpenOcean.Draft) return abundance;
             float wet=Mathf.InverseLerp(.49f,.73f,h.Moisture)*Mathf.InverseLerp(.80f,.98f,h.Up);
             float pocket=BankPocket(x,z);
             float bank=Mathf.InverseLerp(2.4f,.65f,h.Clearance);

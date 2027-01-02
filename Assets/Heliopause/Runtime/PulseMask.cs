@@ -152,11 +152,17 @@ namespace Heliopause
                 }
             }
 
-            internal Material Pen(float w,float h,Rect card=default)
+            // DrawPin reserves 28 pixels for a 30 pixel sign. Leave a little space around its ink.
+            static Vector4 MarkerBounds(Rect r) => r.width>0
+                ? new Vector4(r.xMin-2,r.yMin-2,r.xMax+2,r.yMax+2) : Vector4.zero;
+
+            internal Material Pen(float w,float h,Rect card=default,(Rect icon,Rect caption) oreMark=default)
             {
                 if(drawn!=Time.frameCount || mask==null) return null;
                 pen.SetFloat("_Exterior",hud.game.Exterior?1:0);
                 pen.SetVector("_QuestCard",new Vector4(card.xMin,card.yMin,card.xMax,card.yMax));
+                pen.SetVector("_OreIcon",MarkerBounds(oreMark.icon));
+                pen.SetVector("_OreCaption",MarkerBounds(oreMark.caption));
                 pen.SetTexture("_Pane",mask.rt);
                 pen.SetVector("_PaneScale",new Vector4(1/w,1/h,.25f/mask.rt.width,.25f/mask.rt.height));
                 return pen;

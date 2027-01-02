@@ -132,7 +132,8 @@ namespace Heliopause
         }
 
         // Grown, whole and standing by themselves, the clearest first.
-        internal List<(Vector3 at,float tall,string name)> Portraits(int species,Vector3 near,float within)
+        internal List<(Vector3 at,float tall,string name)> Portraits(int species,Vector3 near,float within,
+            Dictionary<Vector3,Vector3> facing=null)
         {
             double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
             float height=game.Local.Position.y;
@@ -145,7 +146,11 @@ namespace Heliopause
                     var at=new Vector3((float)(patch.x*(double)layer.side+plant.root.x-east),plant.ground-height,
                         (float)(patch.z*(double)layer.side+plant.root.z-north));
                     float away=(at-near).magnitude;
-                    if(away<=within) all.Add((at,plant.scale*(plant.shrub!=0?Keepnut.Height(Keepnut.Grown):Body(plant.line).Height),plant.shrub!=0?"Keepnut":lines[plant.line].Name,plant.scale-away*.008f));
+                    if(away>within) continue;
+                    if(facing!=null) facing[at]=plant.rotation*Vector3.forward;
+                    float tall=plant.redArch ? 1.12f : plant.shrub!=0 ? Keepnut.Height(Keepnut.Grown) : Body(plant.line).Height;
+                    string name=plant.redArch ? "Red Arch" : plant.shrub!=0 ? "Keepnut" : lines[plant.line].Name;
+                    all.Add((at,plant.scale*tall,name,plant.scale-away*.008f));
                 }
             all.Sort((a,b)=>b.score.CompareTo(a.score));
             return all.ConvertAll(p=>(p.at,p.tall,p.name));

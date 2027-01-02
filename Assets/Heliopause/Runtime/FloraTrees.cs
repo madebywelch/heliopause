@@ -10,20 +10,25 @@ namespace Heliopause
             internal readonly string Name, Habitat, Traits;
             internal readonly float Crown, Trunk, Lifetime, Browse, Litter, Shade;
             readonly float warmth, water, wet, up, ceiling, soil, woodland, grass;
+            internal readonly int Variant;
             readonly int spacing;
             readonly float minElevation, minWind, maxWind, maxUp;
             internal readonly bool Swept;
+            readonly Func<Habitat,double,double,bool> site;
             readonly Action<FloraGeometry,WillowPart> model;
 
             internal TreeKind(string name,string habitat,string traits,Action<FloraGeometry,WillowPart> model,
                 float warmth,float water,float wet,float up,float ceiling,float soil,float woodland,float grass,int spacing,
                 float crown,float trunk,float lifetime,float browse,float litter,float shade,
                 float minElevation=float.NegativeInfinity,float maxWind=float.PositiveInfinity,float maxUp=1,
-                float minWind=0,bool swept=false)
+                float minWind=0,bool swept=false,int variant=0,
+                Func<Habitat,double,double,bool> site=null)
             {
+                Variant=variant;
                 (this.minWind,Swept)=(minWind,swept);
                 (this.minElevation,this.maxWind,this.maxUp)=(minElevation,maxWind,maxUp);
                 (Name,Habitat,Traits,this.model)=(name,habitat,traits,model);
+                this.site=site;
                 (this.warmth,this.water,this.wet,this.up,this.ceiling)=(warmth,water,wet,up,ceiling);
                 (this.soil,this.woodland,this.grass,this.spacing)=(soil,woodland,grass,spacing);
                 (Crown,Trunk,Lifetime,Browse,Litter,Shade)=(crown,trunk,lifetime,browse,litter,shade);
@@ -34,7 +39,7 @@ namespace Heliopause
             // The model points along +X. Gusts move leaves, never the trunk.
             internal static Quaternion Downwind => Quaternion.LookRotation(Vector3.Cross(Squall.Flow(0),Vector3.up));
 
-            internal bool Fits(in Habitat h,int x,int z,int cellWidth)
+            internal bool Fits(in Habitat h,int x,int z,int cellWidth,double east,double north)
             {
                 if(h.Zone.Celsius<warmth || h.Moisture<water || h.Moisture>wet || h.Up<up || h.Up>maxUp ||
                     h.Elevation<minElevation || h.Wind<minWind || h.Wind>maxWind || h.Elevation>ceiling || h.Soil<soil || h.Grass<grass || h.Wooded>woodland) return false;
@@ -44,7 +49,8 @@ namespace Heliopause
                 int a=Mathf.FloorToInt(x/(float)block), b=Mathf.FloorToInt(z/(float)block);
                 uint seed=OceanWorld.SiteSeed(0,a,b);
                 int span=(block+1)/2;
-                return x-a*block==block/4+seed%span && z-b*block==block/4+(seed>>16)%span;
+                return x-a*block==block/4+seed%span && z-b*block==block/4+(seed>>16)%span
+                    && (site==null || site(h,east,north));
             }
         }
 
@@ -84,7 +90,14 @@ namespace Heliopause
                 minWind:.30f,minElevation:12,swept:true),
             new("Burrowbush","Dry meadow margins","Arching stems leave a hollow under a low dome",(g,p)=>g.Burrowbush(p),
                 warmth:2,water:.53f,wet:.69f,up:.96f,ceiling:43,soil:.4f,woodland:.60f,grass:.32f,spacing:3,
-                crown:2.9f,trunk:.16f,lifetime:14400,browse:.22f,litter:.35f,shade:.66f)
+                crown:2.9f,trunk:.16f,lifetime:14400,browse:.22f,litter:.35f,shade:.66f),
+            new("Organwood","Sheltered seep gullies","Five upright crowns rise from a single fork",(g,p)=>g.Organwood(p),
+                warmth:3,water:.58f,wet:.90f,up:.94f,ceiling:36,soil:.48f,woodland:1,grass:0,spacing:2,
+                crown:6,trunk:.64f,lifetime:28800,browse:.32f,litter:1.2f,shade:.68f,site:OrganwoodGully),
+            new("Splitfin","Wet river banks","Five stems fan out from a low fork",(g,p)=>g.Splitfin(p),
+                warmth:1,water:.54f,wet:1,up:.92f,ceiling:49,soil:.32f,woodland:1,grass:0,spacing:2,
+                crown:6.5f,trunk:.5f,lifetime:21600,browse:.40f,litter:1,shade:.58f,variant:2,
+                site:(h,_,_)=>OceanWorld.RiverTree(0) && FloraField.RiverBank(in h))
         };
     }
 
@@ -104,17 +117,17 @@ namespace Heliopause
             return Homes.Occupied(0,east,north,room) || Homes.KeepClear(0,east,north,room);
         }
 
-        static int TreeKindAt(in Habitat habitat,int x,int z,int rows)
+        static int TreeKindAt(in Habitat habitat,int x,int z,int rows,double east,double north)
         {
             int width=2*TreeRows/rows;
             // Preserve Sunroof sites. Equal spacing can nominate identical cells
             // for several new kinds. Rank them per root in both field and survey.
-            if(FloraGeometry.Trees[1].Fits(in habitat,x,z,width)) return 1;
+            if(FloraGeometry.Trees[1].Fits(in habitat,x,z,width,east,north)) return 1;
             int winner=0;
             uint best=0, seed=OceanWorld.SiteSeed(0,x,z);
             for(int kind=2;kind<FloraGeometry.Trees.Length;kind++)
             {
-                if(!FloraGeometry.Trees[kind].Fits(in habitat,x,z,width)) continue;
+                if(!FloraGeometry.Trees[kind].Fits(in habitat,x,z,width,east,north)) continue;
                 uint score=FloraLineage.Branch(seed,kind);
                 if(winner==0 || score>best) (winner,best)=(kind,score);
             }

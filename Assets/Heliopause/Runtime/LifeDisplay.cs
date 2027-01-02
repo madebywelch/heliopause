@@ -154,6 +154,16 @@ namespace Heliopause
             return sensor.Count switch { 0=>"NO CONTACTS", 1=>"1 CONTACT", _=>$"{sensor.Count} CONTACTS" };
         }
 
+        void ScopeGrid(Panel p)
+        {
+            int rear=p.VertexCount;
+            if(Swift && game.Settings.reflections)
+                p.Circle(Scope,ScopeRadius*.5f,ScopeRadius,CabinLight.Alpha(Sky,.42f*GlassLight));
+            for(int i=1;i<=4;i++)
+                p.Circle(Scope,ScopeRadius*i*.25f,i==4?2:1.5f,i==4?Muted:Grid);
+            if(Swift) p.Recess(rear,.003f);
+        }
+
         void LifeDisplay(Panel p)
         {
             if(OreMode) { OreDisplay(p); return; }
@@ -164,14 +174,16 @@ namespace Heliopause
             int index=SelectedTrack(sensor);
             RangeScope(sensor,index);
             // Heading up. Register cardinal ticks to the planet, not the ship.
-            for(int i=1;i<=4;i++)
-                p.Circle(Scope,ScopeRadius*i*.25f,i==4?2:1.5f,i==4?Muted:Grid);
+            ScopeGrid(p);
+            int pulse=p.VertexCount;
             if(sensor.Pulsing)
             {
                 float arc=sensor.Pulse01*360;
                 p.Circle(Scope,ScopeRadius*.75f,2.5f,Cyan,arc,sensor.Bearing-arc);
             }
+            if(Swift) p.Recess(pulse,.003f);
             Compass(p,Scope,ScopeRadius,heading);
+            int beam=p.VertexCount;
             if(sensor.Operating)
             {
                 for(int i=16;i>=0;i--)
@@ -181,6 +193,7 @@ namespace Heliopause
                     p.Line(Scope+d*8,Scope+d*ScopeRadius,1.8f,Color.Lerp(Grid,Cyan,gain*gain*gain));
                 }
             }
+            if(Swift) p.Recess(beam,.003f);
             Bow(p,Scope);
             p.Bar(-235,-108,470,1.5f,Grid);
             Tab(p,ModeTab,ModeFocus,"WILDLIFE");

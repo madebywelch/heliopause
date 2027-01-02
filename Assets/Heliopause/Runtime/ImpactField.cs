@@ -374,7 +374,7 @@ namespace Heliopause
         }
 
         // GroundLog hands over every stroke in its turn.
-        internal static void Apply(int world, int slot, in GroundStroke stroke)
+        internal static void Apply(int world, int slot, in GroundStroke stroke, bool hidden=false)
         {
             var surface = ForWorld(world);
             if (surface == null) planets.Add((world,Seed(world)), surface = new Surface());
@@ -393,10 +393,11 @@ namespace Heliopause
                 }
             }
             surface.Put(slot, stroke);
-            Version++;
+            if(!hidden) Version++;
             double dx = old.east - stroke.east, dz = Wrap(world, old.north - stroke.north);
             float reach = Mathf.Max(stroke.Extent, old.Extent) + (float)Math.Sqrt(dx * dx + dz * dz);
             GroundLedger.Struck(world, stroke.east, stroke.north, reach, true, step);
+            if(hidden) return;
             Slumping = step;
             Calm = stroke.Opening || old.Opening;
             // The volume beside a pit has no memory and changes in one frame, so the

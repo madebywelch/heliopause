@@ -423,6 +423,7 @@ namespace Heliopause
             return new Specimen {
                 rotation=Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.AngleAxis(plug.Placed?plug.z:0,Vector3.up),
                 site=a,line=plug.line,bloom=plug.bloom,
+                flowerForm=plug.bloom ? Knotbloom.Form(plug.Lineage,plug.Placed) : (byte)0,
                 shrub=plug.Shrub?(byte)(PlugModel(plug)-FirstKeepnut+1):(byte)0,lineageSite=plug.Lineage,thaw=1,
                 felt=double.NegativeInfinity,until=double.NegativeInfinity,
                 adultScale=plug.size,remaining=plug.clipped,water=habitat.Moisture,

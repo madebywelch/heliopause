@@ -610,6 +610,27 @@ float Hills(Place q, float3 n, float px, float relief, float open, float hard, o
     return tall*peak*y;
 }
 
+#if defined(RELIEF_BEDS)
+static float Divide(Place q, float height, float hard, float flow, float px, inout float3 hill)
+{
+    // Fractures crossing a divide wear down to saddles. Hard rock
+    // retains wider shoulders on either side. Carry both slopes
+    // into Gullies so the cuts follow the new faces.
+    float keep = Keep(px, 192) * (1 - saturate(2 * flow));
+    if (height <= 45 || keep <= 0) return height;
+    float t = saturate((height - 45) / 200);
+    float weight = keep * t * t * (3 - 2 * t);
+    float4 joint = Swell(q, 1, 182u);
+    float width = lerp(.42, .26, hard);
+    float u = saturate(abs(joint.w) / width);
+    float rise = lerp(140, 240, hard);
+    float lift = rise * u * u * (3 - 2 * u) - 40;
+    hill *= 1 + keep * lift * 6 * t * (1 - t) / 200;
+    hill += joint.xyz * (weight * rise * 6 * u * (1 - u) * sign(joint.w) / (512 * width));
+    return height + weight * lift;
+}
+#endif
+
 // Bend the baked map, so coasts gain structure below its texels.
 float3 Coastline(Place p, float px)
 {
@@ -643,6 +664,9 @@ Terrain Survey(Place p, float3 n, float px)
     // Hills keep their distance from a river and its flood plain.
     float hard = ReliefRevision == 2 ? Ease(-.34,.34,Swell(p,-3,179u).w) : .5;
     float knoll = sea<1 && px<2250 ? Hills(q,n,px,relief,(1-sea)*lerp(1,Ease(.04,.5,away),land),hard,hill) : 0;
+    #if defined(RELIEF_BEDS)
+        knoll = Divide(q, knoll, hard, s.flow, px, hill);
+    #endif
     h += knoll;
     if (sea<1 && px<840)
     {

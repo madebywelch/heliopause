@@ -98,7 +98,7 @@ Shader "Heliopause/Home glazing"
                 alpha=saturate(alpha+room.z*1.7);
                 if(room.w<0)
                 {
-                    float2 uv=(i.local.xy-float2(0,1.5))/float2(2,1.1)+.5;
+                    float2 uv=(i.local.xy-float2(0,1.375))/float2(2.286,1.556)+.5;
                     half ice=SAMPLE_TEXTURE2D(_HomeFrost,sampler_HomeFrost,uv).a;
                     light=lerp(light,half3(.54,.72,.89),ice);
                     alpha=lerp(alpha,1,ice);

@@ -11,8 +11,7 @@ namespace Heliopause
     // repens), so the lowest petals carry the lowest rank and go first.
     internal static partial class Knotbloom
     {
-        // Keep the original distribution for all ordinary and lifted roots.
-        internal const int OrdinaryForms=4, Ivory=OrdinaryForms, Forms=OrdinaryForms;
+        internal const int PinkForms=4, TableForms=3, Ivory=PinkForms+TableForms, Forms=Ivory;
         internal static bool HasIvory => Forms>Ivory;
         // Same as Burial of low plants in FloraField. The soil lies this high in the mesh.
         internal const float Soil=.032f;
@@ -54,6 +53,7 @@ namespace Heliopause
 
         internal static Head[] Heads(int form)
         {
+            if(form>=PinkForms) return Tables(form-PinkForms);
             var random=new System.Random(91+form);
             float Draw(float a,float b) => a+(b-a)*(float)random.NextDouble();
             var heads=new Head[form switch {0=>5, 1=>4, 2=>6, _=>5}];
@@ -70,7 +70,27 @@ namespace Heliopause
             return heads;
         }
 
-        // Three resolutions of the same stems. 300 triangles, about 100, and 20.
+        // Like a wild carrot umbel, longer outer rays bring the flowers
+        // to one plane. The central flower is also the visitor's landing.
+        static Head[] Tables(int form)
+        {
+            var up=Vector3.up;
+            var root=up*(Soil-.012f);
+            var top=up*(Soil+.56f+.045f*form)+Ray(form)*.055f;
+            var fork=Vector3.Lerp(root,top-up*.065f,.5f);
+            var heads=new Head[3];
+            heads[0]=new Head(root,fork,top,up,1,.37f);
+            for(int i=1;i<3;i++)
+            {
+                var outwards=Ray(form+i*2.65f);
+                var end=top+outwards*(.13f+.024f*i)-up*(.065f*i+.015f*form);
+                heads[i]=new Head(fork,fork+outwards*.14f+up*.035f,end,
+                    (up+.18f*outwards).normalized,.90f-.08f*i,.38f+.09f*i);
+            }
+            return heads;
+        }
+
+        // Three resolutions of the same stems. White tables use 298, 117 and 66 triangles.
         internal static Mesh Build(int form,int lod) => new Body(form,lod).Finish();
 
         sealed class Body
@@ -81,6 +101,7 @@ namespace Heliopause
             readonly List<int> faces=new();
             readonly System.Random random;
             readonly string name;
+            readonly bool table;
 
             float Draw(float a,float b) => a+(b-a)*(float)random.NextDouble();
 
@@ -108,6 +129,12 @@ namespace Heliopause
                 random=new System.Random(417+form);
                 name=$"Knotbloom {form}.{lod}";
                 var heads=Heads(form);
+                table=form>=PinkForms;
+                if(table)
+                {
+                    WhiteTables(heads,lod);
+                    return;
+                }
                 int leaves=lod==0 ? 8 : lod==1 ? 4 : 0;
                 for(int i=0;i<leaves;i++) HalfMoons(i*2.4f+Draw(-.3f,.3f),i/(float)leaves,lod);
                 if(lod==2)
@@ -127,6 +154,61 @@ namespace Heliopause
                     // knot of seed. From afar the same disc stands for all the petals.
                     if(lod==0) Disc(h.centre,.0056f*h.size,Rose*.55f,h.delay,.5f,DiscPart,1);
                     else Disc(h.centre,(lod==1 ? .0105f : .0165f)*h.size,Color.Lerp(Rose,Cream,.60f),h.delay,.5f,DiscPart,0);
+                }
+            }
+
+            void WhiteTables(Head[] heads,int lod)
+            {
+                var main=heads[0];
+                int leaves=lod==0 ? 8 : lod==1 ? 5 : 2;
+                for(int j=0;j<leaves;j++)
+                {
+                    float t=.14f+.5f*j/leaves;
+                    var root=Vector3.Lerp(main.foot,main.knee,2*t*.85f);
+                    var d=Ray(j*2.4f);
+                    var tip=root+d*(.18f-.10f*t)+Vector3.up*.065f;
+                    var mid=Vector3.Lerp(root,tip,.55f)+Vector3.down*.045f;
+                    Strip(root,mid,tip,.009f,lod==0 ? .023f : .032f,Deep,Leaf,
+                        StalkPart,lod==0 ? 3 : 2,.006f,.5f,true);
+                }
+                foreach(var h in heads)
+                {
+                    var hub=h.centre-h.axis*(.075f*h.size);
+                    Strip(h.foot,h.knee,hub,.004f,.0026f,Deep,Leaf,StemPart,lod==0 ? 3 : 1,.012f,h.delay,false);
+                    for(int j=0;j<8;j++)
+                    {
+                        float a=j*(2*PI/7)+h.delay*9;
+                        var radial=Vector3.ProjectOnPlane(Ray(a),h.axis).normalized;
+                        var at=h.centre;
+                        if(j>0) at+=(radial*(.059f+.005f*Sin(4*a))-h.axis*.008f)*h.size;
+                        if(lod<2 || j==0)
+                            Strip(hub,(hub+at)*.5f,at,.0019f,.0012f,Leaf,Cream,StemPart,1,.012f,h.delay,false);
+                        float rank=j==0 ? .85f : .55f+.19f*Sin(a*3);
+                        if(lod==0) TableFlower(h,at,a,rank);
+                        else Disc(at,.026f*h.size,new Color(1,.98f,.89f),h.delay,rank,DiscPart,0);
+                    }
+                }
+            }
+
+            void TableFlower(Head h,Vector3 at,float angle,float rank)
+            {
+                Disc(at,.006f*h.size,new Color(.97f,.66f,.19f),h.delay,rank,DiscPart,1);
+                for(int j=0;j<3;j++)
+                {
+                    var d=Vector3.ProjectOnPlane(Ray(angle+j*2*PI/3),h.axis).normalized;
+                    var across=Vector3.Cross(h.axis,d);
+                    int first=points.Count;
+                    for(int t=0;t<=1;t++)
+                    for(int k=-1;k<=1;k+=2)
+                    {
+                        var edge=across*(k*(.006f+.014f*t));
+                        var p=d*(.002f+.026f*t)+h.axis*(.012f*t)+edge;
+                        var bud=d*.004f+h.axis*(.026f*t)+edge*.35f;
+                        var spent=d*.009f-h.axis*(.022f*t)+edge*.55f;
+                        Point(at+p*h.size,(h.axis-d*.38f).normalized,t==0 ? Cream : Color.white,
+                            PetalPart,k,t,.012f,h.delay,rank,0,d,(bud-p)*h.size,(spent-p)*h.size);
+                    }
+                    Quad(first,h.axis);
                 }
             }
 
@@ -248,7 +330,8 @@ namespace Heliopause
                 mesh.SetUVs(0,blades); mesh.SetUVs(1,joints); mesh.SetUVs(2,tissue); mesh.SetUVs(3,crowns);
                 mesh.SetTriangles(faces,0);
                 // Discs and stems have no width of their own before the shader.
-                mesh.bounds=new Bounds(new Vector3(0,.12f,0),new Vector3(.28f,.30f,.28f));
+                mesh.bounds=table ? new Bounds(new Vector3(0,.36f,0),new Vector3(.72f,.82f,.72f))
+                    : new Bounds(new Vector3(0,.12f,0),new Vector3(.28f,.30f,.28f));
                 return mesh;
             }
         }

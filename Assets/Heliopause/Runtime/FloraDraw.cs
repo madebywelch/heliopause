@@ -167,7 +167,7 @@ namespace Heliopause
                     if(math.lengthsq(p.xz-pump)<clearance*clearance) return false;
                 }
                 float end=far;
-                if(twoPixelRange>0)
+                if(twoPixelRange>0 && !plant.redArch)
                 {
                     // Retain the usual soft fade, even for a small or bitten runner.
                     var dimensions=matSpans[plant.line-firstLine];
@@ -257,8 +257,8 @@ namespace Heliopause
                 }
                 shoot=new Shoot {
                     root=p,turn=turn,scale=plant.scale,hidden=hidden,coverage=coverage,mix=Blend(.86f*boundary,1.1f*boundary,metres),
-                    batch=(plant.shrub!=0 ? LinesPerSpecies+plant.shrub-1 :
-                        plant.bloom ? LinesPerSpecies+(int)(plant.lineageSite%Knotbloom.Forms) : plant.line-firstLine)*3+lod,contact=contact,brush=plant.brush,
+                    batch=(plant.redArch ? LinesPerSpecies : plant.shrub!=0 ? LinesPerSpecies+plant.shrub-1 :
+                        plant.bloom ? LinesPerSpecies+plant.flowerForm : plant.line-firstLine)*3+lod,contact=contact,brush=plant.brush,
                     life=plant.Life(species,harmed?plant.harm.Pack((int)plant.ecology.Mutation,bed.clock):(int)plant.ecology.Mutation)
                 };
                 return true;
@@ -509,6 +509,7 @@ namespace Heliopause
                     int local=i/3;
                     int model=species switch {
                         4 => LineCount+local,
+                        2 when local==LinesPerSpecies => ArchModel,
                         3 when local>=LinesPerSpecies => KnotFirst+local-LinesPerSpecies,
                         1 when local>=LinesPerSpecies => FirstKeepnut+local-LinesPerSpecies,
                         _ => species*LinesPerSpecies+local

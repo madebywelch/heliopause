@@ -997,9 +997,10 @@ namespace Heliopause
             Resources.Load<UnityEngine.Audio.AudioMixer>("SwiftWorkshop").FindMatchingGroups("Master")[0];
 
         float workshopDb;
+        internal float WorkshopLift => workshopDb/14f;
         // Boots keep half of the lift after the first steel, or rain would bury them.
         float clearing;
-        internal float StepLift => Mathf.Max(workshopDb/14f,.5f*clearing);
+        internal float StepLift => Mathf.Max(WorkshopLift,.5f*clearing);
         void PlayScore(float gain)
         {
             director??=new MusicDirector(game,music);

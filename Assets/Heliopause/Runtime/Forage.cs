@@ -353,7 +353,7 @@ namespace Heliopause
             double x=root.east-browseX,z=root.north-browseZ,y=plant.root.y-browseY;
             var line=lines[plant.line];
             return (line.Thawfold ? OpenFan(in plant) && plant.remaining>FanBase : plant.remaining>Stubble) &&
-                line.SpeciesName==root.name &&
+                (plant.redArch?"Red Arch":line.SpeciesName)==root.name &&
                 Time.unscaledTime-patch.born>=.58f && x*x+y*y+z*z<layer.far*layer.far;
         }
 
@@ -417,7 +417,7 @@ namespace Heliopause
                         if(u*u+v*v+h*h>visible*visible || Plot(e,n)>=0) continue;
                         best=cost;
                         result=new Forage.Root{kind=kind,x=x,z=z,index=i,site=plant.site,
-                            east=e,north=n,ground=y,name=line.SpeciesName};
+                            east=e,north=n,ground=y,name=plant.redArch?"Red Arch":line.SpeciesName};
                     }
                 }
                 if(result.name!=null) return true;

@@ -13,7 +13,9 @@ namespace Heliopause
 
         internal FloraLineage AsTree(int kind)
         {
-            return new FloraLineage(this,kind);
+            int variant=FloraGeometry.Trees[kind].Variant;
+            var parent=Variant==variant ? this : For(World,0,variant,Population);
+            return new FloraLineage(parent,kind);
         }
 
         FloraLineage(FloraLineage original,int kind)

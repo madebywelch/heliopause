@@ -136,9 +136,14 @@ namespace Heliopause
             }
         }
 
+        // Set for one page draw. Preserve caution, hazard and map symbol colours.
+        public float ReadingPower { get; set; }=1;
+
         public void Text(float x,float y,string text,float size,Color c,bool center=false,float width=0,bool keepHeight=false)
         {
             if(translateHints) text=Hands.Print(text);
+            if(ReadingPower<1 && (c==CabinLight.Porcelain || c==CabinLight.Sounding))
+                c=Color.Lerp(CabinLight.Rain,c,ReadingPower);
             float scale=size/64;
             if(center || width>0)
             {
@@ -171,6 +176,7 @@ namespace Heliopause
 
         public void Present()
         {
+            ReadingPower=1;
             mesh.Clear();
             mesh.SetVertices(vertices);
             mesh.SetColors(colors);

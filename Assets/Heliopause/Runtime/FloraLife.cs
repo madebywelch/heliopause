@@ -41,7 +41,7 @@ namespace Heliopause
             // A clipped tuft retains its crown and roots. Change the scan
             // surface and instance together, anchored at the original soil.
             // Lowmanes take the berries, never the solid cushion underfoot.
-            float crown=plant.ecology.Role is FloraRole.Cushion or FloraRole.PeatFormer?1:.23f+.77f*plant.remaining;
+            float crown=plant.redArch || plant.ecology.Role is FloraRole.Cushion or FloraRole.PeatFormer?1:.23f+.77f*plant.remaining;
             float growth=plant.shrub!=0?ShrubScale(plant.ecology):plant.bloom?1:plant.ecology.Scale;
             plant.scale=plant.adultScale*growth*crown*(1-plant.harm.lost);
             if(world==2 && species==0) plant.scale=Mathf.Max(Wickwood.Minimum,plant.scale);
@@ -103,10 +103,11 @@ namespace Heliopause
 
         // Average sky transmission under Tidewillow boughs. Rebuild from the
         // standing trees each growth tick so cuts and streamed patches need no cache.
-        void CrownLight(Patch patch,Span<float> transmission) =>
-            CrownLight(patch.x*(double)patch.layer.side,patch.z*(double)patch.layer.side,patch.layer.side,patch.plants,transmission);
+        void CrownLight(Patch patch,Span<float> transmission,Span<bool> margins=default) =>
+            CrownLight(patch.x*(double)patch.layer.side,patch.z*(double)patch.layer.side,
+                patch.layer.side,patch.plants,transmission,margins);
 
-        void CrownLight(double x,double z,int side,Span<Specimen> plants,Span<float> transmission)
+        void CrownLight(double x,double z,int side,Span<Specimen> plants,Span<float> transmission,Span<bool> margins=default)
         {
             transmission.Fill(1);
             // Allow for the longest bough at full scale on either side of a seam.
@@ -131,10 +132,12 @@ namespace Heliopause
                     if(radius<=0 || cx< -radius || cx>side+radius || cz< -radius || cz>side+radius ||
                         Fallen(stand,trees,tree.site)) continue;
                     float inverse=1/(radius*radius);
+                    bool host=!margins.IsEmpty && line.Tree.Name is "Sunroof" or "Bowfall";
                     for(int n=0;n<transmission.Length;n++)
                     {
                         float dx=plants[n].root.x-cx,dz=plants[n].root.z-cz;
                         float edge=(dx*dx+dz*dz)*inverse;
+                        if(host && edge is >.55f and <1) margins[n]=true;
                         if(edge<1) transmission[n]*=1-line.Tree.Shade*(1-edge);
                     }
                 }
@@ -174,7 +177,7 @@ namespace Heliopause
 #endif
 
         // Soil, moisture and litter stay shared across the stand.
-        void Nourish(Patch patch,int species)
+        void Nourish(Patch patch,int species,bool recruit=false)
         {
             var layer=layers[species];
             double x=(patch.x+.5)*layer.side,z=(patch.z+.5)*layer.side;
@@ -191,7 +194,11 @@ namespace Heliopause
             // What grows here is made for the light of its own world.
             bool local=world==0 && species is >=1 and <=3;
             Span<float> transmission=stackalloc float[local?patch.count:0];
-            if(local) CrownLight(patch,transmission);
+            // Choose once at recruitment. A passing shadow or a felled tree
+            // changes subsequent growth without replacing a standing plant.
+            Span<bool> margins=stackalloc bool[recruit && local && species==2 ? patch.count : 0];
+            margins.Clear();
+            if(local) CrownLight(patch,transmission,margins);
             float light=Mathf.Clamp01(sun.Irradiance/WorldClimate.MeanLight(world)*sun.Visibility)*(1-.60f*rain)*
                 (local?1:1-.52f*(canopy?.cover??0))*(1-.20f*(ferns?.cover??0));
             double now=game.EcologyTime;
@@ -239,6 +246,13 @@ namespace Heliopause
                 float nutrients=Mathf.Clamp01(plant.humus+compost);
                 float exposure=light*Mathf.Max(0,Vector3.Dot(sun.Direction,plant.rotation*Vector3.up));
                 if(local) exposure*=transmission[i];
+                if(!margins.IsEmpty && margins[i] && transmission[i]>.65f && !plant.shy && !plant.bank &&
+                    Hash01(plant.lineageSite^0xab7325u)<.22f)
+                {
+                    plant.redArch=true;
+                    plant.adultScale=.82f+.38f*Hash01(plant.lineageSite^0x234b17u);
+                    approaching[ArchModel]=true;
+                }
                 FloraEcology Live(in Specimen shoot,double when) => species==4
                     ? FloraEcology.Fungus(world,shoot.lineageSite,exposure,water,nutrients,when)
                     : FloraEcology.At(in lines[shoot.line],shoot.lineageSite,exposure,water,nutrients,when,

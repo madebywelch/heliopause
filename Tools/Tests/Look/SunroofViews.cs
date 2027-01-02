@@ -2,12 +2,16 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("vesper-organwood")]
+        static IEnumerator VesperOrganwood(Vector3 spot,Vector3 light) => WildTree("Organwood","organwood-gully",13);
+
         [LookView("vesper-sunroof")]
         static IEnumerator VesperSunroof(Vector3 spot,Vector3 light) => WildTree("Sunroof","sunroof-plain",13);
 
@@ -32,10 +36,14 @@ namespace Heliopause
         [LookView("vesper-burrowbush")]
         static IEnumerator VesperBurrowbush(Vector3 spot,Vector3 light) => WildTree("Burrowbush","burrowbush-meadow",13);
 
-        static IEnumerator WildTree(string name,string label,float clearance)
+        [LookView("vesper-red-arch")]
+        static IEnumerator VesperRedArch(Vector3 spot,Vector3 light) => WildTree("Bowfall","red-arch",12,true);
+
+        static IEnumerator WildTree(string name,string label,float clearance,bool fruit=false)
         {
             Helmet(false);
             HideShip(true);
+            bool gully=name=="Organwood";
             bool Site(double x,double z)
             {
                 if(!OceanWorld.TryLand(x,z,out float deck,out var normal)) return false;
@@ -58,6 +66,8 @@ namespace Heliopause
                 if(name=="Skirtleaf")
                     return bed.Suitable(0) && bed.Wooded is >.28f and <.72f && bed.Grass>.27f &&
                         bed.Zone.Celsius>3 && bed.Soil>.48f && bed.Moisture is >.62f and <.92f;
+                if(gully) return bed.Suitable(0) && bed.Wooded>.2f && bed.Zone.Celsius>=3 &&
+                    bed.Soil>=.48f && bed.Moisture>=.58f && FloraGeometry.OrganwoodGully(bed,x,z);
                 return normal.y>.98f && bed.Suitable(0) && bed.Wooded is >.22f and <.70f &&
                     bed.Zone.Celsius>3 && bed.Grass>.3f && bed.Soil>.45f && bed.Moisture<(name=="Burrowbush" ? .69f : .86f);
             }
@@ -72,7 +82,8 @@ namespace Heliopause
                     yield return Frames(1);
                 }
                 field.Refresh(true);
-                var wood=field.Portraits(0,Vector3.zero,270);
+                var facing=new Dictionary<Vector3,Vector3>();
+                var wood=field.Portraits(0,Vector3.zero,270,facing);
                 Log($"Vesper terrain {ReliefMap.Revision}, mature trees {wood.Count}, {name}s {wood.Count(t=>t.name==name)}");
                 var tree=wood.Where(t=>t.name==name)
                     .OrderByDescending(t=>t.tall-wood.Count(w=>(w.at-t.at).sqrMagnitude<clearance*clearance))
@@ -92,10 +103,39 @@ namespace Heliopause
                 var up=inv*Vector3.up;
                 var root=Place(e,n,y);
                 var sun=Vector3.ProjectOnPlane(SolarSystem.Observe(game).Direction,Vector3.up).normalized;
+                if(fruit)
+                {
+                    field.Refresh(true);
+                    var canes=field.Portraits(2,Vector3.zero,24).Where(p=>p.name=="Red Arch").ToArray();
+                    Log($"Mature Red Arch plants near {name}: {canes.Length}");
+                    if(canes.Length==0) continue;
+                    var obstacles=field.Portraits(1,Vector3.zero,32).Concat(field.Portraits(0,Vector3.zero,32)).ToArray();
+                    // Keep the foreground clear and let the sun fall across the fruit.
+                    var view=(from c in canes
+                              from k in Enumerable.Range(-4,9)
+                              let d=Quaternion.AngleAxis(20*k,Vector3.up)*sun
+                              let gap=obstacles.Select(o=>{
+                                  var q=o.at-c.at;
+                                  q.y=0;
+                                  return (q-d*Mathf.Clamp(Vector3.Dot(q,d),0,2.8f)).magnitude;
+                              }).DefaultIfEmpty(5).Min()
+                              orderby c.tall+Mathf.Min(2,gap)+.45f*Vector3.Dot(sun,d) descending
+                              select (c,d)).First();
+                    double ce=game.Latitude*OceanWorld.Radius+view.c.at.x;
+                    double cn=game.SurfaceAngle*OceanWorld.Radius+view.c.at.z;
+                    double ex=ce+2.65*view.d.x,nz=cn+2.65*view.d.z;
+                    if(!Bare(ex,nz,out float soil)) continue;
+                    var aim=Place(ce,cn,game.Local.Position.y+view.c.at.y)+up*(.65f*view.c.tall);
+                    yield return Still(label,Place(ex,nz,soil+1.45f),aim,up,41);
+                    HideShip(false);
+                    game.enabled=true;
+                    yield break;
+                }
                 float distance=name switch
                 {
                     "Skirtleaf" or "Rushbrush" => Mathf.Clamp(1.95f*tree.tall,5,28),
                     "Knifefan" => Mathf.Clamp(2.05f*tree.tall,3.8f,7),
+                    "Organwood" => 1.52f*tree.tall,
                     "Stairpine" => 1.53f*tree.tall,
                     "Needlekeep" => 1.42f*tree.tall,
                     "Burrowbush" => Mathf.Clamp(2.35f*tree.tall,4,8),
@@ -104,15 +144,16 @@ namespace Heliopause
                 // Check the whole sight line for trees hanging over the smaller plant.
                 float Clearance(Vector3 offset,Vector3 direction)
                 {
-                    if(name=="Sunroof") return (offset-direction*distance*.68f).magnitude;
+                    if(gully || name=="Sunroof") return (offset-direction*distance*.68f).magnitude;
                     offset.y=0;
                     float along=Mathf.Clamp(Vector3.Dot(offset,direction),0,distance);
                     return (offset-direction*along).magnitude;
                 }
+                float Broadside(Vector3 d) => gully ? 12*Mathf.Abs(Vector3.Dot(d,facing[tree.at])) : 0;
                 var way=Enumerable.Range(-4,9).Select(k=>Quaternion.AngleAxis(21*k,Vector3.up)*sun)
                     .OrderByDescending(d=>wood.Where(w=>w.at!=tree.at)
                         .Select(w=>Clearance(w.at-tree.at,d)).DefaultIfEmpty(30).Min()
-                        +3*Vector3.Dot(d,sun)).First();
+                        +3*Vector3.Dot(d,sun)+Broadside(d)).First();
                 double x=e+distance*way.x,z=n+distance*way.z;
                 if(!Bare(x,z,out float floor)) continue;
                 Log($"{name} at {e:F1},{n:F1}, height {tree.tall:F1} m, view {way}");

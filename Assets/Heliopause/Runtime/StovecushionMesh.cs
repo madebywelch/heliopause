@@ -10,7 +10,7 @@ namespace Heliopause
         // The rounded shoulder carries feet even across a level of detail change.
         internal static Mesh StoveShell()
         {
-            var form=new FloraGeometry(FloraLineage.For(2,1,0),1,true) { name="Stovecushion support",collision=true };
+            var form=new FloraGeometry(FloraLineage.For(2,1,0),1,collision:true) { name="Stovecushion support" };
             form.StoveDome();
             return form.Finish();
         }

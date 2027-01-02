@@ -98,7 +98,7 @@ namespace Heliopause
                     if(rows!=TreeRows && log==null && !WoodEdge(point,in habitat,in line,site)) continue;
                     if(world==0 && ReliefMap.Revision>=2)
                     {
-                        int kind=TreeKindAt(in habitat,i*rows+a%rows,j*rows+a/rows,rows);
+                        int kind=TreeKindAt(in habitat,i*rows+a%rows,j*rows+a/rows,rows,e,b);
                         if(kind!=0)
                         {
                             if(Crowded(FloraGeometry.Trees[kind],e,b,scale)) continue;

@@ -8,9 +8,20 @@ namespace Heliopause
     {
         [LookView("vesper-steps")]
         static IEnumerator VesperSteps(Vector3 spot,Vector3 light)
+            => StepsAt(218408271,"vesper-steps");
+
+        [LookView("vesper-divides")]
+        static IEnumerator VesperDivides(Vector3 spot,Vector3 light)
         {
-            // One random draw, kept for the other landscape views to repeat.
-            const uint seed=218408271;
+            // Replay the first random landing with its original framing,
+            // then look uphill at two independent draws kept for comparison.
+            yield return StepsAt(218408271,"vesper-divides",true);
+            yield return StepsAt(716712723,"vesper-divides-2");
+            yield return StepsAt(1762518301,"vesper-divides-3");
+        }
+
+        static IEnumerator StepsAt(uint seed,string label,bool replay=false)
+        {
             const string flag="HELIOPAUSE_VARIED_LANDINGS";
             string previous=Environment.GetEnvironmentVariable(flag);
             Helmet(false);
@@ -38,8 +49,9 @@ namespace Heliopause
                 // above a dip in the foreground over a nearby bank.
                 float best=float.NegativeInfinity,bearing=0,eye=0,rise=0;
                 double east=0,north=0;
-                for(int turn=0;turn<360;turn+=3)
+                for(int angle=0;angle<(replay?1:360);angle+=3)
                 {
+                    int turn=replay?234:angle;
                     float e=Mathf.Sin(turn*Mathf.Deg2Rad),n=Mathf.Cos(turn*Mathf.Deg2Rad);
                     double x=site.East+22*e,z=site.North+22*n;
                     float ground=OceanWorld.Height(x,z);
@@ -60,7 +72,7 @@ namespace Heliopause
                     }
                 }
                 if(float.IsNegativeInfinity(best)) throw new InvalidOperationException("No open sightline");
-                float pitch=Mathf.Clamp(Mathf.Atan(rise)*Mathf.Rad2Deg*.55f,3,25);
+                float pitch=replay?6.35f:Mathf.Clamp(Mathf.Atan(rise)*Mathf.Rad2Deg*.55f,3,25);
                 Debug.Log($"LOOK steps preview {ReliefMap.Revision} seed {seed} Swift {site.East},{site.North} eye {east},{north},{eye} bearing {bearing} pitch {pitch:F2} sun {game.Sun.Direction.ToString("F4")} epoch {BinarySystem.Time:F2} weather Clear");
                 float dx=Mathf.Sin(bearing*Mathf.Deg2Rad),dz=Mathf.Cos(bearing*Mathf.Deg2Rad);
                 foreach(int grid in new[]{4,8,16,32})
@@ -80,7 +92,7 @@ namespace Heliopause
                 }
                 var inverse=Quaternion.Inverse(game.Rotation);
                 var from=Place(east,north,eye);
-                yield return Still("vesper-steps",from,from+inverse*(Quaternion.Euler(-pitch,bearing,0)*Vector3.forward),inverse*Vector3.up,55);
+                yield return Still(label,from,from+inverse*(Quaternion.Euler(-pitch,bearing,0)*Vector3.forward),inverse*Vector3.up,55);
             }
             finally
             {

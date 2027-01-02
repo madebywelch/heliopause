@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 
 namespace Heliopause
 {
@@ -10,7 +11,7 @@ namespace Heliopause
     {
         // Decision and Heard are from files written before guests saved the number
         // of an award. Nobody can tell whether those were paid, so they stay settled.
-        enum Entry : byte { Clock, Pilot, Decision, Heard, Award, Saved, Piles }
+        enum Entry : byte { Clock, Pilot, Decision, Heard, Award, Saved, Piles, Homes }
         internal sealed class Balance
         {
             internal float Hopper, Reserved;
@@ -26,6 +27,29 @@ namespace Heliopause
 
         internal CrewGroundTrail Trail;
         internal PileBook Piles=new();
+
+        // Replay only needs the last complete home image. Keep it compressed
+        // until the clock, pilot numbers and terrain have all been restored.
+        internal const int HomeLimit=64*1024*1024;
+        byte[] homes;
+
+        internal static void WriteHomes(BinaryWriter w,string image)
+        {
+            w.Write((byte)Entry.Homes);
+            long start=w.BaseStream.Position;
+            using(var zip=new DeflateStream(w.BaseStream,CompressionLevel.Fastest,true))
+            using(var writer=new StreamWriter(zip)) writer.Write(image);
+            if(w.BaseStream.Position-start>HomeLimit) throw new InvalidDataException("Crew homes exceed journal limit");
+        }
+
+        internal string TakeHomes()
+        {
+            if(homes==null) return null;
+            using var zip=new DeflateStream(new MemoryStream(homes),CompressionMode.Decompress);
+            using var reader=new StreamReader(zip);
+            homes=null;
+            return reader.ReadToEnd();
+        }
 
         internal System.Threading.Tasks.Task CommitPiles(List<(int peer,PileBook.Receipt slip,int old,PileBook.Entry next)> batch)
         {
@@ -188,6 +212,13 @@ namespace Heliopause
             Epoch=epoch;
             var entry=(Entry)r.ReadByte();
             if(entry==Entry.Clock) return;
+            if(entry==Entry.Homes)
+            {
+                long length=r.BaseStream.Length-r.BaseStream.Position;
+                if(length is <1 or >HomeLimit) throw new InvalidDataException("Invalid crew homes length");
+                homes=r.ReadBytes((int)length);
+                return;
+            }
             if(entry==Entry.Piles)
             {
                 int n=r.ReadInt32();

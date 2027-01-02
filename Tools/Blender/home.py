@@ -29,7 +29,7 @@ sides = (-1, 1)
 front = -forward
 CELL, HIGH, DEEP = 3000, 2750, 110
 DOOR, HEAD = 1000, 2060          # Clear opening of a doorway
-PANE = (0, 1500, 2060, 1130)     # Centre and size of a window
+PANE = (0, HIGH / 2, 2320, 1590)  # Match HomeShape and the frost UVs in HomeGlass.
 level = 0
 
 

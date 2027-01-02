@@ -6,6 +6,15 @@ namespace Heliopause
 {
     public sealed partial class FloraGeometry
     {
+        internal static bool OrganwoodGully(Habitat bed,double east,double north)
+        {
+            // Leave wet hollows to Veil Tidewillow. Follow the same flow and
+            // incision as ReliefShelf.WetGully on older Vesper terrain too.
+            if (bed.Variety==2 || bed.Wind>.35f || bed.Clearance<1.2f) return false;
+            OceanWorld.AboveValley(0,east,north,bed.Ground,out float flow,out float cut);
+            return Max(flow,-cut)>=.25f;
+        }
+
         // Coppiced ash habit. Side arms turn up at the same height, then
         // carry unequal lengths of bare wood below the five leaf columns.
         // Spread them in depth too so the row stays broken seen end on.

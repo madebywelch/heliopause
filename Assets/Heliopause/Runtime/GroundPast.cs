@@ -36,6 +36,11 @@ namespace Heliopause
 
         internal int Past => past.Count*GroundPast.Page;
 
+        // Packed pages refer to permanent ids, never the landing view's ids.
+        internal GroundLedger.CatchUp rebuilding;
+        IReadOnlyList<GroundChange> OrderedLog(int planet) =>
+            rebuilding?.planet==planet ? rebuilding.world.log : GroundLedger.Log(planet);
+
         // After the ledger has taken the record, never between the two.
         internal void Pack()
         {
@@ -52,7 +57,7 @@ namespace Heliopause
                     else
                     {
                         int id=strokes[record.World]++;
-                        var log=GroundLedger.Log(record.World);
+                        var log=OrderedLog(record.World);
                         kinds[i]=record.World;
                         if(log==null || id>=log.Count || !log[id].Equals(record.Change)) kinds[i]|=Whole;
                     }
@@ -77,11 +82,12 @@ namespace Heliopause
             for(;reached<at;reached++)
                 if(kinds[reached]!=Other) counted[kinds[reached]&~Whole]++;
             int world=kinds[at];
-            return new GroundRecord(world,GroundLedger.Log(world)[counted[world]]);
+            return new GroundRecord(world,OrderedLog(world)[counted[world]]);
         }
 
         void Forget()
         {
+            rebuilding=null;
             past.Clear();
             whole.Clear();
             Array.Clear(strokes,0,strokes.Length);

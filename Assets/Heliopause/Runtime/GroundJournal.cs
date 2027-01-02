@@ -147,7 +147,7 @@ namespace Heliopause
             // Keep its maximum group readable, including the crew trailer.
             int remaining=Math.Min(GroundLog.ServerLimit,GroundLog.Limit-first);
             // A frame can also commit all pocket transfers in one server tick.
-            long bound=16L+4*1024*1024+CheckpointBytes+(long)remaining*GroundRecord.Most;
+            long bound=16L+CrewGroundBook.HomeLimit+CheckpointBytes+(long)remaining*GroundRecord.Most;
             using var r=Frame((int)Math.Min(int.MaxValue,bound));
             if(r==null) return false;
             if(r.ReadUInt32()!=Seed || r.ReadInt32()!=Terrain || r.ReadInt32()!=first)

@@ -131,7 +131,7 @@ float3 DesertDust(float3 color, float3 ray, float height, float reach)
 
 // Fog on the pans of Ochre from a map fixed to the ground. Match WeatherFog.cs.
 TEXTURE2D(_PanMap); // density, density times floor over the datum
-float4 _PanFog;     // strength, hand lamp
+float4 _PanFog;     // Ochre strength and lamp, Vesper extinction and top over origin
 float4 _PanGrid;    // place of the scenery's origin in the map, map turns a metre east and north
 float4 _PanSlab;    // lowest floor and highest top of any bank in the map, height of the origin
 
@@ -152,6 +152,20 @@ float2 PanSite(float2 xz,float2 eye)
 
 float3 PanFog(float3 color,float3 ray,float reach)
 {
+    // On Vesper the valley fills to a common level. Integrate the full
+    // density below the cap and its linear taper through the last 35 m.
+    // No additional texture reads, even looking through the whole bank.
+    [branch] if (_PanFog.z>0)
+    {
+        float depth = _PanFog.w-AirTangent(_WorldSpaceCameraPos).y;
+        float2 ends = float2(depth,depth-ray.y*reach);
+        float2 cap = clamp(ends,0,35);
+        float2 column = max(0,ends-35)+cap*cap/70;
+        float spanY = abs(ends.y-ends.x);
+        float mean = spanY<.1 ? saturate(depth/35) : abs(column.y-column.x)/max(.1,spanY);
+        float tau = _PanFog.z*mean*reach;
+        return lerp(color,.95*TerrainLight(AirTangent(_MainLightPosition.xyz).y),1-exp(-tau));
+    }
     [branch] if (_PanFog.x<=0) return color;
     float3 eye = AirTangent(_WorldSpaceCameraPos);
     // Only the part of the path between the lowest floor and the highest top counts.

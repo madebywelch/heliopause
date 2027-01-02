@@ -110,11 +110,17 @@ namespace Heliopause
                 !sweep.Active?"READY":sweep.Count==0?"NO DEPOSITS":sweep.Count==1?"1 DEPOSIT":$"{sweep.Count} DEPOSITS";
             NavigationHeader(p,status,high || sweep.Failed);
             float heading=TerrainChart.Heading(game),span=OreScale;
-            for(int i=1;i<=4;i++)
-                p.Circle(Scope,ScopeRadius*i*.25f,i==4?2:1.5f,i==4?Muted:Grid);
+            ScopeGrid(p);
             Compass(p,Scope,ScopeRadius,heading);
             if(sweep.Active && sweep.Running)
-                p.Circle(Scope,Mathf.Max(2,ScopeRadius*sweep.Across),2.5f,Cyan);
+            {
+                int rear=p.VertexCount;
+                float radius=Mathf.Max(2,ScopeRadius*sweep.Across);
+                if(Swift && game.Settings.reflections)
+                    p.Circle(Scope,radius,9,CabinLight.Alpha(Cyan,.13f*GlassLight));
+                p.Circle(Scope,radius,Swift?3:2.5f,Swift?CabinLight.Alpha(Cyan,GlassLight):Cyan);
+                if(Swift) p.Recess(rear,.003f);
+            }
             Bow(p,Scope);
             p.Bar(-235,-108,470,1.5f,Grid);
             Tab(p,ModeTab,ModeFocus,"ORE");

@@ -60,12 +60,11 @@ namespace Heliopause
             public FloraEcology ecology;
             public FloraHarm harm;
             public int line, site;
-            public bool bloom,ivory;
-            public byte drawn,shrub;
+            public bool bloom,redArch;
+            public byte drawn,shrub,flowerForm;
             // Keep the original lineage for understory ecology and tread.
-            public readonly int Model => shrub!=0 ? FirstKeepnut+shrub-1 :
-                ivory ? KnotFirst+Knotbloom.Ivory :
-                bloom ? KnotFirst+(int)(lineageSite%Knotbloom.OrdinaryForms) : line;
+            public readonly int Model => redArch ? ArchModel : shrub!=0 ? FirstKeepnut+shrub-1 :
+                bloom ? KnotFirst+flowerForm : line;
             // See FloraShy.cs. The moments are seconds of the shared clock.
             public bool shy,meltOnly,frozen,bank;
             // See FloraCover.cs. How much of it soil hides, and whether that lasts.
@@ -308,7 +307,8 @@ namespace Heliopause
         readonly Vector3[] basins=new Vector3[BaseLines/FloraLineage.Populations];
         static int KnotFirst => LineCount+3;
         static int FirstKeepnut => KnotFirst+Knotbloom.Forms;
-        static int Models => FirstKeepnut+Keepnut.Forms;
+        static int ArchModel => FirstKeepnut+Keepnut.Forms;
+        static int Models => ArchModel+1;
         Batch distantWillows;
         readonly Batch[] batches=new Batch[Models*3];
         internal const int GrazerLimit=8, PoseStride=9;
@@ -451,12 +451,12 @@ namespace Heliopause
                 lightProbeUsage=LightProbeUsage.Off,layer=Scenery};
             farParams=nearParams;
             farParams.shadowCastingMode=ShadowCastingMode.Off;
-            for(int i=0;i<batches.Length;i++) batches[i]=new Batch(i>=FirstKeepnut*3?1:i>=KnotFirst*3?3:i>=LineCount*3?4:i>=BaseLines*3?0:i/(3*LinesPerSpecies),grazers);
+            for(int i=0;i<batches.Length;i++) batches[i]=new Batch(i>=ArchModel*3?2:i>=FirstKeepnut*3?1:i>=KnotFirst*3?3:i>=LineCount*3?4:i>=BaseLines*3?0:i/(3*LinesPerSpecies),grazers);
             hooves=new(GrazerLimit,Allocator.Persistent);
             for(int i=0;i<layers.Length;i++)
             {
                 // Trees share the global line numbers. Flowers and shrubs pack tightly after their hosts.
-                int models=i switch { 0=>LineCount, 1=>LinesPerSpecies+Keepnut.Forms, 3=>LinesPerSpecies+Knotbloom.Forms, 4=>3, _=>LinesPerSpecies };
+                int models=i switch { 0=>LineCount, 1=>LinesPerSpecies+Keepnut.Forms, 2=>LinesPerSpecies+1, 3=>LinesPerSpecies+Knotbloom.Forms, 4=>3, _=>LinesPerSpecies };
                 layers[i].soil=soils[i]=new Soil(i,layers[i].patches.Length+(i is 1 or 3?1:0),layers[i].rows*layers[i].rows,models);
             }
         }
@@ -1048,6 +1048,7 @@ namespace Heliopause
             if(meadow && OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.40f-spread,.61f,pocket)) return false;
             bloom=flowers && Knotbloom.Site(world,habitat.BiomeName,
                 habitat.Zone.Celsius,habitat.Soil,habitat.Abundance(0),pocket,lineageSite);
+            if(!bloom && flowers && meadow) bloom=Knotbloom.TableSite(habitat,point,lineageSite);
             if(bloom) scale=.84f+.32f*Hash01(state);
             else if(meadow) scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket));
             return true;
@@ -1323,7 +1324,7 @@ namespace Heliopause
                 }
                 if(species==0 && world==0 && ReliefMap.Revision>=2)
                 {
-                    int kind=TreeKindAt(in habitat,i*n+col,j*n+row,n);
+                    int kind=TreeKindAt(in habitat,i*n+col,j*n+row,n,e,b);
                     if(kind!=0)
                     {
                         if(Crowded(FloraGeometry.Trees[kind],e,b,scale)) continue;
@@ -1380,6 +1381,7 @@ namespace Heliopause
                 bool shy=line<LineCount && Hides(in lines[line]);
                 patch.shy|=shy;
                 var specimen=new Specimen {
+                    flowerForm=bloom ? Knotbloom.Form(lineageSite) : (byte)0,
                     site=a, line=line, bloom=bloom, shrub=shrub, bank=bank, thaw=1, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite,
                     adultScale=RimScale(world,e,b,species,scale), remaining=1,
                     meltOnly=lichen && habitat.Zone.Celsius<=-3,
@@ -1403,7 +1405,7 @@ namespace Heliopause
                 patch.dawn=start.Sunrise/start.Length;
             }
             if(species is 2 or 3 || world==2 && species==1) RestoreBrowse(patch,species);
-            Nourish(patch,species);
+            Nourish(patch,species,recruit:true);
             Measure(patch);
         }
 
@@ -1421,6 +1423,7 @@ namespace Heliopause
 
         Mesh Build(int line,int lod) => line<LineCount
             ? FloraGeometry.Build(lines[line],lod)
+            : line==ArchModel ? FloraGeometry.RedArch(lod)
             : line>=FirstKeepnut ? Keepnut.Build(line-FirstKeepnut,Keepnut.Grown,lod)
             : line>=KnotFirst ? Knotbloom.Build(line-KnotFirst,lod) : FloraFungi.Build(world,line-LineCount,lod);
 
@@ -1843,7 +1846,8 @@ namespace Heliopause
             }
             if(selected<0) return false;
             range=nearest;
-            if(selected>=FirstKeepnut) name=variety="Keepnut";
+            if(selected==ArchModel) name=variety="Red Arch";
+            else if(selected>=FirstKeepnut) name=variety="Keepnut";
             else if(selected>=KnotFirst) name=variety="Knotbloom";
             else if(selected<LineCount)
             {

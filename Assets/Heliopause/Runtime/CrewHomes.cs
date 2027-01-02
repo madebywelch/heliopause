@@ -658,6 +658,51 @@ namespace Heliopause
             Ledger.Changed+=Note;
         }
 
+        // A listener has no captain to inherit the homes. Peer numbers
+        // survive in the same journal and still own their original sites.
+        [Serializable]
+        internal sealed class ServerHomes
+        {
+            public HomeRecord Record;
+            public int[] Owners;
+
+            internal static ServerHomes Capture(HomeLedger ledger)
+            {
+                var record=HomeRecord.Capture(ledger,0,visitorLimit:int.MaxValue);
+                var owners=new int[record.Sites.Length];
+                for(int i=0;i<ledger.Sites.Count;i++) owners[i]=ledger.Sites[i].Owner;
+                return new ServerHomes { Record=record, Owners=owners };
+            }
+
+            internal void Restore(HomeLedger ledger,IHomeWorld world)
+            {
+                if(Record?.Present!=true || Record.Sites==null || Owners?.Length!=Record.Sites.Length)
+                    throw new InvalidDataException("Invalid crew homes");
+                HomeRecord.Restore(Record,ledger,0,world);
+                for(int i=0;i<Owners.Length;i++)
+                    if(ledger.Find((ushort)Record.Sites[i].Id) is HomeSite site) site.Owner=Owners[i];
+            }
+        }
+
+        GroundJournal journal;
+        internal void OpenJournal(GroundJournal file)
+        {
+            if(file.Crew.TakeHomes() is string saved)
+                JsonUtility.FromJson<ServerHomes>(saved).Restore(Ledger,world);
+            journal=file;
+            kept=Time.unscaledTime;
+        }
+
+        internal void KeepServerHomes()
+        {
+            if(journal==null) return;
+            foreach(int peer in guests.Keys) Remember(peer);
+            var image=ServerHomes.Capture(Ledger);
+            journal.Commit(w=>CrewGroundBook.WriteHomes(w,JsonUtility.ToJson(image)));
+            kept=Time.unscaledTime;
+            saveLockers=false;
+        }
+
         // What a ship brings when nobody has seen its pilot before.
         int FirstStock => game==null || Ledger.Creative?HomeLedger.Issued:Expedition.PoorStock;
 
@@ -1420,7 +1465,7 @@ namespace Heliopause
             // was left in it.
             // Within a session the pilot's number says who that is, and the pack
             // waits as well. From one session to the next there is only the name.
-            string id=crew.Pilot(peer)?.GuestKey;
+            string id=journal!=null?crew.LockerPilot(peer):crew.Pilot(peer)?.GuestKey;
             guests[peer]=(id,1);
             if(!Ledger.Provisioned(peer))
             {
@@ -2033,6 +2078,15 @@ namespace Heliopause
 
         void PublishLockerAnswers()
         {
+            if(journal!=null)
+            {
+                // A disconnect can remove the listener before this tick. Still
+                // flush its debit and receipt before answering any other pilot.
+                if(saveLockers || Time.unscaledTime-kept>Keep) KeepServerHomes();
+                foreach(var pair in awaitingDisk) SendGrant(pair.Value,Ledger.LockerReceipts[pair.Key]);
+                awaitingDisk.Clear();
+                return;
+            }
             if(awaitingDisk.Count==0) return;
             if(crew.CommittedHomes?.LockerReceipts is { } saved)
                 foreach(var receipt in saved)
@@ -2054,7 +2108,7 @@ namespace Heliopause
 
         bool Grant(int source,HomeRecord.LockerReceipt receipt,bool catchingUp=false)
         {
-            if(receipt.Accepted && game!=null && crew.SavesHomes)
+            if(receipt.Accepted && (journal!=null || game!=null && crew.SavesHomes))
             {
                 if(awaitingDisk.TryAdd(receipt.Pilot,source)) saveLockers=true;
                 return true;

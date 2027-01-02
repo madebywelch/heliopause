@@ -77,6 +77,7 @@ namespace Heliopause
         Light glow;
         OreAudio oreAudio;
         AudioSource hum, rush, pour, vent;
+        float diggingSeconds;
         AudioLowPassFilter muffle;
         GroundHiss hiss;
         readonly AudioSource[] stones=new AudioSource[3];
@@ -218,8 +219,6 @@ namespace Heliopause
                 knocks[i]=AudioClip.Create("Stone in the canister "+i,data.Length,1,rate,false);
                 knocks[i].SetData(data,0);
             }
-            // Recorded ground. With the levels in Sound every ground is within 1 dB of
-            // -34.5 LUFS, motor included.
             slaps=new Takes("Outdoors/Clump",5);
             chips=new Takes("Outdoors/Chip",5);
         }
@@ -265,7 +264,7 @@ namespace Heliopause
         internal void Clear()
         {
             count=clouds=0;
-            work=dusty=fly=gulp=handful=0;
+            diggingSeconds=work=dusty=fly=gulp=handful=0;
             due=0;
             plop=false;
             if(haze) haze.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -640,7 +639,14 @@ namespace Heliopause
         {
             var doing=hose.Doing;
             // The tool runs on and on, so it steps back for a piece like every steady voice.
-            float loud=game.Settings.cues*work*(game.sounds ? game.sounds.Others : 1)*Reach(hose.Mouth);
+            float contact=game.Settings.cues*work*(game.sounds ? game.sounds.Others : 1)*Reach(hose.Mouth);
+            // Keep the same balance through spin-down. Only a fresh cut starts loud again.
+            if(doing==GroundTool.Work.Take) diggingSeconds+=dt;
+            else if(doing!=GroundTool.Work.None || work<=0) diggingSeconds=0;
+            float lift=own==null && diggingSeconds>0 && game.sounds ? game.sounds.WorkshopLift : 0;
+            // Give back 6 dB of the Workshop boost immediately and another 6 over four seconds.
+            float loud=contact;
+            if(lift>0) loud*=Mathf.Pow(Mathf.Lerp(.5f,.25f,diggingSeconds/4),lift);
             float hard=doing is GroundTool.Work.Take or GroundTool.Work.Bore?mix.w:0;
             // Only the local beam knows the layer at its cutting face. Loose gravel
             // chatters. In solid rock fewer, longer fractures carry over a lower
@@ -658,7 +664,7 @@ namespace Heliopause
             if(work>0)
             {
                 float earth=(own==null?.4f:.13f)*loud*math.dot(mix,new float4(1,.15f,.45f,.6f));
-                float sand=.50f*loud*mix.y;
+                float sand=.50f*contact*mix.y;
                 float pouring=(doing==GroundTool.Work.Give?.76f:.87f)+.06f*Mathf.PerlinNoise1D(Time.time*1.7f);
                 float digging=(doing==GroundTool.Work.Give?.86f:1)*(.94f+.1f*Mathf.PerlinNoise1D(Time.time*1.3f));
                 if(own==null)
@@ -688,17 +694,17 @@ namespace Heliopause
             var mouth=hose.Mouth;
             void Hit(AudioClip clip,float pitch,float level)
             {
-                if(!clip || level*loud<=0) return;
+                if(!clip || level*contact<=0) return;
                 if(own!=null)
                 {
-                    if(game.sounds) game.sounds.Nearby.Offer(game,CrewVoices.Kind.Stone,this,mouth,clip,level*loud,pitch,cutoff);
+                    if(game.sounds) game.sounds.Nearby.Offer(game,CrewVoices.Kind.Stone,this,mouth,clip,level*contact,pitch,cutoff);
                     return;
                 }
                 foreach(var source in stones)
                 {
                     if(source.isPlaying) continue;
                     source.pitch=pitch;
-                    source.volume=level*loud;
+                    source.volume=level*contact;
                     source.clip=clip;
                     source.Play();
                     break;
@@ -716,6 +722,8 @@ namespace Heliopause
             {
                 // One that comes too early is left out. Kept for later it would beat in time.
                 if(Time.time-chipped<Apart) return;
+                // Chips bypass Workshop. Share 10 dB of its lift without boosting the other stones.
+                contact*=Mathf.Lerp(1,3.2f,lift);
                 chipped=Time.time;
                 Hit(chips.Next(),Random.Range(.8f,1.15f)*chip,Random.Range(.12f,.24f));
             }

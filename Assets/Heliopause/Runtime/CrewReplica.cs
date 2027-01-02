@@ -92,7 +92,7 @@ namespace Heliopause
 
         internal static readonly Channel[] Contract=
         {
-            new("Terrain",Flow.Log,Writer.Host,11,(c,g)=>new CrewTerrain(c,g)),
+            new("Terrain",Flow.Log,Writer.Host,12,(c,g)=>new CrewTerrain(c,g)),
             new("Plants",Flow.Log,Writer.Host,9,(c,g)=>new CrewPlants(c,g)),
             new("Mortality",Flow.Log,Writer.Host,5,(c,g)=>new CrewMortality(c,g)),
             new("Wildlife",Flow.Stream,Writer.Owner,16,(c,g)=>new CrewWildlife(c,g)),

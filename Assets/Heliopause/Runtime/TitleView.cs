@@ -191,7 +191,7 @@ namespace Heliopause
 
         void Compose()
         {
-            float aspect=lens.aspect, tan=Mathf.Tan(TitlePlate.Lens*.5f*Mathf.Deg2Rad);
+            float aspect=lens.aspect, tan=Mathf.Tan(TitlePlate.Lens(plate.Ship)*.5f*Mathf.Deg2Rad);
             // Fill the window from the middle of the picture. A narrow window keeps
             // the ship, which stands to the right, and a wide one keeps the horizon.
             float near=Margin-.012f+.012f*Wave(clock,170,.25f);
@@ -203,7 +203,7 @@ namespace Heliopause
             var move=new Vector3(.13f*Wave(clock,83),.03f*Wave(clock,61,.2f),.25f*Wave(clock,127,.1f));
             paint.SetVector(Move,new Vector4(move.x,move.y,move.z,1/TitlePlate.Berth));
             paint.SetVector(Lens,new Vector4(tan*TitlePlate.Aspect,tan,1/TitlePlate.Nearest,lit ? 1 : Mathf.SmoothStep(0,1,shown/1.2f)));
-            float fall=TitlePlate.Fall*Mathf.Deg2Rad;
+            float fall=plate.Fall*Mathf.Deg2Rad;
             paint.SetVector(Ground,new Vector4(TitlePlate.Eye,Mathf.Sin(fall),Mathf.Cos(fall),TitlePlate.Berth));
             paint.SetVector(Wind,new Vector4(3.2f*clock,1.1f*(1+.25f*Wave(clock,23)),Mathf.SmoothStep(0,1,cross),0));
             var before=leaving ?? plate;

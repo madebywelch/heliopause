@@ -412,6 +412,9 @@ namespace Heliopause
             return Legal(key);
         }
 
+        // Picture window in Tools/Blender/home.py, before the glazing gasket.
+        internal const float WindowHalf=1.16f, WindowLow=.58f, WindowHigh=Clear-WindowLow;
+
         // Keep the whole plate on fixed skin, clear of the trim in Tools/Blender/home.py.
         internal static bool HoldsPlate(in HomePart face,in HomeFitting plate)
         {
@@ -435,9 +438,10 @@ namespace Heliopause
             bool Overlaps(float reach,float bottom,float top) => x-halfWidth<reach && low<top && high>bottom;
             if(face.Kind==HomeKind.Window)
             {
-                if(Overlaps(1.03f,.935f,2.065f)) return false;
+                if(Overlaps(WindowHalf+.084f,WindowLow-.084f,WindowHigh+.084f)) return false;
                 // The sill projects inside, the drip rail outside.
-                return inside ? !Overlaps(1.09f,.817f,.843f) : !Overlaps(1.14f,2.153f,2.165f);
+                return inside ? !Overlaps(WindowHalf+.06f,WindowLow-.118f,WindowLow-.092f)
+                              : !Overlaps(WindowHalf+.11f,WindowHigh+.088f,WindowHigh+.1f);
             }
             // Only the lining side carries the sliding leaves and their guide.
             // Each collider reaches .278 + .57/2 past centre, then travels another .5 m.

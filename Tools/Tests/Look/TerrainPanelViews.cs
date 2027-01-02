@@ -26,6 +26,28 @@ namespace Heliopause
             yield return Still("layered-helm",eye,screen.position,game.eyes.transform.up,fov);
         }
 
+        [LookView("layered-nav")]
+        static IEnumerator LayeredNav(Vector3 spot,Vector3 light)
+        {
+            game.enabled=true;
+            yield return Home();
+            SitMinute(Expedition.Station.Helm);
+            Set("Exterior",false);
+            game.avionics.RestorePages(default);
+            yield return Frames(120);
+            var screen=game.avionics.transform.Find("MFD 0");
+            var eye=game.eyes.transform.position;
+            float height=.48f*screen.lossyScale.x;
+            float fov=2*Mathf.Rad2Deg*Mathf.Atan2(height*.5f,Vector3.Distance(eye,screen.position));
+            yield return Still("layered-nav",eye,screen.position,game.eyes.transform.up,fov);
+
+            game.avionics.OpenOreScanner();
+            game.avionics.Pulse();
+            var sweep=game.avionics.Minerals;
+            for(int i=0;i<180 && sweep.Running && sweep.Across<.4f;i++) yield return Frames(1);
+            yield return Still("layered-scan",eye,screen.position,game.eyes.transform.up,fov);
+        }
+
         [LookView("descent-panels")]
         static IEnumerator DescentPanels(Vector3 spot,Vector3 light)
         {

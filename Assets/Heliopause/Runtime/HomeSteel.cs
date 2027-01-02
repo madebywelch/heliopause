@@ -611,7 +611,8 @@ namespace Heliopause
 
         void Window()
         {
-            const float side=1078, low=912, high=2088;
+            const float side=HomeShape.WindowHalf*1000+48;
+            const float low=HomeShape.WindowLow*1000-23, high=HomeShape.WindowHigh*1000+23;
             Shell(0);
             foreach(int s in new[]{-1,1})
             {

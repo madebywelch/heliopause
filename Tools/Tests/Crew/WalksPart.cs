@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Linq;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -204,6 +205,13 @@ namespace Heliopause
             yield return Sync("space-open");
             if(Helper)
             {
+                // Swift's open doorway is empty. Aim at the inside switch.
+                if(game.ObservedHull==ShipType.Swift)
+                {
+                    var hatch=game.Model.Rig.Plan.Door(game.ObservedHull.Air.Leaf(ShipAir.Control.Hatch));
+                    var plate=hatch.panels.First(p=>p.normal.x<0);
+                    yield return AimControl(plate.position+plate.normal*.055f);
+                }
                 // The host can start closing the door as soon as it hears about the low tank.
                 yield return Wait("passenger can close the open door",()=>game.CloseHatchOffered,5);
                 var tones=Field<AudioSource[]>(game.sounds,"reserve");

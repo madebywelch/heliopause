@@ -32,7 +32,8 @@ namespace Heliopause
         readonly Dictionary<(int x,int z),TreeLitter> treeLitter=new();
         readonly List<(int x,int z)> staleLitter=new();
         readonly List<Scrap> scrapWork=new();
-        readonly Batch[] litterBatches=new Batch[LineCount*FloraGeometry.LitterForms];
+        static int FirstParasol => LineCount*FloraGeometry.LitterForms;
+        readonly Batch[] litterBatches=new Batch[FirstParasol+3];
         double litterEast=double.NaN,litterNorth;
         bool litterPending, waitingForLitter;
 
@@ -142,6 +143,8 @@ namespace Heliopause
                     mesh=first+(antler?FloraGeometry.AntlerForm:limb?FloraGeometry.LimbForm:(int)(pick*FloraGeometry.LimbForm))
                 });
             }
+            if(tree.CrownScale>.55f && lines[tree.line].Tree.Name is "Needlekeep" or "Splitfin" or "Organwood")
+                Parasols(in tree,x,z);
             return scrapWork.ToArray();
         }
 
@@ -161,7 +164,9 @@ namespace Heliopause
                 {
                     if(meshesLeft==0) return false;
                     meshesLeft--;
-                    batch.mesh=FloraGeometry.TreeLitter(lines[index/FloraGeometry.LitterForms],index%FloraGeometry.LitterForms);
+                    batch.mesh=index>=FirstParasol
+                        ? FloraGeometry.Parasol(lines[0],index-FirstParasol)
+                        : FloraGeometry.TreeLitter(lines[index/FloraGeometry.LitterForms],index%FloraGeometry.LitterForms);
                     batch.mesh.UploadMeshData(false);
                 }
                 bed.prepared++;

@@ -550,6 +550,41 @@ namespace Heliopause
                 Say($"host {after} guest {actual}, order {GroundLog.Order.Count}, open differences {open.Count}, bounds {bounds}, blocks {host.blocks.Count}/{world.blocks.Count}, lists {lists}");
             }
             Require(after==actual,"guest and host agree after the full order replaces the landing");
+
+            // The same landing without a shared image. Replay starts at zero,
+            // with a live furrow interleaved before the second history batch.
+            var history=new List<GroundRecord>(GroundLog.Order);
+            GroundLedger.Reset();
+            yield return Frames(4);
+            Pages(local,true);
+            int replayBytes=0;
+            for(int at=0;at<end;at+=96)
+            {
+                int count=Math.Min(96,end-at);
+                using var batch=new MemoryStream();
+                using var output=new BinaryWriter(batch);
+                output.Write((byte)GroundChange.Version);
+                output.Write((byte)count);
+                output.Write(at);
+                for(int i=0;i<count;i++) history[at+i].Write(output);
+                replayBytes+=(int)batch.Length+11;
+                batch.Position=0;
+                using var records=new BinaryReader(batch);
+                if(guest.Receive(0,records)!=Verdict.Applied) throw new InvalidOperationException($"history refused at {at}");
+                guest.Tick(0,false);
+                if(at==0)
+                {
+                    Require(before.shape==GroundDigest.Of(edge,z).shape,"early replay leaves the landing intact");
+                    tail.Position=0;
+                    Require(guest.Receive(0,input)==Verdict.Applied,"live furrow during replay");
+                    while(!GroundDigest.Ready) yield return null;
+                }
+                if(GroundDigest.Of(edge,z).shape!=after.shape) throw new InvalidOperationException($"landing changed during replay at {at}");
+            }
+            Say($"fallback history {replayBytes} framed bytes after landing, excluding the live furrow");
+            while(GroundLog.Order.Count<history.Count) { guest.Tick(0,false); yield return null; }
+            while(!GroundDigest.Ready) yield return null;
+            Require(after==GroundDigest.Of(edge,z),"replay replaces the landing with the same order, blocks and heights");
         }
 
         static bool Waiting()

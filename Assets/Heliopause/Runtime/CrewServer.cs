@@ -80,6 +80,7 @@ namespace Heliopause
         void OnDestroy()
         {
             if(session==null) return;
+            if(enabled) session.Get<CrewHomes>()?.KeepServerHomes();
             session.Dispose();
             GroundLog.Order.Clear();
         }
@@ -124,6 +125,7 @@ namespace Heliopause
                     throw new System.IO.InvalidDataException("Duplicate crew pilot");
                 BinarySystem.Reset(journal.Crew.Epoch);
                 sky.Start(journal.Crew.Epoch,Time.unscaledTimeAsDouble);
+                Get<CrewHomes>().OpenJournal(journal);
                 Debug.Log($"Crew ground seed={seed} terrain={journal.Terrain} records={GroundLog.Order.Count} cold={journal.Cold} resident order={journal.Resident} {GroundLedger.ResidentHistory()}");
             }
             Debug.Log($"Crew server listening on {Address}:{Port}, pilots={Pilots.Length}");

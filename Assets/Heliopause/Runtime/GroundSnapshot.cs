@@ -9,6 +9,37 @@ namespace Heliopause
 {
     public static partial class ImpactField
     {
+        internal sealed class CatchUp
+        {
+            readonly Surface surface=new();
+
+            internal void Apply(int planet,in GroundRecord record)
+            {
+                var key=(planet,Seed(planet));
+                var visible=ForWorld(planet);
+                planets[key]=surface;
+                try
+                {
+                    if(record.Crash) ImpactField.Apply(planet,record.Slot,record.Stroke,true);
+                    else GroundLedger.Apply(planet,record.Change,true);
+                }
+                finally
+                {
+                    if(visible==null) planets.Remove(key);
+                    else planets[key]=visible;
+                }
+            }
+
+            internal void Publish(int planet)
+            {
+                if(surface.marks.Count>0) planets[(planet,Seed(planet))]=surface;
+                else planets.Remove((planet,Seed(planet)));
+                Version++;
+                Still();
+                Changed?.Invoke(planet,0,0,float.PositiveInfinity);
+            }
+        }
+
         internal static void ForgetLanding(int planet)
         {
             if(!planets.Remove((planet,Seed(planet)))) return;
@@ -164,6 +195,66 @@ namespace Heliopause
                 Count(blocks,included);
             }
             return bytes;
+        }
+
+        // Replay the landing planet privately. Shape and press calculations
+        // read the current ledger by planet, so bind it only for the duration
+        // of a synchronous record, without publishing any intermediate changes.
+        internal sealed class CatchUp
+        {
+            internal readonly int planet;
+            internal readonly World world=new();
+            readonly ImpactField.CatchUp impacts=new();
+            readonly List<GroundStroke> ice=new();
+
+            internal CatchUp(int planet)
+            {
+                this.planet=planet;
+                GroundLog.Order.rebuilding=this;
+            }
+
+            internal void Take(in GroundRecord record)
+            {
+                var key=(planet,Seed(planet));
+                var visible=For(planet);
+                worlds[key]=world;
+                try
+                {
+                    GroundLog.Order.Add(record);
+                    if(record.Ice) ice.Add(record.Stroke);
+                    else impacts.Apply(planet,record);
+                    // One world-wide notification replaces the old per-cut news.
+                    world.news.Clear();
+                    Pack();
+                }
+                finally
+                {
+                    if(visible==null) worlds.Remove(key);
+                    else worlds[key]=visible;
+                }
+            }
+
+            internal void Publish()
+            {
+                var held=Lift(planet);
+                if(For(planet) is World old)
+                {
+                    foreach(var plot in old.plots.Values) Retired.Add(plot);
+                    foreach(var key in old.crowded) Drop(old.blocks[key]);
+                }
+                world.shown=world.log.Count;
+                world.news.Add((0,0,float.PositiveInfinity,false,false));
+                worlds[(planet,Seed(planet))]=world;
+                GroundLog.Order.rebuilding=null;
+                if(planet==PackIce.Rime)
+                {
+                    PackIce.Clear();
+                    foreach(var stroke in ice) PackIce.Apply(stroke);
+                }
+                impacts.Publish(planet);
+                Show(planet,held);
+                Published?.Invoke(planet,0,0,float.PositiveInfinity);
+            }
         }
 
         // Discard the temporary view before replay or a reconnect. Jobs may

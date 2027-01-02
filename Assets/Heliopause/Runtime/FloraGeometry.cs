@@ -22,7 +22,7 @@ namespace Heliopause
         readonly List<int> faces = new();
         int blades;
         string name;
-        bool collision;
+        readonly bool collision;
         float stout, pulp; // Thickest stem and fruit, for FloraBody
 
         public static float Range(int species) => species switch
@@ -90,7 +90,6 @@ namespace Heliopause
                 if (species == 3) plant.RibbonSedge();
             }
             plant.name = $"Flora {lineage.World}/{species}/{lineage.Variant} LOD{lod}";
-            plant.collision = false;
             if (species == 0 && lineage.World==2) plant.WickwoodShade();
             else if (species == 0) plant.Canopy(plant.Willow ? plant.Pick(100,145,190)*.01f : 1);
             else if (lineage.World!=2 || species<2) plant.Clump();
@@ -144,7 +143,6 @@ namespace Heliopause
             else if (lineage.TreeKind!=0) stem.Tree();
             else stem.Core(8, 10);
             stem.name = $"Trunk {lineage.World}/{lineage.Variant}";
-            stem.collision = true;
             return stem;
         }
 
@@ -152,6 +150,7 @@ namespace Heliopause
         {
             if (!(lineage.Stiffness > 0)) throw new System.ArgumentException("Uninitialized plant",nameof(lineage));
             this.lineage = lineage;
+            this.collision = collision;
             ochre = OceanWorld.Biome(lineage.World) == 1;
             species = lineage.Species;
             variant = lineage.Variant;

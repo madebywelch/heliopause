@@ -1315,7 +1315,7 @@ namespace Heliopause
             public MakerRecord Fire;
         }
 
-        internal static HomeRecord Capture(HomeLedger ledger,int peer,HomeField field=null)
+        internal static HomeRecord Capture(HomeLedger ledger,int peer,HomeField field=null,int visitorLimit=64)
         {
             var record=new HomeRecord { Present=true, Stock=ledger.Stock(peer), HasWorkshopHistory=true, WorkshopQuests=ledger.Workshop };
             if(ledger.StoredPots.Count>0) record.StoredPots=ledger.StoredPots.ToArray();
@@ -1343,7 +1343,7 @@ namespace Heliopause
             sites.AddRange(ledger.Unread);
             record.Sites=sites.ToArray();
             var visitors=new List<VisitorRecord>();
-            foreach(var v in ledger.Visitors) if(visitors.Count<64)
+            foreach(var v in ledger.Visitors) if(visitors.Count<visitorLimit)
             {
                 ledger.PrintDebits.TryGetValue(v.Key,out var debit);
                 visitors.Add(new VisitorRecord { Id=v.Key, Kg=v.Value, PrintNumber=debit.number, PaidRacks=debit.paid });

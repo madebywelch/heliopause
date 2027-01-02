@@ -807,6 +807,15 @@ Shader "Heliopause/Flora"
             // The willow loses whole fronds in stable bud order at every LOD.
             // Collapse shed blades (including their rain beads) in every pass.
             bool willow = _WorldVariant==0 && v.joint.w==0;
+            // Red Arch bunches close back to the node as grazers strip
+            // them. The cane itself keeps its height. Stubble is .28.
+            if (v.joint.w==2.125)
+            {
+                float fruit = smoothstep(.28,.95,life.z);
+                v.pos = lerp(v.joint.xyz,v.pos,fruit);
+                v.tissue.xyz *= fruit;
+                v.joint = float4(0,0,0,2);
+            }
             if (willow && life.z<1)
             {
                 v.crown.x *= life.z;
@@ -1695,15 +1704,27 @@ Shader "Heliopause/Flora"
                     InputData inputData = (InputData)0;
                     inputData.positionWS = i.p;
                     inputData.normalizedScreenSpaceUV = screenUV;
+                    // The hand lamp meters against solid ground behind the leaves.
+                    // Limit incident light here, before the veins, gloss and shadows
+                    // are applied. In full sun the beam adds only a little fill.
+                    float daylight = smoothstep(.15,1.5,sun.color.g * saturate(_LocalSun.x * 3));
+                    float ceiling = lerp(2.5,.16,daylight);
                     uint lightCount = GetAdditionalLightsCount();
                     LIGHT_LOOP_BEGIN(lightCount)
                         Light lamp = GetAdditionalLight(lightIndex,i.p,half4(1,1,1,1),true);
+                        float peak = Max3(lamp.color.r,lamp.color.g,lamp.color.b) * lamp.distanceAttenuation;
+                        lamp.distanceAttenuation *= ceiling / max(ceiling,peak);
                         color += (id>0 ? LeafLight(lamp,surface,n,body,v,albedo,gloss) : SurfaceLight(lamp,surface,n,v,albedo,leaf))
                                * ao.directAmbientOcclusion;
                     LIGHT_LOOP_END
                 #endif
-                float3 lit = BlendDistanceFogColorFromEyeDepth(color,d*.71,unity_FogColor.rgb);
-                float extinction = d*_MarineFog.w*.71;
+                // Keep the contact ground's fog on the nearest row. In clear air
+                // let successive willow silhouettes pick up at most 6% haze.
+                // _FrontRain.z is the density used by the URP fog blend.
+                float grove = .25*i.willow*smoothstep(14,70,d);
+                float fogDepth = max(d*.71,grove/max(.000001,_FrontRain.z));
+                float3 lit = BlendDistanceFogColorFromEyeDepth(color,fogDepth,unity_FogColor.rgb);
+                float extinction = max(d*_MarineFog.w*.71,grove);
                 return half4(DigLight(ExteriorAir(lit,i.p,d,1-exp(-min(36,extinction*extinction))),i.p,d),1);
             }
             ENDHLSL

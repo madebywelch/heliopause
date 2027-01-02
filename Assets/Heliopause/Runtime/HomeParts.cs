@@ -456,6 +456,7 @@ namespace Heliopause
         static (Vector3,Vector3)[] Boxes(Part part)
         {
             const float w=1.55f, low=-.16f, top=2.92f, back=.014f, thick=.026f;
+            const float jamb=HomeShape.WindowHalf-.03f, sill=HomeShape.WindowLow+.025f, head=HomeShape.WindowHigh-.025f;
             static (Vector3,Vector3) Span(float x0,float x1,float y0,float y1,float z0,float z1) =>
                 (new Vector3(x0+x1,y0+y1,z0+z1)*.5f,new Vector3(x1-x0,y1-y0,z1-z0)*.5f);
             return part switch
@@ -464,8 +465,8 @@ namespace Heliopause
                 Part.FieldFloor=>new[]{Span(-w,w,-.054f,-.042f,-w,w)},
                 Part.FieldRoof=>new[]{Span(-w,w,-.226f,-.214f,-w,w)},
                 Part.Wall or Part.FieldWall=>new[]{Span(-w,w,low,top,back,thick)},
-                Part.Window=>new[]{Span(-w,w,low,.96f,back,thick),Span(-w,w,2.04f,top,back,thick),
-                    Span(-w,-1,.95f,2.05f,back,thick),Span(1,w,.95f,2.05f,back,thick)},
+                Part.Window=>new[]{Span(-w,w,low,sill,back,thick),Span(-w,w,head,top,back,thick),
+                    Span(-w,-jamb,sill-.01f,head+.01f,back,thick),Span(jamb,w,sill-.01f,head+.01f,back,thick)},
                 Part.Door or Part.FieldDoor=>new[]{Span(-w,-.5f,low,top,back,thick),Span(.5f,w,low,top,back,thick),Span(-.52f,.52f,2.06f,top,back,thick)},
                 Part.Leaf or Part.FieldLeaf=>new[]{Span(-.01f,.56f,.01f,2.1f,.086f,.096f)},
                 _=>null

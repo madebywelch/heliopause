@@ -41,6 +41,14 @@ def main():
         if o.type != "MESH": continue
         n, b = o.name.split(".")[0], o.parent.name[2:]
         if n in ("Hull plate", "Door skin"): skins.append((o, "door" if n == "Door skin" else "hull"))
+        elif n == "Door pressings":
+            # The lower pressing shares the skin's paint. Its own shadow would stain
+            # its whole face. Keep the window doubler above the gap for the bake.
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < 1.90], context="VERTS")
+            bm.to_mesh(o.data)
+            bm.free()
         elif b.split()[0] in ("Engine", "Fan", "Leg", "Foot", "Strut", "Rod", "Steps", "Step") or n.endswith("lass"): o.hide_render = True          # what moves leaves no dirt where it happens to stand
     # Last the frame round the drive, first its skin and then the ribs on it, with hardly a margin: ahead of it goes on the hull
     ship = [o for o in c.all_objects if o.type == "MESH" and o.name.split(".")[0] == "Stern bell"]

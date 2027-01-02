@@ -123,7 +123,7 @@ namespace Heliopause
 
         internal static int PlugModel(CrewPlants.Change plug) => plug.Shrub
             ? FirstKeepnut+(int)(plug.Lineage%Keepnut.Forms) : plug.bloom
-            ? KnotFirst+(int)(plug.Lineage%Knotbloom.OrdinaryForms) : plug.line;
+            ? KnotFirst+Knotbloom.Form(plug.Lineage,plug.Placed) : plug.line;
         internal Mesh SedgeMesh(int line) => line>=FirstKeepnut ? Keepnut.Build(line-FirstKeepnut,0,0) : Build(line,0);
         internal static float PlugSoil(int model) =>
             model>=FirstKeepnut ? Keepnut.Soil : model>=KnotFirst ? Knotbloom.Soil : 0;

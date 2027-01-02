@@ -2059,7 +2059,7 @@ namespace Heliopause
                 float strength=slide+panes;
                 if(strength>0) Admit(d.Key,Lerp(1.56f,1.03f,slide/strength),strength);
             }
-            foreach(ushort key in v.Windows) Admit(key,1.5f,1);
+            foreach(ushort key in v.Windows) Admit(key,HomeShape.Clear/2,1);
 
             void Admit(ushort key,float height,float strength)
             {

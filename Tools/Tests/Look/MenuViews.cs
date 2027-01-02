@@ -345,7 +345,8 @@ namespace Heliopause
             {
                 yield return Moor(8);
                 Glow();
-                var (eye,look,up)=Lens(TitlePlate.Berth,-14,1.8f,TitlePlate.Lens,TitlePlate.Aspect,new(.665f,.531f));
+                float fov=TitlePlate.Lens(game.Hull);
+                var (eye,look,up)=Lens(TitlePlate.Berth,-14,1.8f,fov,TitlePlate.Aspect,TitlePlate.Aim(game.Hull));
                 Hide(eye);
                 yield return Frames(160);
                 game.enabled=false;
@@ -353,7 +354,7 @@ namespace Heliopause
                 Debug.Log($"LOOK menu snow {game.weather.Snow.Lying:F3} m before clearing the berth");
                 SnowField.Hide();
                 game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(look,up));
-                game.eyes.fieldOfView=TitlePlate.Lens;
+                game.eyes.fieldOfView=fov;
                 yield return Plate();
                 yield break;
             }
