@@ -24,6 +24,7 @@ Shader "Heliopause/Wet Basalt"
             #pragma use_dxc
             #pragma never_use_dxc metal
             #pragma multi_compile_fragment _ GROUND_KEPT
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
             // One form for every light. Each of these has a number beside its keyword that
             // says the same: hard shadows, no shade in corners, the empty shadow map of a
             // night. As keywords they made eight forms of the longest shader in the game.

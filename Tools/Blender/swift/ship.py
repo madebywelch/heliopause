@@ -53,6 +53,10 @@ WET = dict(x=(.40, .44), y=(-2.66, -1.16), wall=(-2.70, -2.66), door=(-2.25, -1.
 # front lies on its handle, and the drawer comes forward into the room.
 STORE = dict(name="Stores drawer", x=(.484, 1.212), front=-2.173, back=-2.615, z=(1.116, 1.923), travel=.205)
 BUNK = dict(x=(-1.62, -.74), y=(-3.76, -1.84), z=1.795)
+BAY = dict(y=-1.95, x=-.72)                                          # woven wall round the window by the bunk: aft of the middle of this rib, up to this joint in the ceiling
+# The lit alcove over the head of the bunk, cut into the cabin bulkhead. Its back stands out over the bench of the porch.
+# x and z are its opening, shelf the top of its one board. spots are where things stand, side by side on each level
+ALCOVE = dict(x=(-1.44, -.76), z=(2.34, 2.94), r=.07, back=-.935, shelf=2.650, board=.018, lining=.012, spots=(-.145, .145))
 SEAT = dict(x=.74, y=2.05, z=1.49)
 STICK = dict(y=.41, d=(0, -.12, 1), mid=.115)                        # before the hip, lean, where the fist closes
 BENCH = dict(x=(-1.69, -1.02), z=1.90)
@@ -157,11 +161,12 @@ def facing(x, y, z):
 PLATES, PANELS, SCREENS, LAMPS = [], [], [], []
 
 
-def plate(o, n, up, fields, door=None, body=""):
-    """The game mounts the glass. Here is where: the plate of a door for itself, everything else of that place on one glass beside it."""
+def plate(o, n, up, fields, door=None, body="", pane=False):
+    """The game mounts the switches. Here is where: the plate of a door for itself, everything else of that place on one plate beside it.
+    pane: the glass is there already, drawn with the ship, and the game only lights the fields on it."""
     o, n = V(o), V(n).normalized(); up = (V(up) - n * V(up).dot(n)).normalized(); u = up.cross(n); w = .092 + .072 * (len(fields) - 1)
     if door: PANELS.append((door, tuple(o - u * ((w + .012) / 2 if fields else 0)), tuple(n)))
-    if fields: PLATES.append(dict(name=" ".join(fields), body=body, center=tuple(o + u * (.052 if door else 0)), normal=tuple(n), up=tuple(up), fields=list(fields)))
+    if fields: PLATES.append(dict(name=" ".join(fields), body=body, center=tuple(o + u * (.052 if door else 0)), normal=tuple(n), up=tuple(up), fields=list(fields), pane=pane))
 
 
 def lamp(name, circuit, at, d, cone, r, power): LAMPS.append(dict(name=name, circuit=circuit, at=tuple(at), d=tuple(V(d).normalized()), cone=cone, r=r, power=power))
@@ -554,8 +559,10 @@ room = lambda *p, g=0.0: hull.inside(*p, SKIN - g)
 # The engine rotates behind the 30 mm casing.
 clear = lambda X, Y, Z: -arch(X, Y, Z, .020)
 def rib(): return lambda X, Y, Z: lo(room(X, Y, Z, g=.02), Z - FLOOR, -rect(X, Z, HOLE["x"], FLOOR + (JAMB_HEIGHT - .05) / 2, HOLE["half"], (JAMB_HEIGHT + .05) / 2, HOLE["r"]), 9.0)
+def nook(X, Z): a = ALCOVE; return rect(X, Z, sum(a["x"]) / 2, sum(a["z"]) / 2, (a["x"][1] - a["x"][0]) / 2, (a["z"][1] - a["z"][0]) / 2, a["r"])
+def aftwall(): return lambda X, Y, Z: lo(rib()(X, Y, Z), -nook(X, Z))
 wetwall = lambda X, Y, Z: lo(room(X, Y, Z, g=.02), clear(X, Y, Z), Z - FLOOR, -rect(Y, Z, sum(WET["door"]) / 2, FLOOR + (JAMB_HEIGHT - .05) / 2, .45, (JAMB_HEIGHT + .05) / 2, HOLE["r"]))
-WALLS = [lambda X, Y, Z: lo(rib()(X, Y, Z), Y - FORE[0], FORE[1] - Y), lambda X, Y, Z: lo(rib()(X, Y, Z), Y - AFT[0], AFT[1] - Y), lambda X, Y, Z: lo(room(X, Y, Z, g=.02), Z - FLOOR, Y - STERN[0], STERN[1] - Y),
+WALLS = [lambda X, Y, Z: lo(rib()(X, Y, Z), Y - FORE[0], FORE[1] - Y), lambda X, Y, Z: lo(aftwall()(X, Y, Z), Y - AFT[0], AFT[1] - Y), lambda X, Y, Z: lo(room(X, Y, Z, g=.02), Z - FLOOR, Y - STERN[0], STERN[1] - Y),
          lambda X, Y, Z: lo(wetwall(X, Y, Z), X - WET["x"][0], WET["x"][1] - X, Y - WET["wall"][0], AFT[0] - Y), lambda X, Y, Z: lo(room(X, Y, Z, g=.02), clear(X, Y, Z), Z - FLOOR, X - WET["x"][0], Y - WET["wall"][0], WET["wall"][1] - Y)]
 space = lambda X, Y, Z: lo(room(X, Y, Z), hi(Z - FLOOR, Y - EDGE - .03), Y - STERN[1], -arch(X, Y, Z, .03))
 FRAMES = (-2.42, -1.13, 0.0, 1.13, 2.2, EDGE)
@@ -589,7 +596,9 @@ def pressure_door(axis, at, c, half, label):
     rim.tube([point(u, z, at[0] if sign == 1 else at[1]) for u, z in [(c + half, FLOOR), *lip[:26], (c - half, FLOOR)]], .010, "dark2", 12, 0)
     at_leaf = face + sign * .034
     leaf = Bit("Leaves", .003, 3, "Door " + label)
-    joiner.leaf(leaf, lambda d: jamb(c, half + .020 - d, LEAF_TOP - d, LEAF_BOTTOM + d, HOLE["r"] + .020 - d * .3), axis, at_leaf, .032)
+    outline = lambda d: jamb(c, half + .020 - d, LEAF_TOP - d, LEAF_BOTTOM + d, HOLE["r"] + .020 - d * .3)
+    if label == "cabin": joiner.glazed(leaf, Bit("Leaves", 0, 1, "Door " + label), outline, axis, at_leaf, .032)          # beside the bunk, light of the porch comes through
+    else: joiner.leaf(leaf, outline, axis, at_leaf, .032)
     # A recessed channel holds two carriages across the full stroke, including
     # the initial nine millimetres normal to the wall.
     travel = INNER_TRAVEL[label]
@@ -603,40 +612,38 @@ def pressure_door(axis, at, c, half, label):
         hanger.box(point(c + side * .19, LEAF_TOP + .008, at_leaf), point(.060, .022, .008), "bare")
 
 
-def screen_mount(t, r, u, n, w, h):
-    """The flat display sits in a rubber seat inside a bevelled cast shell."""
-    bezel = Bit("Small things", 0)
-    def outline(offset, depth):
-        radius = .001 + offset
-        return [t + n * depth + r * (i * (w - .001) + radius * cos(a)) + u * (j * (h - .001) + radius * sin(a))
-                for k, (i, j) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1)))
-                for a in np.linspace(k * pi / 2, (k + 1) * pi / 2, 5)]
-    bezel.loft([outline(d, z) for d, z in ((.003, -.016), (.008, -.011), (.008, .002), (.006, .004),
-                                           (.004, .004), (.003, .003), (.003, -.003))], "leaf")
-    bezel.loft([outline(d, z) for d, z in ((0, -.004), (.0035, -.004), (.0035, .002), (.001, .002), (0, .001))],
-               "rubber", closed=True)
-
-
 def chair(x, pilot):
     b, q, k = Bit("Furniture", .008, 3), Bit("Soft", 0), Bit("Small things", .003, 2); y, z = SEAT["y"], SEAT["z"]; R = Matrix.Rotation(radians(12), 3, "X"); back = lambda *a: V((x, y - .275, z + .04)) + R @ V(a)
     b.lathe((x, y, FLOOR - .002), Z, [(.02, -.03), (.10, -.03), (.10, 0), (.215, 0), (.215, .016), (.18, .030), (.075, .045), (.062, .10), (.062, z - FLOOR - .165), (.02, z - FLOOR - .165)], "dark2", 48); joiner.seat_frame(b, k, x, y, z, back, R); b.box((x, y, z - .115), (.50, .50, .045), "dark2")
-    pad(q, (x, y + .01, z - .050), (.40, .53, .105), "fabric", .045, None, .012, (-.09, .09), 0, (40, 40, 7)); [pad(q, (x + s * .228, y - .01, z - .040), (.095, .50, .135), "fabric", .044, Matrix.Rotation(radians(s * -14), 3, "Y"), .01, (), 0, (12, 30, 8)) for s in (1, -1)]; [joiner.welt(q, (x + s * .228, y - .01, z - .040), (.095, .50, .135), .044, "fabric", Matrix.Rotation(radians(s * -14), 3, "Y")) for s in (1, -1)]
+    centre = "charcoal" if pilot else "fabric"
+    pad(q, (x, y + .01, z - .050), (.40, .53, .105), centre, .045, None, .012, (-.09, .09), 0, (40, 40, 7))
+    [pad(q, (x + s * .228, y - .01, z - .040), (.095, .50, .135), "fabric", .044, Matrix.Rotation(radians(s * -14), 3, "Y"), .01, (), 0, (12, 30, 8)) for s in (1, -1)]
+    [joiner.welt(q, (x + s * .228, y - .01, z - .040), (.095, .50, .135), .044, "fabric", Matrix.Rotation(radians(s * -14), 3, "Y")) for s in (1, -1)]
     Rb = R @ Matrix.Rotation(radians(-90), 3, "X"); fr = Matrix((X, -(R @ Y).cross(X) * -1, R @ Y)).transposed(); Rb = Matrix((X, R @ Z, -(R @ Y))).transposed(); Rb = Matrix((-X, R @ Z, R @ Y)).transposed()
-    pad(q, back(0, 0, .335), (.36, .66, .085), "fabric", .040, Rb, .014, (-.16, 0, .16), 1, (34, 44, 7)); [pad(q, back(s * .215, .012, .32), (.095, .62, .115), "fabric", .042, Rb @ Matrix.Rotation(radians(s * 16), 3, "Y"), .008, (), 0, (12, 34, 8)) for s in (1, -1)]; [joiner.welt(q, back(s * .215, .012, .32), (.095, .62, .115), .042, "fabric", Rb @ Matrix.Rotation(radians(s * 16), 3, "Y")) for s in (1, -1)]
-    pad(q, back(0, .008, .80), (.27, .185, .095), "fabric", .044, Rb, .012, (), 0, (26, 20, 8)); joiner.welt(q, back(0, .008, .80), (.27, .185, .095), .044, "fabric", Rb); [k.cyl(back(s * .07, -.04, .64), back(s * .07, -.02, .80), .010, "bright", 14) for s in (1, -1)]
+    pad(q, back(0, 0, .335), (.36, .66, .085), centre, .040, Rb, .014, (-.16, 0, .16), 1, (34, 44, 7))
+    [pad(q, back(s * .215, .012, .32), (.095, .62, .115), "fabric", .042, Rb @ Matrix.Rotation(radians(s * 16), 3, "Y"), .008, (), 0, (12, 34, 8)) for s in (1, -1)]
+    [joiner.welt(q, back(s * .215, .012, .32), (.095, .62, .115), .042, "fabric", Rb @ Matrix.Rotation(radians(s * 16), 3, "Y")) for s in (1, -1)]
+    pad(q, back(0, .008, .80), (.27, .185, .095), centre, .044, Rb, .012, (), 0, (26, 20, 8))
+    joiner.welt(q, back(0, .008, .80), (.27, .185, .095), .044, centre, Rb)
+    [k.cyl(back(s * .07, -.04, .64), back(s * .07, -.02, .80), .010, "bright", 14) for s in (1, -1)]
     for s in (1, -1):
         a = x + s * .29; b.beam((a, y - .27, z - .02), (a, y - .27, z + .20), .030, .065, "dark2", Y); b.beam((x + s * .25, y - .27, z - .02), (a, y - .27, z - .02), .05, .04, "dark2"); b.box((a, y + (.09 if pilot else .04), z + .205), (.050, .78 if pilot else .68, .028), "dark2"); pad(q, (a, y - .03, z + .236), (.072, .46, .042), "fabric", .020, None, .004, (), 0, (12, 30, 6))
         if pilot:                                                    # a real stick for each hand and a small screen before it
             o = V((a, y + STICK["y"], z + .22)); d = V(STICK["d"]).normalized(); k.lathe(o, d, [(.02, 0), (.034, 0), (.030, .012), (.022, .030), (.016, .040)], "rubber", 28); Bit("Grips", .003, 2, "Stick" if s > 0 else "Throttle").lathe(o, d, [(.010, .03), (.014, .05), (.022, .060), (.0235, .080), (.0205, .098), (.0235, .116), (.0205, .134), (.0235, .152), (.0215, .166), (.0235, .180), (.0215, .194), (.012, .201), (.002, .202)], "rubber", 32)
-            t = V((a + s * .02, y + .78, z + .325)); eye = V((x, y + .10, 2.30)); n = V((0, eye.y - t.y, eye.z - t.z)).normalized(); u = (Z - n * n.z).normalized(); r = u.cross(n); Rs = Matrix((r, u, n)).transposed(); b.beam((a, y + .34, z + .203), (a, y + .47, z + .203), .030, .024, "dark2")
-            k.tube([V((a + s * .015, y + .43, z + .200)), V((a + s * .030, y + .62, z + .165)), V((a + s * .025, y + .78, z + .20)), t - n * .055 - u * .02, t - n * .012], .0125, "dark2", 16, 8); b.box(t - n * .020, (.07, .07, .022), "dark2", Rs)
-            w, h = .105, .0677
-            if kit.SLACK[0] < .004: screen_mount(t, r, u, n, w, h)
-            else: b.box(t - n * .008, (.225, .150, .014), "dark2", Rs)
-            if s < 0:                                                # what the pilot switches, at his left hand and in his view: two rows of four, one glass beside the screen
-                c = t - X * (.1125 + .012 + .157); b.beam(t - n * .020 - X * .05, c - n * .020 + X * .10, .030, .014, "dark2", n); b.box(c - n * .008, (.322, .204, .014), "dark2", Rs); b.beam(c - n * .02 - X * .10, V((-hull.half(c.y, c.z - .05, SKIN) + .004, c.y + .03, c.z - .05)), .034, .024, "dark2", n)
-                plate(c + u * .049, n, u, ["gear", "engines", "drive", "head lamps"]); plate(c - u * .049, n, u, ["reactor", "lamps cab", "fan", "heat"])
-            k.add([t + r * i * w + u * j * h + n * .0006 for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], "screen"); SCREENS.append(dict(name="Screen " + ("port" if s < 0 else "starboard"), page="flight" if s < 0 else "ground", center=tuple(t + n * .0008), right=tuple(r), up=tuple(u), width=2 * w, height=2 * h))
+            t = V((a + s * .02, y + .78, z + .325)); eye = V((x, y + .10, 2.30)); n = V((0, eye.y - t.y, eye.z - t.z)).normalized(); u = (Z - n * n.z).normalized(); r = u.cross(n)
+            w, h = .105, .0677; lift = n * .0025                     # the glass of a screen stands this far over the floor of its recess, its ink 4 mm higher
+            at = lambda x_, y_, d_, t=t, r=r, u=u, n=n: t + r * x_ + u * y_ + n * d_
+            half = .107 if s < 0 else h + .016; left, right = -w - .016, w + .016
+            if s < 0:                                                # what the pilot switches, at his left hand and in his view: two rows of four fields on the same glass as the screen
+                m = -(.1125 + .012 + .157); c = at(m, 0, 0); left = m - .1705
+                plate(at(m, .049, .0036), n, u, ["gear", "engines", "drive", "head lamps"], pane=True); plate(at(m, -.049, .0036), n, u, ["reactor", "lamps cab", "fan", "heat"], pane=True)
+                zw = c.z - .05; wall = V((-hull.half(c.y + .03, zw, SKIN), c.y + .03, zw)); q_ = -facing(wall.x, wall.y, wall.z)
+                joiner.cast_arm([(at(m - .140, -.01, -.022), .016, .034), (at(m - .185, -.02, -.026), .015, .026), (wall - q_ * .006, .015, .030)], n); k.lathe(wall, q_, [(.01, -.012), (.044, -.012), (.044, .006), (.038, .010), (.01, .010)], "dark2", 32)
+            edge = joiner.helm_housing(at, left, right, half)
+            # From inside the armrest, under the housing and up into its back. Broad where it takes the housing
+            joiner.cast_arm([((a, y + .47, z + .205), .0235, .0125), ((a + s * .003, y + .55, z + .196), .0245, .017), ((a + s * .010, y + .66, z + .176), .026, .022), ((a + s * .016, y + .75, z + .176), .030, .021), (at(0, -.085, -.064), .042, .018), (at(0, -.055, -.028), .050, .010)], X)
+            k.add([at(x_, y_, .0031) for x_, y_ in ((left + edge, edge - half), (right - edge, edge - half), (right - edge, half - edge), (left + edge, half - edge))], [(0, 1, 2, 3)], "screen");  # one sheet, its edge under the rim
+            SCREENS.append(dict(name="Screen " + ("port" if s < 0 else "starboard"), page="flight" if s < 0 else "ground", center=tuple(t + lift + n * .0008), right=tuple(r), up=tuple(u), width=2 * w, height=2 * h))
 
 
 def chest(b, x0, x1, y0, y1, z0, z1, ys, zs, mat="cab"):
@@ -773,7 +780,7 @@ def inside():
     joiner.bulkhead("y", *FORE, (-1.7, 1.7), (1.0, 3.4), rib(), across, across, hole)
     # Above the basin the lining bows past 1.70 m. Let rib() cut the
     # starboard jamb to the actual wall instead of leaving a straight gap.
-    joiner.bulkhead("y", *AFT, (-1.7, 1.76), (1.0, 3.4), rib(), across, across, hole)
+    joiner.bulkhead("y", *AFT, (-1.7, 1.76), (1.0, 3.4), aftwall(), across, across, hole)
     # The plates of the stern wall stop 24 mm short of the lining. Lining and deck run on past the floor of that joint.
     # Wider than the other joints: from the door the edge of the plate hides a third of it beside the window.
     stern = lambda X, Y, Z: hull.inside(X, Y, Z, SKIN + .024) + joiner.HALF
@@ -797,7 +804,7 @@ def inside():
                 for q_ in (c, e): q_.cut(lambda X, Y, Z: Y - WET["wall"][0] - .010)
             for q_ in (c, e): q_.cut(lambda X, Y, Z: lo(room(X, Y, Z, g=.02), Z - FLOOR)); q_.emit("housing", "Hull", "Engine housing")
             if ax > 0: joiner.housing(k, e, c, s, ARCH["x"] - .03, ax, ARCH["z"], r, FLOOR); k.tube([(s * (ARCH["x"] - .032), ax + r * cos(t), ARCH["z"] + r * sin(t)) for t in np.linspace(0, pi, 30)], .009, "dark2", 10, 0)
-    # Helm: two chairs side by side, nothing between the pilot and the glass. Eight fields of touch plate beside his left screen, on the same arm
+    # Helm: two chairs side by side, nothing between the pilot and the glass. Eight lit fields beside his left screen, on the same glass
     chair(-SEAT["x"], True); chair(SEAT["x"], False);
     # Porch: a bench with the printer on it and drawers under it, the rest is free floor
     x0, x1 = BENCH["x"]; y0, y1 = AFT[1] + .012, FORE[0] - .012; zt = BENCH["z"]; b.span(x0 + .10, x1 - .06, y0, y1, FLOOR, FLOOR + .09, "dark2"); b.span(x0, x1, y0, y1, zt - .042, zt, "wood"); b.span(x0 - .0, x0 + .025, y0, .25, zt, zt + .055, "wood"); joiner.edging(b, x1, y0, y1, zt - .034, zt - .008); n = 3; L = (y1 - y0 - .012) / n
@@ -810,18 +817,19 @@ def inside():
     y, z = -.785, 2.20; x = hull.half(y, z) - SKIN; d_ = -facing(hull.half(y, z), y, z); plate(V((x, y, z)) + d_ * .002, d_, Z, [], "Door"); plate((.60, FORE[0] - .001, 2.20), (0, -1, 0), Z, ["lamps lock", "porch"], "Door helm"); plate((.50, FORE[1] + .001, 2.20), (0, 1, 0), Z, [], "Door helm")
     plate((-.70, AFT[1] + .001, 2.20), (0, 1, 0), Z, [], "Door cabin"); plate((-.70, AFT[0] - .001, 2.20), (0, -1, 0), Z, ["lamps"], "Door cabin"); plate((WET["x"][0] - .001, -1.245, 2.20), (-1, 0, 0), Z, [], "Door washroom")
     g = Bit("Grip in", .003, 2); p = [V((hull.half(-.785, z) - SKIN, -.785, z)) for z in (1.45, 2.02)]; g.tube([p[0], p[0] - X * .07, p[1] - X * .07, p[1]], .016, "orange2", 14, 5)
-    # Cabin: the bunk over the engine housing, the head away from the reactor. A step pulls out under it, two hooks for suits at its foot of the wall
+    # Cabin: the bunk over the engine housing, the head away from the reactor. A step pulls out under it
     x0, x1 = BUNK["x"]; y0, y1 = BUNK["y"]; z = BUNK["z"]; L = y1 - y0; b.prism([(-1.20, y0), (-1.20, y1)] + [(-hull.half(q, z - .06, SKIN) - .02, q) for q in np.linspace(y1, y0, 9)], "z", z - .080, z - .056, "wood"); b.span(-1.235, x1, y0, y1, z - .085, z - .052, "wood"); b.span(x1 - .028, x1 + .002, y0, y1, z - .13, z + .045, "wood"); joiner.edging(b, x1 + .002, y0, y1 + .004, z + .008, z + .036); b.span(x1 - .35, x1 - .06, y0, y1, FLOOR, FLOOR + .04, "dark2"); chest(b, x1 - .40, x1 - .020, y0, y1, FLOOR + .04, z - .085, [(y0 + y1) / 2], [FLOOR + .340]); b.span(x1 - .40, x1 - .020, y0, y1, z - .140, z - .085, "cab"); b.span(-1.235, x1 + .002, y1 - .001, y1 + .026, FLOOR, z + .045, "leaf"); b.prism([(-1.22, FLOOR), (-1.22, z + .045)] + [(-hull.half(y1, q, SKIN) - .02, q) for q in np.linspace(z + .045, FLOOR, 12)], "y", y1 + .002, y1 + .023, "leaf")
     for j in range(2):
         yc = y0 + L * (.25 + .5 * j); drawer(f"Bunk drawer {j + 1}", x1 + .006, yc, L / 2 - .012, FLOOR + .345, z - .140, .34, .26)
         if not j: drawer("Bunk drawer 3", x1 + .006, yc, L / 2 - .012, FLOOR + .045, FLOOR + .335, .34, .26); continue
         n_, z0, z1 = "Bunk step", FLOOR + .045, FLOOR + .335; fb, fk = Bit("Furniture", .008, 3, n_), Bit("Small things", .0035, 2, n_); h = L / 4 - .006; joiner.front(fb, fk, x1 + .005, yc - h, yc + h, z0, z1, .26); fb.span(x1 - .33, x1 - .017, yc - h + .02, yc + h - .02, z1 - .028, z1 - .003, "wood"); [fb.span(x1 - .33, x1 - .017, yc + e * (h - .03) - .009, yc + e * (h - .03) + .009, z0, z1 - .028, "leaf") for e in (1, -1)]; [fk.box((x1 - .24 + i * .045, yc, z1 - .001), (.014, .70, .004), "rubber") for i in range(5)]; TOUCH.append((n_, (x1 + .016, yc, z1 - .03)))
-    xm = (x0 + x1) / 2 - .01; ym = (y0 + y1) / 2; pad(q, (xm, ym, z), (x1 - x0 - .06, L - .04, .098), "wool", .045, None, .012, (), 0, (40, 80, 7)); joiner.welt(q, (xm, ym, z), (x1 - x0 - .06, L - .04, .098), .045, "wool"); pad(q, (xm, y1 - .25, z + .095), (.60, .36, .115), "pillow", .055, None, .035, (), 0, (40, 30, 9), .0035, 2, True); pad(q, (xm + .018, ym - .27, z + .052), (x1 - x0 - .03, 1.30, .075), "quilt", .035, None, .012, tuple(np.arange(-.60, .61, .15)), 1, (70, 160, 7), .0042, 7); pad(q, (xm + .018, y1 - .74, z + .088), (x1 - x0 - .03, .20, .055), "pillow", .026, None, .010, (), 0, (50, 20, 6), .003, 9)
+    xm = (x0 + x1) / 2 - .01; ym = (y0 + y1) / 2; pad(q, (xm, ym, z), (x1 - x0 - .06, L - .04, .098), "wool", .045, None, .012, (), 0, (40, 80, 7)); joiner.welt(q, (xm, ym, z), (x1 - x0 - .06, L - .04, .098), .045, "wool"); pad(q, (xm, y1 - .25, z + .095), (.60, .36, .115), "pillow", .055, None, .035, (), 0, (40, 30, 9), .0035, 2, True); pad(q, (xm + .018, ym - .27, z + .052), (x1 - x0 - .03, 1.30, .075), "quilt", .035, None, .012, (), 0, (50, 90, 7), .0042, 7); pad(q, (xm + .018, y1 - .62, z + .082), (x1 - x0 - .03, .17, .067), "pillow", .026, None, .010, (), 0, (50, 20, 6), .003, 9)
     b.span(x0 + .06, x1 - .02, y1 - .001, y1 + .024, z + .045, z + .36, "woodx"); pad(q, (xm + .02, y1 - .022, z + .22), (.70, .24, .05), "fabric", .024, Matrix((X, Z, -Y)).transposed(), .012, (-.18, 0, .18), 0, (50, 30, 6))
-    yl, zl = -2.02, 2.13; xl = -hull.half(yl, zl) + SKIN; dl = -facing(-hull.half(yl, zl), yl, zl); o = V((xl, yl, zl)); k.lathe(o, dl, [(.02, 0), (.036, 0), (.036, .012), (.02, .016)], "bright", 28); k.tube([o + dl * .01, o + dl * .09 + Z * .02, o + dl * .14 - Z * .01], .008, "bright", 12, 5); e = V((.35, -.30, -1)).normalized(); o2 = o + dl * .145 - Z * .005; k.lathe(o2, e, [(.012, -.01), (.022, 0), (.040, .045), (.036, .045), (.018, .006)], "bright", 28); k.lathe(o2, e, [(.030, .034), (.002, .036)], "lamp reading", 24); lamp("Reading", "reading", o2 + e * .05, e, 90, .02, 6)
-    yp, zp = -2.02, 2.00; dp = -facing(-hull.half(yp, zp), yp, zp); plate(V((-hull.half(yp, zp) + SKIN, yp, zp)) + dp * .002, dp, Z, ["reading"])
-    # Open bay for the suits: a rail from the wall towards the aisle. The game hangs the suits on it
-    ys = (y1 + .026 + AFT[0]) / 2 - .055; zr = 3.045; xa = -hull.half(ys, zr, SKIN); k.cyl((xa - .01, ys, zr), (-.70, ys, zr), .014, "bright", 18); k.lathe((xa, ys, zr), X, [(.01, 0), (.036, 0), (.036, .010), (.01, .012)], "bright", 28); zt = hull.top(ys, -.72) - SKIN; k.cyl((-.72, ys, zr), (-.72, ys, zt + .01), .011, "bright", 16); k.lathe((-.72, ys, zt), -Z, [(.01, 0), (.034, 0), (.034, .010), (.01, .012)], "bright", 28)
+    # Recess the diffuser behind the wood lip. The reading switch stays beside the pillow.
+    k.span(x0 + .09, x1 - .05, y1 + .024, y1 + .039, z + .346, z + .359, "lamp reading")
+    lamp("Reading", "reading", (xm + .03, y1 + .032, z + .359), Z, 0, .02, 6)
+    yp, zp = -2.065, 1.94; dp = -facing(-hull.half(yp, zp), yp, zp); plate(V((-hull.half(yp, zp) + SKIN, yp, zp)) + dp * .002, dp, Z, ["reading"])
+    joiner.alcove(ALCOVE, AFT)
     # The utility room retains the only working basin in Swift.
     stores(b, k)
     side = lambda y, z0, z1: [(hull.half(y, z) - SKIN + .02, z) for z in np.linspace(z0, z1, 9)]
@@ -831,6 +839,7 @@ def inside():
     # Lamps in the ceiling: a shallow trough with a soft strip in it
     for y0_, y1_, x, c in ((1.40, 2.55, .0, "helm"), (-.72, .72, -.05, "hold"), (-3.55, -1.35, -.10, "cabin")): z = min(hull.top(y0_, x), hull.top(y1_, x)) - SKIN; b.box((x, (y0_ + y1_) / 2, z - .010), (.16, y1_ - y0_, .040), "leaf"); joiner.lamp_case(x, y0_, y1_, z, .08); st.box((x, (y0_ + y1_) / 2, z - .032), (.060, y1_ - y0_ - .08, .010), "lamp " + c); m = max(2, round((y1_ - y0_) / .6)); [lamp(f"{c.capitalize()} {i + 1}", c, (x, y0_ + (y1_ - y0_) * (i + .5) / m, z - .06), (0, 0, -1), 0, 0, 22 * (y1_ - y0_) / m) for i in range(m)]
     z = hull.top(-1.9, 1.05) - SKIN; b.box((1.0, -1.9, z - .02), (.12, .60, .04), "leaf"); joiner.lamp_case(1.0, -2.2, -1.6, z - .010, .06); st.box((1.0, -1.9, z - .042), (.05, .52, .010), "lamp toilet"); lamp("Toilet", "toilet", (1.0, -1.9, z - .07), (0, 0, -1), 0, 0, 16)
+    for n, z in (("upper", ALCOVE["z"][1] - ALCOVE["lining"]), ("lower", ALCOVE["shelf"] - ALCOVE["board"])): lamp(f"Alcove {n}", "cabin", (sum(ALCOVE["x"]) / 2, AFT[0] + .035, z - .012), (0, 0, -1), 0, 0, 1.8)
 
 
 def below():

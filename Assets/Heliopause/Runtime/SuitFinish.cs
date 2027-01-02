@@ -91,6 +91,7 @@ namespace Heliopause
         static (Kind,Color,float,float)? Look(string name) => name switch
         {
             "SuitShell"=>(Kind.Cloth,new Color32(124,119,107,255),.16f,0),
+            "CabinYoke"=>(Kind.Cloth,new Color32(232,94,32,255),.16f,0),
             "CabinSleeve"=>(Kind.Cloth,new Color32(162,158,146,255),.16f,0),
             "SuitFlex"=>(Kind.Cloth,new Color32(52,56,61,255),.14f,0),
             "Wool"=>(Kind.Cloth,new Color32(196,104,42,255),.12f,0),

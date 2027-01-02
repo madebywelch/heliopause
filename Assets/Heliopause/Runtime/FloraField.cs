@@ -44,7 +44,7 @@ namespace Heliopause
             // carries its opening instead, just as it carries thaw for moss.
             public readonly Vector4 Life(int kind,float mutation)
             {
-                if(bloom) return Knotbloom.Life(fruit,mutation,thaw,warmth);
+                if(bloom) return Knotbloom.Life(fruit,mutation,thaw,warmth,remaining);
                 if(shrub!=0) return Keepnut.Life(fruit,warmth,mutation);
                 // A hard dome cannot be trampled. The spare fraction of
                 // the injury word carries the thickness of its snow cap.

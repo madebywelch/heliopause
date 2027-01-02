@@ -110,6 +110,48 @@ def leaf(b, outline, axis, at, thick):
         for s in (1, -1): b.prism(o, axis, *sorted((at + s * (h - .007), at + s * (h - .002))), "ply")
 
 
+def glazed(b, glass, outline, axis, at, thick):
+    """A sliding leaf round one tall pane: the frame that bears on the seal, a smooth surround set into it, a rubber bead and reeded glass.
+    glass is a part of its own without a bevel, or the edge of every reed would be rounded off."""
+    h = thick / 2; ring = outline(0); place = lambda p, d: V((p[0], d, p[1])) if axis == "y" else V((d, p[0], p[1]))
+    if kit.SLACK[0] > .01: b.prism(ring, axis, at - h, at + h, "ply"); return
+    def band(a, e, d, mat): b.loft([[place(p, at + t) for p in o] for o, t in ((a, -d), (a, d), (e, d), (e, -d))], mat, closed=True)
+    edge = outline(.160); x0, x1 = min(p[0] for p in edge), max(p[0] for p in edge); z0, z1 = min(p[1] for p in edge), max(p[1] for p in edge)
+    def pane(d, r=.085):                                              # corners in the order of the jamb, so that a band between the two does not twist
+        return [(x + i * (d - r) + r * cos(t), z + j * (d - r) + r * sin(t)) for k, (x, z, i, j) in enumerate(((x1, z1, 1, 1), (x0, z1, -1, 1), (x0, z0, -1, -1), (x1, z0, 1, -1)))
+                for t in np.linspace(k * pi / 2, (k + 1) * pi / 2, 13 if k < 2 else 7)]
+    band(outline(.004), pane(.004), h - .006, "black"); band(ring, outline(.078), h, "leaf"); band(outline(.084), pane(.010), h - .002, "panel"); band(pane(.012), pane(-.002), h - .0045, "rubber")
+    # Reeds 28 mm wide and 4 mm deep on both faces, each a lens with a sharp valley beside it
+    lo_, hi_, r = x0 - .004, x1 + .004, .089; n = round((hi_ - lo_) / .028); m = 8 if kit.SLACK[0] < .001 else 6; wide = (hi_ - lo_) / n
+    pts, faces = [], []
+    for k in range(n * m + 1):
+        u = lo_ + k * wide / m; c = max(0, r - min(u - lo_, hi_ - u)); cut = r - (max(0, r * r - c * c)) ** .5; d = .0045 + .004 * (1 - (2 * (k % m) / m - 1) ** 2)
+        pts += [place(q, at + t) for q, t in (((u, z0 - .004 + cut), -d), ((u, z1 + .004 - cut), -d), ((u, z1 + .004 - cut), d), ((u, z0 - .004 + cut), d))]
+        if k: o = 4 * k; faces += [(o - 4 + j, o - 4 + (j + 1) % 4, o + (j + 1) % 4, o + j) for j in range(4)]
+    glass.add(pts, [(3, 2, 1, 0), *faces, tuple(range(len(pts) - 4, len(pts)))], "reeded")
+
+
+def alcove(a, wall):
+    """A lit recess in a bulkhead: an oak box with one board in it, a cast frame round its mouth, and behind the wall a pressed
+    cover with a foot flange. A light strip lies behind a lip under the top and under the board, a low rail keeps things in."""
+    (x0, x1), (z0, z1), r, back, t = a["x"], a["z"], a["r"], a["back"], a["lining"]; face, rear = wall
+    def ring(g, y):
+        """The outline of the opening, g metres outside it."""
+        n = 7 if close() else 4; return [V((cx + (r + g) * cos(q), y, cz + (r + g) * sin(q))) for k, (cx, cz) in enumerate(((x1 - r, z1 - r), (x0 + r, z1 - r), (x0 + r, z0 + r), (x1 - r, z0 + r))) for q in np.linspace(k * pi / 2, (k + 1) * pi / 2, n)]
+    o = Bit("Alcove", .0025, 1); w = Bit("Furniture", 0)
+    # The oak passes the cut edge of the wall, and its back closes it
+    o.loft([ring(-.002, face - .003), ring(-.002, back), ring(-t, back), ring(-t, face - .003)], "oak", closed=True); o.loft([ring(-.004, back - .003), ring(-.004, back + .008)], "oak")
+    for top, lip in ((a["shelf"], True), (z0 + t, False)):
+        if lip: o.span(x0 + t - .003, x1 - t + .003, face + .012, back - .001, top - a["board"], top, "oak")
+        if close(): i = 0 if lip else r - t; o.span(x0 + t + i - .003, x1 - t - i + .003, face + .012, face + .022, top - .003, top + .012, "oak")
+    for under in (z1 - t, a["shelf"] - a["board"]):
+        i = r - t + .006; o.span(x0 + t + i, x1 - t - i, face + .012, face + .021, under - .020, under + .003, "oak"); o.span(x0 + t + i + .010, x1 - t - i - .010, face + .025, face + .043, under - .009, under + .003, "lamp cabin")
+    o.loft([ring(-.009, face + .002), ring(-.009, face - .008), ring(-.006, face - .011), ring(.017, face - .011), ring(.021, face - .007), ring(.021, face + .002)], "leaf", closed=True)
+    # Over the bench of the porch
+    w.loft([ring(-.005, back + .010), ring(-.005, rear - .004), ring(.014, rear - .004), ring(.014, back + .014), ring(.010, back + .021), ring(.002, back + .024)], "panel")
+    if close(): w.loft([ring(.011, rear - .003), ring(.011, rear + .009), ring(.033, rear + .009), ring(.036, rear + .006), ring(.036, rear - .003)], "leaf", closed=True)
+
+
 def skirting(skin, keep, walls):
     """A rubbing strip where boots meet the wall, one run round each room."""
     if not close(): return
@@ -125,6 +167,35 @@ def lamp_case(x, y0, y1, z, half):
     b = Bit("Furniture", .003, 1)
     for s in (1, -1): b.span(*sorted((x + s * (half - .024), x + s * (half + .004))), y0 - .004, y1 + .004, z - .046, z - .024, "leaf")
     for y in (y0 - .004, y1 - .022): b.span(x - half + .020, x + half - .020, y, y + .026, z - .046, z - .024, "leaf")
+
+
+def helm_housing(at, left, right, half):
+    """One cast body with a narrow edge that the glass of the helm lies in. at(x, y, d) is a point on it: across, up, and out of the plane
+    the glass stands on. Returns how far inside the outer edge the sheet of glass ends, a millimetre under the rim."""
+    b = Bit("Small things", 0); n = 5 if kit.SLACK[0] < .001 else 3 if close() else 2; edge = .010; mid = (left + right) / 2; wide = (right - left) / 2
+    def ring(inset, R, d): return [at(mid + i * (wide - inset - R) + R * cos(a), j * (half - inset - R) + R * sin(a), d) for k, (i, j) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))) for a in np.linspace(k * pi / 2, (k + 1) * pi / 2, n)]
+    def rim(inset, d): return ring(inset, .014 - min(inset, .008), d)
+    def well(grow, d): return ring(edge - grow, .005 + grow, d)
+    if not close(): b.loft([rim(0, -.044), rim(0, -.001)], "dark2"); return edge - .001          # the recess is shallower than this level may stray
+    # The cast side, a rolled front edge, then down past the edge of the glass
+    b.loft([rim(.012, -.044), rim(0, -.030), *[rim(.004 * (1 - cos(a)), .002 + .004 * sin(a)) for a in np.linspace(0, pi / 2, 4)], well(.001, .006), well(0, .005), well(0, .0005)], "dark2")
+    # The cover behind, seen through the windscreen
+    cover = lambda inset, d: [at(x, y, d) for x, y in ((right - inset, half - inset), (left + inset, half - inset), (left + inset, inset - half), (right - inset, inset - half))]
+    b.loft([cover(.027, -.048), cover(.024, -.046), cover(.024, -.042)], "dark2")
+    return edge - .001
+
+
+def cast_arm(path, side):
+    """A cast arm with a flange above and below and a pocket in each flank, which closes towards both ends.
+    Each point of the path: place, half width, half depth. side says where its flanks look."""
+    b = Bit("Small things", 0); side = V(side).normalized(); m = (5 if kit.SLACK[0] < .001 else 3) if close() else 1; rows = []
+    at = kit.curve([V(p) for p, _, _ in path], m); size = [V((w, h, 0)) for _, w, h in path]; size = kit.curve(size, m)
+    for i, (o, q) in enumerate(zip(at, size)):
+        d = (at[min(i + 1, len(at) - 1)] - at[max(i - 1, 0)]).normalized(); s = (side - d * side.dot(d)).normalized(); u = s.cross(d)
+        w, h = q.x, q.y; c = .004; deep = .0006 + .0075 * max(0, sin(pi * i / (len(at) - 1))); f = h * .50
+        flank = [(w - c, h), (w, h - c), (w, f), (w - deep, f - deep * .5), (w - deep, -f + deep * .5), (w, -f), (w, -h + c), (w - c, -h)] if close() else [(w, h), (w, -h)]
+        rows.append([o + s * x + u * y for x, y in flank + [(-x, -y) for x, y in flank]])
+    b.loft(rows, "dark2")
 
 
 def seat_frame(b, k, x, y, z, back, R):

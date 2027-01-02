@@ -163,8 +163,9 @@ namespace Heliopause
                 foreach(var p in close)
                 {
                     double d=data.Ship!=0?(data.Local-p.Data.Local).sqrMagnitude:Distance(data.Spot,p.Data.Spot);
-                    if(d<.36 && data.Home==p.Data.Home && p.Data.Matches(q.Deposit)) merge=p;
-                    else if(d<.16) blocked=true;
+                    var (join,clash)=DroppedPile.Spacing(data,p.Data);
+                    if(d<join && data.Home==p.Data.Home && p.Data.Matches(q.Deposit)) merge=p;
+                    else if(d<clash) blocked=true;
                 }
                 if(merge==null && blocked) return Result.Gone;
                 if(merge==null && close.Count>=DroppedPile.Nearby) return Result.Full;

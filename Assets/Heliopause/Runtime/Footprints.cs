@@ -310,6 +310,9 @@ namespace Heliopause
             return depth;
         }
 
+        // Beyond the loaded coast there is no sea level to compare.
+        static bool CanWash(in Print p,Vector3 offset) => !p.under && offset.sqrMagnitude<200*200;
+
         void LateUpdate()
         {
             // A settling shoe may have discarded the last provisional dent.
@@ -341,8 +344,7 @@ namespace Heliopause
                     if(p.life<=0) continue;
                     var offset=new Vector3((float)(p.east-East),0,
                         (float)Math.IEEERemainder(p.north-North,2*Math.PI*OceanWorld.Radius));
-                    // Beyond the loaded coast there is no sea level to compare.
-                    float clearance=!p.under && !OceanWorld.DryPit(p.east,p.north) && offset.sqrMagnitude<200*200 ? p.level+OpenOcean.Draft-sea.Surface(offset) : 1;
+                    float clearance=CanWash(p,offset) && !OceanWorld.DryPit(p.east,p.north) ? p.level+OpenOcean.Draft-sea.Surface(offset) : 1;
                     float taken=refresh*Scour.Rate(clearance);
                     washing|=clearance<0;
                     p.life-=wear+taken;

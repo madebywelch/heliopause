@@ -22,7 +22,7 @@ export default {
   name: "Ores",
   since: "0070",
   // Runtime/Items.cs (Field monocular), Substance.cs (Print.Name).
-  changed: "0550",
+  changed: "0551",
   related: [
     "cellarer",
     "soil-hose",
@@ -109,7 +109,7 @@ export default {
       // Journey.cs (Start), Strata.cs (StandingSchist), ReliefMap.cs (DefaultTerrain).
       // QuestText.cs (Mine, SelectDig, Equip), GroundTool.cs (Range), GroundOre.cs (OrePin, QuestEdge).
       heading: "Fly to the graphite",
-      body: "With Find graphite pinned, watch the top left of the windscreen. Start the engines with I and hold Space to lift off. Steer towards the arrow and press W to fly. Release thrust at “Get ready to brake”. If “Coast” shows a countdown, wait. When asked to tap the brake, press X or Circle once. Wait for Swift to slow down. Follow the descent cues over flat ground. Press L or D-pad up only when asked to lower the landing gear. At “Hold”, hold only C or L2 until touchdown.\nOlder journeys can put graphite farther away. On foot, walk towards the marker and watch the distance shrink. On solo journeys started in Vesper’s western bay from build 0500, look for dark, shiny ridges sticking out of the soil. Within 6 m of the Graphite mark, Find graphite prompts you to equip the multi-tool or switch to Dig. The mark can shift to exposed rock within reach of the multi-tool. Aim there. In older saves the graphite can lie underfoot. Dig at the marker if it shows a depth.",
+      body: "With Find graphite pinned, watch the top left of the windscreen. Start the engines with I and hold Space to lift off. Steer towards the arrow and press W to fly. Release thrust at “Get ready to brake”. If “Coast” shows a countdown, wait. When asked to tap the brake, press X or Circle once. Wait for Swift to slow down. Follow the descent cues over flat ground. Press L or D-pad up only when asked to lower the landing gear. At “Hold”, hold only C or L2 until touchdown.\nOlder journeys can put graphite farther away. On foot, walk towards the marker and watch the distance shrink. On solo journeys started in Vesper’s western bay from build 0500, look for dark, shiny ridges sticking out of the soil. Freshly cut Graphite has broad silver folds. Within 6 m of the Graphite mark, Find graphite prompts you to equip the multi-tool or switch to Dig. The mark can shift to exposed rock within reach of the multi-tool. Aim there. In older saves the graphite can lie underfoot. Dig at the marker if it shows a depth.",
       picture: {
         src: "/0500-graphite.webp",
         alt: "Silver streaks catch the light on two dark ridges of graphite above the soil on Vesper.",
@@ -137,7 +137,7 @@ export default {
     {
       // Shore/Outcrop.hlsl, Shards.cs, Strata.hlsl.
       heading: "Iron or copper?",
-      body: "Follow rust uphill to Banded iron. Its red and grey layers wrap around chipped edges. Freshly cut Graphite has broad silver folds. Copper ore has a bright green and blue crust that stands out from a distance.",
+      body: "Red and grey stripes mean iron. Green and blue crust means copper.",
       picture: {
         src: "/0522-iron.webp",
         alt: "Red and grey bands wrap around the chipped edges of an iron outcrop above the sea.",

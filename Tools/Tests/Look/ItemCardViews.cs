@@ -66,7 +66,86 @@ namespace Heliopause
         [LookView("pack-rows")]
         static IEnumerator PackRows(Vector3 spot,Vector3 light) => PackViews(true,true,true);
 
-        static IEnumerator PackViews(bool windows,bool storage=false,bool rows=false)
+        static IEnumerator PreviewMoves(Gamepad pad,bool controller,int steel,string picture)
+        {
+            var pack=game.Pack;
+            int source=Inventory.SlotCount+Array.FindIndex(pack.Beside.Slots,s=>s.Item==Tool.Steel);
+            float allowance=game.AttributeValue(PilotAttribute.Strength);
+            void Check(bool ok,string step)
+            {
+                if(!ok) throw new InvalidOperationException(picture+" "+step);
+            }
+            IEnumerator Focus(int slot)
+            {
+                var pos=pack.ScreenSlot(slot).center*pack.PageScale;
+                pos.y=Screen.height-pos.y;
+                if(controller) game.Hands.Put(pos);
+                else
+                {
+                    InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=pos });
+                    InputSystem.Update();
+                }
+                yield return Frames(4);
+                Check(game.Hands.OnPad==controller && pack.Hover==slot,"focus "+slot);
+            }
+            IEnumerator Press(GamepadButton button)
+            {
+                InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(button));
+                InputSystem.Update();
+                yield return Frames(3);
+                InputSystem.QueueStateEvent(pad,new GamepadState());
+                InputSystem.Update();
+                yield return Frames(4);
+            }
+            IEnumerator Lift()
+            {
+                yield return Focus(source);
+                if(controller) yield return Press(GamepadButton.West);
+                else Check(pack.BeginDrag(source),"mouse lift");
+                Check(pack.Dragging==source,"lift");
+            }
+            var original=pack.At(source);
+            var partialStack=pack.At(steel);
+            Check(original.Count==9 && partialStack.Count==Stuff.Bars-2,"setup");
+            yield return Lift();
+            yield return Focus(steel);
+            var partialMove=pack.Destination(game.Load,allowance,"");
+            Check(pack.Moving && partialMove.action.StartsWith("Place 2 in ") && partialMove.effect.Length>0,"two fit");
+            Save(picture);
+            Check(pack.Drop(steel) && pack.At(steel).Count==Stuff.Bars && pack.At(source).Count==7 &&
+                partialMove.effect==Burden.Slowdown(game.Load.PaceAt(allowance)),"partial load");
+            yield return Lift();
+            yield return Focus(steel);
+            Check(pack.Destination(game.Load,allowance,"").action=="Cannot put that here" && !pack.Drop(steel),"full");
+            yield return Lift();
+            yield return Focus(steel+1);
+            var swap=pack.Destination(game.Load,allowance,"");
+            Check(swap.action.StartsWith("Swap with ") && pack.Drop(steel+1) && pack.At(source).Item==Tool.Glass &&
+                swap.effect==Burden.Slowdown(game.Load.PaceAt(allowance)),"swap");
+            Check(pack.BeginDrag(steel+1) && pack.Drop(source),"restore swap");
+            yield return Lift();
+            yield return Focus(steel+3);
+            if(controller) yield return Press(GamepadButton.LeftShoulder);
+            int count=controller?6:7;
+            var free=pack.Destination(game.Load,allowance,"");
+            Check(free.item.StartsWith(count+" × ") && free.action.StartsWith("Place in "),"adjust");
+            pack.CancelDrag();
+            Check(pack.At(source).Count==7 && pack.At(steel+3).Empty,"cancel");
+            yield return Lift();
+            yield return Focus(steel+3);
+            free=pack.Destination(game.Load,allowance,"");
+            Check(pack.Drop(steel+3) && pack.At(steel+3).Count==7 && pack.At(source).Empty &&
+                free.effect==Burden.Slowdown(game.Load.PaceAt(allowance)),"free slot");
+            Check(pack.BeginDrag(steel+3) && pack.Drop(source),"restore free slot");
+            pack.Store.Slots[steel]=partialStack;
+            pack.Beside.Slots[source-Inventory.SlotCount]=original;
+            Debug.Log("LOOK "+picture+" partial, full, swap, cancel, free and slowdown passed");
+        }
+
+        [LookView("stack-preview")]
+        static IEnumerator StackPreview(Vector3 spot,Vector3 light) => PackViews(true,true,preview:true);
+
+        static IEnumerator PackViews(bool windows,bool storage=false,bool rows=false,bool preview=false)
         {
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
@@ -78,7 +157,7 @@ namespace Heliopause
             var pack=game.Pack;
             pack.Reset();
             pack.Fit(Outfit.Field);
-            pack.Store.Add(ItemStack.Of(Tool.Steel,9),Inventory.BeltSize);
+            pack.Store.Add(ItemStack.Of(Tool.Steel,preview?Stuff.Bars-2:9),Inventory.BeltSize);
             pack.Store.Add(ItemStack.Of(Tool.Glass,4),Inventory.BeltSize);
             pack.Store.Add(ItemStack.Of(Tool.Wire,3),Inventory.BeltSize);
             int steel=Array.FindIndex(pack.Store.Slots,s=>s.Item==Tool.Steel);
@@ -95,13 +174,19 @@ namespace Heliopause
             if(windows)
             {
                 game.Goods.Restore(new JourneyRecord { Learned=new[]{(int)Tool.Steel,(int)Tool.Glass,(int)Tool.Wire} });
-                var pages=rows?new[]{"pack","locker","hold","furnace","printer-storage"}:
+                var pages=preview?new[]{"locker","hold"}:rows?new[]{"pack","locker","hold","furnace","printer-storage"}:
                     storage?new[]{"locker","furnace","hold","printer-storage"}:
                     new[]{"attributes","craft","locker","furnace","printer","map"};
                 if(storage)
                 {
                     if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Storage pictures need Swift");
+                    if(preview) game.Stores.Clear();
                     game.Stores.Add(Tool.Cartridge,4);
+                    if(preview)
+                    {
+                        locker.Add(ItemStack.Of(Tool.Steel,9));
+                        game.Stores.Add(ItemStack.Of(Tool.Steel,9));
+                    }
                 }
                 var sizes=rows?new[]{(1600,1000),(1280,720)}:
                     storage?new[]{(1920,1080),(2560,1080)}:new[]{(1280,720),(1920,1080),(2560,1080)};
@@ -125,7 +210,8 @@ namespace Heliopause
                         }
                         yield return Frames(20);
                         if(name=="map"?!game.Map.Open:!pack.Open) throw new InvalidOperationException(name+" did not open");
-                        Save(name+"-"+width);
+                        if(preview) yield return PreviewMoves(pad,false,steel,name+"-"+width);
+                        else Save(name+"-"+width);
                         if(height==1080)
                         {
                             InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(GamepadButton.DpadRight));
@@ -134,7 +220,8 @@ namespace Heliopause
                             InputSystem.QueueStateEvent(pad,new GamepadState());
                             InputSystem.Update();
                             yield return Frames(6);
-                            Save(name+"-pad-"+width);
+                            if(preview) yield return PreviewMoves(pad,true,steel,name+"-pad-"+width);
+                            else Save(name+"-pad-"+width);
                             yield return Tap(Key.LeftShift);
                         }
                         if(name=="map") game.Map.Close();

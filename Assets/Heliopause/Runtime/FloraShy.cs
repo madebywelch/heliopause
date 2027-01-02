@@ -168,7 +168,7 @@ namespace Heliopause
                 // the lid in shadow. Keep finer grain on the lip and smooth horn.
                 earth.SetFloat("_BurrowHeight",.004f);
                 horn.SetFloat("_BurrowHeight",.0008f);
-                horn.SetVector("_Soil",new Vector4(.24f,.205f,.068f,1));
+                horn.SetVector("_Soil",new Vector4(.46f,.155f,.036f,1));
             }
             var draw=new RenderParams(earth){layer=Scenery,receiveShadows=true,shadowCastingMode=ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off,
                 worldBounds=new Bounds(inverse*camera,Vector3.one*(2*Doors+4))};
@@ -214,6 +214,12 @@ namespace Heliopause
     {
         internal static Mesh Lathe(string name,float[] radii,float[] rise,Func<int,float,Color> paint,int sides,float rough)
         {
+            var (points,colours,faces)=Surface(radii,rise,paint,sides,rough);
+            return Finish(name,points,colours,faces);
+        }
+
+        static (Vector3[],Color[],int[]) Surface(float[] radii,float[] rise,Func<int,float,Color> paint,int sides,float rough)
+        {
             var points=new Vector3[radii.Length*sides];
             var colours=new Color[points.Length];
             for(int r=0;r<radii.Length;r++)
@@ -231,6 +237,11 @@ namespace Heliopause
                 int p=r*sides+s,q=r*sides+(s+1)%sides;
                 (faces[f++],faces[f++],faces[f++],faces[f++],faces[f++],faces[f++])=(p,p+sides,q,q,p+sides,q+sides);
             }
+            return (points,colours,faces);
+        }
+
+        static Mesh Finish(string name,Vector3[] points,Color[] colours,int[] faces)
+        {
             var mesh=new Mesh{name=name,vertices=points,colors=colours,triangles=faces,hideFlags=HideFlags.HideAndDontSave};
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -246,16 +257,50 @@ namespace Heliopause
             // The blue channel brings the root colour up around the tube.
             (r,_)=>new Color(r<2?.75f:r==2?.48f:0,r==7?1:r==6?.35f:0,r==4?.6f:r==3||r==5?.3f:0,1),18,.05f);
 
-        // A ribbed lid that hinges at its near edge.
+        // The pale underside faces the walker when the lid stands open.
         internal static Mesh Valve()
         {
-            // Both faces: the dome above, and a flat underside that shows when it stands open.
-            var mesh=Lathe("Shy lid",
+            var (points,colours,faces)=Surface(
                 new[]{0,.018f,.034f,.044f,.049f,.044f,.020f,0},
                 new[]{.016f,.0145f,.0105f,.005f,0,-.002f,-.0005f,0},
-                // The exposed inner face is pale root tissue, outside the hollow.
-                (r,_)=>new Color(0,0,r>=5?.85f:r==4?.45f:0,1),18,.02f);
-            return mesh;
+                (r,_)=>new Color(r<4?.51f:0,0,r>=5?.85f:r==4?.45f:0,1),18,.02f);
+
+            // Four turns of thirteen scales. Each root sinks into the dome,
+            // with a high keel swept sideways over the next scale's dark edge.
+            const int rows=4, count=13;
+            int v=points.Length,f=faces.Length;
+            Array.Resize(ref points,v+rows*count*5);
+            Array.Resize(ref colours,points.Length);
+            Array.Resize(ref faces,f+rows*count*12);
+            for(int row=0;row<rows;row++)
+            for(int i=0;i<count;i++)
+            {
+                float a=i*2*Mathf.PI/count+row*.27f;
+                float tip=.044f-row*.010f;
+                float mid=tip*.76f;
+                void Point(float radius,float turn,float lift,float shade,float gold)
+                {
+                    float y=.016f-5.6f*radius*radius+lift;
+                    points[v]=new Vector3(Mathf.Sin(a+turn)*radius,y,Mathf.Cos(a+turn)*radius);
+                    colours[v++]=new Color(shade,0,gold,1);
+                }
+                int root=v;
+                Point(Mathf.Max(0,tip-.022f),.55f,-.001f,.55f,0);
+                Point(mid,-.16f,.0006f,.46f,0);
+                Point(mid,.17f,.004f,.1f,.42f);
+                Point(mid,.49f,.0012f,.28f,0);
+                Point(tip,0,.002f,.12f,.55f);
+                for(int side=1;side<=2;side++)
+                {
+                    faces[f++]=root;
+                    faces[f++]=root+side;
+                    faces[f++]=root+side+1;
+                    faces[f++]=root+side;
+                    faces[f++]=root+4;
+                    faces[f++]=root+side+1;
+                }
+            }
+            return Finish("Shy lid",points,colours,faces);
         }
 
         // Loose earth that closes a mouth from below.

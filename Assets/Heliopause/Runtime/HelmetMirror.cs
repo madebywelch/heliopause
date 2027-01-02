@@ -149,23 +149,18 @@ namespace Heliopause
                 float distance=delta.magnitude, seen=own ? .1f : .16f*scale/Max(.2f,distance);
                 // Hold on to the current subject unless another is clearly larger.
                 if(helmet==subject) seen*=1.25f;
-                if(seen<=size || !own && !Visible(helmet,from,delta,view.transform)) continue;
+                if(seen<=size || !own && !Visible(helmet,from,delta)) continue;
                 size=seen;
                 best=helmet;
             }
             return best;
         }
 
-        static bool Visible(BubbleHelmet helmet,Vector3 from,Vector3 delta,Transform view)
+        static bool Visible(BubbleHelmet helmet,Vector3 from,Vector3 delta)
         {
-            // A spare on an open rail has no wearer to hit. Its bulkhead can be
-            // closer than the half metre left for a body or a locker.
-            float margin=helmet.OnOpenRail ? .16f : .5f;
-            if(Clear(delta) || Clear(delta+helmet.transform.up*.13f)) return true;
-            if(!helmet.OnOpenRail) return false;
-            // A sliding leaf can still expose just the rim of the dome.
-            var rim=view.right*.13f;
-            return Clear(delta-rim) || Clear(delta+rim);
+            // Half a metre is left for a body or a locker.
+            const float margin=.5f;
+            return Clear(delta) || Clear(delta+helmet.transform.up*.13f);
 
             bool Clear(Vector3 way)
             {

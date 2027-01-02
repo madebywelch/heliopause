@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Heliopause
 {
@@ -86,6 +87,7 @@ namespace Heliopause
 
         void DrawStands(double targetX,double targetZ,Vector3 camera,Quaternion inverse)
         {
+            if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) return;
             if(!cardMaterial) MakeCards();
             int cx=(int)Math.Floor(targetX/TreeSide),cz=(int)Math.Floor(targetZ/TreeSide);
             float now=Time.unscaledTime;

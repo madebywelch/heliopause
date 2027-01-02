@@ -46,8 +46,14 @@ namespace Heliopause
 
         // Season runs from 0, all in bud, to 1, all in seed. Harm is FloraHarm.Pack.
         // An empty vector means a plant in a gallery, so season never is quite zero.
-        internal static Vector4 Life(float season,float harm,float opening,float leaves) =>
-            new(Clamp(season,.001f,1),harm,opening,leaves);
+        internal static Vector4 Life(float season,float harm,float opening,float leaves,float remaining=1)
+        {
+            season=Clamp(season,.001f,1);
+            // Negative only during hay regrowth. Integer ticks carry season,
+            // the lower half of the fraction carries the missing two thirds.
+            if(remaining<1) season=-(Round(season*1024)+.5f*Clamp01((1-remaining)*1.5f));
+            return new(season,harm,opening,leaves);
+        }
 
         static Vector3 Ray(float a) => new(Cos(a),0,Sin(a));
 
@@ -57,17 +63,24 @@ namespace Heliopause
             if(form>=PinkForms) return Tables(form-PinkForms);
             var random=new System.Random(91+form);
             float Draw(float a,float b) => a+(b-a)*(float)random.NextDouble();
-            var heads=new Head[form switch {0=>5, 1=>4, 2=>6, _=>5}];
+            // The tip is also the landing point. Spiral down from it, widening
+            // the spread at each step so the spire reads from every side.
+            var heads=new Head[form%2==0 ? 9 : 8];
+            var soil=Vector3.up*Soil;
+            float peak=Draw(.49f,.55f);
             for(int i=0;i<heads.Length;i++)
             {
-                bool first=i==0;
-                var o=Ray(i*2.4f+form);
-                float lean=first ? .012f : Draw(.022f,.075f), high=first ? .185f : Draw(.115f,.172f);
-                var soil=Vector3.up*Soil;
-                heads[i]=new Head(o*.004f+Vector3.up*(Soil-.012f),soil+o*(lean*.36f)+Vector3.up*(high*.58f),
-                    soil+o*lean+Vector3.up*high,(Vector3.up*3+o).normalized,first ? 1 : Draw(.68f,.98f),
-                    first ? .30f : Clamp((i-Draw(.1f,.9f))/(heads.Length-1),.02f,1));
+                float step=i/(heads.Length-1f);
+                var o=Ray(i*2.39996f+form);
+                float lean=.008f+step*Draw(.115f,.135f);
+                float high=peak*(1-.52f*step);
+                var axis=(Vector3.up+o*(.08f+.36f*step)).normalized;
+                heads[i]=new Head(soil+o*.009f-Vector3.up*.012f,soil+o*(lean*.36f)+Vector3.up*(high*.58f),
+                    soil+o*lean+Vector3.up*high,axis,i==0 ? 2.25f : Draw(1.75f,2.05f),.46f-.24f*step);
             }
+            // Keep the two stems on the same side together after the tip.
+            // Five turns of the golden angle put them about 32 degrees apart.
+            (heads[2],heads[6])=(heads[6],heads[2]);
             return heads;
         }
 
@@ -103,6 +116,7 @@ namespace Heliopause
             readonly System.Random random;
             readonly string name;
             readonly bool ivory,table;
+            bool mown; // Negative delay marks the parts removed by a hay cut.
 
             float Draw(float a,float b) => a+(b-a)*(float)random.NextDouble();
 
@@ -112,7 +126,7 @@ namespace Heliopause
                 points.Add(p); normals.Add(n);
                 c.a=1; colors.Add(c);
                 blades.Add(new Vector4(x,2*part+.01f+.98f*t,flex,100));
-                joints.Add(new Vector4(last.x,last.z,Max(.02f,delay),3.25f));
+                joints.Add(new Vector4(last.x,last.z,(mown ? -1 : 1)*Max(.02f,delay),3.25f));
                 tissue.Add(new Vector4(shut.x,shut.y,shut.z,last.y));
                 crowns.Add(new Vector4(shade,.98f*outward.x,.98f*outward.z,1+Clamp(rank,.02f,.98f)));
                 return points.Count-1;
@@ -142,21 +156,63 @@ namespace Heliopause
                 for(int i=0;i<leaves;i++) HalfMoons(i*2.4f+Draw(-.3f,.3f),i/(float)leaves,lod);
                 if(lod==2)
                     Disc(new Vector3(0,Soil+.030f,0),.024f,Deep,.5f,.5f,StalkPart,0);
-                foreach(var h in heads) Stalk(h,lod);
+                // Wickwings land on head zero. Keep its early neighbour too
+                // where a third rounds to two. Lay the cut ends away from it.
+                var tips=new Vector3[heads.Length];
+                int keep=RoundToInt(heads.Length/3f);
+                var edge=Vector3.ProjectOnPlane(heads[1].top,Vector3.up).normalized;
+                for(int i=0;i<heads.Length;i++)
+                {
+                    mown=i>=keep;
+                    int start=points.Count;
+                    Stalk(heads[i],lod);
+                    if(mown) tips[i]=Stubble(start,heads[i].foot,edge);
+                }
                 int florets=lod==0 ? (Budget-faces.Count/3)/2-heads.Length : 0;
                 float area=0;
                 foreach(var h in heads) area+=h.size*h.size;
                 int left=florets;
                 for(int i=heads.Length-1;i>=0;i--)
                 {
+                    mown=i>=keep;
+                    int start=points.Count;
                     var h=heads[i];
-                    int count=lod==0 ? (i==0 ? left : (int)(florets*h.size*h.size/area)) : lod==1 ? 8 : 0;
+                    int count=lod==0 ? (i==0 ? left : (int)(florets*h.size*h.size/area)) : lod==1 ? 5 : 0;
                     left-=count;
                     for(int f=0;f<count;f++) Floret(h,f,count);
                     // The heart keeps one from looking through a head and becomes the
                     // knot of seed. From afar the same disc stands for all the petals.
                     if(lod==0) Disc(h.centre,.0056f*h.size,Rose*.55f,h.delay,.5f,DiscPart,1);
                     else Disc(h.centre,(lod==1 ? .0105f : .0165f)*h.size,Color.Lerp(Rose,Cream,.60f),h.delay,.5f,DiscPart,0);
+                    if(mown) CutHead(start,tips[i]);
+                }
+            }
+
+            // Stem strips have a spare shut position. Store the cut pose
+            // there so the same mesh serves every stage and shadow pass.
+            Vector3 Stubble(int start,Vector3 foot,Vector3 edge)
+            {
+                for(int i=start;i<points.Count;i++)
+                {
+                    var d=points[i]-foot;
+                    var end=points[i]-edge*(.35f*d.y)-Vector3.up*(.58f*d.y);
+                    if(table) end=foot+.22f*d;
+                    tissue[i]=new Vector4(end.x,end.y,end.z,tissue[i].w);
+                }
+                return tissue[^1];
+            }
+
+            // All vertices above a cut end fold to that same point. Knot
+            // restores the common head flex, range and alpha before wind.
+            void CutHead(int start,Vector3 tip)
+            {
+                for(int i=start;i<points.Count;i++)
+                {
+                    var b=blades[i];
+                    blades[i]=new Vector4(b.x,b.y,tip.x,tip.z);
+                    var c=colors[i];
+                    c.a=tip.y;
+                    colors[i]=c;
                 }
             }
 
@@ -174,10 +230,15 @@ namespace Heliopause
                     Strip(root,mid,tip,.009f,lod==0 ? .023f : .032f,Deep,Leaf,
                         StalkPart,lod==0 ? 3 : 2,.006f,.5f,true);
                 }
-                foreach(var h in heads)
+                for(int i=0;i<heads.Length;i++)
                 {
+                    var h=heads[i];
+                    mown=i!=0;
+                    int start=points.Count;
                     var hub=h.centre-h.axis*(.075f*h.size);
                     Strip(h.foot,h.knee,hub,.004f,.0026f,Deep,Leaf,StemPart,lod==0 ? 3 : 1,.012f,h.delay,false);
+                    var tip=mown ? Stubble(start,h.foot,Vector3.zero) : Vector3.zero;
+                    start=points.Count;
                     for(int j=0;j<8;j++)
                     {
                         float a=j*(2*PI/7)+h.delay*9;
@@ -190,6 +251,7 @@ namespace Heliopause
                         if(lod==0) TableFlower(h,at,a,rank);
                         else Disc(at,.026f*h.size,new Color(1,.98f,.89f),h.delay,rank,DiscPart,0);
                     }
+                    if(mown) CutHead(start,tip);
                 }
             }
 
@@ -279,7 +341,7 @@ namespace Heliopause
             }
 
             void Stalk(Head h,int lod) =>
-                Strip(h.foot,h.knee,h.top+h.axis*(.004f*h.size),lod==2 ? .0024f : .0016f,.0011f,Stem,Color.Lerp(Stem,Rose,.35f),
+                Strip(h.foot,h.knee,h.top+h.axis*(.004f*h.size),lod==2 ? .0032f : .0024f,.0018f,Stem,Color.Lerp(Stem,Rose,.35f),
                     StemPart,lod==0 ? 2 : 1,.012f,h.delay,lod==2);
 
             void Disc(Vector3 at,float radius,Color tint,float delay,float rank,int part,float heart)
@@ -302,11 +364,11 @@ namespace Heliopause
             {
                 var o=Ray(angle);
                 var side=Vector3.Cross(Vector3.up,o);
-                float reach=Draw(.035f,.090f), high=Draw(.035f,.085f);
+                float reach=Draw(.065f,.135f), high=Draw(.085f,.165f);
                 var root=Vector3.up*(Soil-.010f);
                 var tip=new Vector3(o.x*reach,Soil+high,o.z*reach);
-                if(lod==0) Strip(root,Vector3.up*(Soil+high*.9f)+o*(reach*.35f),tip,.0011f,.0008f,Stem,Stem,StalkPart,1,.004f,phase,false);
-                var hinge=(o+Vector3.down*.18f).normalized*(Draw(.027f,.036f)*(lod==0 ? 1 : 1.25f));
+                Strip(root,Vector3.up*(Soil+high*.9f)+o*(reach*.35f),tip,.002f,.0014f,Stem,Stem,StalkPart,1,.004f,phase,false);
+                var hinge=(o+Vector3.down*.18f).normalized*(Draw(.047f,.061f)*(lod==0 ? 1 : 1.25f));
                 float deep=hinge.magnitude*.62f;
                 for(int k=-1;k<=1;k+=2)
                 {
@@ -320,7 +382,7 @@ namespace Heliopause
                     {
                         var p=tip+hinge*(t-.12f)+open*(deep*x);
                         Point(p,(upper+Vector3.up*(.2f*x)).normalized,Color.Lerp(Deep,Leaf,.25f+.75f*x),MoonPart,2*x-1,t,.004f,phase,.35f+.4f*phase,
-                            .25f*(1-x),o*(reach/.09f*.6f),(shut-open)*(deep*x),side*-k);
+                            .25f*(1-x),o*(reach/.135f*.6f),(shut-open)*(deep*x),side*-k);
                     }
                     Quad(first,upper);
                 }
@@ -335,7 +397,7 @@ namespace Heliopause
                 // Discs and stems have no width of their own before the shader.
                 mesh.bounds=ivory ? new Bounds(new Vector3(0,.52f,0),new Vector3(.90f,1.10f,.90f))
                     : table ? new Bounds(new Vector3(0,.36f,0),new Vector3(.72f,.82f,.72f))
-                    : new Bounds(new Vector3(0,.12f,0),new Vector3(.28f,.30f,.28f));
+                    : new Bounds(new Vector3(0,.32f,0),new Vector3(.46f,.70f,.46f));
                 return mesh;
             }
         }

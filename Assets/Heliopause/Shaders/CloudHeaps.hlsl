@@ -1,18 +1,15 @@
 #ifndef HELIOPAUSE_CLOUD_HEAPS
 #define HELIOPAUSE_CLOUD_HEAPS
-// Single heaps of fair weather between the ground and the high deck of Vesper.
-// Each is a body of its own with a middle, a width and a height, so one flies
+// Low banks of fair weather between the ground and the high deck of Vesper.
+// Each has a pair of crowns over a common base, so one flies
 // into it, through it in seconds and out again. Match Heaps.cs, which the
 // forecast and the sight from the helm read.
 //
-// Many small flat ones for each large tower: Plank 1969, The size distribution of
-// cumulus clouds in representative Florida populations. They stand in loose groups
-// with clear sky between, under two fifths of it: Joseph and Cahalan 1990, Nearest
-// neighbor spacing of fair weather cumulus. All share one foot. Neighbours lean
-// together and grow into wide clouds with several heads.
+// Loose groups with clear sky between (Joseph and Cahalan 1990, Nearest
+// neighbor spacing of fair weather cumulus). Spend the same sky on fewer,
+// wider groups. Small scraps come from erosion along their edges.
 static const float HeapCell = 2600;  // metres from one to the next
-static const float HeapStray = .22;  // how far the widest stands off the middle of its cell, in cells
-static const float HeapRoam = .47;   // and the smallest, which reaches less far past the eight cells
+static const float HeapStray = .22;  // how far a bank stands off the middle of its cell, in cells
 static const float HeapLife = 1196;  // metres off the shell at which one is born and dies
 static const float HeapFoot = 1180, HeapLid = 3650; // no heap reaches past these
 static const float HeapRough = .7;   // how far the lobes push the outline in and out
@@ -45,8 +42,10 @@ Heap HeapAt(float3 layer, float3 up, float y, float share, float level)
     Heap h;
     h.mass = -9; h.hn = (y-HeapFoot)/900; h.depth = 900; h.clear = 1e5; h.tail = 0;
     float3 at = RotateBand(layer)/HeapCell-.5, low = floor(at), part = at-low, axis = RotateBand(up), lee = RotateBand(_CloudTrade.xyz);
+    float3 row = lee-axis*dot(lee,axis);
     // No middle outside the eight about this place is nearer than this.
     float3 rim = 1+min(part,1-part);
+    // Maximum reach (1 + .58 + .62 * HeapRough) * 770 < 1565 m.
     float open = (min(rim.x,min(rim.y,rim.z))-HeapStray)*HeapCell;
     h.clear = max(0,sqrt(max(0,open*open-HeapLife*HeapLife))-1565)/level;
     float rise = max(0,y-HeapFoot), sum = 0, tall = 0, tail = 0;
@@ -55,26 +54,27 @@ Heap HeapAt(float3 layer, float3 up, float y, float share, float level)
         float3 step = float3(i&1,(i>>1)&1,i>>2);
         uint3 cell = (uint3)(int3)(low+step)*uint3(1597334677u,3812015801u,2798796415u);
         float4 dice = HashCell(cell.x+cell.y+cell.z+uint4(101u,211u,307u,401u));
-        // Two more numbers from the digits that the place did not need.
-        float2 more = frac(dice.xy*float2(4096,4096));
-        // Large ones stand where the company is thick, small ones about its edge.
-        float body = lerp(more.x*more.x*more.x,more.x,.9*share);
+        float seed = saturate((share-.17-dice.w)/.28);
+        if (seed<=0) continue;
         float3 pull = 1-4*frac((low+step)*.5); // towards the other cell of each pair
-        float3 d = (step-part+lerp(HeapRoam,HeapStray,body)*lerp(2*dice.xyz-1,pull,.6))*HeapCell;
-        float off = dot(d,axis)/HeapLife, grown = saturate((1.3*share-dice.w)/.35)*(1-off*off*off*off);
-        if (off*off>=1 || grown<=.02) continue;
-        float wide = lerp(260,1090,body)*sqrt(grown), high = wide*lerp(.8,1.2,more.y)*lerp(1,1.85,body);
+        float3 d = (step-part+HeapStray*lerp(2*dice.xyz-1,pull,.75))*HeapCell;
+        float off = dot(d,axis)/HeapLife;
+        float grown = seed*saturate(1-off*off*off*off);
+        if (grown<=0) continue;
+        // A bank thins faster than it narrows as it dissolves. Its two
+        // overlapping crowns lie along the trade, widest at the flat foot.
+        float body = frac(dice.x*4096), lift = sqrt(grown);
+        float wide = lerp(540,770,body)*sqrt(lift);
+        float high = lerp(380,940,body*body)*lift;
         d -= axis*dot(d,axis);
-        float a = length(d)/wide, b = rise/high;
-        // At the foot a half ellipsoid was widest, meeting the flat base
-        // at right angles. Round the lower third back towards the core.
-        // Keep the enclosing ellipsoid for the empty-air stride below.
-        float tuck = saturate(1-3*b);
-        float e2 = a*a+b*b;
+        float along = dot(d,lee);
+        float3 flank = d-row*(along<0 ? -.58 : .58)*wide;
+        float a = length(flank)/wide, b = rise/high;
+        float radius = sqrt(a*a+b*b);
         // Heaps that touch grow together. Taking the nearest left a straight seam.
-        float w = exp(-6*min(sqrt(e2+.84*tuck*tuck),12));
-        sum += w; tall += w*high; tail -= w*dot(d,lee)/wide;
-        h.clear = min(h.clear,max((sqrt(e2)-1-.62*HeapRough)*min(wide,high),(a-1-.62*HeapRough)*wide/level));
+        float w = exp(-6*min(radius,12));
+        sum += w; tall += w*high; tail -= w*along/wide;
+        h.clear = min(h.clear,max((radius-1-.62*HeapRough)*min(wide,high),(a-1-.62*HeapRough)*wide/level));
     }
     h.clear = max(h.clear,HeapFoot-y);
     [branch] if (sum>1e-20)

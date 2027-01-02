@@ -437,7 +437,13 @@ namespace Heliopause
             foreach(var at in new[]{new Vector3(0,2.75f,1.5f),new Vector3(4.5f,2.75f,1.5f)}) Fit(site,HomeKind.Lamp,at,0,HomeMount.Ceiling);
             Fit(site,HomeKind.Printer,new Vector3(3,0,4.05f),180,HomeMount.Floor);
             Fit(site,HomeKind.Furnace,new Vector3(4.7f,0,3.95f),180,HomeMount.Floor);
-            Fit(site,HomeKind.Closet,new Vector3(1.2f,0,4.1f),180,HomeMount.Floor);
+            if(only=="home-suit-stand")
+            {
+                Fit(site,HomeKind.SuitStand,new Vector3(1.2f,0,4.1f),180,HomeMount.Floor);
+                var stand=site.Fittings.Values.Single(f=>f.Kind==HomeKind.SuitStand);
+                site.Lockers[stand.Id].Add(ItemStack.Of(Tool.FieldSuit));
+            }
+            else Fit(site,HomeKind.Closet,new Vector3(1.2f,0,4.1f),180,HomeMount.Floor);
             Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
             Fit(site,HomeKind.AirUnit,new Vector3(5.4f,0,-1.1f),0,HomeMount.Floor);
             Fill(site,9);
@@ -445,6 +451,12 @@ namespace Heliopause
             yield return Settle(150);
             Stand(World(site,new Vector3(3,.05f,2.1f)));
             yield return Settle(20);
+            if(only=="home-suit-stand")
+            {
+                yield return View(only,site,new Vector3(.45f,1.58f,1.55f),new Vector3(1.55f,1.03f,4.1f),52,false);
+                Clear();
+                yield break;
+            }
             // Room for the bars and, afterwards, for the suit.
             for(int i=0;i<game.Pack.Store.Slots.Length;i++) game.Pack.Store.Draw(i,255);
             foreach(var (item,n) in new[]{(Inventory.Tool.Carbon,22),(Inventory.Tool.Alloy,8),(Inventory.Tool.Aluminium,3),(Inventory.Tool.Glass,4),(Inventory.Tool.Wire,6),(Inventory.Tool.Steel,2)})

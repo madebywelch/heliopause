@@ -304,7 +304,7 @@ namespace Heliopause
             Clear();
         }
 
-        static DualSenseGamepadHID DualSense() => (DualSenseGamepadHID)InputSystem.AddDevice(new InputDeviceDescription
+        internal static DualSenseGamepadHID DualSense() => (DualSenseGamepadHID)InputSystem.AddDevice(new InputDeviceDescription
         {
             interfaceName="HID", product="DualSense Wireless Controller", manufacturer="Sony Interactive Entertainment",
             capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()

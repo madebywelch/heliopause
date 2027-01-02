@@ -150,7 +150,7 @@ namespace Heliopause
             game.Wear(Outfit.Clothes);
             Require(fresh.Good && Plan().Door,"breathable exit");
             air.SetValue(game,default(OutsideAir));
-            Require(Plan().Stage==QuestStage.Rail && game.RidgeHanger().HasValue,"thin air leads to the rail");
+            Require(Plan().Stage==QuestStage.Wear && game.SpareSuit().HasValue,"thin air leads to the suit");
             game.Wear(Outfit.Cabin);
             Require(Plan().Door,"suited exit");
             Stand(feet);
@@ -706,7 +706,7 @@ namespace Heliopause
             if(only.StartsWith("home-compost")) yield return Compost();
             if(Wanted("home-order") || only is "home-furnace" or "home-furnace-ready" or "home-workshop-mark" or "home-quests" or "home-oil-plan" or "home-copper-plan") yield return PrinterOrder();
             if(Wanted("home-lived") || only is "home-chair" or "home-tool-rack") yield return Lived();
-            if(Wanted("home-printer") || only is "home-printer-door" or "home-printer-dead") yield return LargePrinter();
+            if(Wanted("home-printer") || only is "home-printer-door" or "home-printer-dead" or "home-suit-stand") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
             if(Wanted("home-breathe")) yield return Breathing();
             if(only.StartsWith("power")) yield return Power();

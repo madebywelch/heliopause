@@ -52,6 +52,7 @@ export default function Search({
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const results = search(query, index, destinations);
+  const noMatches = /\s/.test(query.trim()) ? "Try fewer words." : "No entries found";
   const target = results.length === 1 || results[0]?.rank < 5 ? results[0] : undefined;
   return (
     <search
@@ -114,7 +115,7 @@ export default function Search({
               {failed
                 ? "Search unavailable. Reload to retry."
                 : index
-                  ? "No entries found"
+                  ? noMatches
                   : "Loading entries…"}
             </p>
           )}

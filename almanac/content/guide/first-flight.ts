@@ -108,7 +108,7 @@ export default {
       },
     },
     {
-      // Runtime/Avionics.cs, SessionDisplay.cs (LaunchHint), Expedition.cs (LearningLaunch), Hands.cs, KeyMap.cs.
+      // Runtime/Avionics.cs (Flight), SessionDisplay.cs (LearningLaunch banner), Expedition.cs (LearningLaunch), Hands.cs, KeyMap.cs.
       // Runtime/FlightControls.cs (idleBoost).
       heading: "Start and lift off",
       keywords: [
@@ -121,7 +121,7 @@ export default {
         "Hints",
         "dash",
       ],
-      body: "When Swift reads ENGINE OFF, press I or D-pad left. Watch for ENGINE RUNNING, then hold Space or the right trigger until you see LIFTING. With Hints on, “Start engines” and “Hold Space to lift off” appear low on your visor for your first three takeoffs. After that, check Settings. In 0380 (pictured), the visor skipped prompts already on the dash.",
+      body: "Close the side door. At the helm, press I or D-pad left if you see ENGINE OFF. At ENGINE RUNNING, hold Space or the right trigger until you see LIFTING. With Hints on, look low on your visor for “Start engines” or “Hold Space to lift off” during your first three takeoffs. If “Find graphite” is on your visor, follow its launch instructions instead.",
       picture: {
         src: "/0380-launch.webp",
         alt: "In 0380, Swift’s flight screen showed I START ENGINE in gold below ENGINE OFF.",
@@ -129,7 +129,7 @@ export default {
     },
     {
       // Runtime/KeyMap.cs (all.outside), Expedition.cs (Act.View), GroundKeep.cs (near).
-      // Tools/Blender/swift/ship.py (engines, yoke), paints.py (yoke web), hullwork.py (pod_shell).
+      // Tools/Blender/swift/ship.py (engines, yoke), paints.py (pod), livery.py, hullwork.py (pod_shell).
       heading: "Watch lift-off from outside",
       keywords: ["outside view", "third person", "camera"],
       body: "At the helm, press V to see the ship from outside. Look for two satin titanium pods on each side of Swift. Up close, look for the plates screwed to the arms around each pod. Two silver rings clamp the pod above and below two small hinged doors. The ground moves more smoothly during lift-off and approach when you’re within 60 m of the ground and flying at 30 m/s or less. After a crash, the camera glides back to the ship. Press V again to return to the cockpit.",
@@ -143,7 +143,7 @@ export default {
       // Runtime/Avionics.cs (Flight), ShipType.cs (Swift.Displays), OreDisplay.cs.
       heading: "Read the ship’s panels",
       keywords: ["terrain alerts", "gear up", "dark cockpit", "low pressure", "low air"],
-      body: `On Swift’s left screen, SPD shows your speed. Below 200 m in flight, AGL shows your height above the ground. Look right for the selected ore. As you look down at the switches, the suit gauge can move from the top left to the bottom left or across the top. GEAR UP means the legs are tucked away. GEAR 4/4 means all four are down and intact. In thin air, AIR GOES OUT tells you to shut the open door. If DOOR BENDS AT appears beside LEGS OUT, SLOW DOWN, brake and close the door. DOOR BENT / SEAL LOST means it already leaks. Even with the screens dark, watch for POWER DEPLETED, LOW PRESSURE or LOW AIR. To turn off terrain alerts as the pilot, hold ${altKey} and click TERRAIN ALERTS ON in NAV. Click again to restore them.`,
+      body: `On Swift’s left screen, SPD shows your speed. Below 200 m in flight, AGL shows your height above the ground. Look right for the selected ore. As you look down at the switches, the suit gauge can move from the top left to the bottom left or across the top. GEAR UP means the legs are tucked away. GEAR 4/4 means all four are down and intact. In thin air, AIR GOES OUT tells you to shut the open door. If DOOR BENDS AT appears beside GEAR DOWN, SLOW DOWN, brake and close the door. DOOR BENT / SEAL LOST means it already leaks. Even with the screens dark, watch for POWER DEPLETED, LOW PRESSURE or LOW AIR. To turn off terrain alerts as the pilot, hold ${altKey} and click TERRAIN ALERTS ON in NAV. Click again to restore them.`,
       picture: {
         src: "/0522-helm.webp",
         alt: "Swift hovers at 0.0 m/s, 96.2 m above the ground. The right screen reads GRAPHITE and STEER 36° LEFT.",
@@ -163,7 +163,7 @@ export default {
       // Burial.cs (Loosen, Slump), Avionics.cs, BoardingSteps.cs (FlightState), Expedition.cs (RejectFlight).
       heading: "When the ship won’t lift",
       keywords: ["thrust", "buried", "steps blocked", "too heavy"],
-      body: "Read Flight before trying again. TOO HEAVY TO LIFT or “Unload cargo before lift-off” means you need to leave some cargo behind. RECOVER DRILL means the rig is still down. On the ground, watch for STEPS DOWN or STEPS BLOCKED as the boarding steps unfold. BURIED shows how much of the ship is underground. With the engines running, hold Space or the right trigger. Watch the BREAKING FREE percentage rise as soil settles beneath the ship.",
+      body: "Read Flight before trying again. TOO HEAVY TO LIFT or “Unload cargo before lift-off” means you need to leave some cargo behind. RECOVER DRILL means the rig is still down. On the ground, watch for STEPS DEPLOYING as the boarding steps unfold. STEPS DOWN means they’re ready. At STEPS BLOCKED, move Swift to clearer ground. BURIED shows how much of the ship is underground. With the engines running, hold Space or the right trigger. Watch the BREAKING FREE percentage rise as soil settles beneath the ship.",
       picture: {
         src: "/drawing-0468-recovery.webp",
         alt: "Hold Space with the engines running. As BURIED changes to BREAKING FREE, soil settles beneath the rising hull.",
@@ -191,10 +191,10 @@ export default {
       // QuestText.cs (BrakeStep, LandingStep), Expedition.cs (LandingHoldAvailable).
       heading: "Coast, brake and land",
       // Runtime/Expedition.cs (LandingHoldAvailable, SoftSink), ProximityFlight.cs (Thrust).
-      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Release both keys to coast. In air, Swift loses speed fastest just after a boost. To stop and hover, tap X or Circle once. To brake without changing your pitch or bank, press H. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. A soft clunk means the legs have locked. Two short falling chirps mean fast airflow could tear them off. If you see LEGS OUT, SLOW DOWN, brake or raise the legs.\nOn the way to ore or home, watch the quest at the top left. At “Get ready to brake”, release W or centre the left stick. Coast through the countdown. At “Tap”, release any thrust and tap X or Circle once. A low approach can skip the countdown.\nOver flat, dry ground, follow the descent cues. Hold C or L2 to descend and release to coast. At the brake cue, release thrust and tap X or Circle once. Wait for Swift to slow down. At “Lower the landing gear”, press L or D-pad up. Brake again only if prompted. At “Tap”, tap C or L2 to descend. At “Hold”, hold only C or L2 until touchdown. With the gear down and C held or L2 fully pressed, Swift descends at up to 12 m/s and slows to about 1.8 m/s near the ground, even on broken legs. During this controlled descent, release before touchdown to hover. With the legs up, releasing C or L2 can leave you coasting down. Brake on cue.\nOn a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
+      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Release both keys to coast. In air, Swift loses speed fastest just after a boost. To stop and hover, tap X or Circle once. To brake without changing your pitch or bank, press H. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. A soft clunk means the legs have locked. Two short falling chirps mean fast airflow could tear them off. If you see GEAR DOWN, SLOW DOWN, brake or raise the legs.\nOn the way to ore or home, watch the quest at the top left. At “Get ready to brake”, release W or centre the left stick. Coast through the countdown. At “Tap”, release any thrust and tap X or Circle once. A low approach can skip the countdown.\nOver flat, dry ground, follow the descent cues. Hold C or L2 to descend and release to coast. At the brake cue, release thrust and tap X or Circle once. Wait for Swift to slow down. At “Lower the landing gear”, press L or D-pad up. Brake again only if prompted. At “Tap”, tap C or L2 to descend. At “Hold”, hold only C or L2 until touchdown. With the gear down and C held or L2 fully pressed, Swift descends at up to 12 m/s and slows to about 1.8 m/s near the ground, even on broken legs. During this controlled descent, release before touchdown to hover. With the legs up, releasing C or L2 can leave you coasting down. Brake on cue.\nOn a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
       picture: {
-        src: "/0457-legs.webp",
-        alt: "LEGS OUT, SLOW DOWN appears in amber below the flight instruments.",
+        src: "/drawing-0505-gear.webp",
+        alt: "At GEAR UP, lower the legs on cue. At GEAR 4/4, hold C or L2 to land.",
       },
     },
     {
@@ -338,17 +338,10 @@ export default {
       picture: photos.shelter,
     },
     {
-      // Shaders/Horizon.shader (Metal). Shore/BasaltFrag.hlsl starts at age zero. Shore/Resources/GroundKeep.shader
-      // rejects age three and prevents older samples from blending in.
-      // Shore/BasaltFrag.hlsl and Shaders/AerialPerspective.hlsl (AIR_SAMPLE_LOOP on Metal).
+      // Runtime/KeyMap.cs, Hands.cs, Leap.cs, GroundOre.cs.
       heading: "Watch the ground",
-      keywords: [
-        "terrain",
-        "ground refresh",
-        "footsteps",
-        ...(windowsAndLinux ? [] : ["Mac ground shader pause"]),
-      ],
-      body: "Look for red rock near the ship to spot iron. The game may pause briefly the first time it loads the sky and ground. As you walk or turn, ground details refresh within four frames. Hold Shift to sprint alongside walls, up steps or uphill. Press Space to jump without losing speed or changing direction. Listen for the change from a soft thud on soil to a hard tap on exposed bedrock. Repeated steps soften until you pause or change surfaces.",
+      keywords: ["terrain", "footsteps"],
+      body: "Look for red bands in dark rock near the ship to spot iron. Hold Shift to sprint alongside walls, up steps or uphill. Press Space to jump without losing speed or changing direction. Listen for the change from a soft thud on soil to a hard tap on exposed bedrock. Repeated steps soften until you pause or change surfaces.",
       picture: {
         src: "/reef.webp",
         alt: "A rusty stripe in the grass leads to red rocks between the trees on Vesper.",
@@ -369,26 +362,26 @@ export default {
       heading: "Keep a mode handy",
       body: "Press the multi-tool’s number to stow it. Press again to draw it in the same mode. To use it from the pilot’s chair, choose Look or Scan before sitting down. Your flight saves the mode and the Level setting for Dig.",
       picture: {
-        src: "/cut-iron.webp",
-        alt: "A blue ring wraps partway around Fe on the multi-tool’s round screen.",
+        src: "/tool-scan.webp",
+        alt: "A pilot holds the multi-tool in Scan mode. The lens glows turquoise.",
       },
     },
     {
-      // Runtime/Inventory.cs (Use, View), Items.cs and FieldCasting.cs.
-      heading: "Look through the monocular",
-      body: "On foot, choose Look on the left of the multi-tool. Hold the right mouse button or L2 for a 6× view.",
+      // Runtime/Inventory.cs (Magnification, View), ClawRig.cs (ReadClaw), Hands.cs, SettingsTable.cs.
+      heading: "Zoom in with Look",
+      body: "On foot, choose Look on the left of the multi-tool ring. Check the round screen for distance. Hold the right mouse button or L2 for a 6× view.",
       picture: {
-        src: "/tool-monocular.webp",
-        alt: "The field monocular has a blue eyepiece and a sight on top.",
+        src: "/mode-menu.webp",
+        alt: "The eye on the left of the ring selects Look.",
       },
     },
     {
-      // Runtime/Inventory.cs, Items.cs, HeldTools.cs, JourneyNext.cs (ScanAdvice), QuestText.cs (Mine) and SettingsTable.cs.
+      // Runtime/ClawRig.cs, LifeDetector.cs (IdentificationRange), HandheldScanner.cs, JourneyNext.cs (ScanAdvice), QuestText.cs (Mine) and SettingsTable.cs.
       heading: "Identify a plant or animal",
       body: "Choose Scan on the right of the multi-tool. Hold the right mouse button or L2 to aim, or press once if Closer look is set to “Click once”. Keep the dot on a plant or animal to read its name. Aim at exposed ore to check its grade. With hints on, the first time your hand scanner names something with an Almanac entry, you’ll see the shortcut for opening it. This hint appears once per journey.",
       picture: {
-        src: "/tool-scanner.webp",
-        alt: "The hand detector’s wide screen reads LIFE SCAN above a green sweep.",
+        src: "/tool-scan.webp",
+        alt: "A pilot points the glowing lens of the multi-tool across the grass.",
       },
     },
     {
@@ -423,7 +416,7 @@ export default {
       // Runtime/Almanac.cs (Input, Back) and AlmanacAsk.cs (Ask, PollAnswer).
       heading: "Ask the Almanac",
       keywords: ["question answer sources citations offline search"],
-      body: "If the guide is from another build, its number appears under the title. On the search screen, type a name or press R1 for the on-screen keyboard. To ask a question, try “How do I take off?” Click Ask or press Right then Enter. Only Ask sends your question online. Unanswered questions are kept without your name to help fill gaps in the guide. Ask a follow-up in the same search box. If two suggestions appear, click one or use Up and Down, then Enter. Choose a source on the left and press Enter to read it. Press Esc to return to the answer. Offline, search by name instead.",
+      body: "If the guide is from another build, its number appears under the title. On the search screen, type a name or press R1 for the on-screen keyboard. To ask a question, try “How do I take off?” Click Ask or press Right then Enter. Only Ask sends your question online. Ask a follow-up in the same search box. If two suggestions appear, click one or use Up and Down, then Enter. Choose a source on the left and press Enter to read it. Press Esc to return to the answer. Offline, search by name instead.",
       picture: {
         src: "/almanac-answer.webp",
         alt: "The Almanac lists Dray beside an answer about what its crane can lift.",
@@ -536,7 +529,7 @@ export default {
       },
     },
     {
-      // Runtime/CrewHomes.cs (ServerWorld, Socket), CrewServer.cs (Awake, Listen), CrewMenu.cs.
+      // Runtime/CrewHomes.cs (OpenJournal, KeepServerHomes), CrewServer.cs (Awake, Listen), CrewMenu.cs.
       // CrewServer.cs (OpenServer, RunServer), GroundJournal.cs.
       heading: "Start a local crew server",
       keywords: ["Join a session"],
@@ -598,18 +591,18 @@ export default {
       // Expedition.cs (Focus, Astray, OfferReturn, OfferGroundPickup), OpenDoor.cs (CallHold, Call, Rescue).
       heading: "Call the ship to pick you up",
       keywords: ["stranded", "rescue", "call Swift", "climb aboard", "lost Swift", "stuck on foot"],
-      body: "Walking farther from parked Swift won’t trigger pickup. Your visor normally points to Home if you have one here, otherwise to Swift. To switch targets, press M, select Swift’s arrow and choose Follow landing spot. Close the map with Escape or Circle and walk to the marker.\nStuck outside with Swift landed? Empty your hands and look away from anything you can use. Under the hull or in a deep pit, stand still and hold E or Square for one second, even without a prompt. Elsewhere, push against the obstacle for two seconds without moving, then hold E or Square while still pushing. You can’t call from inside a home.\nIf Swift leaves you behind in space, you fall from hovering Swift or you’re in the water more than 20 m from floating Swift, look for “Call the ship”. Hold E or Square for one second. Only empty hands show the percentage. Release at “The ship is coming for you” or when the screen fades. If you let go early, start again.\nYou’re back aboard when you see “Ship picked you up.” Boarding drops any power plug you’re carrying. If you’re already at the door and see “Climb aboard”, just tap E or Square.",
+      body: "Walking farther from parked Swift won’t trigger pickup. Your visor normally points to Home if you have one here, otherwise to Swift. To switch targets, press M, select Swift’s arrow and choose Follow landing spot. Close the map with Escape or Circle and walk to the marker.\nStuck outside with Swift landed? Empty your hands and look away from anything you can use. Under the hull or in a deep pit, stand still and hold E or Square for one second, even without a prompt. Elsewhere, push against the obstacle for two seconds without moving, then hold E or Square while still pushing. You can’t call from inside a home.\nIf Swift leaves you behind in space, you fall from hovering Swift or you’re in the water more than 20 m from floating Swift, look for “Call the ship”. Hold E or Square for one second. Only empty hands show the percentage. Release at “The ship is coming for you” or when the screen fades. If you let go early, start again.\nLook for “Ship picked you up.” or “Back aboard.” Boarding drops any power plug you’re carrying. If you’re already at the door and see “Climb aboard”, just tap E or Square.",
       picture: {
         src: "/drawing-0514-call.webp",
         alt: "Hold E or Square for one second, release when the ship is coming and wait for “The ship picked you up.”",
       },
     },
     {
-      // Runtime/DoorHabits.cs (Linger, CloseBehind), VesselAudio.cs.
+      // Runtime/DoorHabits.cs (Linger, CloseBehind, ManualDoors, DoorTravel), VesselAudio.cs.
       // Expedition.cs (HatchAnswerInPrompt), Instruments.cs (Dangers), BoardingSteps.cs (HatchHint).
       heading: "Close door behind me",
       keywords: ["blocked hatch", "stand clear of ramp"],
-      body: "Even a damaged side door says Open or Close. Tap E or Square to open or close it. On a landed Swift you can also hold to open an intact door. To have it close behind you, hold the same button for options and release over “Auto-close on”. The door shuts 1.6 seconds after the last person clears it. Choose “Auto-close off” to turn that off. In orbit, a clear side door or ramp closes automatically if a passenger runs low on air. Listen for the door as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
+      body: "Tap E or Square to open or close the side door. If Swift has no power, look for “by hand” and give the door time to move. On a landed Swift you can also hold to open an intact door. With power on, hold the same button for options and release over “Auto-close on”. The door shuts 1.6 seconds after the last person clears it. That’s when it starts to move. Choose “Auto-close off” to turn that off. In orbit, a clear side door or ramp closes automatically if a passenger runs low on air. Listen for the door as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
       picture: {
         src: "/heron-lock.webp",
         alt: "Heron’s green inner door stands open beside the closed outer door.",
@@ -628,10 +621,10 @@ export default {
       // Runtime/ShipAir.cs (Step, Condition), CabinSystems.cs (Thermostat).
       // Dressing.cs (Swoon, Rouse), HomeField.cs (Refuge), OpenDoor.cs (ColdRecovery).
       heading: "A cold cabin",
-      body: "If you pass out outside, you can wake at home if a room is safe for your outfit. If you wake aboard a friend’s airless Swift, you put on a suit from your own closet or pack first. Back aboard a cold Swift, follow the message. If it names a suit, aim at it by the bunk and press E or Square. Otherwise shut the open door or window and check Reactor and Heating to the left of the helm.\nHeater keeps closed rooms at 21 °C and cools them on a hot world. Ventilation brings air and pressure. If AIR + H2O says HEATING OFF, switch Heater back on. Even with Ventilation running, a sealed cabin drifts towards the outside temperature without heat. On Rime it can be freezing in a quarter of an hour. An open door or a hole makes it much faster, even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam.",
+      body: "If you pass out outside, you can wake at home if a room is safe for your outfit. If you wake aboard a friend’s airless Swift, you put on a suit from your own hold or pack first. Back aboard a cold Swift, follow the message. If it names a suit, open your pack and choose Put on. Otherwise shut the open door or window and check Reactor and Heating to the left of the helm.\nHeater keeps closed rooms at 21 °C and cools them on a hot world. Ventilation brings air and pressure. If AIR + H2O says HEATING OFF, switch Heater back on. Even with Ventilation running, a sealed cabin drifts towards the outside temperature without heat. On Rime it can be freezing in a quarter of an hour. An open door or a hole makes it much faster, even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam.",
       picture: {
         src: "/cabin.webp",
-        alt: "The dark cabin suit with orange armbands hangs from Swift’s rail.",
+        alt: "Swift’s bunk with an orange quilt, a reading lamp and a window onto Vesper’s trees.",
       },
     },
     {
@@ -645,11 +638,11 @@ export default {
       },
     },
     {
-      // Runtime/SuitVoice.cs (Exposure), Expedition.cs (StartingOutfit), Dressing.cs (AimCloset, TurnOut), Outfit.cs.
+      // Runtime/SuitVoice.cs (Exposure), Expedition.cs (StartingOutfit), Dressing.cs (TakeOff, TurnOut), Inventory.cs (CanWear), Outfit.cs.
       // Runtime/SessionDisplay.cs (LifeDisplay).
       heading: "Your suit",
       keywords: ["refill suit air", "recharge oxygen"],
-      body: "For air, aim at the cabin suit beside the bunk and tap E or Square. It has four slots on the belt and four in the pack. Extra gear stays in closed slots. Aim at an empty hanger and tap again to hang up the suit and use those slots again.\nIn cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. On a dark spacewalk, lights in the neck ring come on as you float. Move close to see the hull at arm’s length. If gear from an older journey is still there, hold E and choose Recover gear. Check the temperature range on the cabin suit card before heading outside. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
+      body: "Your cabin suit lies in Swift’s hold. Aboard, open your pack with Tab or D-pad up, select the suit and choose Put on. It has four slots on the belt and four in the pack. Extra gear stays in closed slots. Choose Take off in the same window to use those slots again. The suit goes back into the hold, or into your pack when you’re away from the ship. It takes two places there. Visiting a friend’s Swift? Bring your own suit in your pack.\nIn cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. On a dark spacewalk, lights in the neck ring come on as you float. Move close to see the hull at arm’s length. Suits and gear from the old rack are in the hold too. Check the temperature range on the cabin suit card before heading outside. Suit closets in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",

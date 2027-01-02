@@ -3,6 +3,18 @@ using static Heliopause.Instruments;
 
 namespace Heliopause
 {
+    public sealed partial class Hands
+    {
+        // Follow device changes through a scene gap without polling a departed pilot.
+        internal static Hands LoadingInput() => new() { pad=current?.pad, OnPad=current?.OnPad==true };
+
+        internal void ListenForBack(float dt)
+        {
+            step=dt;
+            Find();
+        }
+    }
+
     // What stands between the menu and the cabin. The menu
     // gives way to Vesper and a short list says what is being made ready and how far it is.
     // The title outlives a change of scene, so the list does too.
@@ -16,6 +28,8 @@ namespace Heliopause
         const float Column=322;
         Stage stage;
         WayIn way;
+        Hands fallback;
+        Rect backButton;
         float list, black, held, idle, dimmed, orphaned;
         int steady;
         readonly float[] bars=new float[9];
@@ -51,6 +65,7 @@ namespace Heliopause
             // Returning after a loss can skip the menu entirely.
             landing=landscape.isDone ? (Texture2D)landscape.asset : Resources.Load<Texture2D>("Title/Landing");
             way=next;
+            fallback=null;
             stage=Stage.Loading;
             black=held=orphaned=0;
             System.Array.Clear(bars,0,bars.Length);
@@ -60,6 +75,11 @@ namespace Heliopause
         {
             if(stage!=Stage.Loading) return;
             StopOrbit();
+            if(way.Owner)
+            {
+                way.Owner.Hands.LeaveMenu();
+                if(way.Owner.TryGetComponent<Instruments>(out var hud)) hud.PlayMenuTap();
+            }
             stage=Stage.Menu;
             way=null;
             if(!FlightSettings.Muted) AudioListener.volume=Volume;
@@ -99,7 +119,11 @@ namespace Heliopause
                     // The scene that should have taken over never did.
                     if(!way.Owner && (orphaned+=dt)>4) way.Fail("The ship could not be loaded.");
                     if(way.Fault!=null) StopOrbit();
-                    if(!way.Owner && way.Fault!=null && Hands.Backing) Leaving();
+                    if(!way.Owner)
+                    {
+                        (fallback??=Hands.LoadingInput()).ListenForBack(dt);
+                        if(way.Fault!=null && Hands.Backing) Leaving();
+                    }
                     break;
                 case Stage.Black:
                     if(black<1) { black=Mathf.Min(1,black+dt/Dim); break; }
@@ -120,6 +144,7 @@ namespace Heliopause
         // Back to the menu, also when no scene is left that could do it.
         void Leaving()
         {
+            if(stage!=Stage.Loading || way==null || way.Left) return;
             if(way.Owner) way.Owner.LeaveWay();
             else
             {
@@ -195,7 +220,7 @@ namespace Heliopause
             if(alpha<=0) return;
             note??=new GUIStyle(GUI.skin.label){fontSize=17,wordWrap=true,alignment=TextAnchor.UpperLeft};
             float x=Mathf.Max(58,w*.063f), top=h*.335f-62;
-            if(shown.Fault!=null) { Trouble(shown,x,top,alpha); return; }
+            if(shown.Fault!=null) { Trouble(shown,x,top,w,h,alpha); return; }
             if(stage==Stage.Loading && Event.current.type==EventType.Repaint &&
                 shown.Flight is Expedition.Departure.Settle or Expedition.Departure.Resume)
                 Orbit(x+Column-12,top+18,w,h);
@@ -220,19 +245,31 @@ namespace Heliopause
                 if(bars[i]>0) Fill(x,top+30.5f,Column*bars[i],2,Faint(water,done ? .55f*alpha : alpha));
                 top+=row;
             }
-            if(Escape(x,top+14,alpha)) Leaving();
+            Escape(x,top+14,alpha);
         }
 
-        // The cut has no way back any more.
-        bool Escape(float x,float y,float alpha)
+        // Show only the one action shared by both paths. Enter and Cross are
+        // additional shortcuts only when a live scene handles a fault.
+        void Escape(float x,float y,float alpha)
         {
-            if(stage==Stage.Black) return false;
-            var hands=way?.Owner ? way.Owner.Hands : null;
-            string hint="Esc   Back to menu";
-            if(hands!=null) hint=hands.Say(hint);
-            if(Hands.Signed(hint)) { face.fontSize=15; PadSigns.Write(new Rect(x,y,Column,29),hint,hands.Sony,Faint(muted,alpha),face); }
-            else Text(x,y,hint,15,Faint(muted,alpha),Column);
-            return alpha>=1 && GUI.Button(new Rect(x,y,150,30),GUIContent.none,GUIStyle.none);
+            if(stage!=Stage.Loading || way==null || way.Left) return;
+            bool failed=way.Fault!=null;
+            if(!way.Owner && !failed) return;
+            var hands=way.Owner ? way.Owner.Hands : fallback;
+            bool pad=hands?.OnPad==true, sony=hands?.Sony!=false;
+            string hint=way.Owner ? hands.Prompt("Esc   Back to menu") :
+                (pad ? Hands.Sign(Btn.Circle).ToString() : KeyMap.Cap("Escape"))+"   Back to menu";
+            face.fontSize=failed?17:15;
+            face.alignment=TextAnchor.MiddleCenter;
+            float width=Mathf.Ceil(PadSigns.Measure(hint,sony,face))+36;
+            backButton=new Rect(x,y,width,failed?46:38);
+            bool focus=pad || backButton.Contains(Event.current.mousePosition);
+            GUI.color=Faint(Color.white,alpha);
+            var ink=KitButtonFace(backButton,focus,failed);
+            face.normal.textColor=face.hover.textColor=ink;
+            PadSigns.Write(backButton,hint,sony,ink,face);
+            GUI.color=Color.white;
+            if(alpha>=1 && GUI.Button(backButton,GUIContent.none,GUIStyle.none)) Leaving();
         }
 
         static void Tick(float x,float y,Color colour)
@@ -244,18 +281,32 @@ namespace Heliopause
             GUI.matrix=saved;
         }
 
-        void Trouble(WayIn shown,float x,float top,float alpha)
+        void Trouble(WayIn shown,float x,float top,float w,float h,float alpha)
         {
+            bool starting=shown.Flight is Expedition.Departure.Settle or Expedition.Departure.Solo;
+            string reason=shown.Fault;
+            if(starting && Journey.Available) reason+=" Your saved flight is safe.";
+            var message=new GUIContent(reason);
+            float width=Column+40;
+            float room=h-top-52-18-46-32;
+            note.fontSize=17;
+            float height=Mathf.Ceil(note.CalcHeight(message,width));
+            // Keep the action with the last line, even at the shortest title height.
+            while(height>room && width<w-x*2)
+            {
+                width=Mathf.Min(width+80,w-x*2);
+                height=Mathf.Ceil(note.CalcHeight(message,width));
+            }
+            while(height>room && note.fontSize>12)
+            {
+                note.fontSize--;
+                height=Mathf.Ceil(note.CalcHeight(message,width));
+            }
             Fill(x,top-6,Column,2,Faint(CabinLight.Flare,alpha));
             Text(x,top+8,"The flight could not start",23,Faint(frost,alpha),Column+40);
-            note.normal.textColor=Faint(frost,alpha);
-            GUI.Label(new Rect(x,top+52,Column+40,110),shown.Fault+(Journey.Available ? " Your saved flight is safe." : ""),note);
-            var r=new Rect(x,top+170,170,46);
-            bool hover=r.Contains(Event.current.mousePosition);
-            Fill(r.x,r.y,r.width,r.height,Faint(hover ? CabinLight.Focus : CabinLight.Overlay,alpha));
-            Fill(r.x,r.yMax-2,r.width,2,Faint(amber,alpha));
-            Text(r.x+16,r.y+8,"Back to menu",16,Faint(frost,alpha),r.width-20);
-            if(GUI.Button(r,GUIContent.none,GUIStyle.none)) Leaving();
+            note.normal.textColor=note.hover.textColor=Faint(frost,alpha);
+            GUI.Label(new Rect(x,top+52,width,height),message,note);
+            Escape(x,top+52+height+18,alpha);
         }
     }
 }

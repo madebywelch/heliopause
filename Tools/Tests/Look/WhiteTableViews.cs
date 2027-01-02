@@ -8,8 +8,14 @@ namespace Heliopause
     public static partial class LookViews
     {
         [LookView("white-tables")]
-        static IEnumerator WhiteTables(Vector3 spot,Vector3 light)
+        static IEnumerator WhiteTables(Vector3 spot,Vector3 light) => FlowerDrift(false);
+
+        [LookView("pink-spires")]
+        static IEnumerator PinkSpires(Vector3 spot,Vector3 light) => FlowerDrift(true);
+
+        static IEnumerator FlowerDrift(bool pink)
         {
+            string label=pink ? "pink-spires" : "white-tables";
             deadline+=600;
             Helmet(false);
             HideShip(true);
@@ -45,11 +51,11 @@ namespace Heliopause
                     field.Flowers((int)Math.Floor(east/side)+i,(int)Math.Floor(north/side)+j,BinarySystem.Time,patch);
                     if(patch.Opening<.8f) continue;
                     foreach(var f in patch.Flowers)
-                        if(f.form>=Knotbloom.PinkForms)
+                        if((f.form<Knotbloom.PinkForms)==pink)
                             flowers.Add(new Vector3((float)(f.east-east),f.height-game.Local.Position.y,(float)(f.north-north))
                                 +f.rotation*Knotbloom.Heads(f.form)[0].centre*f.scale);
                 }
-                Debug.Log($"LOOK white tables seed {seed}, {flowers.Count} open plants");
+                Debug.Log($"LOOK {label} seed {seed}, {flowers.Count} open plants");
                 if(flowers.Count<3) continue;
                 // Face across the thickest group with sunlight over one shoulder.
                 var sun=Vector3.ProjectOnPlane(SolarSystem.Observe(game).Direction,Vector3.up).normalized;
@@ -62,14 +68,15 @@ namespace Heliopause
                     foreach(var g in flowers) if((f-g).sqrMagnitude<4) neighbours++;
                     if(neighbours>best) (best,head)=(neighbours,f);
                 }
-                var eye=Ground(head+back*1.65f)+Vector3.up*1.35f;
-                var aim=head+Vector3.up*.22f-back*.4f;
+                var eye=pink ? Ground(head+back*.95f)+Vector3.up*.82f
+                    : Ground(head+back*1.65f)+Vector3.up*1.35f;
+                var aim=pink ? head-Vector3.up*.16f : head+Vector3.up*.22f-back*.4f;
                 game.eyes.transform.SetPositionAndRotation(inv*eye,Quaternion.LookRotation(inv*(aim-eye),inv*Vector3.up));
                 for(int i=0;i<70;i++) { field.Refresh(true); yield return Frames(1); }
-                yield return Still("white-tables",inv*eye,inv*aim,inv*Vector3.up,52);
+                yield return Still(label,inv*eye,inv*aim,inv*Vector3.up,pink ? 40 : 52);
                 yield break;
             }
-            throw new InvalidOperationException("No open white flower drift in the surveyed meadows");
+            throw new InvalidOperationException($"No open {label} drift in the surveyed meadows");
         }
     }
 }

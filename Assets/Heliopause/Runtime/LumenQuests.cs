@@ -79,7 +79,6 @@ namespace Heliopause
         internal LandingSite LumenSite => lumenSearch.Site;
         bool AtLumen => OceanWorld.World==LumenSearch.World && !Route.Active && !Route.InTransitSpace;
         bool LumenLanding => AtLumen && FreightLanded && !steps.Overturned && HullAir.Good;
-        internal bool NeedRail => LumenLanding && !Outside && !Outfits.Suited(Outfit);
 
         void TrackLumen()
         {
@@ -146,7 +145,7 @@ namespace Heliopause
             {
                 if(Seat!=Station.Walking) return new("Leave your seat.",leaveHelm:true);
                 if(Outside) return new("Come back inside Swift.",door:true);
-                if(!suited) return "Put on a suit from the rail or pack.";
+                if(!suited) return WearSpareSuit();
                 if(RampUnsealed) return "Close the stern ramp.";
                 if(SideHatchOpen) return new("Seal Swift to refill your suit.",door:true);
                 return "Keep Ventilation on until your suit is full.";
@@ -198,11 +197,6 @@ namespace Heliopause
             if(visorPlan.Helm)
             {
                 if(!game.PointingAtHelm) HelmMark(w,h,scale);
-                return true;
-            }
-            if(visorQuest==Quest.Breath && game.NeedRail && game.Model.Rig.Plan.suits?.pegs is { Length:2 } tips)
-            {
-                DrawPin(w,h,scale,(tips[0]+tips[1])*.5f-Vector3.up*.6f,"Suit rail",Brass);
                 return true;
             }
             return false;

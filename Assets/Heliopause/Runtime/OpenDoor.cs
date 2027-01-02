@@ -353,13 +353,14 @@ namespace Heliopause
             bool open=Atmosphere.Exposed(room);
             if(!open && systems.IsOn("Heater") && !Atmosphere.Leaking(room)) return null;
 
-            // The rail and the manual cabin door still work with an empty battery.
-            foreach(var stack in Closet.Slots)
-            {
-                var suit=Outfits.Worn(stack.Item);
-                if(Outfits.Suited(suit) && !Elements.Loses(suit,air))
-                    return $"Put on {Outfits.Of(suit).Name} by bunk";
-            }
+            // The hold and the manual cabin door still work with an empty battery.
+            foreach(var store in new[]{Pack.Store,Stores})
+                foreach(var stack in store.Slots)
+                {
+                    var suit=Outfits.Worn(stack.Item);
+                    if(Outfits.Suited(suit) && !Elements.Loses(suit,air))
+                        return $"Put on {Outfits.Of(suit).Name} from {(store==Stores?"hold":"pack")}";
+                }
 
             bool reactor=!Power.Live && Power.Reactor?.Enabled==false;
             bool heaterOff=(systems.SwitchState & (1u<<CabinSystems.SwitchIndex("Heater")))==0;

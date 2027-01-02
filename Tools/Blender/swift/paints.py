@@ -36,6 +36,7 @@ FINISH = {
     # Rooms
     "liner": _f("Swift cabin lining / Warm enamel", "cfc6b2", 0, .60),
     "cloth": _f("Swift cabin cloth / Headlining", "8d8877", 0, .90, col2="9c9683"),
+    "weave": _f("Swift cabin bunk wall / Wool", "7c97b2", 0, .90, col2="93acc4"),
     "panel": _f("Swift cabin walls / Warm enamel", "c3bba9", 0, .60),
     "leaf": _f("Swift cabin frames / Enamel", "8d9a97", 0, .48),
     "cab": _f("Swift cabin cupboards / Enamel", "26565c", 0, .42, .1),
@@ -47,7 +48,9 @@ FINISH = {
     "grip": _f("Swift cabin grips / rubber", "17181a", 0, .75),
     "wood": _f("Swift cabin wood / Ash", "7a5638", 0, .45, col2="a68460", grain=ALONG),
     "ply": _f("Swift cabin doors / Ash", "a98c66", 0, .50, col2="c4aa84", grain=(72.0, 2.0, 144.0)),
+    "oak": _f("Swift cabin oak / Ash", "8a5c34", 0, .46, col2="b88752", grain=(2.0, 144.0, 72.0)),          # its grain runs across the ship
     "china": _f("Swift cabin china / Vitreous china", "e6e4de", 0, .16),
+    "charcoal": _f("Swift cabin seats / Charcoal hide", "252b30", 0, .52, col2="39424a"),
     "hide": _f("Swift cabin seats / Cognac", "7a4e2b", 0, .52, col2="8c5f38"),
     "wool": _f("Swift cabin mattress / Wool", "b3a68c", 0, .90, col2="c9bea6"),
     "quilt": _f("Swift cabin quilt / Wool", "8c4a22", 0, .90, col2="a35f33"),
@@ -55,21 +58,22 @@ FINISH = {
     "screen": _f("Swift screens / ceramic blackout", "04070a", 0, .10),
     # Light and glass
     "glass": _f("K / silica laminate", "dfe4dc", .67, .08, .23, glass=1),
+    "reeded": _f("Swift cabin pane / Reeded glass", "86c8da", 0, .12, glass=1),
     "lamp head": _f("Swift lamp / head", "ffe6bd", 0, .2, .5, 7),
     "lamp porch": _f("Swift lamp / porch", "ffe6bd", 0, .2, .5, 6),
     "lamp red": _f("Swift lamp / red", "ff2a12", 0, .22, .5, 4),
     "lamp reading": _f("Swift lamp / reading", "ffe2b4", 0, .3, 0, 4.2),
     **{f"lamp {room}": _f(f"Swift lamp / {room}", "ffe2b4", 0, .3, 0, 4.2) for room in ("helm", "hold", "cabin", "toilet")},
 }
-BOTH = {k: k for k in FINISH if k.startswith("lamp")} | {k: k for k in ("glass", "screen", "seam", "floor", "wood", "ply", "china", "wool", "quilt", "pillow", "cab", "panel", "leaf", "liner", "cloth", "throat")}
+BOTH = {k: k for k in FINISH if k.startswith("lamp")} | {k: k for k in ("glass", "reeded", "screen", "seam", "floor", "wood", "oak", "ply", "china", "wool", "quilt", "pillow", "cab", "panel", "leaf", "liner", "cloth", "weave", "throat")}
 OUT = dict(BOTH, hull="hull", cream="cream", yoke="yoke", teal2="teal", pod="pod", dark2="frames", arch="arch", orange2="orange", bright="steel", bare="bare", chrome="chrome", rubber="rubber", black="void", bell="bell", blade="blade", screenglass="screen", housing="leaf", fabric="hide", woodx="wood")
 OUT["yoke web"] = "yoke web"
-IN = dict(OUT, teal2="cab", dark2="trim", orange2="hand", bright="rail", bare="rail", chrome="rail", black="seam", rubber="grip")
+IN = dict(OUT, charcoal="charcoal", teal2="cab", dark2="trim", orange2="hand", bright="rail", bare="rail", chrome="rail", black="seam", rubber="grip")
 IN["rubber floor"] = "grip"
 
 # From here on some finishes look alike: from 8 m, 20 m, 70 m
-NEAR = dict(rail="steel", trim="frames", hand="orange", grip="frames", seam="frames", chrome="steel", hide="quilt")
-LOW = dict(NEAR, **{"arch": "frames", "void": "frames", "rubber": "frames", "cream": "liner", "panel": "liner", "cloth": "liner", "leaf": "liner", "pillow": "liner", "wool": "liner", "china": "liner", "ply": "liner", "wood": "liner", "quilt": "orange", "screen": "frames", "cab": "teal", "floor": "frames",
+NEAR = dict(rail="steel", trim="frames", hand="orange", grip="frames", seam="frames", chrome="steel", hide="quilt", charcoal="frames")
+LOW = dict(NEAR, **{"arch": "frames", "void": "frames", "rubber": "frames", "cream": "liner", "panel": "liner", "cloth": "liner", "weave": "liner", "leaf": "liner", "pillow": "liner", "wool": "liner", "china": "liner", "ply": "liner", "reeded": "liner", "wood": "liner", "oak": "liner", "quilt": "orange", "screen": "frames", "cab": "teal", "floor": "frames",
                     "lamp reading": None, "lamp hold": "lamp helm", "lamp cabin": "lamp helm", "lamp toilet": "lamp helm"})
 AFAR = dict(LOW, **{"blade": "frames", "throat": "frames", "bell": "frames", "steel": "frames", "bare": "frames", "yoke": "liner"})
 

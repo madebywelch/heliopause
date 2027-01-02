@@ -29,6 +29,16 @@ namespace Heliopause
         internal static bool SameItem(ItemStack a,ItemStack b) => a.Item==b.Item &&
             (a.Item!=Tool.Fitting || a.Fitting==b.Fitting);
 
+        // Things on a shelf stand closer together than piles on a floor.
+        internal readonly bool Shelved => Ship!=0 && ShelfSpot(ShipType.Find(Ship),Local)>=0;
+        static int ShelfSpot(ShipType hull,Vector3 at) =>
+            Array.FindIndex(Shelf(hull),s=>(s-at).sqrMagnitude<1e-4f);
+        internal static Vector3[] Shelf(ShipType hull) => hull?.Table?.Invoke().shelf ?? Array.Empty<Vector3>();
+
+        // Squared metres within which a new pile joins one of its kind, and within which another is in its way.
+        internal static (float join,float clash) Spacing(in DroppedPile a,in DroppedPile b) =>
+            a.Shelved || b.Shelved ? (.0001f,.0001f) : (.36f,.16f);
+
         internal static bool Valid(DroppedPile[] piles)
         {
             int left=Capacity;
@@ -226,43 +236,91 @@ namespace Heliopause
             if(!Inventory.OnFoot(this) || Walk.Floating || Fall.Loose) return false;
             if(slot<0 || slot>=Inventory.Total || count<=0 || Pack.At(slot).Empty) { reason="Item unavailable"; return false; }
             var source=Pack.At(slot);
-            int records=0;
-            foreach(var p in piles) records+=p.Data.Stacks.Length;
+            if(ShelfAhead(new Ray(eyes.transform.position,eyes.transform.forward),source,out var spot,out var board))
+            {
+                reason="No space on the shelf";
+                return spot.Ship!=0 && PutPile(slot,count,source,spot,board,out reason);
+            }
             var ahead=transform.position+transform.forward*.95f;
             foreach(float side in new[]{0f,-.42f,.42f,-.84f,.84f})
             {
-                if(!FloorForPile(ahead+transform.right*side,out var place,out var floor) || !LocatePile(place,out var at)) continue;
-                LoosePile merge=null;
-                int near=0;
-                bool blocked=false;
-                foreach(var p in piles)
-                {
-                    if(!Here(p) || !LocatePile(p.Data,out var there)) continue;
-                    float d=(at.position-there.position).sqrMagnitude;
-                    if(d<100) near++;
-                    if(d<.36f && place.Ship==p.Data.Ship && place.Home==p.Data.Home && p.Data.Matches(source) &&
-                        !Physics.Linecast(eyes.transform.position,there.position+there.rotation*Vector3.up*.12f,
-                            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) merge=p;
-                    else if(d<.16f) blocked=true;
-                }
-                if(merge==null && blocked) continue;
-                if(Crew.Active) return Crew.Get<CrewPiles>().Drop(slot,count,place,out reason);
-                if(merge==null && near>=DroppedPile.Nearby || records>=DroppedPile.Capacity)
-                {
-                    reason="Too many items here";
-                    return false;
-                }
-                if(!Pack.LiftToGround(this,slot,count,out var stack,out reason)) return false;
-                if(merge==null) piles.Add(merge=new LoosePile { Data=place });
-                int before=merge.Model?merge.Pieces:0;
-                merge.Data.Append(stack);
-                if(merge.Model && before!=merge.Pieces) merge.Hide();
-                Feet?.boots.Drop(stack.Item,floor);
-                Pack.Recount();
-                reason=null;
-                return true;
+                if(FloorForPile(ahead+transform.right*side,out var place,out var floor) &&
+                    PutPile(slot,count,source,place,floor,out reason)) return true;
+                if(reason!=Crowded) return false;
             }
             return false;
+        }
+
+        const string Crowded="No clear floor nearby";
+
+        // Crowded when something else stands there, so that the caller may try beside it.
+        bool PutPile(int slot,int count,ItemStack source,DroppedPile place,RaycastHit floor,out string reason)
+        {
+            reason=Crowded;
+            if(!LocatePile(place,out var at)) return false;
+            LoosePile merge=null;
+            int near=0,records=0;
+            bool blocked=false;
+            foreach(var p in piles)
+            {
+                records+=p.Data.Stacks.Length;
+                if(!Here(p) || !LocatePile(p.Data,out var there)) continue;
+                float d=(at.position-there.position).sqrMagnitude;
+                if(d<100) near++;
+                var (join,clash)=DroppedPile.Spacing(place,p.Data);
+                if(d<join && place.Ship==p.Data.Ship && place.Home==p.Data.Home && p.Data.Matches(source) &&
+                    !Physics.Linecast(eyes.transform.position,there.position+there.rotation*Vector3.up*.12f,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) merge=p;
+                else if(d<clash) blocked=true;
+            }
+            if(merge==null && blocked) return false;
+            if(Crew.Active) return Crew.Get<CrewPiles>().Drop(slot,count,place,out reason);
+            if(merge==null && near>=DroppedPile.Nearby || records>=DroppedPile.Capacity)
+            {
+                reason="Too many items here";
+                return false;
+            }
+            if(!Pack.LiftToGround(this,slot,count,out var stack,out reason)) return false;
+            if(merge==null) piles.Add(merge=new LoosePile { Data=place });
+            int before=merge.Model?merge.Pieces:0;
+            merge.Data.Append(stack);
+            if(merge.Model && before!=merge.Pieces) merge.Hide();
+            Feet?.boots.Drop(stack.Item,floor);
+            Pack.Recount();
+            reason=null;
+            return true;
+        }
+
+        const string ShelfCollider="Alcove";
+
+        // True when the aim is on the open shelf by the bunk. The place is the nearest one that is free or already
+        // holds the same thing, and has no ship when every one is taken.
+        bool ShelfAhead(Ray ray,ItemStack source,out DroppedPile place,out RaycastHit hit)
+        {
+            place=default;
+            if(!Physics.Raycast(ray,out hit,ReachFor(Use.Shelf),Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                hit.collider.name!=ShelfCollider || AirRoom!=ShipAir.Room.Cargo) return false;
+            float best=float.PositiveInfinity;
+            foreach(var spot in DroppedPile.Shelf(Hull))
+            {
+                float d=(spot+Vector3.up*.12f-hit.point).sqrMagnitude;
+                if(d>=best || piles.Exists(p=>Here(p) && p.Data.Ship==Hull.Id && !p.Data.Matches(source) &&
+                    (p.Data.Local-spot).sqrMagnitude<1e-4f)) continue;
+                best=d;
+                // They face the room.
+                place=new DroppedPile { Ship=Hull.Id,Local=spot,Facing=Quaternion.LookRotation(Vector3.back) };
+            }
+            return true;
+        }
+
+        bool AimShelf(Ray ray)
+        {
+            if(!CanUsePiles || Outside || Build.Active || !Pack.CanDropHeld) return false;
+            var held=Pack.InHand;
+            if(held.Empty || !ShelfAhead(ray,held,out var place,out _) || place.Ship==0) return false;
+            focus=Use.Shelf;
+            Prompt=$"E   Put down {PileName(held)}";
+            return true;
         }
 
         // Use the same parts as the inventory portraits. The solar panel and
@@ -306,14 +364,17 @@ namespace Heliopause
             var size=turn*bounds.size;
             size=new Vector3(Mathf.Abs(size.x),Mathf.Abs(size.y),Mathf.Abs(size.z));
             int count=pile.Pieces;
-            if(count>1 && size.x>size.z)
+            bool shelf=pile.Data.Shelved;
+            if(shelf && count==1 ? size.z>size.x : count>1 && size.x>size.z)
             {
                 turn=Quaternion.Euler(0,90,0)*turn;
                 size=new Vector3(size.z,size.y,size.x);
             }
             // Keep every copy within the same floor clearance and pickup box.
             int rows=count==3?2:1;
-            float scale=Mathf.Min(.28f/size.y,Mathf.Min((count==1?.36f:.175f)/size.x,(rows==1?.36f:.175f)/size.z));
+            float width=shelf?.26f:.36f,depth=shelf?.17f:.36f;
+            float scale=Mathf.Min((shelf?.22f:.28f)/size.y,
+                Mathf.Min((count==1?width:(width-.01f)*.5f)/size.x,(rows==1?depth:(depth-.01f)*.5f)/size.z));
             size*=scale;
             if(distant)
             {
@@ -450,7 +511,7 @@ namespace Heliopause
             {
                 if(!Here(p) || !LocatePile(p.Data,out var at)) continue;
                 var back=Quaternion.Inverse(at.rotation);
-                var box=new Bounds(Vector3.up*.14f,new Vector3(.4f,.28f,.4f));
+                var box=p.Data.Shelved ? new Bounds(Vector3.up*.12f,new Vector3(.28f,.24f,.2f)) : new Bounds(Vector3.up*.14f,new Vector3(.4f,.28f,.4f));
                 if(!box.IntersectRay(new Ray(back*(ray.origin-at.position-Vector3.up*p.Lift),back*ray.direction),out float d) || d>=far) continue;
                 far=d;
                 aimedPile=p;

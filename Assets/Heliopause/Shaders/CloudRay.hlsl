@@ -29,7 +29,7 @@ float3 CloudSun(float dust) { return lerp(float3(1.86,1.77,1.60),float3(1.88,1.5
 float3 CloudSky(float dust) { return lerp(float3(.19,.31,.52),float3(.40,.32,.25),dust); }
 
 // Light on one point of a cloud from the sun and the open sky.
-float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float anvil, float rain, float3 lobes,
+float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float anvil, float rain, float spray, float3 lobes,
                  float3 sun, float world, float dust, float stride, float trans, float aloft, float heaps, float pace)
 {
     float extinction = dense+anvil+rain;
@@ -106,7 +106,7 @@ float3 CloudGlow(CloudColumn c, CloudPlace p, CloudPoint o, float dense, float a
         optical = max(optical,3*bank/max(.25,slope));
         // Each octave stands for light scattered again. It travels deeper
         // and forgets its direction, so dense towers still glow within.
-        beam = dot(lobes,exp(-optical*float3(1,.44,.19)))*(1-.7*rain/extinction);
+        beam = dot(lobes,exp(-optical*float3(1,.44,.19)))*(1-.7*(rain-spray)/extinction);
         // Vesper's low sun turns exposed rims amber. Fade the tint as
         // the path into the cloud deepens and scattered light takes over.
         float amber = world==0 ? (1-smoothstep(.12,.29,slope))*(1-smoothstep(.5,3,optical)) : 0;
@@ -160,6 +160,20 @@ float CloudHaze(float away, float rayY, float height)
 // ranges are drawn later and ask how much cloud stands before them.
 static float4 CloudPassed = 1;
 #endif
+
+// The foot of a shower throws up fine droplets over open water. Keep the
+// footprint on the same wet column, but let the wind roll the top into lobes.
+float SeaSpray(CloudPlace p, float rain, float range)
+{
+    if (rain<=0 || p.y>=96 || range>=24000 || !Highland(_CloudCentre.w)) return 0;
+    float bed = UplandHeight(UplandArc(p.up),max(32,p.see));
+    float sea = smoothstep(0,8,-bed);
+    float4 billow = CloudDetail(p.air+p.up*p.y*2,1800,p.see);
+    float crest = lerp(24,96,smoothstep(.25,.75,billow.r));
+    float bank = 1-smoothstep(.12*crest,crest,p.y);
+    float visible = smoothstep(160,950,range)*(1-smoothstep(15000,24000,range));
+    return sea*visible*bank*(.4+billow.g)*min(.006,4*rain);
+}
 
 // March one sightline. Returns the light added and the share of whatever
 // lies behind that remains, with the mean distance of what was met. A pixel
@@ -310,6 +324,8 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
         // Around the eye the rain is drawn as drops and as fog.
         float distant = smoothstep(700,6500,t);
         float rain = heaped ? 0 : CloudRain(c,p)*lerp(.15,world==0 ? 2.4 : 1,distant);
+        float spray = SeaSpray(p,rain,t);
+        rain += spray;
         float extinction = o.extinction+anvil+rain, step;
         if (dense)
         {
@@ -360,7 +376,8 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
             o.relief = lerp(1,o.relief,o.extinction/extinction)*lerp(1,lerp(.50,1.06,smoothstep(-500,1100,p.y-AnvilBase)),icy*above);
             // Sky scattered through a distant shower stands out over dark water.
             float rainAlbedo = world==0 ? lerp(.42,.85,distant) : .42;
-            o.albedo = lerp(o.albedo,rainAlbedo,rain/extinction);
+            // Fine mist scatters like cloud droplets in the same light.
+            o.albedo = lerp(o.albedo,rainAlbedo,rain/extinction)+(1-rainAlbedo)*spray/extinction;
             float fade = exp(-extinction*limb*min(step,path.y-t));
             // Distant banks sink into the haze that already colours the sky
             // behind them, so the horizon never cuts them off.
@@ -370,7 +387,7 @@ float4 CloudRay(float3 origin, float3 direction, float rayY, float height, float
             owed += share;
             [branch] if (owed>(heaped ? .05 : .02)*pace)
             {
-                glow = CloudGlow(c,p,o,o.extinction,anvil,rain,lobes,sun,world,dust,even,trans,aloft,heaped ? heaps : 0,pace);
+                glow = CloudGlow(c,p,o,o.extinction,anvil,rain,spray,lobes,sun,world,dust,even,trans,aloft,heaped ? heaps : 0,pace);
                 owed = 0;
             }
             light += share*(1-haze)*o.albedo*glow;

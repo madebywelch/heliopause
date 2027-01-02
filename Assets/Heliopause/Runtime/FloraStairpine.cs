@@ -34,14 +34,15 @@ namespace Heliopause
                     var dir = Ray(a);
                     float reach = radius*(.91f+.18f*Sample(200+id)+lean*dir.x);
                     var root = leader.Join((level+.32f*Sample(260+id))/13.12f,steps);
-                    var arm = new Shoot(root,dir*(reach*.69f)+up*(1.36f+.32f*Sample(320+id)),
+                    var arm = new Shoot(root,dir*(reach*(lod == 2 ? .60f : .69f))+up*(1.36f+.32f*Sample(320+id)),
                         down*(.36f-.21f*h));
                     var hinge = new Bough(Sample(380+id));
                     int segments = Pick(5,2,1);
                     SunroofWood(arm,.13f-.067f*h,.021f,Pick(6,3,3),segments,hinge);
 
                     // A pair of side shoots fills the shelf inward from its rim.
-                    // At distance a single wider fan spans the same tips.
+                    // At distance a shorter arm seats one wider fan over the middle
+                    // of all three, so its tips and the sky between shelves stay put.
                     int fans = Pick(3,3,1);
                     for (int fan = 0; fan < fans; fan++)
                     {
@@ -61,13 +62,13 @@ namespace Heliopause
                             int key = 27*id+9*fan+k;
                             float angle = a+side*.82f+k*(2*PI/count)+.22f*Sample(500+key);
                             float lift = Sample(1800+key);
-                            float length = reach*(lod == 2 ? .53f : .36f)*(.89f+.24f*Sample(3100+key));
+                            float length = reach*(lod == 2 ? .47f : .36f)*(.89f+.24f*Sample(3100+key));
                             var spray = new Shoot(bud,Ray(angle)*length+up*(.96f*lift-.37f),
                                 up*(.21f+.17f*lift));
                             float width = reach*Pick(9,16,30)*.01f;
-                            Blade(spray,Ray(angle+PI*.5f),width,-.32f,.54f*(lift-.5f),
+                            Blade(spray,Ray(angle+PI*.5f),width,lod == 2 ? -.20f : -.32f,.54f*(lift-.5f),
                                 shade,light*(.75f+.19f*h+.24f*lift),.09f,Pick(3,2,2),
-                                lod==0,joint,pairs:Pick(11,7,4),bud:key);
+                                lod==0,joint,pairs:Pick(11,7,8),bud:key);
                         }
                     }
                 }

@@ -494,6 +494,8 @@ namespace Heliopause
             var o=new Vector3(80,300,0);
             try
             {
+                GradeChanges(o);
+                Clean();
                 foreach(float grade in new[]{8f,20f,32f,40f})
                 foreach(float tilt in new[]{0,3f})
                 {
@@ -538,6 +540,78 @@ namespace Heliopause
                 }
             }
             finally { Clean(); }
+        }
+
+        static void GradeChanges(Vector3 origin)
+        {
+            // Only terrain meshes feed Uphill. Across this plane the rise is zero,
+            // so we can sample a crest at the exact same instant at every rate.
+            game.StopTurn(Quaternion.identity);
+            var hill=GameObject.CreatePrimitive(PrimitiveType.Plane);
+            boxes.Add(hill);
+            hill.name="Fractured basalt";
+            hill.transform.SetPositionAndRotation(origin,Quaternion.Euler(-30,0,0));
+            hill.transform.localScale=new(6,1,6);
+            feet.Style=WalkStyle.New;
+            var start=origin+Vector3.up*.08f;
+            var level=Vector3.right;
+            foreach(int hz in new[]{30,60,120})
+            {
+                Put(start,0);
+                float dt=1f/hz, distance=0, grade=0;
+                void Sample(string name,Vector3 way,int ticks)
+                {
+                    float pace=0;
+                    for(int i=0;i<ticks*hz/60;i++)
+                    {
+                        pace=2.65f*feet.Uphill(way,dt);
+                        if(way!=Vector3.zero) distance+=pace*dt;
+                    }
+                    for(int i=0;i<ticks;i++)
+                        grade=way==Vector3.zero ? Mathf.MoveTowards(grade,0,.1f) :
+                            Mathf.Lerp(grade,way.z*Mathf.Tan(30*Mathf.Deg2Rad),.12f);
+                    Check(Mathf.Abs(pace-2.65f*SoilMotor.Pace(grade))<.001f,
+                        $"grade {hz} Hz {name}, available {pace:F4} m/s, integrated {distance:F4} m");
+                }
+                Sample("flat",level,30);
+                Sample("enter",Vector3.forward,6);
+                Sample("climb",Vector3.forward,24);
+                Sample("crest",level,6);
+                Sample("climb again",Vector3.forward,30);
+                Sample("braking",Vector3.zero,2);
+                Sample("stopped",Vector3.zero,28);
+                Sample("restart",Vector3.forward,30);
+                Sample("reverse",Vector3.back,6);
+                Sample("uphill again",Vector3.forward,30);
+                feet.Reset();
+                Check(feet.Uphill(level,dt)==1,$"no hill after reset at {hz} Hz");
+
+                int contacts=feet.Contacts;
+                distance=0;
+                void WalkPart(string name,Vector3 input,int ticks)
+                {
+                    for(int i=0;i<ticks*hz/60;i++)
+                    {
+                        Step(input,dt:dt);
+                        distance+=feet.Pace*dt;
+                    }
+                    Say($"slope {hz} Hz {name} {feet.Pace:F3} m/s, {distance:F3} m, phase {feet.StridePhase:F2}, contacts {feet.Contacts-contacts}");
+                }
+                hill.transform.rotation=Quaternion.identity;
+                Put(start,0);
+                WalkPart("flat",Vector3.forward,60);
+                hill.transform.rotation=Quaternion.Euler(-30,0,0);
+                Put(start,0);
+                contacts=feet.Contacts;
+                distance=0;
+                WalkPart("enter",Vector3.forward,12);
+                WalkPart("climb",Vector3.forward,48);
+                WalkPart("level",level,60);
+                WalkPart("climb",Vector3.forward,60);
+                WalkPart("reverse",Vector3.back,60);
+                WalkPart("stop",Vector3.zero,60);
+                Check(feet.Pace<.01f && feet.Contacts>contacts,$"steps then rest at {hz} Hz");
+            }
         }
 
         static void JumpPush(Vector3 start)

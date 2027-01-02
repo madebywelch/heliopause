@@ -78,11 +78,16 @@ namespace Heliopause
     }
     static class Count
     {
-        internal static long Looked,Stepped,Swept,Boxes,Axes;
+        internal static long Looked,Stepped,Swept,Boxes,Axes,Parked;
+        internal static void Visit(CrewPilot a,CrewPilot b)
+        {
+            Looked++;
+            if(a.Frame.Landed && b.Frame.Landed) Parked++;
+        }
         internal static long[] Take()
         {
-            var all=new[]{Looked,Stepped,Swept,Boxes,Axes};
-            Looked=Stepped=Swept=Boxes=Axes=0;
+            var all=new[]{Looked,Stepped,Swept,Boxes,Axes,Parked};
+            Looked=Stepped=Swept=Boxes=Axes=Parked=0;
             return all;
         }
     }
@@ -120,11 +125,65 @@ namespace Heliopause
 
         static bool Same(CrewReplica a,CrewReplica b)
         {
-            var x=a.Hits.OrderBy(h=>h.Item1).ThenBy(h=>h.Item2); var y=b.Hits.OrderBy(h=>h.Item1).ThenBy(h=>h.Item2);
-            return x.SequenceEqual(y);
+            return a.Hits.SequenceEqual(b.Hits);
         }
 
-        static void Table(string layout,string motion,int n)
+        static void Landing(int groups)
+        {
+            // Lines perpendicular to the sweep overlap in projection. Put
+            // the middle line across the seam and fly through its centre.
+            int n=100*groups;
+            var crew=new CrewSession { Pilots=Enumerable.Range(0,n+1).Select(i=>new CrewPilot { Peer=i,Aboard=i }).ToArray() };
+            var all=crew.Pilots;
+            var mover=all[n];
+            CrewReplica[] both={new Before.CrewContacts(crew,null),new After.CrewContacts(crew,null)};
+            int blows=0;
+            crew.Pilots=all[..n];
+            for(int t=-2;t<11;t++)
+            {
+                BinarySystem.Time=100+t*Dt;
+                if(t==0) crew.Pilots=all;
+                for(int i=0;i<crew.Pilots.Length;i++)
+                {
+                    double d=i==n ? 0 : (i%100-50)*12;
+                    double lat=i==n ? 0 : (i/100-groups/2)*.02;
+                    crew.Pilots[i].Frame=new CrewFrame { Warp=1,Landed=true,Rotation=Quaternion.identity,
+                        Epoch=BinarySystem.Time,Altitude=10,Latitude=lat+.6*d/R,
+                        Longitude=Math.IEEERemainder(Math.PI+.8*d/R,2*Math.PI) };
+                }
+                // First sight, descent, both landed while held, takeoff and another descent.
+                if(t>0 && t!=5 && t!=10)
+                {
+                    int phase=t%5;
+                    mover.Frame.Landed=false;
+                    mover.Frame.Altitude+=t==6 ? 4 : 16-4*phase;
+                    mover.Frame.Velocity=(t==6 || t==7 ? Vector3.up : Vector3.down)*60;
+                }
+                for(int k=0;k<2;k++)
+                {
+                    Count.Take();
+                    both[k].Hits.Clear();
+                    both[k].Tick((float)Dt,true);
+                    var c=Count.Take();
+                    if(k==1 && c[5]!=0) throw new Exception("Visited two parked ships");
+                    if(t==5 && c[1]!=1) throw new Exception("Expected a held pair on landing");
+                    if(t==-1)
+                        Console.WriteLine($"{n} parked {(k==0?"old":"new")} visits {c[0]}, parked pairs {c[5]}");
+                    if(t==2 || t==5)
+                        Console.WriteLine($"{n} parked + {(t==2?"moving":"landed")} {(k==0?"old":"new")} visits {c[0]}, parked pairs {c[5]}, steps {c[1]}");
+                }
+                if(!Same(both[0],both[1])) throw new Exception($"Landing {n} tick {t}");
+                blows+=both[0].Hits.Count/2;
+                if(t==5 || t==10)
+                {
+                    if(blows!=1) throw new Exception($"Expected one blow per descent, got {blows}");
+                    blows=0;
+                }
+            }
+            Console.WriteLine($"{n} ordered seam blows 2");
+        }
+
+        static void Table(string layout,string motion,int n,bool countsOnly=false)
         {
             const int ticks=90;
             var crew=new CrewSession { Pilots=Enumerable.Range(0,n).Select(i=>new CrewPilot { Peer=i,Aboard=i }).ToArray() };
@@ -144,12 +203,18 @@ namespace Heliopause
                     both[k].Tick((float)Dt,true);
                     double ms=Stopwatch.GetElapsedTime(began).TotalMilliseconds;
                     var c=Count.Take();
+                    if(k==1 && c[5]!=0) throw new Exception("Visited two parked ships");
                     if(t<0) continue;
                     times[k].Add(ms);
                     for(int m=0;m<5;m++) counts[k][m]+=c[m];
                 }
                 if(!Same(both[0],both[1])) throw new Exception($"Other hits in {layout} {motion} {n}");
                 if(t>=0) hits+=both[0].Hits.Count/2;
+            }
+            if(countsOnly)
+            {
+                Console.WriteLine($"{layout} {motion} {n}, 90 looks, visits {counts[0][0]} -> {counts[1][0]}, ordered blows {hits}");
+                return;
             }
             for(int k=0;k<2;k++)
             {
@@ -219,6 +284,14 @@ namespace Heliopause
             Vector3 V(JsonElement e) => new(e.GetProperty("x").GetSingle(),e.GetProperty("y").GetSingle(),e.GetProperty("z").GetSingle());
             var hull=plan.RootElement.GetProperty("sweep").EnumerateArray().Select(s=>new Bounds(V(s.GetProperty("center")),V(s.GetProperty("size")))).ToArray();
             ShipType.Swift.Form=new KestrelHull.Form(hull,Array.Empty<Bounds>(),null,Array.Empty<Vector3>());
+            if(args[1]=="swift")
+            {
+                Landing(1);
+                Landing(3);
+                Table("square","mixed",100,true);
+                Table("spread","mixed",300,true);
+                return;
+            }
             if(args[1]=="passes") { Passes(int.Parse(args[2])); return; }
             if(args[1]=="square") Console.WriteLine("Mean per look (15 a second): pairs compared, pairs stepped, pairs swept, box tests, box tests on all axes, then per ship stepped and box tests, ms median and p95, blows");
             foreach(string motion in new[]{"parked","flying","mixed"})

@@ -96,7 +96,7 @@ namespace Heliopause
             // HELIOPAUSE_SAVE_ROOT to continue the quest in the next run.
             if(Only=="restart" || Only=="home-quest" && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")))
                 Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",Path.Combine(Folder,"profile"));
-            if(Only is "quest-first-iron" or "quest-fifty" or "claw-progress" or "claw-screens" or "claw-upgrade" or "home-first-iron" or "home-level" or "home-iron-tick" or "home-crate-opening" or "power-shelter-cable" or "power-shelter-clips" or "power-shelter-stow" or "home-graphite-helm" or "home-swift-boarding" or "vesper-bay" or "vesper-water" or "vesper-water-cost") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
+            if(Only is "quest-first-iron" or "quest-fifty" or "claw-iron-bite" or "claw-progress" or "claw-screens" or "claw-upgrade" or "home-first-iron" or "home-level" or "home-iron-tick" or "home-crate-opening" or "power-shelter-cable" or "power-shelter-clips" or "power-shelter-stow" or "home-graphite-helm" or "home-swift-boarding" or "vesper-bay" or "vesper-water" or "vesper-water-cost") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
             if(Only=="river-mountains")
             {
                 ReliefMap.NewFlight=2;
@@ -819,7 +819,7 @@ namespace Heliopause
             {
                 Board(new(-.2f,.05f,-2.75f),0,0);
                 yield return Frames(38);
-                Look(ShipPlan.Load(game.Hull.Plan).suits.pegs[1]-Vector3.up*.68f);
+                Look(new(-1,.85f,-2.75f));
                 yield return Roll(1);
                 yield return Frames(15);
                 Check(!game.Outside && game.Prompt.Length>0 && kit.Held==Inventory.Tool.Builder,$"indoor wheel and prompt {game.Outside} {game.Prompt}");

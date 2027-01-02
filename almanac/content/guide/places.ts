@@ -1,9 +1,9 @@
 // Named places shipped in 0032. Runtime/PlaceMap.cs (SurfacePinLimit, Travel, Insertion),
-// Transfer.cs, OrbitDisplay.cs (FindStops), LeftBehind.cs and TrikeDash.cs (OnDash, ReturnPoint).
+// KeyMap.cs, Hands.cs, Transfer.cs (DirectRange), FreightRoute.cs (LeadOn), OrbitDisplay.cs (FindStops), LeftBehind.cs and TrikeDash.cs (OnDash, ReturnPoint).
 export default {
   name: "Places",
   since: "0032",
-  changed: "0549",
+  changed: "0552",
   keywords: [
     "waypoint",
     "map marker",
@@ -40,7 +40,7 @@ export default {
     {
       // StarMap.cs (Inspect, scale and daylight), SpotMap.cs (DrawSpot).
       heading: "Check daylight before landing",
-      body: "Choose System to see the planets and moons around the star. Click one for its details. Double-click to zoom in. Drag to turn the globe and use the wheel to zoom. The shaded half shows where it’s night. Zoom in until the scale shows the distance across the map. Click a spot or select a marked place. Read how long until sunset by day or sunrise at night. At the helm, choose Set course to aim for that spot.",
+      body: "Choose System to see the planets and moons around the star. Click one for its details. Double-click to zoom in. Drag to turn the globe and use the wheel to zoom. The shaded half shows where it’s night. Zoom in until the scale shows the distance across the map. Click a spot or select a marked place. Read how long until sunset by day or sunrise at night. On foot, choose Follow. At the helm in orbit, choose Set course for a distant spot.",
       picture: {
         src: "/0417-map.webp",
         alt: "Swift is above the sunlit side of Vesper. The map controls run along the bottom.",
@@ -56,9 +56,9 @@ export default {
       },
     },
     {
-      // Runtime/PlaceMap.cs (FindOre, oreMethod).
+      // Runtime/OreDisplay.cs (SwitchScan, OreDisplay), ShipType.cs (OreRange), HandheldScanner.cs, HandsTools.cs.
       heading: "Find ore",
-      body: "Open the map with M. Under Places, choose Find ore. Scan tells you how to identify bare rock. Dig shows how to take a sample. The last tab covers the helm scanner or the well on a drilling ship.",
+      body: "At Swift’s helm, check the right screen. If it reads Wildlife, press N to switch to Ore. Fly below 1,500 m and press Tab to scan. Follow the ore marker and land nearby. On foot, choose Scan on the multi-tool. Hold the right mouse button or L2 over exposed rock to check its grade. Press K to mark the spot for your next trip.",
       picture: {
         src: "/ores-field.webp",
         alt: "Green and blue patches mark a broken copper outcrop and loose stones on Vesper.",
@@ -95,7 +95,7 @@ export default {
       },
     },
     {
-      // Runtime/StarMap.cs (Set waypoint), Avionics.cs, KeyMap.cs and HelmPointer.cs.
+      // Runtime/StarMap.cs (SetWaypoint, CanJump), Avionics.cs, KeyMap.cs and HelmPointer.cs.
       heading: "From orbit to the ramp",
       keywords: ["polar landing", "another planet", "travel between planets", "warp"],
       body: "To reach another planet, climb clear of the atmosphere. At the helm, press M to open the map, choose the planet and click Set waypoint. “Waypoint set” confirms your choice. Close the map and press J to align and warp. When Navigation reads IN WARP, press J again to stop early or let the ship finish the crossing. For a place on another planet or moon, choose Set course. You arrive in orbit with the marker straight ahead, even at night or near either pole. Navigation lists it first with a bearing and distance. On the trike, use Tab to show NAV. Press N to switch between your place and the ship’s ramp.",

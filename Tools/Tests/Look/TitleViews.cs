@@ -40,6 +40,12 @@ namespace Heliopause
                     foreach(int at in new[]{0,40,80,120}) yield return Moment(view,"title-"+Stamp(at),at);
                 else if(part.StartsWith("at-"))
                     foreach(var at in part[3..].Split('-')) yield return Moment(view,"title-"+Stamp(int.Parse(at))+(menu?"-menu":""),int.Parse(at));
+                else if(name is "title-fault" or "title-fault-check")
+                {
+                    // The title survives the scene reloads that retire this coroutine.
+                    hud.enabled=true;
+                    yield return view.StartCoroutine(Guard(StartFaults(view,name=="title-fault")));
+                }
                 else if(name=="title-cursor")
                 {
                     hud.enabled=true;
@@ -211,6 +217,73 @@ namespace Heliopause
                     if(game.AtTitle || !game.eyes.enabled) throw new InvalidOperationException("The session did not start.");
                 }
             }
+        }
+
+        static IEnumerator StartFaults(TitleView title,bool pictures)
+        {
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")!=Path.Combine(Folder,"profile"))
+                throw new InvalidOperationException("Use the isolated title profile.");
+            var driver=title.gameObject.AddComponent<FailedStart>();
+            driver.Pad=HomeViews.DualSense();
+            const string brief="The ship could not be loaded.";
+            const string full="The game could not finish preparing the landing site because the files for the ground and plants were unavailable. "+
+                "Check that the drive where you installed the game is connected and has space available, then open the launcher to check the installation.";
+            int loads=0;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded+=(_,_)=>loads++;
+            IEnumerator WaitForAction()
+            {
+                // The fade uses unscaled time. Wait for a fresh button and a
+                // fully opaque repaint before reading the picture or clicking.
+                double end=EditorApplication.timeSinceStartup+15;
+                while(!title.Listed || title.Shown<.5f || title.ReturnBox.height==0)
+                {
+                    if(EditorApplication.timeSinceStartup>end)
+                        throw new InvalidOperationException($"No return action: loading={title.Loading} listed={title.Listed} shown={title.Shown} box={title.ReturnBox}");
+                    yield return Frames(1);
+                }
+                yield return Frames(2);
+            }
+            foreach(bool owned in new[]{true,false})
+            foreach(string action in new[]{"mouse","esc","circle"})
+            {
+                bool pad=action=="circle", detailed=owned!=pad;
+                int width=owned?1920:2560;
+                Resize(width,1080);
+                int before=loads;
+                game.FailStart(owned,detailed?full:brief);
+                yield return Frames(3);
+                driver.Send(pad?"pad":"move");
+                yield return Frames(2);
+                driver.Send("");
+                yield return WaitForAction();
+                var box=title.ReturnBox;
+                if(!title.Listed || title.ReturnPad!=pad || box.height!=46 || box.yMax>800 ||
+                    detailed && box.y<800*.335f-62+52+110)
+                    throw new InvalidOperationException($"Bad return action {owned} {action} pad={title.ReturnPad} {box}");
+                if(pictures && action!="esc") Save($"title-fault-{width}-{(pad?"circle":"mouse")}");
+                driver.Send(action);
+                yield return Frames(3);
+                driver.Send("");
+                yield return Frames(30);
+                if(!game) game=UnityEngine.Object.FindAnyObjectByType<Expedition>();
+                if(!game || !game.AtTitle || game.TitleSettings || game.Boarding || title.Loading ||
+                    WayIn.Carried!=null || loads!=before+(owned?0:1))
+                    throw new InvalidOperationException($"Did not return once from {owned} {action}, loads {loads-before}");
+                Debug.Log($"LOOK returned once, owner {owned}, {action}");
+            }
+            game.FailStart(true,brief);
+            yield return WaitForAction();
+            title.Cut();
+            foreach(string action in new[]{"mouse","esc","circle"})
+            {
+                driver.Send(action);
+                yield return Frames(3);
+                driver.Send("");
+                yield return Frames(2);
+                if(!title.Cutting || !game.Boarding) throw new InvalidOperationException("Returned through black with "+action);
+            }
+            Debug.Log(failed?"LOOK FAIL":"LOOK PASS");
+            EditorApplication.Exit(failed?1:0);
         }
 
         static IEnumerator TitleNews(TitleView picture,Instruments hud)

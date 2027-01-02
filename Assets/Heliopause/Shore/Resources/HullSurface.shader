@@ -31,6 +31,8 @@ Shader "Heliopause/Hull surface"
         _Eroded("Paint lost to acid and heat",Range(0,1))=0
         _Scour("Old surface of the ground, up and height",Vector)=(0,0,0,0)
         _ScourDust("Ground on the skin",Vector)=(0,0,0,0)
+        [HideInInspector] _DisplayPair("Display centres",Vector)=(0,0,0,0)
+        [HideInInspector] _DisplayGlass("Display up and half size",Vector)=(0,0,0,0)
         _Cull("Cull",Float)=0
     }
     SubShader
@@ -43,6 +45,7 @@ Shader "Heliopause/Hull surface"
         // One layout for every pass keeps the SRP batcher and resident drawer.
         CBUFFER_START(UnityPerMaterial)
         float4 _BaseMap_ST;
+        float4 _DisplayPair, _DisplayGlass;
         half4 _BaseColor, _Tint, _EmissionColor;
         float4 _Shift, _Engines, _Scour, _ScourDust;
         half _Metallic, _Smoothness, _ClearCoatMask, _ClearCoatSmoothness;
@@ -269,6 +272,19 @@ Shader "Heliopause/Hull surface"
                 Wear wear=(Wear)0;
                 #endif
                 SurfaceData s=Finish(rest,normal,i.uv,open,wear,i.used,sheltered);
+                if(_DisplayPair.x!=_DisplayPair.y)
+                {
+                    // Distance to the nearer pane in its own plane. The inner bevel faces
+                    // the glass, the outer shoulder and the back of the casting stay dark.
+                    float2 dx=abs(i.local.x-_DisplayPair.xy);
+                    float2 yz=i.local.yz-_DisplayPair.zw;
+                    float2 up=_DisplayGlass.xy;
+                    float2 edge=float2(min(dx.x,dx.y),abs(dot(yz,up)))-_DisplayGlass.zw;
+                    float depth=dot(yz,float2(up.y,-up.x));
+                    half spill=(1-smoothstep(.007,.011,max(edge.x,edge.y)))*smoothstep(-.002,.001,depth)
+                              *(1-smoothstep(.004,.008,depth));
+                    s.emission+=spill*half3(.045,.135,.16)*(.14+s.albedo);
+                }
                 #ifdef _CRUMPLED
                 if(behind)
                 {

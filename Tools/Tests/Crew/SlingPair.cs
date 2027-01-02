@@ -8,8 +8,6 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         internal bool CanOpenRoof => focus==Use.Roof && DoorChoices && !Skylight.Open && !RoofHeld && RoofCover<=.12f;
-        internal bool AtSuit(Outfit suit) => focus==Use.Closet && !Dressing &&
-            Outfits.Worn(aimed.Store.Slots[hanger].Item)==suit && (suit!=Outfit.None || Outfits.Suited(outfit));
         internal bool CanLiftCase => focus==Use.Freight && freightSlot>=0 && freightAction==FreightAction.Lift;
         internal bool CanHangCase => focus==Use.Freight && slinging==Slinging.Hang;
         internal bool CanTakeInCases => focus==Use.Freight && slinging==Slinging.TakeIn;
@@ -86,36 +84,32 @@ namespace Heliopause
             if(game.Seat!=Expedition.Station.Walking) Take(Expedition.Station.Walking);
             Place(new(-.2f,.05f,-2.75f));
             yield return Wait("standing by the bunk",()=>Inventory.OnFoot(game) && game.Feet.Grounded);
-            var hook=ShipPlan.Load(game.Hull.Plan).suits.pegs[0]-Vector3.up*.68f;
-            yield return AimControl(hook);
-            yield return Wait("each sees a cabin suit",()=>Offered().Length>0 && game.AtSuit(Outfit.Cabin));
-            yield return Sync("reach");
-            Hand("Interact");
-            yield return Wait("both wearing cabin suits",()=>game.Outfit==Outfit.Cabin &&
-                crew.Get<CrewGear>().Worn(Other)==Outfit.Cabin && game.Closet.Slots[0].Empty);
-            yield return Sync("suited");
-            if(IsHost)
+            // The guest brings a suit in the pack, the captain takes the one from the hold.
+            bool Dress(ItemStore store)
             {
-                yield return AimControl(hook);
-                Verify(Offered().Length>0 && game.AtSuit(Outfit.None),"the captain can return the suit");
-                Hand("Interact");
-                yield return Wait("captain back in clothes",()=>game.Outfit==Outfit.Clothes);
+                int at=Array.FindIndex(store.Slots,s=>s.Item==Inventory.Tool.CabinSuit);
+                return at>=0 && game.ChangeInto(store,at,true);
             }
+            if(!IsHost && game.Pack.Store.Holds(Inventory.Tool.CabinSuit)==0) game.Pack.Store.Add(Inventory.Tool.CabinSuit,Inventory.BeltSize);
+            yield return Sync("reach");
+            Verify(Dress(IsHost?game.Stores:game.Pack.Store),"each puts on a cabin suit");
+            yield return Wait("both wearing cabin suits",()=>game.Outfit==Outfit.Cabin && crew.Get<CrewGear>().Worn(Other)==Outfit.Cabin);
+            yield return Sync("suited");
+            if(IsHost) Verify(game.TakeOff() && game.Outfit==Outfit.Clothes && game.Pack.Store.Holds(Inventory.Tool.CabinSuit)==1,"captain back in clothes");
             yield return Sync("hang");
             if(!IsHost)
             {
                 crew.Disconnect();
                 var save=Journey.Shelf(Role+".Guest").Latest;
                 Verify(save.Stay.OwnRail && save.Stay.Aboard==host && save.Worn==1+(int)Outfit.Cabin &&
-                    save.Suit>0 && save.Closet[0].Empty,"guest leaves wearing the only copy of their suit");
+                    save.Suit>0 && !Array.Exists(save.Pack,s=>s.Item==Inventory.Tool.CabinSuit) &&
+                    save.Closet[0].Empty,"guest leaves wearing the only copy of the packed suit");
             }
             else
             {
                 yield return Wait("suited guest left",()=>crew.Pilots.Length==1,60);
-                yield return AimControl(hook);
-                Verify(Offered().Length>0 && game.AtSuit(Outfit.Cabin),"captain still has a suit");
-                Hand("Interact");
-                Verify(game.Outfit==Outfit.Cabin && game.Closet.Slots[0].Empty,"captain can suit up alone");
+                Verify(Dress(game.Pack.Store) && game.Outfit==Outfit.Cabin &&
+                    game.Pack.Store.Holds(Inventory.Tool.CabinSuit)==0,"captain can suit up alone");
             }
         }
 

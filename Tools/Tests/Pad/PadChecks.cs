@@ -1617,10 +1617,9 @@ namespace Heliopause
             if(game.Hull==ShipType.Swift)
             {
                 Place(new Vector3(-.2f,.05f,-2.75f));
-                yield return Until(() => !game.Outside && game.Feet.Grounded,5,"beside Swift's suit rail");
-                yield return Aim(ShipPlan.Load(game.Hull.Plan).suits.pegs[0]-Vector3.up*.68f);
-                yield return Tap(Btn.Square);
-                yield return Until(() => game.Outfit==Outfit.Cabin && game.Closet.Slots[0].Empty,5,"Square takes the cabin suit off the rail");
+                yield return Until(() => !game.Outside && game.Feet.Grounded,5,"in Swift's cabin");
+                int lies=System.Array.FindIndex(game.Stores.Slots,s=>s.Item==Inventory.Tool.CabinSuit);
+                Require(lies>=0 && game.ChangeInto(game.Stores,lies,true) && game.Outfit==Outfit.Cabin,"the cabin suit comes out of the hold");
             }
             game.SpendAir(game.SuitSeconds*.5);
             yield return Frames(2);

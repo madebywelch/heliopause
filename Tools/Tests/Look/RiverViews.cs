@@ -80,7 +80,28 @@ namespace Heliopause
         [LookView("river-mist")]
         static IEnumerator RiverMist(Vector3 spot,Vector3 light) => ChannelView(false,false,morning:true);
 
-        static IEnumerator ChannelView(bool flight,bool timing,bool mouth=false,bool plates=false,bool morning=false)
+        [LookView("river-moon")]
+        static IEnumerator RiverMoon(Vector3 spot,Vector3 light) => ChannelView(false,false,moon:true);
+
+        // Choose a real night with a low, bright moon over the channel.
+        static double RiverMoonHour(Vector2 ahead,float level)
+        {
+            double hour=0;
+            float best=0;
+            for(double t=0;t<12*SolarSystem.Period;t+=600)
+            {
+                if(SolarSystem.Surface(0,game.Latitude,game.SurfaceAngle,level,t).Direction.y>-.3f) continue;
+                BinarySystem.Reset(t);
+                float shine=SatelliteLight.Moon(game,out var direction);
+                float along=Vector2.Dot(ahead,new Vector2(direction.x,direction.z));
+                float score=shine*(1+.8f*along)/(1+5*Mathf.Abs(direction.y-.24f));
+                if(score>best) (best,hour)=(score,t);
+            }
+            if(best<=0) throw new InvalidOperationException("No moon above the river at night");
+            return hour;
+        }
+
+        static IEnumerator ChannelView(bool flight,bool timing,bool mouth=false,bool plates=false,bool morning=false,bool moon=false)
         {
             if(plates) { HideShip(true); deadline+=1800; }
             if(flight)
@@ -195,6 +216,15 @@ namespace Heliopause
             float remote=-chart.Elevation(e,n,4);
             game.Local.ManualEntry(e/OceanWorld.Radius,n/OceanWorld.Radius,level+(flight?118:46),Vector3.zero);
             game.StopTurn(Quaternion.identity);
+            if(moon)
+            {
+                HideShip(true);
+                var across=new Vector2(ahead.y,-ahead.x);
+                double hour=RiverMoonHour((ahead+across).normalized,level);
+                BinarySystem.Reset(hour);
+                Set("Sun",SolarSystem.Observe(game));
+                game.weather.Airflow.Seek((float)hour,level,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
+            }
             if(morning)
             {
                 var day=WorldClimate.DayAt(0,game.Latitude,game.SurfaceAngle,level,0);
@@ -208,7 +238,7 @@ namespace Heliopause
                 game.weather.Simulate(game,1f/60);
                 yield return Frames(1);
             }
-            if(morning)
+            if(morning || moon)
             {
                 // Walk out to the first dry contact on the near bank.
                 double x=e,z=n;
@@ -222,6 +252,13 @@ namespace Heliopause
                 }
                 var bank=Place(x,z,Mathf.Max(level,ground)+1.65f);
                 var bend=Place(e+ahead.x*36,n+ahead.y*36,level+1);
+                if(moon)
+                {
+                    float shine=SatelliteLight.Moon(game,out var direction);
+                    Debug.Log($"LOOK river moon {x},{z} strength {shine} direction {direction}");
+                    float reach=Mathf.Max(4,new Vector2((float)(e-x),(float)(n-z)).magnitude);
+                    bend=Place(e+ahead.x*reach,n+ahead.y*reach,level-.20f*reach);
+                }
                 game.eyes.transform.SetPositionAndRotation(bank,Quaternion.LookRotation(bend-bank,Vector3.up));
                 game.eyes.fieldOfView=55;
                 var plants=game.weather.GetComponent<FloraField>();
@@ -231,8 +268,8 @@ namespace Heliopause
                     plants.Refresh(false);
                     yield return Frames(1);
                 }
-                Debug.Log($"LOOK river mist {x},{z} level {level} light {game.weather.daylight.intensity} mist {game.weather.Damp.Mist}");
-                Save("river-mist");
+                Debug.Log($"LOOK river bank {x},{z} level {level} light {game.weather.daylight.intensity} mist {game.weather.Damp.Mist}");
+                Save(moon?"river-moon":"river-mist");
                 yield break;
             }
             bool streamed=OceanWorld.TryFloor(e,n,out float floor);

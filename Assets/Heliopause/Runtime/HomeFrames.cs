@@ -467,15 +467,15 @@ namespace Heliopause
             Why=grown;
         }
 
-        IEnumerable<ushort> Cells(int w,int d)
-        {
-            for(int x=0;x<w;x++) for(int z=0;z<d;z++)
-                yield return HomeShape.Key(HomeShape.X(key)+(wide<0?-x:x),HomeShape.Z(key)+(deep<0?-z:z),HomeShape.Storey(key),HomeShape.Floor);
-        }
+        // Stretch limits each side to Side. Refill in the same order for soil and faces.
+        readonly HashSet<ushort> floorCells=new(Side*Side);
 
         HomeRefusal Raise(int w,int d,HomeLedger ledger,IHomeWorld world,int peer,bool creative)
         {
             Size=(w,d);
+            floorCells.Clear();
+            for(int x=0;x<w;x++) for(int z=0;z<d;z++)
+                floorCells.Add(HomeShape.Key(HomeShape.X(key)+(wide<0?-x:x),HomeShape.Z(key)+(deep<0?-z:z),HomeShape.Storey(key),HomeShape.Floor));
             shape.Clear();
             room.Clear();
             Frames=lacking=gone=0;
@@ -484,17 +484,17 @@ namespace Heliopause
             if(site==draft)
             {
                 float top=float.NegativeInfinity, low=float.PositiveInfinity;
-                foreach(ushort cell in Cells(w,d))
+                foreach(ushort cell in floorCells)
                 {
                     var under=Soil(cell);
-                    if(under.no!=HomeRefusal.None) { Outline(w,d); return under.no; }
+                    if(under.no!=HomeRefusal.None) { Outline(); return under.no; }
                     top=Max(top,under.high);
                     low=Min(low,under.low);
                 }
                 draft.Anchor.Level=top+HomeShape.LowLeg+.01f+lift;
-                if(draft.Anchor.Level-low>HomeShape.HighLeg) { Outline(w,d); return HomeRefusal.Steep; }
+                if(draft.Anchor.Level-low>HomeShape.HighLeg) { Outline(); return HomeRefusal.Steep; }
             }
-            int floors=Outline(w,d);
+            int floors=Outline();
             if(room.Count==0) return HomeRefusal.None;
             foreach(var wish in room) if(!world.Reaches(peer,site,HomeShape.Centre(wish.Key))) return HomeRefusal.Reach;
             var plan=ledger.Weigh(site,new HomeEdit { Action=HomeAction.Set, Peer=peer, Site=site==draft?(byte)0:site.Id, Revision=site.Revision, Anchor=site.Anchor, Run=room.ToArray() },world);
@@ -536,10 +536,9 @@ namespace Heliopause
         // Every empty floor, every empty edge round the outside and every empty
         // roof. What stands stays, also the wall to the room next door. Only steel walls in the
         // middle go, or a room that was drawn too small would leave its old side standing there.
-        int Outline(int w,int d)
+        int Outline()
         {
             int floors=0;
-            var cells=new HashSet<ushort>(Cells(w,d));
             void Face(ushort face,HomeKind kind,bool turned)
             {
                 if(!HomeShape.Legal(face)) return;
@@ -551,15 +550,15 @@ namespace Heliopause
                 room.Add(new HomeWish(part,new HomePart(face,HomeKind.None)));
             }
             int storey=HomeShape.Storey(key);
-            foreach(ushort cell in cells) Face(cell,HomeKind.Deck,false);
-            foreach(ushort cell in cells)
+            foreach(ushort cell in floorCells) Face(cell,HomeKind.Deck,false);
+            foreach(ushort cell in floorCells)
                 for(int side=0;side<4;side++)
-                    if(!HomeShape.Next(cell,side,out var next) || !cells.Contains(next)) Face(HomeShape.Edge(cell,side,storey),HomeKind.Wall,side is 0 or 1);
-            foreach(ushort cell in cells)
+                    if(!HomeShape.Next(cell,side,out var next) || !floorCells.Contains(next)) Face(HomeShape.Edge(cell,side,storey),HomeKind.Wall,side is 0 or 1);
+            foreach(ushort cell in floorCells)
                 for(int side=0;side<2;side++)
-                    if(HomeShape.Next(cell,side,out var next) && cells.Contains(next) && site.Parts.TryGetValue(HomeShape.Edge(cell,side,storey),out var old) && old.Framed)
+                    if(HomeShape.Next(cell,side,out var next) && floorCells.Contains(next) && site.Parts.TryGetValue(HomeShape.Edge(cell,side,storey),out var old) && old.Framed)
                         room.Add(new HomeWish(new HomePart(old.Key,HomeKind.None),old));
-            if(storey+1<HomeShape.Storeys) foreach(ushort cell in cells) Face((ushort)(cell+(1<<10)),HomeKind.Roof,false);
+            if(storey+1<HomeShape.Storeys) foreach(ushort cell in floorCells) Face((ushort)(cell+(1<<10)),HomeKind.Roof,false);
             return floors;
         }
 

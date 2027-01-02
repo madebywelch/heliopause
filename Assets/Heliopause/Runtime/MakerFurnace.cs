@@ -15,11 +15,12 @@ namespace Heliopause
         const int Shell=0, Dark=1, Steel=2, Rubber=3, Orange=4, Stone=5, Copper=6, Pit=7, Rim=8, Surfaces=9;
         // The pot, its melt when only the heel is left and when it is full, and how far the drawer comes out.
         static readonly Vector3 Pot=new(150,0,20);
-        const float Heel=.712f, Brim=.834f, Out=.20f, Fall=.075f;
+        const float Heel=.712f, Brim=.834f, Out=.20f, Fall=.113f;
         // The middle of the front of the head and how far it leans back. The glass lies in it.
         static readonly Vector3 Face=new(0,1318,212);
         static readonly Quaternion Lean=Quaternion.Euler(-18,0,0);
         const int Lumps=9, Bars=6;
+        const float SlotWidth=82, BarHeight=.064f; // Slot pitch in mm, mesh height in metres.
 
         readonly Transform drawer, pour, bath, charge;
         readonly Material lining, melt, coil, stream, cold, hot, ore, chunk, haze;
@@ -67,8 +68,8 @@ namespace Heliopause
             chunk=Hot("Ore in the pot",0,1,.6f);
             charge=Node(root,"Ore in the pot");
             lumps=Draw(charge,Own("Ore in the pot"),false,chunk);
-            cold=Hot("Bars",0,.048f,.6f);
-            hot=Hot("Fresh bars",0,.048f,.6f);
+            cold=Hot("Bars",0,BarHeight,.6f);
+            hot=Hot("Fresh bars",0,BarHeight,.6f);
             laid=Draw(Node(drawer,"Bars",new(0,.206f,.16f)),Own("Bars"),false,cold);
             poured=Draw(Node(drawer,"Fresh bars",new(0,.206f,.16f)),Own("Fresh bars"),false,hot);
             foreach(var thing in new[]{heap,lumps,laid,poured}) thing.enabled=false;
@@ -300,12 +301,12 @@ namespace Heliopause
             {
                 c.Slab(Dark,new(s*254,226,160),new(16,62,300),5,3,1);
                 c.Slab(Dark,new(0,226,160+s*142),new(520,62,16),5,3,1);
-                c.Slab(Dark,new(s*84,222,160),new(14,52,280),4,3,.9f);
                 c.Slab(Steel,new(s*267,196,160),new(10,16,290),3,2,.8f);
             }
-            c.Slab(Dark,new(0,222,160),new(500,52,14),4,3,.9f);
-            // The runner under the tap feeds all six at once.
-            c.Slab(Stone,new(0,252,160),new(400,7,26),4,2,0);
+            for(int i=1;i<Bars;i++)
+                c.Slab(Dark,new((i-Bars*.5f)*SlotWidth,216,160),new(6,26,268),2,1,.9f);
+            // The runner under the tap feeds all six moulds at the foot of the bars.
+            c.Slab(Stone,new(0,203,150),new(440,6,26),3,1,0);
             c.Slab(Shell,new(0,222,316),new(556,104,18),14,5,.8f);
             c.Slab(Orange,new(0,266,328),new(360,18,20),8,5,1);
             return c;
@@ -465,7 +466,8 @@ namespace Heliopause
             for(int i=from;i<to;i++)
             {
                 var (paint,gloss)=MakerGoods.Look(row[i]);
-                s.Bar(new((i%3-1)*.168f,0,i<3?.068f:-.068f),new(.132f,.046f,.100f),-.007f,.003f,paint,p=>new(p.y/.048f,gloss,0,0));
+                float x=(i-(Bars-1)*.5f)*SlotWidth*.001f;
+                s.Bar(new(x,0,0),new(.072f,BarHeight,.252f),.010f,.003f,paint,p=>new(p.y/BarHeight,gloss,0,0));
             }
             return s;
         }

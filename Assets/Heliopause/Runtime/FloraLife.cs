@@ -41,7 +41,7 @@ namespace Heliopause
             // A clipped tuft retains its crown and roots. Change the scan
             // surface and instance together, anchored at the original soil.
             // Lowmanes take the berries, never the solid cushion underfoot.
-            float crown=plant.redArch || plant.ecology.Role is FloraRole.Cushion or FloraRole.PeatFormer?1:.23f+.77f*plant.remaining;
+            float crown=plant.bloom || plant.redArch || plant.ecology.Role is FloraRole.Cushion or FloraRole.PeatFormer?1:.23f+.77f*plant.remaining;
             float growth=plant.shrub!=0?ShrubScale(plant.ecology):plant.bloom?1:plant.ecology.Scale;
             plant.scale=plant.adultScale*growth*crown*(1-plant.harm.lost);
             if(world==2 && species==0) plant.scale=Mathf.Max(Wickwood.Minimum,plant.scale);

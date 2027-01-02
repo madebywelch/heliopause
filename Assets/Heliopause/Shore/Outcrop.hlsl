@@ -63,15 +63,26 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     band = lerp(band,smoothstep(.36,.58,band),o.dark.a);
     if (o.iron)
     {
-        // Cut hematite and jasper on the same axis as the slab joints.
+        // Fold the whole stack along the lode so adjacent jasper seams
+        // turn together, including where a cut exposes another face.
+        float bend = .048*(broad.r-.5);
+        if (!o.rubble)
+        {
+            float3 along, dip;
+            LodeAxes(axis,along,dip);
+            float run = dot(p,dip), strike = dot(p,along);
+            bend = .16*sin(4.2*run+1.3*strike+1.5*(broad.a-.5))
+                 + .07*sin(3.1*strike-1.7*run);
+        }
+        float depth = dot(p,axis)+bend+.018*(mid.r-.5)+.004*(fine.r-.5);
         // Keep the broad beds legible after the fine laminae blur together.
-        float depth = dot(p,axis)+.048*(broad.r-.5)+.018*(mid.r-.5)+.004*(fine.r-.5);
         float beds = depth*(o.rubble ? 16 : 2.6)+.16*(broad.a-.5);
         float seam = abs(frac(beds)*2-1);
         float width = .08+min(.4,footprint*(o.rubble ? 32 : 5));
         float jasper = smoothstep(.54-width,.54+width,seam);
-        float lamina = smoothstep(.42,.66,abs(frac(depth*o.build.z)*2-1));
-        band = lerp(jasper,lamina,.34*(1-smoothstep(.12,.45,fineness)));
+        float edge = o.rubble ? .54 : .54+.18*(mid.a-.5);
+        float lamina = smoothstep(edge-.12,edge+.12,abs(frac(depth*o.build.z)*2-1));
+        band = lerp(jasper,lamina,(o.rubble ? .34 : .8)*(1-smoothstep(.12,.45,fineness)));
         band = lerp(band,.46,smoothstep(.07,.20,footprint));
     }
     float patches = lerp(smoothstep(.40,.60,.55*broad.r+.45*mid.r+.10*fray),.5,.92*smoothstep(.03,.11,footprint));

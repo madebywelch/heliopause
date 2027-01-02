@@ -465,7 +465,7 @@ namespace Heliopause
             shade *= Color.Lerp(Color.white,new Color(1.42f,1.34f,1.14f),fair);
             float acid=air.Hazard.Acid;
             shade*=Color.Lerp(Color.white,new Color(1.07f,.98f,.78f),acid);
-            shade+=new Color(.050f,.062f,.080f)*(SatelliteLight.Moon(game,out _)*(1-skylight)*(1-.6f*beamCoverage));
+            shade+=new Color(.060f,.061f,.063f)*(SatelliteLight.Moon(game,out _)*(1-skylight)*(1-.6f*beamCoverage));
             // The ledge screens direct light and the sky probe together.
             // Local lights, including the work lamp, keep their full output.
             float skyShare=1;

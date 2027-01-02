@@ -26,6 +26,49 @@ namespace Heliopause
             Save("vesper-stars");
         }
 
+        [LookView("vesper-pair")]
+        static IEnumerator VesperPair(Vector3 spot,Vector3 light)
+        {
+            game.enabled=true;
+            yield return Home();
+            Helmet(false);
+            game.GetComponent<Instruments>().enabled=false;
+            game.Pack.Reset();
+            var land=LandingSite.Current;
+            double epoch=0;
+            float best=0;
+            Vector3 aim=default;
+            // Prefer two large, sunlit discs with a little sky between them.
+            for(double t=0;t<3*SolarSystem.Period;t+=300)
+            {
+                var sun=SolarSystem.Surface(0,land.Latitude,land.Longitude,land.Deck,t).Direction;
+                if(sun.y>-.31f) continue;
+                for(int a=1;a<OceanWorld.WorldCount;a++)
+                {
+                    var (u,r)=Overhead(a,land.Latitude,land.Longitude,t);
+                    if(u.y<.3f) continue;
+                    for(int b=a+1;b<OceanWorld.WorldCount;b++)
+                    {
+                        var (v,s)=Overhead(b,land.Latitude,land.Longitude,t);
+                        float gap=Vector3.Angle(u,v)-r-s;
+                        if(v.y<.3f || gap<.2f) continue;
+                        float phase=1-Mathf.Max(Vector3.Dot(u,sun),Vector3.Dot(v,sun));
+                        float score=Mathf.Min(r,s)*phase/(1+gap);
+                        if(score>best) (best,epoch,aim)=(score,t,(u+v).normalized);
+                    }
+                }
+            }
+            if(best<=0) throw new InvalidOperationException("No pair above Vesper at night");
+            BinarySystem.Reset(epoch);
+            game.weather.Airflow.Seek((float)epoch,land.Deck,OceanWorld.Point(land.Latitude,land.Longitude));
+            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+            if(!game.weather.DebugPanel.Set(game,WeatherPreset.Clear))
+                throw new InvalidOperationException("Cannot set clear night");
+            var eye=Ground(new Vector3(6,0,-5))+Vector3.up*1.65f;
+            yield return Frames(180);
+            yield return Shot("vesper-pair",eye,eye+Quaternion.Inverse(game.Rotation)*aim*100,36);
+        }
+
         [LookView("first-night")]
         static IEnumerator FirstNight(Vector3 spot,Vector3 light)
         {

@@ -737,10 +737,11 @@ namespace Heliopause
             ushort west=K(2,0,2,HomeShape.West), kept=K(2,1,2,HomeShape.West), south=K(0,2,2,HomeShape.South), beside=K(1,2,2,HomeShape.South);
             Quiet(Lay(ledger,hill,site,new[]{Close(site,kept)})==HomeRefusal.None,"one wall is finished");
             var past=new Dictionary<ushort,(HomePart,HomePart)>();
-            var run=new List<HomeWish>();
-            void Add(HomeWish wish) { run.Add(wish); past[wish.Key]=(There(site,wish.Key),wish.Want); }
-            foreach(var p in Box(3,3).Values) if(!site.Parts.ContainsKey(p.Key)) Add(Want(p.Key,p.Kind));
-            foreach(ushort key in new[]{west,south,beside}) Add(Clear(site,key));
+            var build=new HomeBuild(null);
+            var run=build.DragRooms(site,ledger,hill,Quiet);
+            Check(run.Where(w=>w.Kind==HomeKind.None).Select(w=>w.Key).SequenceEqual(new[]{west,beside,south}) &&
+                run.All(w=>w.Key!=kept),"redrawing removes only the three inside frames in cell and side order");
+            foreach(var wish in run) past[wish.Key]=(There(site,wish.Key),wish.Want);
             string before=Text(site);
             int stock=ledger.Stock(0);
             Quiet(Lay(ledger,hill,site,run)==HomeRefusal.None && ledger.Left==HomeRefusal.None,$"drawn over, {ledger.Left}");
@@ -907,6 +908,68 @@ namespace Heliopause
     // The home-mend retry in one frame, before the room measurement can expire.
     internal sealed partial class HomeBuild
     {
+        internal HomeWish[] DragRooms(HomeSite existing,HomeLedger ledger,IHomeWorld world,Action<bool,string> check)
+        {
+            var empty=new HomeLedger();
+            var scratch=floorCells;
+            site=draft=new HomeSite();
+            key=HomeShape.Origin;
+            Aimed=true;
+            // Seed the terrain cache so the real retry loop can run without a live field.
+            drawnAs.site=site;
+            measured=float.PositiveInfinity;
+            foreach(int sign in new[]{1,-1})
+            {
+                rectangle=true;
+                ushort Cell(int x,int z) => HomeShape.Key(HomeShape.First+sign*x,HomeShape.First+sign*z,HomeShape.Ground,HomeShape.Floor);
+                for(int x=0;x<Side;x++) for(int z=0;z<Side;z++) soil[Cell(x,z)]=(20,20,HomeRefusal.None);
+                void Drag(int extent,int width,int depth,HomeRefusal refusal)
+                {
+                    wide=deep=sign*extent;
+                    Measure(empty,world,0,false,5000);
+                    check(Size==(width,depth) && grown==refusal && ReferenceEquals(scratch,floorCells) &&
+                        floorCells.Count==width*depth,"each retry keeps one set with only the chosen rectangle");
+                    var expected=new List<HomeWish>();
+                    void Add(ushort face,HomeKind kind,bool flip=false) =>
+                        expected.Add(new HomeWish(new HomePart(face,kind,(byte)(HomePart.Frame|(flip?HomePart.Flipped:0))),default));
+                    for(int x=0;x<width;x++) for(int z=0;z<depth;z++) Add(Cell(x,z),HomeKind.Deck);
+                    for(int x=0;x<width;x++) for(int z=0;z<depth;z++)
+                    {
+                        void Wall(int side) => Add(HomeShape.Edge(Cell(x,z),side,HomeShape.Ground),HomeKind.Wall,side<2);
+                        if(z==(sign>0?depth-1:0)) Wall(0);
+                        if(x==(sign>0?width-1:0)) Wall(1);
+                        if(z==(sign>0?0:depth-1)) Wall(2);
+                        if(x==(sign>0?0:width-1)) Wall(3);
+                    }
+                    for(int x=0;x<width;x++) for(int z=0;z<depth;z++) Add((ushort)(Cell(x,z)+(1<<10)),HomeKind.Roof);
+                    var whole=expected.Aggregate(default(HomeCost),(sum,w)=>sum+HomeCost.Of(w.Kind));
+                    check(room.SequenceEqual(expected) && Same(Whole,whole) && Same(Price,HomeCost.Frames(expected.Count)) &&
+                        Why==HomeRefusal.None && Frames==expected.Count,"ordered wishes and both prices survive shrinking");
+                }
+                Drag(Side-1,Side,Side,HomeRefusal.None);
+                Drag(0,1,1,HomeRefusal.None);
+                soil[Cell(1,0)]=(20,24,HomeRefusal.None);
+                Drag(Side-1,1,Side,HomeRefusal.Steep);
+                Drag(0,1,1,HomeRefusal.None);
+                soil[key]=(0,0,HomeRefusal.Water);
+                wide=deep=sign*(Side-1);
+                Measure(empty,world,0,false,5000);
+                check(Why==HomeRefusal.Water && Size==(1,1) && Price.Kg==0 && floorCells.SetEquals(new[]{key}) &&
+                    room.Count==6,"all sixteen rectangles refused leave only the first cell");
+                StopDrawing();
+            }
+            draft=null;
+            site=existing;
+            key=HomeShape.Key(HomeShape.First+2,HomeShape.First,HomeShape.Ground,HomeShape.Floor);
+            Measure(ledger,world,0,false,5000);
+            StartDrawing();
+            wide=-2;
+            deep=2;
+            Measure(ledger,world,0,false,5000);
+            check(rectangle && Ready && Size==(3,3) && ReferenceEquals(scratch,floorCells),"restart on an existing room reuses the same set");
+            return room.ToArray();
+        }
+
         internal HomeWish[] RetryOnFloor(HomeSite floor,HomeLedger ledger,IHomeWorld world,ItemStore pack,Action<bool,string> check)
         {
             site=floor;

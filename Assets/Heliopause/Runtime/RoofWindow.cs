@@ -77,8 +77,9 @@ namespace Heliopause
         }
 
         internal bool Owns(Collider hit) => plate?.Owns(hit)==true;
+        internal bool ClosedPane(Collider hit) => !Open && hit.transform.parent==rig.Body(opening.body);
         internal bool Aim(Ray ray) => Physics.Raycast(ray,out var hit,Expedition.HandReach+Expedition.ReleaseSlack,Physics.DefaultRaycastLayers,
-            QueryTriggerInteraction.Ignore) && Owns(hit.collider);
+            QueryTriggerInteraction.Ignore) && (Owns(hit.collider) || ClosedPane(hit.collider));
         // After landing on the bunk the eyes may be in the opening itself.
         internal bool Through(Ray ray,out float d) => new Bounds(opening.center,new(.80f,.30f,1.15f)).IntersectRay(ray,out d);
 
@@ -142,10 +143,12 @@ namespace Heliopause
         // the walker's gaze and collision controller all the way through.
         int windowStep=-1, windowExit;
         internal bool AtWindow => windowStep>=0;
+        internal bool FromRoof {get;private set;}
 
         internal void TakeWindow(bool above)
         {
             Land();
+            FromRoof=above;
             windowStep=above ? 3 : body.position.y>.55f ? 1 : 0;
             momentum=Vector3.zero;
             VerticalSpeed=airTime=0;
@@ -234,7 +237,7 @@ namespace Heliopause
             if(Feet.AtWindow)
             {
                 focus=Use.Roof;
-                Prompt="W   Up      S   Down      E   Let go";
+                Prompt=Feet.FromRoof ? "S   Climb down" : "W   Climb up";
                 return true;
             }
             var feet=transform.position;
@@ -243,16 +246,18 @@ namespace Heliopause
             float reach=ReachFor(Use.Roof);
             bool contact=Physics.Raycast(ray,out var hit,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             bool plate=contact && Skylight.Owns(hit.collider);
-            if(Crew.Visiting && !plate) return false;
-            bool through=Skylight.Through(ray,out float d) && d<=reach && (!contact || hit.distance>=d-.35f);
-            // From the roof, pull the rim to shut it. Keep the centre free for climbing in.
-            bool fromRoof=above && ray.direction.y<-.4f && through;
-            if(fromRoof && Skylight.Open)
+            bool pane=contact && Skylight.ClosedPane(hit.collider);
+            if(Crew.Visiting && !plate && !pane) return false;
+            bool through=Skylight.Open && Skylight.Through(ray,out float d) && d<=reach && (!contact || hit.distance>=d);
+            // Keep the centre free for passage. A head already in the opening can
+            // take hold even when looking down at the bunk.
+            bool rim=false;
+            if(through && (above ? ray.direction.y<-.4f : ray.direction.y>.4f))
             {
                 var aim=ray.GetPoint((Skylight.Middle.y-ray.origin.y)/ray.direction.y)-Skylight.Middle;
-                fromRoof=Mathf.Abs(aim.x)>.24f || Mathf.Abs(aim.z)>.42f;
+                rim=Mathf.Abs(aim.x)>.24f || Mathf.Abs(aim.z)>.42f;
             }
-            if(plate || fromRoof)
+            if(plate || pane || rim)
             {
                 focus=Use.Roof;
                 string hand=Power.Live ? "" : " by hand";

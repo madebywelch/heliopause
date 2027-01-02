@@ -9,6 +9,92 @@ using Kind=Heliopause.GroundBed.Kind;
 
 namespace Heliopause
 {
+    public sealed partial class Footprints
+    {
+        // Swift, dent-erosion. Replay the same tide and ground edits with both
+        // orders of the guard. Count calls at the simulated coast, including
+        // the ones that used to be made while the entire trail was inland.
+        internal static void CheckErosion()
+        {
+            const int coast=Own-1, pit=coast+1, tunnel=coast+2;
+            double wrap=2*Math.PI*OceanWorld.Radius;
+            var original=new Print[Capacity];
+            for(int i=0;i<Capacity;i++)
+                original[i]=new Print {
+                    east=i-coast, north=i==coast ? 1-wrap : 0, under=i==tunnel,
+                    life=i==pit ? .032f : i==coast ? .3f : .029f, depth=.03f,
+                    runny=i%2==0 ? -.1f : 0
+                };
+            var current=(Print[])original.Clone();
+            bool oldWash=false,newWash=false;
+            int before=0,after=0,samples=0;
+            int[] remaining={Capacity,Capacity-1,Capacity-1,1,0};
+            bool[] washingAfter={true,false,true,true,false};
+            for(int sweep=0;sweep<remaining.Length;sweep++)
+            {
+                int east=sweep==1 ? 2000 : 0;
+                bool turned=sweep==1;
+                (int live,int sea,bool dirty,List<(int,float,float)> near) Sweep(Print[] marks,bool baseline,ref bool wash)
+                {
+                    float dt=wash ? .25f : 1, wear=dt*(.0011f+.011f);
+                    wash=false;
+                    int live=0,seaCalls=0;
+                    var visible=new List<(int,float,float)>();
+                    for(int i=0;i<marks.Length;i++)
+                    {
+                        ref var p=ref marks[i];
+                        if(p.life<=0) continue;
+                        var offset=new Vector3((float)(p.east-east),0,(float)Math.IEEERemainder(p.north,wrap));
+                        bool DryPit()
+                        {
+                            if(baseline) before++;
+                            else
+                            {
+                                if(offset.sqrMagnitude>=40000 || i==tunnel) throw new InvalidOperationException($"Unexpected pit query at {i}");
+                                after++;
+                            }
+                            return i==pit;
+                        }
+                        bool sample=baseline ? !p.under && !DryPit() && offset.sqrMagnitude<200*200
+                                             : CanWash(p,offset) && !DryPit();
+                        float clearance=1;
+                        if(sample)
+                        {
+                            seaCalls++;
+                            if(offset.sqrMagnitude>=40000) throw new InvalidOperationException($"Distant sea query at {i}");
+                            if(i==coast || i==pit || i==tunnel) clearance=-.1f;
+                        }
+                        float taken=dt*Scour.Rate(clearance);
+                        wash|=clearance<0;
+                        p.life-=wear+taken;
+                        if(p.runny>=0) p.runny=Mathf.MoveTowards(p.runny,1,2*taken);
+                        // The first distant print loses its floor while away.
+                        if(p.life<=0 || turned && i==0) { p=default; continue; }
+                        live++;
+                        if(!p.under && Mathf.Abs(offset.x)<=4.5f && Mathf.Abs(offset.z)<=4.5f)
+                            visible.Add((i,p.depth*Mathf.SmoothStep(0,1,p.life*1.6f),p.runny));
+                    }
+                    return (live,seaCalls,turned || live==0,visible);
+                }
+                var a=Sweep(original,true,ref oldWash);
+                var b=Sweep(current,false,ref newWash);
+                samples+=b.sea;
+                if(a.live!=b.live || a.sea!=b.sea || a.dirty!=b.dirty || oldWash!=newWash ||
+                    !System.Linq.Enumerable.SequenceEqual(a.near,b.near) ||
+                    newWash!=washingAfter[sweep] || b.live!=remaining[sweep])
+                    throw new InvalidOperationException($"Erosion sweep {sweep}, {b.live} live, washing {newWash}");
+                for(int i=0;i<Capacity;i++)
+                    if(original[i].life!=current[i].life || original[i].runny!=current[i].runny)
+                        throw new InvalidOperationException($"Erosion sweep {sweep}, mark {i}");
+            }
+            // 399 positions strictly inside the cutoff, minus the tunnel.
+            // Three visits, then just the dry pit on the final sweep.
+            if(after!=3*398+1 || samples!=3*397 || before<=after)
+                throw new InvalidOperationException($"Erosion queries: pits {before} to {after}, sea {samples}");
+            UnityEngine.Debug.Log($"LOOK rut PASS erosion: dry pit calls {before} to {after}, sea calls {samples} in both, no distant queries");
+        }
+    }
+
     public static partial class RutChecks
     {
         static float Sunk(int i) => Undercarriage.Sunk(i);

@@ -89,7 +89,7 @@ def write(out, low, high, levels):
     seat = lambda n, p, eye, ex, yaw: dict(name=n, position=pt(p), eye=pt(eye), exit=pt(ex), yaw=yaw, body="")
     room = lambda n, slot, vol, *bs: dict(name=n, path=f"Swift/{n} inside", slot=slot, freeVolume=vol, boxes=[dict(center=pt([(a + b) / 2 for a, b in zip(q[::2], q[1::2])]), size=way([b - a for a, b in zip(q[::2], q[1::2])])) for q in bs])
     walk = lambda n, a, b, c, d: dict(name=n, minX=a, maxX=b, aft=c, fore=d, aftY=0, foreY=0, body="", walkable=True)
-    e, st, (ha, ho) = W.eyes(), W.SEAT, W.roof_hinge(); ys = (W.BUNK["y"][1] + .026 + W.AFT[0]) / 2 - .055; x_ = W.hull.half(0, 2.08); mouth = lambda n: (next(b for b in [n]))
+    e, st, (ha, ho) = W.eyes(), W.SEAT, W.roof_hinge(); x_ = W.hull.half(0, 2.08); mouth = lambda n: (next(b for b in [n]))
     eng = {n: ((1 if n.endswith("starboard") else -1) * W.POD["x"], W.ARCH["y"][n[0] == "a"], W.ARCH["z"]) for n in M.ENGINES}; b0 = W.BELL; warm, cool = dict(r=1, g=.86, b=.66), dict(r=1, g=.84, b=.64)
     plan = dict(
         format="SwiftPlan 1", frame="X starboard, Y up from her floor, Z ahead. Metres, kilograms, degrees. Every mesh lies as in the state drawn, and the matrix of its body moves it from there",
@@ -103,12 +103,12 @@ def write(out, low, high, levels):
         rooms=[room("Helm", "Cabin", 18.2, (-1.7, 1.7, W.FORE[1], 4.3, G, 3.4)), room("Porch", "Engineering", 16.8, (-1.72, 1.80, W.AFT[1], W.FORE[0], G, 3.42)), room("Cabin", "Cabin", 14.6, (-1.7, T["x"][0], W.STERN[1], W.AFT[0], G, 3.42), (T["x"][0], 1.65, W.STERN[1], T["wall"][0], G, 3.40)), room("Washroom", "WetRoom", 3.5, (T["x"][1], 1.70, T["wall"][1], W.AFT[0], G, 3.40))],
         openings=[door("Door", "Porch", "", (x_ - .05, 0, D["z"]), (.12, 2 * D["hy"], 2 * D["hz"]), (1, 0, 0)), door("Door helm", "Porch", "Helm", (H["x"], W.FORE[1] + .034, G + W.JAMB_HEIGHT / 2), (.96, .034, W.JAMB_HEIGHT), (0, 1, 0)), door("Door cabin", "Porch", "Cabin", (H["x"], W.AFT[1] + .034, G + W.JAMB_HEIGHT / 2), (.96, .034, W.JAMB_HEIGHT), (0, -1, 0)),
                   door("Door washroom", "Cabin", "Washroom", (T["x"][0] - .034, sum(T["door"]) / 2, G + W.JAMB_HEIGHT / 2), (.034, .90, W.JAMB_HEIGHT), (1, 0, 0)), door("Roof window", "Cabin", "", (-.72, -2.72, W.hull.top(-2.72, -.72) - .04), (.72, 1.12, .08), (0, 0, 1))],
-        touchPlates=[dict(name=p["name"], body=p["body"], center=pt(p["center"]), normal=unit(p["normal"]), up=unit(p["up"]), fields=p["fields"]) for p in W.PLATES] +
+        touchPlates=[dict(name=p["name"], body=p["body"], center=pt(p["center"]), normal=unit(p["normal"]), up=unit(p["up"]), fields=p["fields"], **(dict(pane=True) if p["pane"] else {})) for p in W.PLATES] +
                     [dict(name="slings", body="", center=dict(x=1.8165, y=.1835, z=.8), normal=dict(x=.984, y=-.178, z=.008), up=dict(x=.178, y=.984, z=0), fields=["slings in", "slings out"])],
         touch=[dict(name=n, label="Step under the bunk" if n == "Bunk step" else "Open ship stores" if n == W.STORE["name"] else "Open drawer", room=ROOM_OF[n.split()[0]], kind="touch", body=n, grip=pt(p)) for n, p in W.TOUCH],
+        shelf=[pt((sum(W.ALCOVE["x"]) / 2 + dx, (W.AFT[0] + .022 + W.ALCOVE["back"]) / 2, z)) for z in (W.ALCOVE["shelf"], W.ALCOVE["z"][0] + W.ALCOVE["lining"]) for dx in W.ALCOVE["spots"]],
         seats=[seat("Pilot", (-st["x"], st["y"], G), (-st["x"], 2.16, 2.32), (-.02, 1.60, G), 0), seat("Friend", (st["x"], st["y"], G), (st["x"], 2.16, 2.32), (.02, 1.60, G), 0), seat("Sill", (1.62, 0, G), (1.66, 0, G + .80), (1.0, 0, G), 90)],
         spawn=pt((-.05, .35, G + .05)), facing=0, beside=pt((.45, -.35, G + .05)), bunk=dict(position=pt((-1.17, -2.80, 1.89)), head=pt((-1.17, -2.08, 1.99)), foot=pt((-1.17, -3.55, 1.89)), edge=pt((-.78, -2.60, 1.86)), approach=pt((-.30, -2.70, G))),
-        suits=dict(position=pt((-1.40, ys, G)), yaw=90, wide=.65, deep=1.10, rail=pt((-1.20, ys, 3.045)), pegs=[pt((-1.36, ys, 3.045)), pt((-.86, ys, 3.045))]),
         printer=dict(position=pt((W.BENCH["x"][0] + .03, .67, W.BENCH["z"])), yaw=90, wide=.80, deep=.66), free=pt((.70, .45, G)),
         stair=dict(top=pt((1.86, 0, G)), foot=pt((2.50, 0, 0)), stowed=0, reachDown=0, body="Steps"),
         roof=dict(hinge=pt(ho), axis=unit(ha), sill=pt((-.72, -2.72, W.hull.top(-2.72, -.72)))),

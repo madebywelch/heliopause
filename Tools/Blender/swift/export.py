@@ -29,7 +29,7 @@ SKINS = SHELL | SHEET | {"Window frame", "Glass", "Canopy", "Door glass", "Door 
 STRIPS = {"Fold", "Rib", "Rib edge", "Bulkhead edge", "Plate edges", "Doublers", "Door pressings", "Pressings"}          # so narrow that nobody sees a normal lean
 ROUND = {"Doublers", "Door pressings"}          # plates with round corners. At 6 mm their upper and lower edge lose different points, and a corner opens into a slanted slit
 ROOMS = ("Helm", "Porch", "Cabin", "Washroom")
-INSIDE = {"Lining", "Window frame", "Floor", "Floor front", "Floor edge", "Fold", "Rib", "Rib edge", "Bulkhead", "Bulkhead edge", "Engine housing", "Furniture", "Drawer box", "Small things", "Soft", "Strips", "Sill", "Grip in", "Door inside", "Leaves", "Grips", "Post back", "Sash back"}
+INSIDE = {"Lining", "Window frame", "Floor", "Floor front", "Floor edge", "Fold", "Rib", "Rib edge", "Bulkhead", "Bulkhead edge", "Engine housing", "Furniture", "Alcove", "Drawer box", "Small things", "Soft", "Strips", "Sill", "Grip in", "Door inside", "Leaves", "Grips", "Post back", "Sash back"}
 FAR_BODY = lambda b: "" if b == W.STORE["name"] or b.startswith(("Drawer", "Bunk", "Stick", "Throttle", "Roof", "Door ")) else b if not b.startswith(("Fan", "Strut", "Rod")) else {"Fan": "Engine", "Strut": "Leg", "Rod": "Leg"}[b.split()[0]] + b[b.index(" "):]
 
 
@@ -47,6 +47,11 @@ def facing(P, grows):
 
 def room(P):
     x, y, z = P[..., 0], P[..., 1], P[..., 2]; r = np.full(x.shape, "Cabin", object); r[y > W.AFT[0] + .03] = "Porch"; r[y > W.FORE[0] + .03] = "Helm"; r[(y < W.AFT[0] + .03) & (y > W.WET["wall"][0] + .02) & (x > W.WET["x"][0] + .02)] = "Washroom"; return r
+
+
+def bay(P, N):
+    """Cuts the woven wall by the bunk out of the lining. Returns what lies in it and the rest."""
+    fore, aft = slim.cleave(P, N, (0, 1, 0), W.BAY["y"]); over, port = slim.cleave(*aft, (1, 0, 0), W.BAY["x"]); return port, tuple(np.concatenate(q) for q in zip(fore, over))
 
 
 def gather(level):
@@ -69,15 +74,17 @@ def gather(level):
                     if level > 1: parts.append((g, *q)); continue
                     for y in (-3.1, -2.42, -.45, .45, 1.9, 2.6): a_, r_ = slim.cleave(*q, (0, 1, 0), y + .003); j_, q2 = slim.cleave(*r_, (0, 1, 0), y - .003); parts.append(("seam", *j_)); parts.append((g, *a_)); q = q2
                     parts.append((g, *q))
+                if "weave" not in alike: parts = [q for g, *q_ in parts for q in (zip(("weave", "liner"), *zip(*bay(*q_))) if g == "liner" else [(g, *q_)])]
                 if level == 1:
                     # Reduce the liner and its hairline joints as a single surface.
                     # Simplifying each paint separately opens slits at the jamb.
-                    paints = ("liner", "cloth", "seam")
+                    paints = ("liner", "cloth", "seam", "weave")
                     points = np.concatenate([p for _, p, _ in parts])
                     normals = np.concatenate([q for _, _, q in parts])
                     ids = np.concatenate([np.full(len(p), paints.index(g)) for g, p, _ in parts])
                     points, normals, ids = slim.simplify_painted(points, normals, ids, slack * .6, turn)
                     parts = [(g, points[ids == i], normals[ids == i]) for i, g in enumerate(paints)]
+            if n == "Fold" and k == "liner": parts = [*zip(("weave", "liner"), *zip(*bay(P[s], N[s])))]          # the folded edges go with their plates
             for g, p, q in parts:
                 if not len(p): continue
                 while g in alike: g = alike[g]
@@ -96,6 +103,7 @@ def gather(level):
                 elif b == W.STORE["name"]: paths = np.full(len(p), "Swift/Washroom inside", object)
                 elif b: paths = np.full(len(p), "Swift/Steps" if b.startswith("Step") else "Swift/" + ("Porch inside" if b.startswith("Drawer") else "Cabin inside" if b.startswith("Bunk") else "Helm inside" if b in ("Stick", "Throttle") else b), object)
                 elif n == "Stern bell": paths = np.full(len(p), "Swift/Bell", object)
+                elif n == "Alcove": paths = np.full(len(p), "Swift/Cabin inside", object)          # it reaches through the wall, but is only seen from the bunk
                 elif inner:
                     r = room(md)
                     if n not in ("Lining", "Window frame", "Floor", "Fold", "Rib", "Rib edge", "Bulkhead", "Bulkhead edge"): k_ = slim.islands(p); r = np.array([str(room(md[k_ == i].mean(0)[None])[0]) for i in range(k_.max() + 1)], object)[k_]         # one thing stands in one room

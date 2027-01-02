@@ -4,7 +4,7 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
-    internal enum QuestStage { None, Supplies, Craft, Belt, Stow, Select, Place, Connect, Melt, PickBox, LowerBox, HangBox, BrakeNow, Ridge, Rail, LookBack, Wear, Nose, Swift }
+    internal enum QuestStage { None, Supplies, Craft, Belt, Stow, Select, Place, Connect, Melt, PickBox, LowerBox, HangBox, BrakeNow, Ridge, LookBack, Wear, Nose, Swift }
     internal enum OilTarget { None, Seep, Inlet, Pump }
 
     // The display can match the active control without parsing translated instructions.
@@ -208,7 +208,7 @@ namespace Heliopause
             bool back=sawSwift && !Outside && !Walk.Floating && Crew?.Visiting!=true;
             QuestStep flight=Crew?.Visiting==true?new QuestStep("Return to your own Swift."):Outside && !away?new("Board Swift.",door:true):
                 !helm?new("Sit at Swift’s helm.",helm:true):new("Settle into orbit around Vesper.");
-            QuestStep suit=RidgeHanger().HasValue?new("Wear a suit from the rail.",stage:QuestStage.Rail):new("Put on a suit.");
+            QuestStep suit=WearSpareSuit();
             QuestStep air=SideHatchOpen?new("Close the door to refill.",door:true):new("Let your suit fill with air.");
             return new(done,QuestBits.Name(Quest.Nose),"See Vesper over Swift’s nose on the tether.",
                 Array.Empty<QuestCost[]>(),"","You saw Vesper over Swift’s nose.","",
@@ -248,11 +248,13 @@ namespace Heliopause
             return Vector3.Dot(eye.forward,(point-eye.position).normalized)>.985f;
         }
 
-        internal int? RidgeHanger()
+        // The place in the pack window where a suit lies, in the pack or the hold beside it.
+        internal int? SpareSuit()
         {
-            for(int i=0;i<Closet.Hangers;i++)
-                if(Outfits.Is(Closet.Slots[i].Item)) return i;
-            return null;
+            int at=Array.FindIndex(Pack.Store.Slots,s=>Outfits.Is(s.Item));
+            if(at>=0) return at;
+            at=Crew?.Visiting==true?-1:Array.FindIndex(Stores.Slots,s=>Outfits.Is(s.Item));
+            return at>=0?Inventory.SlotCount+at:null;
         }
 
         // One possible landing, never a waypoint or a condition of the quest.
@@ -285,6 +287,18 @@ namespace Heliopause
             return Quaternion.Inverse(Rotation)*Instruments.SurfaceOffset(this,a.East+at.x,a.North+at.z,at.y);
         }
 
+        QuestStep WearSpareSuit()
+        {
+            if(SpareSuit() is int lies)
+            {
+                bool hold=lies>=Inventory.SlotCount;
+                var spare=hold?Stores.Slots[lies-Inventory.SlotCount].Item:Pack.Store.Slots[lies].Item;
+                return new($"{(Hands.OnPad?Heliopause.Hands.Sign(Settings.Physical(Ctx.Feet,Btn.Up)).ToString():KeyMap.Cap(KeyMap.Place.Foot,"Tab"))}   Put on the {Outfits.Of(Outfits.Worn(spare)).Name} from {(hold?"Swift’s hold":"your pack")}.",
+                    stage:QuestStage.Wear,slot:lies);
+            }
+            return "Put on a suit before going outside.";
+        }
+
         QuestPlan RidgePlan()
         {
             bool done=QuestDone(Quest.Ridge);
@@ -303,9 +317,7 @@ namespace Heliopause
                 else if(SwiftUnloadHint is string unload) climb=unload;
                 else if(!EngineOn) climb="Start Swift’s engine.";
             }
-            QuestStep air=new("Wear the cabin suit by the bunk.",stage:QuestStage.Rail);
-            if(RidgeHanger() is not int peg) air="Put on a suit before going outside.";
-            else if(Closet.Slots[peg].Item!=Tool.CabinSuit) air=new("Wear the suit by the bunk.",stage:QuestStage.Rail);
+            QuestStep air=WearSpareSuit();
             QuestStep exit=new("Step outside for the view.",door:true);
             if(!done && landed && !Outside && !SideHatchOpen) exit=new("Open the side door.",door:true);
             if(landed && !safe && Outside) air=new("Get back inside Swift.",door:true);
@@ -513,6 +525,25 @@ namespace Heliopause
                 if(Pack.Function==Tool.Mover && Cutter.Levels) return LeaveLevel();
                 var tool=Pack.Store.Owns(Tool.Grip)?Tool.Grip:Tool.Mover;
                 return Pack.Held==tool && Pack.Function!=Tool.Mover?cut:Equip(tool);
+            }
+            QuestStep FetchDigTool(Tool tool)
+            {
+                string name=tool==Tool.Grip?"multi-tool":Items.Of(tool).Name;
+                if(Crew?.Visiting==true) return "Return to your own Swift.";
+                if(!Inventory.OnFoot(this)) return LeaveShip();
+                if(!AtShipStock) return new($"Return to Swift’s side door for the {name}.",door:true);
+                if(Pack.Beside!=Stores)
+                    return new($"{Foot("Tab",Btn.Up)}   Take the {name} from Swift’s hold.",door:Outside);
+                int index=Array.FindIndex(Stores.Slots,s=>s.Item==tool);
+                return new($"Move the {name} from Swift’s hold to your pack.",
+                    stage:QuestStage.Belt,slot:Inventory.SlotCount+index);
+            }
+            QuestStep FirstDig(Tool tool)
+            {
+                if(tool==Tool.None) return "Find your multi-tool.";
+                if(Pack.Held==tool || !Pack.Open && BeltTool(tool)>=0) return SelectDig();
+                int slot=Array.FindIndex(Pack.Store.Slots,s=>s.Item==tool);
+                return new(Equip(tool),stage:slot<Inventory.BeltSize?QuestStage.Select:QuestStage.Belt,slot:slot);
             }
             string Scan(Matter ore) => !Pack.ScannerEquipped?scan:Pack.ScannedOre==Ore.Of(ore).Name?cut:
                 Pack.Scanner.Aiming?$"Look for {Ore.Of(ore).Name} on bare rock.":Aim(ore);
@@ -1238,10 +1269,17 @@ namespace Heliopause
                         (false,!EngineOn && stable?"Wait for the engines to stop.":"Switch off the engines."));
                 }
                 case Quest.Iron:
+                    // A grip includes Dig. A loose hose in the pack works without a trip back.
+                    Tool carried=Count(Tool.Grip)>0?Tool.Grip:Count(Tool.Mover)>0?Tool.Mover:Tool.None;
+                    Tool fetch=carried!=Tool.None?Tool.None:Stores.Holds(Tool.Grip)>0?Tool.Grip:
+                        Stores.Holds(Tool.Mover)>0?Tool.Mover:Tool.None;
+                    QuestStep firstDig=fetch==Tool.None?FirstDig(carried):"Select Dig.";
+                    bool unpack=!Outside && Inventory.OnFoot(this) && firstDig.Stage is QuestStage.Belt or QuestStage.Select;
+                    QuestStep start=fetch!=Tool.None?FetchDigTool(fetch):unpack?firstDig:LeaveShip();
                     return Plan(done,questName,"Dig up your first ore.",new[] { new[] { new QuestCost(ironOre,"1 Iron",Count(ironOre)) } },"",
                         "You have Iron.","",
-                        (Outside,LeaveShip()),
-                        (Pack.Function==Tool.Mover && !Cutter.Levels,SelectDig()),
+                        (Outside && fetch==Tool.None,start),
+                        (Pack.Function==Tool.Mover && !Cutter.Levels,unpack?"Select Dig.":firstDig),
                         (Cutter.Mining is { Aimed:true, Ore:Matter.Iron },"Aim at the red bands under the Iron mark."),
                         (false,Dig(Matter.Iron)));
                 case Quest.Room:
@@ -1353,9 +1391,10 @@ namespace Heliopause
                     int slot=Array.FindIndex(Pack.Store.Slots,s=>s.Item==Tool.FieldSuit);
                     bool worn=outfit==Outfit.Field;
                     bool packed=worn || slot>=0;
-                    bool rail=!packed && Closet.Holds(Tool.FieldSuit)>0;
-                    bool stored=!packed && Stores.Holds(Tool.FieldSuit)>0;
-                    bool have=packed || rail || stored;
+                    int holdSlot=Array.FindIndex(Stores.Slots,s=>s.Item==Tool.FieldSuit);
+                    bool stored=!packed && holdSlot>=0;
+                    if(stored) slot=Inventory.SlotCount+holdSlot;
+                    bool have=packed || stored;
 
                     // Prefer a finished suit over a running print or an idle second printer.
                     ushort printer=0;
@@ -1393,12 +1432,12 @@ namespace Heliopause
                         making && state.Waiting?"Supply the bars on the furnace order.":
                         making && state.Running?"Wait for the field suit.":
                         !making && state.Recipe!=0?"Finish the other print first.":printSuit;
-                    string take=done || packed || rail?"Take the field suit.":
-                        stored?"Move the field suit from Swift to your pack.":
+                    string take=done || have?"Take the field suit.":
                         !ready?"Take the suit with two free pack slots.":free<2?"Free two pack slots for the suit.":$"{use}   Take the field suit at the large printer.";
                     string wear=done || worn?"Put on the field suit.":
                         Seat==Station.Helm?$"{LeaveKey}   Leave the helm.":
-                        rail?$"{use}   Put on the field suit by Swift's bunk.":
+                        stored && Outside?"Board Swift to put on the field suit.":
+                        stored?$"{Foot("Tab",Btn.Up)}   Put on the field suit from Swift’s hold.":
                         Pack.Open?"Choose Put on for the field suit.":$"{Foot("Tab",Btn.Up)}   Put on the field suit from your pack.";
                     bool board=!done && worn && Outside;
                     string refill=board?"Board Swift in the field suit.":
@@ -1409,8 +1448,8 @@ namespace Heliopause
                         new[] { suitCosts[..2],suitCosts[2..] },"",$"Full tank. {times}.",
                         done?"Estimated time before tether recall in orbit.":$"Before tether recall in orbit, about {times}.",
                         (have || ready,new QuestStep(print,HomeKind.Printer,printerId:printer)),
-                        (packed || rail,new QuestStep(take,stored?HomeKind.None:HomeKind.Printer,door:stored && Outside,printerId:printer)),
-                        (worn,new QuestStep(wear,stage:QuestStage.Wear,slot:slot,door:rail && Outside)),
+                        (have,new QuestStep(take,HomeKind.Printer,printerId:printer)),
+                        (worn,new QuestStep(wear,stage:QuestStage.Wear,slot:slot,door:stored && Outside)),
                         (false,new QuestStep(refill,door:board)));
                 }
                 case Quest.Lamp:

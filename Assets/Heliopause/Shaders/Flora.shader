@@ -597,6 +597,10 @@ Shader "Heliopause/Flora"
         void Knot(inout Bud v, float4 life)
         {
             if (!any(life)) life = float4(.5,0,1,1);
+            float cut = life.x<0 ? 2*frac(-life.x) : 0;
+            if (life.x<0) life.x = floor(-life.x)/1024;
+            bool mown = v.joint.z<0;
+            v.joint.z = abs(v.joint.z);
             int part = (int)(v.blade.y*.5);
             float rank = frac(v.crown.w), t = frac(v.blade.y);
             float3 shut = v.tissue.xyz, last = float3(v.joint.x,v.tissue.w,v.joint.y);
@@ -655,6 +659,7 @@ Shader "Heliopause/Flora"
                 else
                 {
                     float3 axis = v.normal, right = SafeNormalize(cross(view,axis));
+                    if (mown && shut.y>0) v.pos = lerp(v.pos,shut,cut);
                     v.pos += right*(v.blade.x*wide);
                     v.normal = SafeNormalize(cross(axis,right)*.6+right*v.blade.x);
                     v.color.rgb = lerp(v.color.rgb,brown,part==3 ? .7*seed : 0);
@@ -665,6 +670,18 @@ Shader "Heliopause/Flora"
                 // Frosted leaves brown first, then sink back to the crown.
                 v.color.rgb = lerp(half3(.40,.31,.18),v.color.rgb,smoothstep(.45,1,life.w));
                 v.pos = lerp(float3(0,.032,0),v.pos,smoothstep(0,.6,life.w));
+            }
+            if (mown)
+            {
+                if (part==3 && shut.y>0)
+                    v.color.rgb = lerp(v.color.rgb,half3(.82,.67,.39),cut*t*t);
+                else
+                {
+                    float3 tip = float3(v.blade.z,v.color.a,v.blade.w);
+                    v.pos = lerp(v.pos,tip,cut);
+                    v.blade.zw = float2(.012,100);
+                    v.color.a = 1;
+                }
             }
             v.tissue = 0;
             v.joint.xy = 0;
@@ -1192,6 +1209,12 @@ Shader "Heliopause/Flora"
             return lerp(cluster,leaf,saturate(1.9-3.8*(w.y+.8*w.x)));
         }
 
+        // The square spans -1..1 across and .01 to .99 along the blade.
+        float2 KeepnutDisk(float2 uv)
+        {
+            return float2(uv.x,(uv.y-14.5)/.49);
+        }
+
         void Margin(float2 pixel, float3 uv, float leaf, float blade)
         {
             Coverage(pixel,uv.z);
@@ -1233,7 +1256,11 @@ Shader "Heliopause/Flora"
                 // Only Knotbloom counts past two: petals, half moons and hearts.
                 // Keepnut follows them with its leaf and its nut.
                 float t = frac(uv.y);
-                if (uv.y>=14) clip(1-Sq(uv.x/.86)-Sq(2*t-1));
+                if (uv.y>=14)
+                {
+                    float2 disk = KeepnutDisk(uv.xy);
+                    clip(1-dot(disk,disk));
+                }
                 else if (uv.y>=12) clip(uv.x>3 ? KeepBough(uv.xy,w,blade) : KeepLeaf(t)-abs(uv.x));
                 else if (uv.y>=10) clip(1-uv.x*uv.x-4*(t-.5)*(t-.5));
                 else if (uv.y>=4 && uv.y<6) clip(1-Sq(uv.x*.5+.5)-Sq(2*t-1));
@@ -1495,14 +1522,17 @@ Shader "Heliopause/Flora"
                         else if (skin.y>=14)
                         {
                             // Two green husks that part over a ribbed brown nut.
-                            float y = 2*(skin.y-14)-1, u = abs(skin.x);
-                            float room = sqrt(saturate(1-1.12*Sq(y+.06)));
-                            float gap = .56*room*smoothstep(.62,1,i.condition.x);
+                            float2 disk = KeepnutDisk(skin);
+                            float y = disk.y, u = abs(disk.x);
+                            float room = sqrt(saturate(1-Sq(y)));
+                            float gap = (room+.06)*smoothstep(.62,1,i.condition.x);
                             float shell = smoothstep(-.06,.06,gap-u)*step(.01,gap);
                             float rib = .5+.5*cos(17*skin.x/max(.2,room));
                             float lip = smoothstep(.20,.02,abs(u-gap-.05))*step(.01,gap);
                             albedo *= .80+.22*y+.45*lip;
                             albedo = lerp(albedo,SRGBToLinear(half3(.62,.37,.19))*(.45+.75*rib),shell);
+                            // Shade the curved shell out to its rim on the flat quad.
+                            albedo *= .52+.48*sqrt(saturate(1-dot(disk,disk)));
                             i.tint.rgb = lerp(i.tint.rgb,half3(.14,.05,.013),.55*smoothstep(.62,1,i.condition.x));
                             relief = .0022*lip+.0007*rib*shell;
                             id = 0;

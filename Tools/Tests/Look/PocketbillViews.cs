@@ -267,7 +267,7 @@ namespace Heliopause
                 else if(t<dig) { }
                 else if(t<pat) { a.Act=FaunaAct.Dig; a.ActAge=t-dig; a.Nut=t<dig+1.6f; }
                 else if(t<wary) { a.Act=FaunaAct.Tamp; a.ActAge=t-pat; }
-                else if(t<duck) a.Vigilance=1;
+                else if(t<duck) { a.Act=FaunaAct.Watch; a.Alarm=1; }
                 else if(t<flee) a.Act=FaunaAct.Freeze;
                 else { a.Speed=.8f; a.Alarm=1; a.Phase=2*Mathf.PI*(t-flee)/beat; }
                 float along=t<look?walked+pace*t:t<flee?0:.8f*(t-flee);
@@ -286,10 +286,11 @@ namespace Heliopause
                 var frame=image.EncodeToJPG(93);
                 film.Write(frame,0,frame.Length);
             }
-            // Portraits, closer: with its nut, in flight, digging as in the sketch, ducked.
-            foreach(string pose in new[]{"nut","hop","dig","duck"})
+            // Portraits, closer: with its nut, in flight, digging, ducked, watching.
+            foreach(string pose in new[]{"nut","hop","dig","duck","watch"})
             {
                 (a.Speed,a.Act,a.ActAge,a.Alarm,a.Nut)=(0,FaunaAct.Free,0,0,pose is "nut" or "dig");
+                if(pose=="watch") { a.Act=FaunaAct.Watch; a.Alarm=1; }
                 if(pose=="hop") { a.Speed=pace; a.Phase=Mathf.PI*.8f; }
                 if(pose=="dig") { a.Act=FaunaAct.Dig; a.ActAge=.5f/2.2f; }
                 if(pose=="duck") a.Act=FaunaAct.Freeze;
@@ -301,7 +302,7 @@ namespace Heliopause
                 models.Look(game.eyes);
                 for(int i=0;i<40;i++)
                 {
-                    models.Draw(in a,true,40+i*step);
+                    models.Draw(in a,true,(pose=="watch"?43:40)+i*step);
                     models.Flush();
                     yield return Frames(1);
                 }

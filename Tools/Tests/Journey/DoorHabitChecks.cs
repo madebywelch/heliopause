@@ -158,7 +158,11 @@ namespace Heliopause
             Require(game.Closers==0,$"{ship}: no door closes by itself from the start");
 
             game.Walk.Release();
-            if(game.Hull==ShipType.Swift) SwiftPassage(game,aisle);
+            if(game.Hull==ShipType.Swift)
+            {
+                CheckRoofWindow(game);
+                SwiftPassage(game,aisle);
+            }
             if(game.Hull==ShipType.Heron)
             {
                 All(false);

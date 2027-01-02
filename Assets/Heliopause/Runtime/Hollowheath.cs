@@ -337,33 +337,56 @@ namespace Heliopause
                     var root=Foot(s.Root);
                     int first=points.Count;
                     Mound(s.Root,s.Out,(detail==0 ? .082f : .095f)*(1-.35f*worn),height*(detail==0 ? .38f : .70f),Wine*(detail==0 ? .50f : .68f),.60f);
-                    int twigs=detail==0 ? 7 : 1, leaves=detail==0 ? 9 : 7;
-                    float size=detail==0 ? 1.45f : 2.3f;
+                    // One leader above two successively lower pairs of side branches.
+                    // From further away the mound carries the sides and only the leader needs leaves.
+                    int twigs=detail==0 ? 5 : 1;
+                    float size=Min(.058f,height*.28f)*(detail==0 ? 1 : 1.45f);
                     for(int k=0;k<twigs;k++)
                     {
-                        float a=k*2.4f+s.Chance*40, wide=detail==0 ? Draw(.25f,1)*(.05f+.24f*height)*(1+.5f*worn) : 0;
+                        int step=(k+1)/2, pairs=4-step;
+                        float a=s.Chance*40+step*1.45f+(k%2)*PI;
+                        float wide=step*(.012f+.058f*height)*(1+.5f*worn);
                         var away=new Vector3(Cos(a)*wide+s.Out.x*height*.34f,0,Sin(a)*wide+s.Out.y*height*.34f);
-                        var top=root+away+Vector3.up*(height*Draw(.55f,1.04f));
-                        var from=root+away*.35f+Vector3.up*(height*.05f);
+                        float rise=step==0 ? .93f : .93f-.19f*step+Draw(-.035f,.035f);
+                        var top=root+away+Vector3.up*(height*rise);
+                        var from=root+away*.15f+Vector3.up*(height*.05f);
                         var axis=(top-from).normalized;
-                        if(detail==0) Twig(from,top,.003f,Bark,.016f);
-                        for(int l=0;l<leaves;l++)
+                        Twig(from,top,detail==0 ? .004f : .006f,Bark,.016f);
+                        for(int l=0;l<pairs;l++)
                         {
-                            if(Draw(0,1)<Max(.62f*worn,Min(.9f,1.5f*hurt.Dead))) continue;
-                            float t=(l+.8f)/leaves, spin=l*2.4f+a, tuft=detail==0 ? 0 : .07f;
-                            var round=new Vector3(Cos(spin),0,Sin(spin));
-                            var at=Vector3.Lerp(from,top,t)+round*(tuft*Draw(.3f,1));
-                            float length=.026f*size*Draw(.8f,1.2f);
-                            var tip=at+(round*.72f+axis*.75f)*length;
-                            var side=Vector3.Cross(axis,round).normalized*(.0058f*size);
-                            var normal=(round*.45f+Vector3.up*.9f+new Vector3(s.Out.x,0,s.Out.y)*.3f).normalized;
-                            // New growth at the living edge and at the tips is olive.
-                            var color=Draw(0,1)<.12f+.40f*young+.10f*t ? Olive : Color.Lerp(Wine,Rust,Draw(0,.55f)+.45f*t);
-                            color*=(detail==0 ? 1 : .88f)*(.76f+.30f*t);
-                            float shelter=.32f*(1-t);
-                            // Open, it is flat and wide and stands off from the twig.
-                            Face(Point(at-side,normal,color,true,shelter,.016f*t,-.8f*side,1),Point(at+side,normal,color,true,shelter,.016f*t,.8f*side,1),
-                                Point(tip,normal,color*1.1f,true,shelter,.016f*t,(round*.36f-axis*.30f)*length,1));
+                            float t=1-(pairs-1-l)*.13f/rise;
+                            var at=Vector3.Lerp(from,top,t);
+                            float spin=a+l*PI*.5f;
+                            var across=new Vector3(Cos(spin),0,Sin(spin));
+                            for(int sign=-1;sign<=1;sign+=2)
+                            {
+                                if(Draw(0,1)<Max(.62f*worn,Min(.9f,1.5f*hurt.Dead))) continue;
+                                var round=across*sign;
+                                float length=size*Draw(.88f,1.12f);
+                                var blade=(round*.72f+axis*.75f)*length;
+                                var side=Vector3.Cross(axis,round).normalized*(.27f*length);
+                                var normal=(round*.45f+Vector3.up*.9f+new Vector3(s.Out.x,0,s.Out.y)*.3f).normalized;
+                                var color=Draw(0,1)<.12f+.40f*young+.10f*t ? Olive : Color.Lerp(Wine,Rust,Draw(0,.55f)+.45f*t);
+                                color*=(detail==0 ? 1 : .88f)*(.76f+.30f*t);
+                                float shelter=.32f*(1-t), flex=.016f*t;
+                                var open=(round*.36f-axis*.30f)*length;
+                                int tip=Point(at+blade,normal,color*1.2f,true,shelter,flex,open,1);
+                                if(detail>0)
+                                {
+                                    Face(Point(at-side,normal,color,true,shelter,flex,-.8f*side,1),
+                                        Point(at+side,normal,color,true,shelter,flex,.8f*side,1),tip);
+                                    continue;
+                                }
+                                // The margins curl below the ridge. In damp air both lift and spread flat.
+                                var curl=(axis-round)*(.09f*length);
+                                var middle=at+blade*.56f-curl;
+                                var lift=open*.56f+curl;
+                                int foot=Point(at,normal,color*.72f,true,shelter,flex,default,1);
+                                int left=Point(middle-side,normal,color*.85f,true,shelter,flex,lift-.8f*side,1);
+                                int right=Point(middle+side,normal,color,true,shelter,flex,lift+.8f*side,1);
+                                Face(foot,right,tip);
+                                Face(foot,tip,left);
+                            }
                         }
                         if(detail>0 || s.Years<6 || Draw(0,1)>.24f*(1-worn)) continue;
                         for(int b=0;b<2;b++)

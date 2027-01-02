@@ -7,6 +7,15 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
+    public sealed partial class CrewSession
+    {
+        internal static CrewSession OreCrew(int local)
+        {
+            var pilots=Enumerable.Range(0,3).Select(i=>new CrewPilot { Peer=i, Ship=ShipType.Swift.Id }).ToArray();
+            return new CrewSession(null) { Pilots=pilots, Me=pilots[local] };
+        }
+    }
+
     public sealed partial class TwoPilots
     {
         // Neither pilot has ever flown. The host opens a session, builds, leaves and continues.
@@ -24,6 +33,11 @@ namespace Heliopause
             {
                 foreach(var quest in new[]{Quest.Copper,Quest.Canister,Quest.Oil})
                     Verify(game.QuestText((int)quest).Machine!=HomeKind.Printer,$"{quest} needs steel before the printer");
+            }
+            if(IsHost)
+            {
+                OrePins(Quest.Iron,Matter.Iron,Quest.Room);
+                OrePins(Quest.Graphite,Matter.Graphite,Quest.Power);
             }
             yield return Sync("first");
             // The same host award as a successful terrain decision.
@@ -134,6 +148,103 @@ namespace Heliopause
             yield return Wait("guest collects personal graphite",()=>crew.Get<CrewGear>().For(guest).FirstGraphite);
             Verify(game.QuestPin==Quest.Lamp && game.QuestDone(Quest.Graphite),"later graphite keeps the lamp pinned");
             yield return Sync("complete");
+        }
+
+        // Run three independent receivers on the host before the first real pickup.
+        // Swap the pilot's pack and quest record synchronously, between network ticks.
+        void OrePins(Quest ore,Matter matter,Quest next)
+        {
+            using var a=CrewSession.OreCrew(0);
+            using var b=CrewSession.OreCrew(1);
+            using var c=CrewSession.OreCrew(2);
+            using var first=new CrewGear(a,game);
+            using var observer=new CrewGear(b,game);
+            using var third=new CrewGear(c,game);
+            var pack=game.Pack;
+            var hud=game.GetComponent<Instruments>();
+            JourneyRecord Save()
+            {
+                var record=new JourneyRecord();
+                game.CaptureQuests(record);
+                return record;
+            }
+            var original=Save();
+            var empty=pack.CaptureGear(game);
+            var baseline=CrewGear.EncodeUpdate(empty);
+            void Restore(JourneyRecord record,in CrewGear.State gear)
+            {
+                Verify(pack.Store.Load(gear.Pack),"restore pilot pack");
+                game.BeginQuests(record);
+            }
+            void Receive(CrewGear receiver,int peer,byte[] packet)
+            {
+                using var reader=new BinaryReader(new MemoryStream(packet));
+                Verify(receiver.Receive(peer,reader)==Verdict.Applied,$"{ore} gear from {peer}");
+            }
+            void Check(bool collected,Quest pin)
+            {
+                Verify(game.QuestPin==pin && !game.QuestsHidden && game.QuestDone(ore)==collected &&
+                    (!collected || game.QuestTick(ore)=="You") && game.FreePoints==(collected?1:0) &&
+                    game.Attributes.XP==(collected?Rewards.QuestXP(ore):0),
+                    $"{ore} pin {game.QuestPin}, personal {game.QuestDone(ore)}, XP {game.Attributes.XP}");
+            }
+            CrewGear.State Collect()
+            {
+                Verify(pack.Store.Add(Stuff.Lump(matter,1f),Inventory.BeltSize),"personal "+ore);
+                game.AdvanceQuestPin();
+                Verify(game.QuestPin==next && !game.ManualOrePin,"own pickup releases "+ore);
+                var gear=pack.CaptureGear(game);
+                Restore(Save(),gear);
+                Check(true,next);
+                return gear;
+            }
+            try
+            {
+                game.QuestPin=ore;
+                var start=Save();
+                Receive(observer,0,baseline);
+                Receive(observer,2,baseline);
+                Receive(third,0,baseline);
+                Receive(first,2,baseline);
+                var minedA=Collect();
+                var savedA=Save();
+                var packetA=CrewGear.EncodeUpdate(minedA);
+
+                Restore(start,empty);
+                Receive(third,0,packetA);
+                Check(false,next);
+                var minedC=Collect();
+                var packetC=CrewGear.EncodeUpdate(minedC);
+                Receive(third,0,packetA);
+                Check(true,next);
+                Restore(savedA,minedA);
+                Receive(first,2,packetC);
+                Check(true,next);
+
+                Restore(start,empty);
+                Receive(observer,0,packetA);
+                Check(false,next);
+                hud.BrowseQuests(null);
+                hud.QuestInput(Instruments.MenuStep.Up);
+                hud.QuestInput(Instruments.MenuStep.More);
+                hud.QuestInput(Instruments.MenuStep.Use);
+                Check(false,ore);
+                Receive(observer,0,packetA);
+                Check(false,ore);
+                Receive(observer,2,packetC);
+                Check(false,ore);
+                Restore(Save(),empty);
+                using var returned=new CrewGear(b,game);
+                Receive(returned,0,packetA);
+                Receive(returned,2,baseline);
+                Receive(returned,2,packetC);
+                Check(false,ore);
+                Collect();
+                Receive(returned,0,packetA);
+                Receive(returned,2,packetC);
+                Check(true,next);
+            }
+            finally { Restore(original,empty); }
         }
 
         IEnumerator FirstPin(string step,Quest done,Quest next)

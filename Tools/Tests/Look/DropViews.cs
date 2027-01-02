@@ -11,6 +11,73 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        // Things put by hand on the lit shelf at the head of Swift's bunk, and one taken back.
+        [LookView("bunk-shelf")]
+        static IEnumerator BunkShelf(Vector3 spot,Vector3 light)
+        {
+            if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Swift required");
+            yield return Home();
+            game.LoadPiles(null);
+            var store=game.Pack.Store;
+            store.Clear();
+            var shelf=DroppedPile.Shelf(game.Hull);
+            Expect(shelf.Length==4,$"{shelf.Length} places on the shelf");
+            if(!game.systems.IsOn("Cabin")) game.systems.Toggle("Cabin");
+
+            void Aim(Vector3 at)
+            {
+                var feet=new Vector3(-.42f,.06f,-1.78f);
+                Stand(feet,0,0);
+                var way=at-game.eyes.transform.position;
+                Stand(feet,Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg,-Mathf.Asin(way.normalized.y)*Mathf.Rad2Deg);
+            }
+
+            var things=new[]{Tool.Canister,Tool.Lamp,Tool.Grip,Tool.Detector};
+            for(int i=0;i<things.Length;i++)
+            {
+                Aim(shelf[i]+Vector3.up*.12f);
+                store.Slots[0]=ItemStack.Of(things[i]);
+                store.Revision++;
+                game.Pack.Use(game,0);
+                yield return Frames(40);
+                Debug.Log($"SHELF {things[i]} prompt {game.Prompt}");
+                Press(Key.E);
+                yield return Frames(2);
+                Press();
+                yield return Frames(10);
+                var piles=game.SavePiles();
+                Expect(piles.Length==i+1 && piles[^1].Shelved && piles[^1].Local==shelf[i] && store.Slots[0].Empty,
+                    $"{things[i]} stands at place {i}, {piles.Length} piles");
+            }
+            store.Slots[0]=ItemStack.Of(Tool.Kit,2);
+            store.Revision++;
+            Expect(!game.Pack.GroundDrop(0,2,out string full) && store.Slots[0].Count==2,"a full shelf takes no fifth thing: "+full);
+            store.Clear();
+            // Out of the picture, behind the camera.
+            Stand(new Vector3(-.10f,.06f,-3.45f),0,0);
+            yield return Frames(20);
+            Vector3 At(float x,float y,float z) => game.Model.transform.TransformPoint(new(x,y,z));
+            yield return Photograph("bunk-shelf",At(-.30f,1.52f,-2.75f),At(-1.02f,1.40f,-1.16f),62);
+            yield return Photograph("bunk-shelf-near",At(-.72f,1.56f,-1.95f),At(-1.10f,1.62f,-1.16f),58);
+            game.enabled=true;
+            BinarySystem.Reset(BinarySystem.Time+SolarSystem.Period*.35);
+            yield return Frames(90);
+            yield return Photograph("bunk-shelf-night",At(-.30f,1.52f,-2.75f),At(-1.02f,1.40f,-1.16f),62);
+            game.enabled=true;
+
+            // The eyes are still where the camera stood until the game has run.
+            Stand(new Vector3(-.42f,.06f,-1.78f),0,0);
+            yield return Frames(20);
+            Aim(shelf[2]+Vector3.up*.10f);
+            yield return Frames(20);
+            Debug.Log($"SHELF take prompt {game.Prompt}");
+            Press(Key.E);
+            yield return Frames(2);
+            Press();
+            yield return Frames(5);
+            Expect(store.Holds(Tool.Grip)==1 && game.SavePiles().Length==3,"the multi-tool is back in the pack");
+        }
+
         [LookView("crate-refusal")]
         static IEnumerator CrateRefusal(Vector3 spot,Vector3 light)
         {

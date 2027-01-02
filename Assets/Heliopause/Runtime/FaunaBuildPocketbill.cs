@@ -31,7 +31,7 @@ namespace Heliopause
         readonly FaunaRig.Bone[] bones;
         readonly uint id;
         FaunaContact animal;
-        float hop,dig,tamp,crouch,alert,gape,yaw,tilt;
+        float hop,dig,tamp,crouch,alert,watch,gape,yaw,tilt;
         bool begun;
 
         internal PocketbillMotion(FaunaRig.Bone[] bones,uint id) => (this.bones,this.id)=(bones,id);
@@ -75,6 +75,7 @@ namespace Heliopause
             Ease(ref tamp,tamps?1:0,11);
             Ease(ref crouch,low,12);
             Ease(ref alert,Max(a.Vigilance,a.Alarm)*(1-low),14);
+            Ease(ref watch,a.Act==FaunaAct.Watch?1-low:0,30);
             Ease(ref gape,a.Nut?1:0,18);
             bool rests=!moves && !digs && !tamps && low==0;
             float look=rests?Glance(id,seconds):0;
@@ -139,6 +140,8 @@ namespace Heliopause
             Put(rows,Tail,root*Turn(bones[Tail].Pivot,Quaternion.Euler(wag-.5f*pitch,0,0),Vector3.zero));
             // Plumes stand when it is wary, lie flat when it hides and nod behind every jolt.
             float fan=16*alert-7*crouch-hop*9*Sin(2*PI*u-.9f)+4*dig*Sin(stroke-1)+5*tamp*Sin(pat-1)+1.5f*Sin(Seconds*3+id%9);
+            // The longest tips sweep back 54 degrees from vertical. Allow for the raised chin on alarm.
+            fan=Lerp(fan,54-pitch-level,watch);
             for(int i=0;i<2;i++)
                 Put(rows,Plume+i,head*Turn(bones[Plume+i].Pivot,Quaternion.Euler(fan,0,(i==0?1:-1)*8*alert),Vector3.zero));
 

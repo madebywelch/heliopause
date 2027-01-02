@@ -4,6 +4,7 @@ using Unity.Collections;
 using UnityEditor.Media;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace Heliopause
 {
@@ -45,6 +46,27 @@ namespace Heliopause
                 Debug.Log($"LOOK {state}: {game.Prompt} / {game.Message}");
                 Save(state+"-before-door");
             }
+        }
+
+        [LookView("door-touch")]
+        static IEnumerator DoorTouch(Vector3 spot,Vector3 light)
+        {
+            Stand(new Vector3(.25f,.05f,.1f),0,0);
+            game.Feet.Reset();
+            Helmet(false);
+            yield return Frames(50);
+            var rig=game.Model.Rig;
+            var panel=rig.Plan.Door("Door helm").panels[0];
+            var glass=rig.Root.TransformPoint(panel.position+panel.normal*TouchPlate.Proud);
+            var eye=glass+new Vector3(-.12f,.19f,-.36f);
+            var target=glass+Vector3.right*.055f;
+            game.enabled=false;
+            Time.timeScale=0;
+            TouchPlate.Press(new Ray(eye,glass-eye));
+            TouchPlate.Tick(.08f);
+            yield return Still("door-touch",eye,target,Vector3.up,38);
+            Time.timeScale=1;
+            game.enabled=true;
         }
 
         // The switch of the helm door from the porch: shut, open, and shut before a helm without air.
@@ -280,6 +302,43 @@ namespace Heliopause
             }
             game.enabled=true;
             window.Settle(false);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            PlaceAt(window.Below);
+            yield return Frames(24);
+            Look(middle);
+            yield return Frames(8);
+            Check(game.Prompt.Contains("Open roof window"),"aim at the centre from beside the bunk");
+            Save("swift-roof-pane");
+            yield return Tap(Key.E);
+            yield return Frames(110);
+            Check(window.Aperture==1,"opened from below");
+            Look(middle);
+            yield return Frames(5);
+            var block=new GameObject("Blocked exit").AddComponent<BoxCollider>();
+            block.transform.position=window.Above+Vector3.up;
+            Physics.SyncTransforms();
+            yield return Tap(Key.E);
+            Check(!feet.AtWindow && game.Message=="No room on the roof","blocked exit leaves boots on the floor");
+            block.enabled=false;
+            UnityEngine.Object.Destroy(block.gameObject);
+            int slot=game.Pack.GripIndex;
+            if(slot<0) game.Pack.Store.Slots[slot=6]=ItemStack.Of(Inventory.Tool.Grip);
+            if(!game.Pack.Holding(slot)) yield return Tap(Key.Digit1+slot);
+            yield return Frames(30);
+            Check(game.Pack.Holding(slot) && game.Tools.Current==Inventory.Tool.Grip,"multi-tool in hand");
+            Look(middle);
+            yield return Frames(10);
+            Squeeze(MouseButton.Left);
+            InputSystem.Update();
+            yield return Frames(5);
+            Squeeze(null);
+            InputSystem.Update();
+            yield return Frames(5);
+            Check(window.Open && !feet.AtWindow,"tool click through the centre leaves the window open");
+            game.Pack.Stow();
+            window.Settle(false);
             PlaceAt(middle+.18f*Vector3.up,0,84);
             yield return Frames(24);
             Check(game.Outside && feet.Grounded && game.Prompt.Contains("Open roof window"),"closed pane supports the pilot");
@@ -294,16 +353,34 @@ namespace Heliopause
             Press();
             yield return Frames(12);
             Check(!feet.AtWindow && feet.Grounded && body.position.y<.1f,"step down from bunk");
-            IEnumerator Climb(bool up)
+            IEnumerator Climb(bool up,Gamepad pad=null)
             {
+                void Send(GamepadState state)
+                {
+                    InputSystem.QueueStateEvent(pad,state);
+                    InputSystem.Update();
+                }
+                void Move(int way)
+                {
+                    if(pad!=null) Send(new GamepadState { leftStick=Vector2.up*way });
+                    else if(way==0) Press();
+                    else Press(way>0 ? Key.W : Key.S);
+                }
                 Look(middle);
                 yield return Frames(3);
                 Look(middle);
                 yield return Frames(3);
                 Check(game.Prompt.Contains(up ? "Climb out" : "Climb in"),$"climb offered, gaze {eye.forward:F3}");
-                yield return Tap(Key.E);
+                if(pad==null) yield return Tap(Key.E);
+                else
+                {
+                    Send(new GamepadState().WithButton(GamepadButton.West));
+                    yield return Frames(2);
+                    Send(default);
+                    yield return Frames(3);
+                }
                 Check(feet.AtWindow,"take hold");
-                var key=up ? Key.W : Key.S;
+                int way=up ? 1 : -1;
                 float high=0,shift=0,spin=0;
                 var paused=Vector3.zero;
                 for(int i=0;i<150 && feet.AtWindow;i++)
@@ -311,9 +388,9 @@ namespace Heliopause
                     var from=body.position;
                     var start=eye.position;
                     var turn=eye.rotation;
-                    if(i==35) { paused=from; Press(); }
-                    else if(i==42) Press(up ? Key.S : Key.W);
-                    else if(i==0 || i==48) Press(key);
+                    if(i==35) { paused=from; Move(0); }
+                    else if(i==42) Move(-way);
+                    else if(i==0 || i==48) Move(way);
                     if(i==42) Check((from-paused).magnitude<.001f,"pause on the frame");
                     if(i==48) Check((from-paused).magnitude>.15f,"reverse on the frame");
                     yield return Frames(1);
@@ -324,9 +401,14 @@ namespace Heliopause
                         body.position+body.up*(motor.radius+.01f),body.position+body.up*(motor.height-motor.radius+.01f),
                         motor.radius-motor.skinWidth-.001f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                         throw new InvalidOperationException($"Window clearance at {body.position:F3}");
-                    if(i==35) Save(up ? "swift-roof-up" : "swift-roof-down");
+                    if(i==35)
+                    {
+                        Check(game.Prompt==(up ? "W   Climb up" : "S   Climb down"),"direction from the entry side");
+                        if(pad!=null) Check(game.Hands.Prompt(game.Prompt)[0]==Heliopause.Hands.Sign(Btn.LS),"left stick shown");
+                        Save((up ? "swift-roof-up" : "swift-roof-down")+(pad==null ? "" : "-pad"));
+                    }
                 }
-                Press();
+                Move(0);
                 var last=eye.rotation;
                 yield return Frames(16);
                 Check(Quaternion.Angle(last,eye.rotation)<4,"no forced turn at the edge");
@@ -335,6 +417,15 @@ namespace Heliopause
             }
             yield return Climb(true);
             yield return Climb(false);
+            var controller=InputSystem.AddDevice<Gamepad>();
+            try
+            {
+                yield return Climb(true,controller);
+                yield return Climb(false,controller);
+                // Return to keyboard before unplugging, or the game pauses.
+                yield return Tap(Key.LeftShift);
+            }
+            finally { InputSystem.RemoveDevice(controller); }
             Check(!window.Occupied(body.position,motor.height,motor.radius),"floor clear of moving pane");
             PlaceAt(window.Above,-90,56);
             yield return Frames(15);
@@ -598,6 +689,7 @@ namespace Heliopause
             }
             // By day, from all sides.
             yield return Look("swift-day",At(10.1f,1.75f,11.3f),At(.3f,1.7f,-.05f),25,Open);
+            yield return Look("swift-windows",At(-5.8f,1.75f,5.1f),At(-1.72f,2.35f,.7f),29);
             yield return Look("swift-day-port",At(-6.2f,1.75f,6.2f),At(-.3f,1.7f,-.05f),44);
             yield return Look("swift-day-stern",At(9.3f,2.35f,-11.6f),At(.15f,1.72f,-.25f),25,Open);
             yield return Look("swift-close",At(4.6f,1.72f,3.9f),At(1.75f,1.5f,1.35f),37,Open);
@@ -672,6 +764,8 @@ namespace Heliopause
             yield return Look("swift-cabin",At(.1f,2.56f,-1.3f),At(-1.0f,1.7f,-3.3f),72);
             yield return Look("swift-pillow",At(-1.17f,2.10f,-2.08f),At(-.78f,2.34f,-3.78f),66);
             yield return Look("swift-cabin-fore",At(.2f,2.56f,-3.6f),At(-.7f,1.8f,-1.4f),72);
+            yield return Look("swift-bunk-door",At(-.1f,2.56f,-2.95f),At(-.35f,2.05f,-1.2f),66);
+            yield return Look("swift-bunk-door-porch",At(.35f,2.5f,.75f),At(-.1f,2.0f,-1.2f),60);
             yield return Look("swift-drill-bay",At(-.62f,2.6f,-3.02f),At(1.05f,1.42f,-3.26f),68);
             yield return Look("swift-washroom",At(.6f,2.56f,-1.24f),At(1.22f,1.72f,-2.1f),73.7f);
             yield return Look("swift-drawers",At(.35f,2.3f,.9f),At(-1.3f,1.5f,-.1f),60,()=>{ rig["drawer 2 3"]=1; rig["drawer 1 2"]=.6f; rig["drawer 3 1"]=.8f; });
@@ -689,13 +783,32 @@ namespace Heliopause
                 yield return Look("swift-low-port",At(-10.1f,1.75f,10.3f),At(-.3f,1.7f,-.05f),25);
                 yield return Round("swift-round-dusk");
             }
-            if(Asked("swift-night") || Asked("swift-night-helm") || Asked("swift-night-cabin"))
+            if(Asked("swift-night") || Asked("swift-night-helm") || Asked("swift-night-pilot") || Asked("swift-night-cabin") || Asked("swift-reading") || Asked("swift-night-door"))
             {
                 BinarySystem.Reset(BinarySystem.Time+SolarSystem.Period*.35);
                 yield return Frames(90);
                 yield return Look("swift-night",At(8.6f,1.7f,9.6f),At(.1f,1.6f,.3f),32,Open);
                 yield return Look("swift-night-helm",At(.1f,2.74f,1.24f),At(-.34f,1.55f,3.3f),71.7f);
+                yield return Look("swift-night-pilot",At(-.74f,2.32f,2.16f),At(-.60f,1.77f,3.16f),75);
                 yield return Look("swift-night-cabin",At(.1f,2.56f,-1.3f),At(-1.0f,1.7f,-3.3f),72);
+                if(Asked("swift-night-door"))
+                {
+                    // The pane beside the bunk by night, then with every lamp off.
+                    uint switches=game.systems.SwitchState;
+                    yield return Look("swift-night-door",At(-.1f,2.56f,-2.95f),At(-.35f,2.05f,-1.2f),66);
+                    game.systems.FollowSwitches(1u<<CabinSystems.SwitchIndex("Dark"),true);
+                    yield return Frames(30);
+                    yield return Look("swift-night-door-dark",At(-.1f,2.56f,-2.95f),At(-.35f,2.05f,-1.2f),66);
+                    game.systems.FollowSwitches(switches,true);
+                }
+                if(Asked("swift-reading"))
+                {
+                    uint switches=game.systems.SwitchState;
+                    game.systems.FollowSwitches(1u<<CabinSystems.SwitchIndex("Reading") | 1u<<CabinSystems.SwitchIndex("Dark"),true);
+                    yield return Frames(30);
+                    yield return Look("swift-reading",At(-.62f,2.41f,-3.08f),At(-1.16f,2.14f,-1.98f),53);
+                    game.systems.FollowSwitches(switches,true);
+                }
             }
             if(Asked("swift-rain") || Asked("swift-rain-near"))
             {

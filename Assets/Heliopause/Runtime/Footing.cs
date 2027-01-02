@@ -392,7 +392,7 @@ namespace Heliopause
             motor.enabled=false;
             body.position=place;
             motor.enabled=walks;
-            VerticalSpeed=airTime=0;
+            VerticalSpeed=airTime=uphill=0;
             momentum=Vector3.zero;
         }
 
@@ -708,8 +708,12 @@ namespace Heliopause
                 Resize(Mathf.MoveTowards(stance, low ? 1 : 0, dt / (Climbing ? .14f : .19f)));
                 speed = Mathf.Lerp(speed, (outside ? 1.45f : 1.02f) * worn.Pace * groundPace, stance);
             }
-            if (soft && supported) speed *= soil.Pace(travelDirection);
-            else if (outside && supported && !old && !gravityWalk) speed *= Uphill(travelDirection);
+            if (outside && supported && !soft && !old && !gravityWalk) speed *= Uphill(travelDirection,dt);
+            else
+            {
+                uphill=0;
+                if (soft && supported) speed *= soil.Pace(travelDirection);
+            }
             if (Water>0) speed = supported ? Wading.Pace(speed,Water,StandingHeight,trim,gravity,fast) :
                 Mathf.Min(speed,Wading.Swim(fast));
             var wind=SuitWind(game.Exposure.WindLoad,up,outside,stance);
@@ -774,6 +778,7 @@ namespace Heliopause
                     wanted-=blocked*into;
                 }
                 step=legs.Drive(ref momentum,wanted,dt,hold);
+                if (!wants && momentum==Vector3.zero) uphill=0;
                 if(into>0) step+=blocked*(into*dt);
             }
             else

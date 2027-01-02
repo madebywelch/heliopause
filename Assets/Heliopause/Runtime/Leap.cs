@@ -67,7 +67,7 @@ namespace Heliopause
 
         void Land()
         {
-            asked=thrust=left=dip=thrown=stoop=leaning=0;
+            asked=thrust=left=dip=thrown=stoop=leaning=uphill=0;
             wound=haul=-1;
             leapt=tapped=false;
             landingPose=default;
@@ -380,14 +380,16 @@ namespace Heliopause
         }
 
         // What a natural slope leaves of the pace. Dug ground measures its own.
-        float Uphill(Vector3 way)
+        internal float Uphill(Vector3 way,float dt)
         {
             if(way==Vector3.zero || !Physics.Raycast(body.position+body.up*.3f,-body.up,out var ground,.8f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                !GroundBed.Terrain(ground.collider)) uphill=Mathf.MoveTowards(uphill,0,.1f);
+                !GroundBed.Terrain(ground.collider)) uphill=Mathf.MoveTowards(uphill,0,6*dt);
             else
             {
                 float flat=Vector3.Dot(ground.normal,body.up);
-                uphill=Mathf.Lerp(uphill,flat>.4f ? -Vector3.Dot(ground.normal,way.normalized)/flat : 0,.12f);
+                float rise=flat>.4f ? -Vector3.Dot(ground.normal,way.normalized)/flat : 0;
+                // At 60 Hz each step retained 88 percent of the previous grade.
+                uphill=Mathf.Lerp(uphill,rise,1-Mathf.Pow(.88f,60*dt));
             }
             return SoilMotor.Pace(uphill);
         }

@@ -219,7 +219,7 @@ namespace Heliopause
         public bool HasQuestHistory, SplitQuests, SawSwift;
         public int PersonalQuests, WorkshopQuests, PinnedQuest;
         public bool LumenWalk;
-        public bool QuestsHidden;
+        public bool QuestsHidden, ManualOrePin;
         public PilotProgress Attributes;
         public int Clues; // One bit for each line that a new pilot has been told
         // Only in the flights of a crew, which have files of their own.

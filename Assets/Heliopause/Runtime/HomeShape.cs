@@ -12,7 +12,7 @@ namespace Heliopause
         Solar=40, Turbine, Battery, PowerPost, Dock, Press, SolarArray=46,
         Bunk=48, Table, Chair, Shelf, Closet, SandBed, PeatBed,
         Furnace=56, Printer=57, Compost=58, OilTank=59,
-        Charger=60, Pad, DrayOutline, Greenhouse=65 // 63 and 64 retired
+        Charger=60, Pad, DrayOutline, Greenhouse=65, SuitStand=66 // 63 and 64 retired
     }
     internal enum HomeMount : byte { Floor, Wall, Ceiling, Ground }
 
@@ -56,7 +56,7 @@ namespace Heliopause
         // A charger with one robot, as they are sold now. Every charger from before has state zero and two.
         internal const byte OneBay=16, FromCase=32;
         internal bool PackedBin;
-        internal static bool Packable(HomeKind kind) => HomeRecipe.Known(kind) || kind is HomeKind.Printer or HomeKind.Press
+        internal static bool Packable(HomeKind kind) => HomeRecipe.Known(kind) || kind is HomeKind.Printer or HomeKind.Press or HomeKind.SuitStand
             or HomeKind.Panel or HomeKind.Thermometer or HomeKind.Lamp or HomeKind.Heater or HomeKind.Cooler
             or HomeKind.Battery or HomeKind.Dock or HomeKind.AirUnit or HomeKind.Solar or HomeKind.Turbine;
         // Legacy thermostats use all six low bits for targets up to 40 °C.
@@ -152,11 +152,14 @@ namespace Heliopause
         internal static bool Fabric(HomeKind kind) => kind is >=HomeKind.FieldFloor and <=HomeKind.FieldDoor;
         internal static bool Painted(HomeKind kind) => kind is HomeKind.Wall or HomeKind.Window or HomeKind.Door or HomeKind.Roof;
         internal static bool Bed(HomeKind kind) => kind is HomeKind.SandBed or HomeKind.PeatBed;
-        internal static bool Fitted(HomeKind kind) => kind is >=HomeKind.Lamp and <=HomeKind.Cooler or >=HomeKind.Solar and <=HomeKind.SolarArray or >=HomeKind.Bunk and <=HomeKind.PeatBed or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost or HomeKind.OilTank or HomeKind.Charger or HomeKind.Pad or HomeKind.DrayOutline or HomeKind.Greenhouse;
+        internal static bool Fitted(HomeKind kind) => kind is >=HomeKind.Lamp and <=HomeKind.Cooler or >=HomeKind.Solar and <=HomeKind.SolarArray or >=HomeKind.Bunk and <=HomeKind.PeatBed or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost or HomeKind.OilTank or HomeKind.Charger or HomeKind.Pad or HomeKind.DrayOutline or HomeKind.Greenhouse or HomeKind.SuitStand;
         // What has slots behind its door.
         internal static bool Opens(HomeKind kind) => kind is HomeKind.Locker or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost;
         // What has places for things in it.
-        internal static ItemStore Store(HomeKind kind) => Opens(kind) || kind==HomeKind.DrayOutline ? new ItemStore(ItemStore.Locker) { Bin=kind==HomeKind.Compost } : kind==HomeKind.Closet ? ItemStore.Closet() : null;
+        internal static ItemStore Store(HomeKind kind) => Opens(kind) || kind==HomeKind.DrayOutline ? new ItemStore(ItemStore.Locker) { Bin=kind==HomeKind.Compost } :
+            kind==HomeKind.Closet ? ItemStore.Closet() :
+            // Keep the locker layout for saves and crew updates. Only the suit slot is open.
+            kind==HomeKind.SuitStand ? new ItemStore(ItemStore.Locker,1) { Open=1 } : null;
         internal static bool Yard(HomeKind kind) => kind is HomeKind.Solar or HomeKind.SolarArray or HomeKind.Turbine or HomeKind.PowerPost or HomeKind.Press;
         // What stands on the ground and needs a cable to the home.
         internal static bool Wired(HomeKind kind) => kind is >=HomeKind.Solar and <=HomeKind.SolarArray;
@@ -183,7 +186,7 @@ namespace Heliopause
             HomeKind.FieldFloor=>6, HomeKind.FieldWall=>4, HomeKind.FieldRoof=>4, HomeKind.FieldDoor=>8,
             HomeKind.Lamp=>3, HomeKind.Compost=>8, HomeKind.Locker=>15, HomeKind.AirUnit=>30, HomeKind.Panel=>5, HomeKind.Heater or HomeKind.Cooler=>8, HomeKind.Thermometer=>3,
             HomeKind.SolarArray=>900, HomeKind.Solar=>40, HomeKind.Turbine=>70, HomeKind.Battery=>95, HomeKind.PowerPost=>60, HomeKind.Dock=>20,
-            HomeKind.Press=>120, HomeKind.Bunk=>14, HomeKind.Table=>9, HomeKind.Chair=>4, HomeKind.Shelf=>6, HomeKind.Closet=>24, HomeKind.Furnace=>110, HomeKind.Printer=>80, HomeKind.OilTank=>18,
+            HomeKind.Press=>120, HomeKind.Bunk=>14, HomeKind.Table=>9, HomeKind.Chair=>4, HomeKind.Shelf=>6, HomeKind.Closet=>24, HomeKind.SuitStand=>2, HomeKind.Furnace=>110, HomeKind.Printer=>80, HomeKind.OilTank=>18,
             HomeKind.SandBed or HomeKind.PeatBed=>60, HomeKind.Greenhouse=>Greenhouse.Materials.Kg, HomeKind.Charger=>120, _=>0 // With one robot. A pad is paid plate by plate.
         };
 
@@ -195,7 +198,7 @@ namespace Heliopause
             HomeKind.Compost=>"Compost bin", HomeKind.Locker=>"Locker", HomeKind.AirUnit=>"Air unit", HomeKind.Panel=>"Home panel", HomeKind.Heater=>"Wall heater", HomeKind.Cooler=>"Wall cooler", HomeKind.Thermometer=>"Thermometer",
             HomeKind.SolarArray=>"Solar array", HomeKind.Solar=>"Solar panel", HomeKind.Turbine=>"Wind turbine", HomeKind.Battery=>"Battery",
             HomeKind.PowerPost=>"Power post", HomeKind.Dock=>"Cell dock",
-            HomeKind.Press=>"Soil press", HomeKind.Bunk=>"Bunk", HomeKind.Table=>"Table", HomeKind.Chair=>"Chair", HomeKind.Shelf=>"Shelf", HomeKind.Closet=>"Suit closet", HomeKind.Furnace=>"Furnace", HomeKind.Printer=>"Large printer", HomeKind.OilTank=>"Oil tank",
+            HomeKind.Press=>"Soil press", HomeKind.Bunk=>"Bunk", HomeKind.Table=>"Table", HomeKind.Chair=>"Chair", HomeKind.Shelf=>"Shelf", HomeKind.Closet=>"Suit closet", HomeKind.SuitStand=>"Suit stand", HomeKind.Furnace=>"Furnace", HomeKind.Printer=>"Large printer", HomeKind.OilTank=>"Oil tank",
             HomeKind.SandBed=>"Sand bed", HomeKind.PeatBed=>"Peat bed",
             HomeKind.Greenhouse=>"Greenhouse", HomeKind.Charger=>"Robot", HomeKind.Pad=>"Pad", HomeKind.DrayOutline=>"Dray outline", _=>""
         };
@@ -489,7 +492,7 @@ namespace Heliopause
             HomeKind.Solar=>new(1.28f,2.3f,1.28f), HomeKind.Turbine=>new(.95f,5.7f,.95f), HomeKind.Battery=>new(.45f,1.05f,.27f),
             HomeKind.PowerPost=>new(.3f,1.35f,.3f), HomeKind.Dock=>new(.45f,1.3f,.24f),
             HomeKind.Press=>new(.62f,1.65f,.45f), HomeKind.Bunk=>new(1.01f,.75f,.44f), HomeKind.Table=>new(.61f,.9f,.36f), HomeKind.Chair=>new(.28f,.95f,.31f),
-            HomeKind.Shelf=>new(.55f,.66f,.26f), HomeKind.Closet=>new(.72f,2.06f,.36f), HomeKind.Furnace=>new(.5f,1.55f,.46f), HomeKind.Printer=>new(.85f,1.35f,.43f), HomeKind.OilTank=>new(.33f,.96f,.33f), HomeKind.Charger=>new(1.3f,.9f,1.2f), HomeKind.Pad=>new(3,.2f,3), HomeKind.DrayOutline=>new(.35f,.65f,.35f), _=>new(.2f,.2f,.2f)
+            HomeKind.Shelf=>new(.55f,.66f,.26f), HomeKind.SuitStand=>new(.42f,2.06f,.36f), HomeKind.Closet=>new(.72f,2.06f,.36f), HomeKind.Furnace=>new(.5f,1.55f,.46f), HomeKind.Printer=>new(.85f,1.35f,.43f), HomeKind.OilTank=>new(.33f,.96f,.33f), HomeKind.Charger=>new(1.3f,.9f,1.2f), HomeKind.Pad=>new(3,.2f,3), HomeKind.DrayOutline=>new(.35f,.65f,.35f), _=>new(.2f,.2f,.2f)
         };
 
         // A heater and a cooler stand out into the room and leave the far side of their wall free.
@@ -575,6 +578,7 @@ namespace Heliopause
                 HomeKind.Charger=>new(0,steel:15,wire:5), // With one robot, like its weight.
                 HomeKind.Locker or HomeKind.Bunk or HomeKind.OilTank=>new(0,steel:3),
                 HomeKind.Closet=>new(0,steel:4),
+                HomeKind.SuitStand=>new(0,steel:2),
                 HomeKind.Table=>new(0,steel:2),
                 HomeKind.Chair or HomeKind.Shelf=>new(0,steel:1),
                 // The furnace and the power post stay blocks, or a new journey never gets its first bar.

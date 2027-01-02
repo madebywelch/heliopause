@@ -8,6 +8,13 @@ float4 _Surf; // waves come in so far, waves per root metre of slope, height off
 TEXTURE2D(_FloorAtlas); // ground and standing water, metres above the sea datum
 TEXTURE2D(_CoastAtlas); // metres to the waterline, share of open water
 
+// Follow the lowland willow belt (CanopyHabitat) and blend into the sea
+// over the same last metre and a half as the river current.
+float LowlandRiver(float stage, float world)
+{
+    return world == 0 ? smoothstep(0,1.5,stage)*(1-smoothstep(36,49,stage)) : 0;
+}
+
 // IslandStream stores a 7 x 7 ring of 33 x 33 height samples. Interpolate
 // on the same diagonal as the collision mesh. Bilinear filtering rounds off
 // the ridges and can move a shoreline several metres across a shallow bank.

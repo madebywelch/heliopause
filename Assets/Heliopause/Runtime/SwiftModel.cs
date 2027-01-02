@@ -12,7 +12,20 @@ namespace Heliopause
         PlanLamps lamps;
         // Keep each level's original emission before the pilot changes the shared paint.
         internal readonly Dictionary<Material,(uint bit,Color glow)> Lenses=new();
+        readonly List<Material> bezels=new();
+        bool reflecting;
         float turn, speed;
+
+        internal void ReflectScreens(bool on)
+        {
+            if(reflecting==on) return;
+            reflecting=on;
+            // Both panes have the same tilt and size and differ only along the deck X axis.
+            var a=Rig.Plan.screens[0];
+            var b=Rig.Plan.screens[1];
+            var pair=new Vector4(a.center.x,b.center.x,a.center.y,a.center.z);
+            foreach(var paint in bezels) paint.SetVector("_DisplayPair",on ? pair : Vector4.zero);
+        }
         internal override IReadOnlyList<(Light light,ChannelPlan.Lamp fitting)> Lights => lamps.Lights;
         internal override void Glow(string circuit,bool on) => lamps.Glow(circuit,on);
 
@@ -98,6 +111,16 @@ namespace Heliopause
             for(int level=0;level<levels.Length;level++)
                 foreach(var part in levels[level].Parts)
                 {
+                    // Only the cast housings of the helm catch light from the glass.
+                    if(part.Path=="Swift/Helm inside" && part.Parent=="" &&
+                        part.Material=="Swift cabin trim / Enamel")
+                    {
+                        var glass=plan.screens[0];
+                        var paint=Own(new Material(part.Paint));
+                        paint.SetVector("_DisplayGlass",new Vector4(glass.up.y,glass.up.z,glass.width*.5f,glass.height*.5f));
+                        part.Wear(paint);
+                        bezels.Add(paint);
+                    }
                     // Too small to throw a shadow that anybody sees.
                     if(part.Name=="fine" || HullSkin.Clear(part)) part.Renderer.shadowCastingMode=ShadowCastingMode.Off;
                     var body=Rig.At(part.Parent);
@@ -120,6 +143,20 @@ namespace Heliopause
             lamps=new(Rig,Parts,Array.Empty<string>());
             foreach(var (light,fitting) in lamps.Lights)
             {
+                if(fitting.circuit=="reading")
+                {
+                    // Keep the warm spill on the lining and pillow, clear of the aisle.
+                    light.color=new Color(1,.73f,.46f);
+                    light.range=1.25f;
+                    continue;
+                }
+                if(fitting.label.StartsWith("Alcove",StringComparison.Ordinal))
+                {
+                    // One small light for each level of the recess, none of it in the room.
+                    light.transform.localPosition=fitting.position+fitting.direction*.10f;
+                    light.range=.45f;
+                    continue;
+                }
                 if(fitting.circuit!="porch") continue;
                 // Centre each beam between the deployed treads on its side of the door.
                 // Concentrate the 120 degree flood into 42 degrees at roughly equal flux.

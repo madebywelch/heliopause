@@ -16,6 +16,11 @@ namespace Heliopause
 {
     sealed partial class GroundTool
     {
+        internal void NearlyFull() => seen=hopper=Full-.5f;
+
+        // The capture can read the last completed tick after its frame has ended.
+        internal Work CapturedFlow => flowing;
+
         // The player stays on the bank while the picture camera walks the pit.
         internal void LightForPicture(bool on)
         {
@@ -41,6 +46,41 @@ namespace Heliopause
         {
             if(!condition) throw new InvalidOperationException("Ground check failed: "+label);
             Debug.Log("LOOK ground PASS "+label);
+        }
+
+        // Watch a held cut cross capacity, release, pour and take a fresh bite.
+        internal sealed class FullHose
+        {
+            int loose;
+            bool poured, drew;
+            internal MouseButton? Trigger(int frame) => frame switch
+            {
+                <100 => MouseButton.Left,
+                >=130 and <162 => MouseButton.Right,
+                >=186 and <218 => MouseButton.Left,
+                _ => null
+            };
+
+            internal void Observe(GroundTool tool,int frame,TextWriter log)
+            {
+                var flow=tool.CapturedFlow;
+                log.WriteLine(FormattableString.Invariant($"{frame},{tool.Hopper:F3},{tool.Doing},{flow},{tool.Stream.Count}"));
+                if(tool.Hopper>GroundTool.Full) throw new InvalidOperationException("Soil above capacity");
+                if(frame<100 && tool.Hopper==GroundTool.Full && tool.Doing==GroundTool.Work.Take)
+                {
+                    if(flow!=GroundTool.Work.None) throw new InvalidOperationException("Suction while full");
+                    if(tool.Stream.Count>0) loose++;
+                }
+                if(frame==129) Require(tool.Stream.Idle,"loose earth clears on release");
+                if(frame>=130 && tool.Hopper<GroundTool.Full) poured=true;
+                if(frame>=186 && poured && flow==GroundTool.Work.Take && tool.Stream.Count>0) drew=true;
+            }
+
+            internal void Check()
+            {
+                Require(loose>24,"more than a second of loose earth at capacity without suction");
+                Require(poured && drew,"pouring makes room for the next stream");
+            }
         }
 
         static void Say(FormattableString text) => Debug.Log("LOOK ground "+FormattableString.Invariant(text));

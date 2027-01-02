@@ -1,5 +1,7 @@
 # Checking a take
 
+Before generating, fill in the [scene sheet](scene.md) inside the recipe.
+
 Run `uv run Tools/Audio/gate.py` to print every shipped WAV and OGG, most failed rules first. Supply paths to check just those files. Exit 1 means at least one rejection. The first run caches the [ONNX conversion of YAMNet](https://huggingface.co/zeropointnine/yamnet-onnx) in Build/Audio. Both weights and label table are pinned by revision and SHA-256. An unavailable classifier stops the check. Audio stays local.
 
 Run `uv run Tools/Audio/master.py recipe.json` on the sound seat with ffmpeg. Use a manifest containing only the intended cues. Each variant tries up to five slots starting at the named take or zero. Existing MP3s come first. Missing slots cost a generation request only if nothing passed. Rejected source files stay in the request cache for diagnosis. To try a new batch advance the recipe's zero-based `take` by five. The highest scoring passing edit wins. A pinned take wins immediately if clean. Mastering gates the decoded PCM or Vorbis file before replacing that variant. Earlier successful variants stay installed if a later variant fails.

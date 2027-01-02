@@ -349,19 +349,18 @@ namespace Heliopause
             return n>0;
         }
 
-        internal string Destination(Burden load,float allowance=Burden.Free)
+        internal (string item,string action,string effect) Destination(Burden load,float allowance,string button)
         {
             int to=Hover,n=Amount;
             string label=$"{n} × {(lifted.Item==Tool.Fitting?HomeShape.Name(lifted.Fitting):Items.Of(lifted.Item).Name)}";
-            if(to<0 || to==Dragging) return label+"     /     Choose a slot";
+            if(to<0 || to==Dragging) return (label,"Choose a slot","");
             if(!StillThere || !Resolve(Dragging,ref to,ref n,out float delta,out bool swap))
-                return label+"     /     Cannot put that here";
+                return (label,"Cannot put that here","");
             string place=lifted.Item==Tool.Kit && Aft(to,out var shelf,out _)?
                 (shelf.Site==null?"Ship":"Home")+" blocks":Place(to);
-            string action=swap?"Swap with":n<Amount?$"{n} fit in":"To";
-            string move=$"{label} / {action} {place}";
+            string action=swap?$"Swap with {place}":n<Amount?$"Place {n} in {place}":$"Place in {place}";
             string effect=Burden.Slowdown(new Burden(load.Kg+delta).PaceAt(allowance));
-            return effect.Length==0?move:$"{move} / {effect}";
+            return (label,button+action,effect);
         }
 
         // Null if crates have no part in this move.

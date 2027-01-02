@@ -38,7 +38,8 @@ namespace Heliopause
             drive=Voice(root,"Furnace runners",1,6);
             drive.clip=Resources.Load<AudioClip>("Outdoors/DrillMotor");
             drive.pitch=.87f;
-            stop=Resources.Load<AudioClip>("Ship/CargoSet1");
+            // One strike keeps the stop and both settling taps together at any frame rate.
+            stop=Resources.Load<AudioClip>("Ship/FurnaceStop");
             driveWall=drive.gameObject.AddComponent<AudioLowPassFilter>();
             drive.outputAudioMixerGroup=work.outputAudioMixerGroup=pot.outputAudioMixerGroup=note.outputAudioMixerGroup=VesselAudio.Workshop;
             work.transform.localPosition=new(.15f,.62f,.02f);
@@ -185,7 +186,7 @@ namespace Heliopause
                 if(!drive.isPlaying) drive.Play();
             }
             else if(drive.isPlaying) drive.Stop();
-            if(settled && stop) note.Strike(stop,.28f);
+            if(settled && stop) note.Strike(stop,.16f);
 
             // The coil ramps up under the weather. Let the contactor mark
             // the first powered frame, never a loaded view or a bar strike.

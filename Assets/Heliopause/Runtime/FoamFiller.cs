@@ -128,16 +128,32 @@ namespace Heliopause
             return -1;
         }
 
+        // A nonnegative slot is the belt slot we can exchange right now.
+        string HolderPrompt(out int slot)
+        {
+            slot=-1;
+            var pack=game.Pack;
+            if(Waiting || pack.Store.Reserved>=0) return "Waiting for item transfer";
+            if(Held>0) return "Release the foam socket first";
+            bool hang=pack.Held==Tool.Foam;
+            if(hang==HasGun) return hang ? "Foam gun in holder" : "Holder empty";
+            if(!pack.CanDraw(game)) return "Free your hands first";
+            if(hang)
+            {
+                slot=game.Foam.Slot();
+                return slot<0 ? "Equip the foam gun first" : "E   Hang foam gun";
+            }
+            slot=FreeBelt();
+            return slot<0 ? "Free a belt slot" : TakeGunPrompt;
+        }
+
         internal void UseHolder()
         {
-            if(!AtHolder || pending>=0 || Held>0) return;
+            if(!AtHolder) return;
+            HolderPrompt(out int slot);
+            if(slot<0) return;
             var pack=game.Pack;
             bool hang=pack.Held==Tool.Foam;
-            if(hang==HasGun) return;
-            if(!pack.CanDraw(game)) { game.CrewNotice("Free your hands first"); return; }
-            int slot=hang ? game.Foam.Slot() : FreeBelt();
-            if(slot<0) { game.CrewNotice("Free a belt slot"); return; }
-            if(pack.Store.Reserved>=0) return;
             double offer=hang ? pack.Store.Slots[slot].Charge : -1;
             if(Guest)
             {
@@ -209,7 +225,7 @@ namespace Heliopause
             if(slot>=0) return pack.Store.Slots[slot].Charge>=Items.Can ? $"Equip empty can in slot {slot+1}" : $"Equip Sealing foam in slot {slot+1}";
             if(HasGun) return "Take the foam gun from its holder aboard";
             if(game.Stores.Holds(Tool.Foam)>0) return "Get Sealing foam from your ship stores";
-            if(game.Closet.Holds(Tool.Foam)>0) return game.Hull==ShipType.Swift ? "F at your suit rail to recover foam" : "F at your suit closet for foam";
+            if(game.Hull!=ShipType.Swift && game.Closet.Holds(Tool.Foam)>0) return "F at your suit closet for foam";
             if(!MakerPlaces.Of(game.ObservedHull,out _)) return "Use a ship printer for Sealing foam";
             var printer=game.Goods.State;
             int row=Print.Row(Tool.Foam);
@@ -231,7 +247,7 @@ namespace Heliopause
             AtHolder=(can || HasGun) && ship!=null && ship.Root && ship.HolderHit(ray,reach,HasGun);
             if(AtHolder)
             {
-                Prompt=!HasGun ? "E   Hang foam gun" : can ? "Foam gun in holder" : TakeGunPrompt;
+                Prompt=HolderPrompt(out _);
                 return true;
             }
             Prompt=null;
@@ -243,7 +259,7 @@ namespace Heliopause
                 if(socket==ship && !can && HasGun && !(Refills && Room>=.95f))
                 {
                     AtHolder=true;
-                    Prompt=TakeGunPrompt;
+                    Prompt=HolderPrompt(out _);
                     return true;
                 }
                 float left=socket==home ? Full : Stock;
@@ -315,7 +331,8 @@ namespace Heliopause
             }
             if(Held<=0) used=null;
             var eye=game.eyes.transform.position;
-            ship?.Hang(HasGun,game.Tools);
+            // CrewFoam sends guests only whether the holder is occupied.
+            ship?.Hang(HasGun,Guest ? null : Clamp01((float)(1-Gun/Items.Can)),game.Tools);
             ship?.Show(eye,Stock/Full,Powered(ship),filling || pouring && used==ship,Stock<.01f,dt);
             ship?.Puck(push,game.Tools);
             home?.Show(eye,1-dip,Powered(home),pouring && used==home,false,dt);
@@ -471,15 +488,18 @@ namespace Heliopause
             // Dray has only 38 cm between the suit closet and the door rail.
             Vector3 Offset => Of==ShipType.Dray ? new Vector3(.212f,.434f,0) : Vector3.zero;
             Transform gun;
-            internal void Hang(bool full,HeldTools tools)
+            Action<float?> sight;
+            internal void Hang(bool present,float? level,HeldTools tools)
             {
                 if(!gun)
                 {
                     bracket.Instance(Root).localPosition=Offset;
                     gun=tools.Remote(Tool.Foam,Root);
                     gun.localPosition=Grip+Offset;
+                    sight=tools.FoamWindow(gun);
                 }
-                if(gun.gameObject.activeSelf!=full) gun.gameObject.SetActive(full);
+                if(gun.gameObject.activeSelf!=present) gun.gameObject.SetActive(present);
+                if(present) sight(level);
             }
 
             internal bool HolderHit(Ray ray,float reach,bool full)

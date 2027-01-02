@@ -97,7 +97,7 @@ namespace Heliopause
         int counted=-1;
         string transferReceipt;
         public bool Open { get; private set; }
-        public int Selected { get; private set; }
+        public int Selected { get; internal set; }
         public int Dragging { get; private set; }=-1;
         public Tool this[int slot] => (uint)slot<SlotCount?Store.Slots[slot].Item:Tool.None;
         public Tool Held => Busy?Tool.None:Time.time<transferEnd?Tool.Cartridge:resting?Tool.None:equipped;
@@ -539,6 +539,10 @@ namespace Heliopause
             if(Open) Inspect(game,accepted);
         }
 
+        // A suit is put on from the pack, and from a hold or locker that is his to change.
+        internal bool CanWear(int slot) => Outfits.Is(At(slot).Item) &&
+            (slot<SlotCount || Remote==null && Oven==null && Printer==null);
+
         internal void Use(Expedition game,int slot)
         {
             if(!Handy(game) || Carrying(game) || Open!=game.Paused || Dragging>=0 || At(slot).Empty) return;
@@ -546,6 +550,13 @@ namespace Heliopause
             if(!OnFoot(game) && At(slot).Item is not (Tool.Monocular or Tool.Detector) &&
                 At(slot) is not { Item:Tool.Grip, Mode:GripMode.Look or GripMode.Scan }) return;
             Selected=slot;
+            if(CanWear(slot))
+            {
+                Find(slot,out var store,out int place);
+                Close(game);
+                game.ChangeInto(store,place,true);
+                return;
+            }
             // Ore, materials and straps are never held up, so they go across from the pack as well.
             if(slot>=SlotCount || Stuff.Loose(At(slot).Item))
             {
@@ -562,7 +573,6 @@ namespace Heliopause
             }
 
             var item=this[slot];
-            if(Outfits.Is(item)) { Close(game); game.Unpack(slot); return; }
             if(item==Tool.Cartridge) { RefillSuit(game); return; }
             if(OnFoot(game)) game.Hands.StopWork();
             equipped=Holding(slot)?Tool.None:item;
@@ -634,6 +644,9 @@ namespace Heliopause
                 return Beside!=null && delta.x+PageWidth*.5f>612+margin && delta.y+Height*.5f>StorageHeight+margin;
             }
         }
+
+        internal ItemStack InHand => HeldSlot<0 ? default : At(HeldSlot);
+        internal void PutDownHeld(Expedition game) { if(CanDropHeld) ReleaseToGround(game,HeldSlot,At(HeldSlot).Count); }
 
         internal static int DropAmount(int count,bool one,bool half) => one?1:half?Math.Max(1,count/2):count;
 
@@ -1507,6 +1520,9 @@ namespace Heliopause
             }
             else if(two && kit.Oven==null) DrawBeside(kit);
             DrawItem(kit,item,two);
+            if(offer==null && kit.Printer==null && kit.Oven==null && kit.Dragging<0 && Outfits.Suited(game.Outfit) &&
+                item is not (Inventory.Tool.Thread or Inventory.Tool.CoatedThread) &&
+                KitButton(new Rect(24,582,273,42),"Take off "+Outfits.Of(game.Outfit).Name)) game.TakeOff();
 
             if(Event.current.type==EventType.Repaint) shownGrip=offer;
             if(offer is { } parts)
@@ -1770,30 +1786,40 @@ namespace Heliopause
             Fill(24,457,563,1,Lip);
         }
 
+        (string item,string action,string effect) TransferPreview(Inventory kit)
+        {
+            bool pad=game.Hands.OnPad;
+            if(!pad && kit.OutsidePack) return ("",$"Release to drop {kit.Amount}","");
+            string button=pad?$"{Hands.Sign(game.Settings.Physical(Ctx.Pack,Btn.Square))} ":"";
+            return kit.Destination(game.Load,game.AttributeValue(PilotAttribute.Strength),button);
+        }
+
         void DrawPackFooter(Inventory kit,bool two)
         {
             char Sign(Btn button) => Hands.Sign(game.Settings.Physical(Ctx.Pack,button));
             bool pad=game.Hands.OnPad;
             string action=pad?$"{Sign(Btn.Square)} Lift":"Drag to move";
             string back=pad?$"{Sign(Btn.Circle)} Back":$"{KeyMap.Cap(KeyMap.Place.Foot,"Tab")}   Close";
-            if(kit.Moving && !pad)
+            if(kit.Moving)
             {
-                action=kit.OutsidePack?$"Release to drop {kit.Amount}":two?kit.Destination(game.Load,game.AttributeValue(PilotAttribute.Strength)):kit.Hover<0 || kit.Hover==kit.Dragging?"Choose a destination":
-                     $"Release to place {kit.Amount}   /   "+
-                    (kit.Hover>=Inventory.SlotCount?kit.BesideName:kit.Hover<Inventory.BeltSize?"Belt":"Pack");
-                back=$"{BackKey}   Cancel";
-                if(kit.Crates(kit.Dragging)>1)
+                if(two)
+                {
+                    var preview=TransferPreview(kit);
+                    action=preview.item.Length==0?preview.action:$"{preview.item} / {preview.action}";
+                    if(preview.effect.Length>0) action+=" / "+preview.effect;
+                }
+                else if(pad) action=$"{Sign(Btn.Square)} Place {kit.Amount}";
+                else action=kit.OutsidePack?$"Release to drop {kit.Amount}":
+                    kit.Hover<0 || kit.Hover==kit.Dragging?"Choose a destination":
+                    $"Release to place {kit.Amount}   /   "+(kit.Hover<Inventory.BeltSize?"Belt":"Pack");
+                back=pad?$"{Sign(Btn.Circle)} Cancel":$"{BackKey}   Cancel";
+                if(!pad && kit.Crates(kit.Dragging)>1)
                     back=$"{Hands.MouseWheel} Adjust amount   "+back;
-            }
-            if(kit.Moving && pad)
-            {
-                action=$"{Sign(Btn.Square)} Place {kit.Amount}";
-                back=$"{Sign(Btn.Circle)} Cancel";
             }
             Fill(24,644,563,1,Lip);
             // Long transfer previews can use the full row above the Close button.
             face.fontSize=15;
-            bool wide=kit.Moving && !pad && two && PadSigns.Measure(action,game.Hands.Sony,face)>427;
+            bool wide=kit.Moving && two && PadSigns.Measure(action,game.Hands.Sony,face)>427;
             Text(24,wide?646:656,action,wide?14:15,kit.Moving?Brass:Ivory,wide?563:433,height:wide?20:29);
             Text(24,688,back,14,SteelText,433);
             if(KitButton(new Rect(466,666,121,44),"Close")) kit.Close(game);
@@ -1854,8 +1880,8 @@ namespace Heliopause
                 detail=inlineDetail.line;
             }
             Text(24,500,detail,14,water,563);
-            Paragraph(new Rect(24,532,563,two?96:46),kit.Delivery??about.Purpose,15,SteelText);
-            if(two) return;
+            Paragraph(new Rect(24,532,563,two && !Outfits.Is(item) && !Outfits.Suited(game.Outfit)?96:46),kit.Delivery??about.Purpose,15,SteelText);
+            if(two && !kit.CanWear(kit.Selected)) return;
             string action=Outfits.Is(item)?"Put on":stored?"Move to belt":oxygen?!Outfits.Suited(game.Outfit)?"No suit":kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
             if(kit.Printer==null && (thread || item==Inventory.Tool.Cuttings)) DrawThread(kit,item);
             if(Stuff.Loose(item)) return;

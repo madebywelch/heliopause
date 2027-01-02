@@ -273,20 +273,9 @@ namespace Heliopause
             glug.loop=true;
             gauge=Face(Tool.Cartridge,new(0,.138f,-.0455f),"Remaining oxygen");
             card=Face(Tool.Builder,new(0,.136f,-.0565f),"Part in hand");
-            Transform Behind(string name,Mesh mesh,Material[] paints)
-            {
-                var t=Child(items[(int)Tool.Foam],name);
-                t.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
-                var r=t.gameObject.AddComponent<MeshRenderer>();
-                r.sharedMaterials=paints;
-                r.shadowCastingMode=ShadowCastingMode.Off;
-                return t;
-            }
-            column=new Casting().Column(finishes,out var blue);
-            cork=new Casting().Float(finishes,out var orange);
-            fill=Behind("Foam left",column,blue);
-            fill.localPosition=SightFoot;
-            buoy=Behind("Foam float",cork,orange);
+            column=new Casting().Column(finishes,out blue);
+            cork=new Casting().Float(finishes,out orange);
+            Sight=FoamWindow(items[(int)Tool.Foam]);
             spout=Child(items[(int)Tool.Foam],"Nozzle");
             spout.localPosition=new(0,.184f,.176f);
             stains=Stain(items[(int)Tool.Foam]);
@@ -343,6 +332,7 @@ namespace Heliopause
             if(column) Object.Destroy(column);
             if(cork) Object.Destroy(cork);
             if(stains) Object.Destroy(stains);
+            Object.Destroy(lampCookie);
             Object.Destroy(ink);
             foreach(var m in finishes) Object.Destroy(m);
             foreach(var m in stock) Object.Destroy(m);
@@ -990,11 +980,36 @@ namespace Heliopause
         // A window in the can. The foam stands behind it and a float rides on top, no light in it.
         static readonly Vector3 SightFoot=new(0,.095f,-.045f);
         readonly Mesh column,cork;
-        readonly Transform fill,buoy;
-        void Sight(float level)
+        readonly Material[] blue,orange;
+        readonly System.Action<float?> Sight;
+
+        internal System.Action<float?> FoamWindow(Transform gun)
         {
-            fill.localScale=new(1,Max(.001f,level),1);
-            buoy.localPosition=SightFoot+Vector3.up*Clamp(.042f*level,.0013f,.0407f);
+            Transform Behind(string name,Mesh mesh,Material[] paints)
+            {
+                var t=Child(gun,name);
+                t.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                var r=t.gameObject.AddComponent<MeshRenderer>();
+                r.sharedMaterials=paints;
+                r.shadowCastingMode=ShadowCastingMode.Off;
+                return t;
+            }
+            var fill=Behind("Foam left",column,blue);
+            fill.localPosition=SightFoot;
+            var buoy=Behind("Foam float",cork,orange);
+            return reading =>
+            {
+                if(fill.gameObject.activeSelf!=reading.HasValue)
+                {
+                    fill.gameObject.SetActive(reading.HasValue);
+                    buoy.gameObject.SetActive(reading.HasValue);
+                }
+                if(reading is float level)
+                {
+                    fill.localScale=new(1,Max(.001f,level),1);
+                    buoy.localPosition=SightFoot+Vector3.up*Clamp(.042f*level,.0013f,.0407f);
+                }
+            };
         }
 
         // Old foam that nobody wipes off.

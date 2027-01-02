@@ -170,19 +170,19 @@ namespace Heliopause
             Worn(Outfit.Field,field);
             int slot=bag.Room(Inventory.Tool.ColdSuit,Inventory.BeltSize);
             Check(Items.Move(store,2,store.Revision,bag,slot,bag.Revision),"failed to pack a suit");
-            game.Unpack(slot);
+            game.ChangeInto(bag,slot,true);
             Worn(Outfit.Cold,cold);
             var save=Journey.Portrait(game);
             Check(save.Worn==1+(int)Outfit.Cold && save.Suit==cold && save.Closet[2].Empty &&
                 save.Pack[slot].Item==Inventory.Tool.FieldSuit && save.Pack[slot].Charge==field,"inconsistent save");
-            game.Unpack(slot);
+            game.ChangeInto(bag,slot,true);
             Worn(Outfit.Field,field);
 
-            // An isolated remote rail. Exercise the real replica reader without
+            // An isolated remote closet. Exercise the real replica reader without
             // opening a socket. Only the keeper can complete one outstanding trade.
             using var channel=new CrewClosets(game.Crew,game);
-            Check(Items.Move(bag,slot,bag.Revision,store,2,store.Revision),"return cold suit to rail");
-            var rail=new SuitCloset(game,game.transform,default,0,store,false,.8f) { Ship=4 };
+            Check(Items.Move(bag,slot,bag.Revision,store,2,store.Revision),"return cold suit to the closet");
+            var rail=new SuitCloset(game,game.transform,default,0,store,false) { Ship=4 };
             var wanted=store.Slots[2];
             var offered=ItemStack.Of(Inventory.Tool.FieldSuit);
             offered.Charge=field;
@@ -211,76 +211,79 @@ namespace Heliopause
             Worn(Outfit.Cold,cold);
             Check(Reply(4,3,true)==Verdict.Ignored,"duplicate answer accepted");
             UnityEngine.Object.Destroy(rail.Root.gameObject);
-            Debug.Log("SWAP PASS rail, empty hanger, bag, charges, counts, save, gear packets, owner, refusal, departure, replay");
+            Debug.Log("SWAP PASS closet, empty hanger, bag, charges, counts, save, gear packets, owner, refusal, departure, replay");
         }
 
-        static IEnumerator RailGear()
+        // The suit lies in Swift's hold. What an old journey left on her rack goes there
+        // with its air, and on and off again makes neither a second suit nor none.
+        static IEnumerator HoldSuits()
         {
             static void Check(bool ok,string what)
             {
-                if(!ok) throw new InvalidOperationException("Swift rail: "+what);
+                if(!ok) throw new InvalidOperationException("Swift hold: "+what);
             }
             Check(game.Hull==ShipType.Swift,"use Swift");
             Board(new(-.2f,.05f,-2.75f),0,0);
-            yield return Frames(38);
-            var peg=ShipPlan.Load(game.Hull.Plan).suits.pegs[0]-Vector3.up*.68f;
+            yield return Frames(60);
             var bag=game.Pack.Store;
-            var rail=game.Closet;
-            const Inventory.Tool bottle=Inventory.Tool.Cartridge;
-            const Inventory.Tool scope=Inventory.Tool.Monocular;
-            var folder=Path.Combine(Application.temporaryCachePath,"swift-rail-"+Guid.NewGuid().ToString("N"));
-            var disk=new JourneyStore(folder);
-            JourneyRecord SaveGear()
-            {
-                var record=Journey.Portrait(game);
-                record.Port=new Mooring { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius, North=game.SurfaceAngle*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=game.Rotation };
-                record.Poor=true;
-                return record;
-            }
-            // A full field pack goes down to eight pockets in the cabin suit. Older
-            // saves kept the other twenty behind the rail, with no record of their origin.
-            var old=SaveGear();
-            old.Worn=1+(int)Outfit.Cabin;
-            old.Suit=Outfits.Of(Outfit.Cabin).Tank;
-            old.Closet[0]=ItemStack.Of(Inventory.Tool.FieldSuit);
+            var hold=game.Stores;
+            const Inventory.Tool suit=Inventory.Tool.CabinSuit, scope=Inventory.Tool.Monocular;
+            int Suits() => (game.Outfit==Outfit.Cabin?1:0)+bag.Holds(suit)+hold.Holds(suit)+game.Closet.Holds(suit);
+            Check(Suits()==1 && hold.Holds(suit)==1 && game.Closet.Empty,"a new journey has one suit in the hold");
+
+            // A full hold sends the suit to the pack, and what fits nowhere stays saved.
+            var old=Journey.Portrait(game);
+            old.Port=new Mooring { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius, North=game.SurfaceAngle*OceanWorld.Radius, Deck=game.Local.Position.y, Pose=game.Rotation };
+            old.Poor=true;
+            old.Worn=1+(int)Outfit.Clothes;
             Array.Clear(old.Pack,0,old.Pack.Length);
-            for(int i=0;i<8;i++) old.Pack[i<4?i:i+4]=ItemStack.Of(scope);
-            for(int i=0;i<20;i++) old.Closet[i+3]=ItemStack.Of(bottle);
-            old.Closet[23]=ItemStack.Of(Inventory.Tool.Kit,2);
-            old.Closet[23].Charge=.125;
+            // With the belt taken the pack has 20 places for 24 places of gear.
+            for(int i=0;i<Inventory.BeltSize;i++) old.Pack[i]=ItemStack.Of(scope);
+            for(int i=0;i<old.Stores.Length;i++) old.Stores[i]=ItemStack.Of(scope);
+            Array.Clear(old.Closet,0,old.Closet.Length);
+            old.Closet[0]=ItemStack.Of(suit);
+            old.Closet[0].Charge=77.5;
+            for(int i=3;i<old.Closet.Length;i++) old.Closet[i]=ItemStack.Of(Inventory.Tool.Cartridge);
+            old.Closet[23]=ItemStack.Of(Inventory.Tool.ColdSuit);
+            var folder=Path.Combine(Application.temporaryCachePath,"swift-hold-"+Guid.NewGuid().ToString("N"));
+            var disk=new JourneyStore(folder);
             Check(disk.Write(old),disk.Problem);
-            var read=new JourneyStore(folder).Latest;
-            Check(read!=null,"cannot open old closet");
-            game.RestoreJourney(read);
-            Board(new(-.2f,.05f,-2.75f),0,0);
-            yield return Frames(38);
-            Look(peg);
-            yield return Frames(10);
-            Check(game.Outfit==Outfit.Cabin && bag.Used==8 && rail.Holds(bottle)==20,"wrong start");
-            Debug.Log($"RAIL restored cabin {bag.Used} carried, {rail.Holds(bottle)} stored, prompt {game.Prompt}");
-            yield return Tap(Key.E);
-            Debug.Log($"RAIL field {bag.Used} carried, {rail.Holds(bottle)} stored, prompt {game.Prompt}");
-            Check(game.Outfit==Outfit.Field && bag.Holds(bottle)==20 && bag.Holds(scope)==8 && rail.Holds(bottle)==0,"gear stranded after Continue");
-            Check(game.Prompt.Contains("Recover gear"),"missing recovery prompt");
-            yield return Tap(Key.F);
-            Check(rail.Slots[23].Count==2 && !game.Pack.Open,"full pack changed stored gear");
-            int at=game.Stores.Free(scope);
-            Check(at>=0 && Items.Move(bag,0,bag.Revision,game.Stores,at,game.Stores.Revision),"cannot free a pocket");
-            var aimed=(SuitCloset)Get(game,"aimed");
-            aimed.Ship=4;
-            Call(game,"OpenShelf");
-            aimed.Ship=-1;
-            Check(rail.Slots[23].Count==2 && !game.Pack.Open,"guest took private gear");
-            yield return Tap(Key.F);
-            yield return Tap(Key.F);
-            Check(rail.Slots[23].Empty && bag.Slots[0].Count==2 && bag.Slots[0].Charge==.125 && !game.Prompt.Contains("Recover gear"),"remaining stack lost or duplicated");
-            yield return Tap(Key.E);
-            Check(game.Outfit==Outfit.Cabin && bag.Used==28 && rail.Used==2,"open rail accepted gear");
-            Check(disk.Write(SaveGear()),disk.Problem);
             game.RestoreJourney(new JourneyStore(folder).Latest);
-            Check(bag.Holds(bottle)==20 && bag.Holds(scope)==7 && bag.Holds(Inventory.Tool.Kit)==2 && rail.Used==2,"second save lost gear");
+            int Bottles() => bag.Holds(Inventory.Tool.Cartridge)+hold.Holds(Inventory.Tool.Cartridge)+game.Closet.Holds(Inventory.Tool.Cartridge);
+            int Cold() => bag.Holds(Inventory.Tool.ColdSuit)+hold.Holds(Inventory.Tool.ColdSuit)+game.Closet.Holds(Inventory.Tool.ColdSuit);
+            Board(new(-.2f,.05f,-2.75f),0,0);
+            yield return Frames(60);
+            int at=Array.FindIndex(bag.Slots,s=>s.Item==suit);
+            Check(at>=0 && bag.Slots[at].Charge==77.5 && Suits()==1,"old suit and its air");
+            Check(Bottles()==20 && Cold()==1 && !game.Closet.Empty,$"gear without room waits: {Bottles()} bottles, {Cold()} cold suit, {game.Closet.Used} left");
+            // RestoreJourney bypasses Journey.Resume, so Portrait still lacks the saved port.
+            var migrated=Journey.Portrait(game);
+            migrated.Port=old.Port;
+            Check(disk.Write(migrated),disk.Problem);
+            hold.Clear();
+            yield return Frames(60);
+            Check(game.Closet.Empty && Bottles()==20 && Cold()==1 && Suits()==1,"the rest follows into free places");
             Directory.Delete(folder,true);
-            Debug.Log("RAIL PASS Swift, full pack, legacy gear and restart");
+
+            // On from the hold, off into it, through the window a player uses.
+            bag.Clear();
+            hold.Clear();
+            hold.Slots[0]=ItemStack.Of(suit);
+            hold.Revision++;
+            yield return Frames(2);
+            yield return Tap(Key.Tab);
+            Check(game.Pack.Open && game.Pack.Beside==hold,"Tab opens the hold");
+            game.Pack.Use(game,Inventory.SlotCount);
+            Check(game.Outfit==Outfit.Cabin && hold.Empty && Suits()==1 && !game.Pack.Open,"put on from the hold");
+            yield return Tap(Key.Tab);
+            double air=game.SuitSeconds;
+            Check(game.TakeOff() && game.Outfit==Outfit.Clothes && hold.Slots[0].Item==suit && hold.Slots[0].Charge==air && Suits()==1,"taken off into the hold");
+            Layer(true);
+            yield return Frames(4);
+            Save("swift-hold-suit");
+            Layer(false);
+            yield return Tap(Key.Tab);
+            Debug.Log("HOLD PASS new journey, full hold, old rack, on and off");
         }
 
         // The handle occupies a 34 x 43 x 112 mm box in the grip frame, the battery
@@ -559,16 +562,12 @@ namespace Heliopause
                 Helmet(false);
                 Board(new(-.2f,.05f,-2.75f),0,0);
                 yield return Frames(38);
-                var peg=ShipPlan.Load(game.Hull.Plan).suits.pegs[0]-Vector3.up*.68f;
                 foreach(var next in new[]{Outfit.Cabin,Outfit.Clothes})
                 {
-                    Look(peg);
-                    yield return Frames(10);
-                    Press(Key.E);
-                    yield return Frames(1);
-                    Press();
+                    if(next==Outfit.Cabin) game.ChangeInto(game.Stores,Array.FindIndex(game.Stores.Slots,s=>s.Item==Inventory.Tool.CabinSuit),true);
+                    else game.TakeOff();
                     if(game.Outfit!=next || game.Dressing)
-                        throw new InvalidOperationException($"Swift E expected {next}, wearing {game.Outfit} at {game.Prompt}.");
+                        throw new InvalidOperationException($"Swift expected {next}, wearing {game.Outfit}.");
                     var gear=game.Pack.CaptureGear(game);
                     using var wire=new MemoryStream();
                     gear.Write(new BinaryWriter(wire));
@@ -829,9 +828,9 @@ namespace Heliopause
             yield return Frames(60);
             Vector3 Of(float right,float up,float ahead) => body.position+body.right*right+Vector3.up*up+body.forward*ahead;
 
-            if(Only=="body-rail")
+            if(Only=="body-hold")
             {
-                yield return RailGear();
+                yield return HoldSuits();
                 yield break;
             }
             if(Only=="body-fit")

@@ -164,6 +164,8 @@ namespace Heliopause
         internal void UseVessel(KestrelModel model)
         {
             if(chart==null) return;
+            if(surround) surround.ReflectScreens(false);
+            surround=model ? model.Works as SwiftModel : null;
             var hull=model ? model.Type : game.Hull;
             static void Place(Panel panel,Vector3 at,Quaternion rotation,float scale,bool fitted)
             {
@@ -204,6 +206,7 @@ namespace Heliopause
         }
 
         DrayScreens board;
+        SwiftModel surround;
 
         void OnDestroy()
         {
@@ -235,7 +238,7 @@ namespace Heliopause
 
         internal int GlassAt(Ray ray)
         {
-            if(!Swift || game.Crew?.Visiting==true || !MapMount) return -1;
+            if(!Swift || chart==null || game.Crew?.Visiting==true || !MapMount) return -1;
             float reach=1.35f;
             int found=-1;
             for(int i=0;i<2;i++)
@@ -431,7 +434,7 @@ namespace Heliopause
                     if(AirOnFlight)
                     {
                         if(LifeSupport) { LeaveAir(); game.SwitchSound(false); }
-                        else if(standing>=0) SelectAir();
+                        else if(standing>=0) { SelectAir(); game.SwitchSound(true); }
                         else game.pointer.Inspect(game,true);
                     }
                     else
@@ -451,6 +454,7 @@ namespace Heliopause
                     game.SwitchSound(true);
                     next=0;
                 }
+                if(ReadingGlass) return "Refill water and pump out waste";
                 return BlackTank?"Refill fresh water and empty both waste tanks":"Refill fresh water and pump out grey water";
             }
             if(focus==RampFocus)
@@ -622,7 +626,11 @@ namespace Heliopause
         internal int HiddenRefreshes {get;private set;}
 
         void OnEnable() => RenderPipelineManager.beginCameraRendering+=BeforeCamera;
-        void OnDisable() => RenderPipelineManager.beginCameraRendering-=BeforeCamera;
+        void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering-=BeforeCamera;
+            if(surround) surround.ReflectScreens(false);
+        }
 
         // Only the parked terrain and ore pages. Wildlife selection and weather
         // inspection can change during painting. Keep those on their usual tick.
@@ -671,6 +679,7 @@ namespace Heliopause
                 var vessel=game.Crew?.Visiting==true ? game.Crew.Deck : game.Model;
                 if(vessel && vessel.Rig!=null) board=new(game,vessel,typeface,ink);
             }
+            if(surround) surround.ReflectScreens(ScreensOn);
             board?.Tick();
             // Paint the same frame as the spoken cue, including when alerts
             // are muted or the pilot has zoomed in on another navigation tab.

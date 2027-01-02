@@ -18,6 +18,7 @@ namespace Heliopause
             if(wanted.Contains("crate")) yield return CrateFaces();
             if(wanted.Contains("arms")) yield return Arms();
             if(wanted.Contains("survey")) yield return Survey();
+            if(wanted.Contains("belt")) yield return FoamBelt();
             if(wanted.Contains("fill")) yield return Filling();
             if(wanted.Contains("keys")) yield return Keys();
             if(wanted.Contains("crane")) yield return Crane();
@@ -155,6 +156,79 @@ namespace Heliopause
         {
             var slots=game.Pack.Store.Slots;
             for(int i=0;i<slots.Length;i++) if(slots[i].Item==Inventory.Tool.Foam) slots[i].Charge=Items.Can*(1-left);
+        }
+
+        static IEnumerator FoamBelt()
+        {
+            var filler=game.Foam.Filler;
+            var pack=game.Pack;
+            var store=pack.Store;
+            var hold=game.Stores;
+            var pose=game.Hull.Foam.Value;
+            var feet=pose.position+pose.rotation*new Vector3(.10f,0,1.05f);
+            feet.y=.05f;
+            Stand(feet);
+            var plate=game.Model.GetComponentsInChildren<Transform>(true).First(t=>t.name=="Foam socket");
+            var gun=plate.TransformPoint(-.212f,-.024f,-.15f);
+            var socket=plate.TransformPoint(-.058f,.052f,-.03f);
+            pack.Stow();
+            // Remove the trial's spray gun and fill the belt with ordinary tools.
+            while(store.Take(Inventory.Tool.Foam)) {}
+            for(int i=0;i<Inventory.BeltSize;i++)
+                if(store.Slots[i].Empty) store.Slots[i]=ItemStack.Of(Inventory.Tool.Lamp);
+            store.Revision++;
+            void Check(bool ok,string step)
+            {
+                if(!ok) throw new Exception($"Foam belt {step}: '{game.Prompt}', filler '{filler.Prompt}', gun {filler.Gun}, in pack {store.Holds(Inventory.Tool.Foam)}");
+            }
+            foreach(var target in new[]{gun,socket})
+            {
+                yield return Play(.6f,0,_=>target);
+                Check(filler.AtHolder && game.Prompt=="Free a belt slot","full belt at "+target);
+                if(target==gun) Film("full-belt");
+                int before=store.Revision;
+                yield return Tap(Key.E);
+                Check(filler.Gun==0 && store.Revision==before && store.Holds(Inventory.Tool.Foam)==0,"refusal");
+            }
+            const int slot=Inventory.BeltSize-1;
+            Check(Items.Move(store,slot,store.Revision,hold,hold.Free(store.Slots[slot].Item),hold.Revision),"move to hold");
+            var eye=game.eyes.transform.position;
+            bool Says(Vector3 target,string line) => filler.Aim(new Ray(eye,target-eye)) && filler.Prompt==line;
+            pack.Busy=true;
+            Check(Says(gun,"Free your hands first"),"busy");
+            filler.UseHolder();
+            pack.Busy=false;
+            store.Reserved=slot;
+            Check(Says(socket,"Waiting for item transfer"),"reserved");
+            filler.UseHolder();
+            store.Reserved=-1;
+            // Only presence is known on a friend's ship. Restore the solo pilot before the next frame.
+            var me=typeof(CrewSession).GetProperty("Me",Any);
+            var pilot=game.Crew.Me;
+            try
+            {
+                me.SetValue(game.Crew,new CrewPilot { Peer=1,Aboard=2 });
+                filler.Guns.Add(2);
+                foreach(var target in new[]{gun,socket})
+                    Check(Says(target,"E   Take foam gun to check level"),"guest");
+            }
+            finally
+            {
+                filler.Guns.Remove(2);
+                me.SetValue(game.Crew,pilot);
+            }
+            yield return Play(.5f,0,_=>socket);
+            Check(game.Prompt=="E   Take foam gun","room");
+            yield return Tap(Key.E);
+            Check(!filler.HasGun && pack.Held==Inventory.Tool.Foam && store.Holds(Inventory.Tool.Foam)==1 && game.Foam.Level==1,"take");
+            yield return Play(.6f,0,_=>gun);
+            Check(game.Prompt=="E   Hang foam gun","return with full belt");
+            // Check the exact charge before the next frame starts refilling it.
+            double spent=Items.Can*.375;
+            store.Slots[slot].Charge=spent;
+            filler.UseHolder();
+            Check(filler.Gun==spent && store.Holds(Inventory.Tool.Foam)==0 && pack.Held==Inventory.Tool.None,"hang");
+            Say($"belt: both targets refused, guest prompt checked, took one gun and returned it with {spent} spent");
         }
 
         static IEnumerator Filling()

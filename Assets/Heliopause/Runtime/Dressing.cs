@@ -47,7 +47,8 @@ namespace Heliopause
         Outfit outfit=Outfit.Field;
         public Outfit Outfit => outfit;
         internal SuitModel Suits { get; private set; }
-        // Hangs in the player's own ship.
+        // Hangs in the player's own ship. The Swift has no closet, there it only hands
+        // what an old journey or a new start put in it on to the hold.
         internal ItemStore Closet { get; }=ItemStore.Closet();
 
         // 1 is a full chest and 0 the end of it.
@@ -86,7 +87,7 @@ namespace Heliopause
 
         void TickBody(float dt)
         {
-            if((furnished-=dt)<=0) { furnished=.5f; FillClosets(.5f); }
+            if((furnished-=dt)<=0) { furnished=.5f; ClearRack(); FillClosets(.5f); }
             bool sea=Choking && Outside && Drowning;
             float pressure=0, oxygen=OnSuit?OutsideAir.SeaLevel:CabinOxygen*OutsideAir.SeaLevel/100;
             if(Choking)
@@ -262,7 +263,7 @@ namespace Heliopause
             Suits.Hands(eyes.transform,next);
         }
 
-        // Only the owner of a remote rail can confirm the exchange. Until that
+        // Only the owner of a remote closet can confirm the exchange. Until that
         // answer, the current suit is still worn and continues to protect the player.
         internal bool Dressing => Crew?.Active==true && Crew.Get<CrewClosets>()?.Waiting==true;
 
@@ -278,7 +279,7 @@ namespace Heliopause
 
             from.Slots[place]=worn;
             from.Revision++;
-            PutOn(next,bagged?null:from);
+            PutOn(next,bagged || closet?.Single==true ? null : from);
             return true;
         }
 
@@ -287,8 +288,6 @@ namespace Heliopause
             if(given) PutOn(stack,null);
             else Notify("Somebody has just taken it",2.5f);
         }
-
-        internal void Unpack(int slot) => ChangeInto(Pack.Store,slot,true);
 
         void PutOn(in ItemStack next,ItemStore shelf)
         {
@@ -308,9 +307,7 @@ namespace Heliopause
         void TurnOut(ItemStore shelf)
         {
             var pack=Pack.Store;
-            // A rail has no shelf. Extra gear stays visible in closed pack slots,
-            // as when changing away from the ship.
-            bool rail=shelf==Closet && closets.OpenRail;
+            // Without a shelf extra gear stays visible in closed pack slots.
             bool Move(ItemStore a,int i,ItemStore b,int j) => Items.Move(a,i,a.Revision,b,j,b.Revision);
             for(int i=0;i<Inventory.SlotCount;i++)
             {
@@ -320,12 +317,11 @@ namespace Heliopause
                 for(int k=i<Inventory.BeltSize?0:Inventory.BeltSize;k<Inventory.SlotCount && at<0;k++)
                     if(pack.Slots[k].Empty && pack.Takes(k,item)) at=k;
                 if(at>=0) { Move(pack,i,pack,at); continue; }
-                if(shelf==null || rail) continue;
+                if(shelf==null) continue;
                 at=shelf.Room(item,shelf.Hangers);
                 if(at>=0 && Move(pack,i,shelf,at)) aside.Add((shelf,at,item,i));
             }
             if(shelf==null) return;
-            if(rail) { RecoverGear(); return; }
             for(int n=aside.Count-1;n>=0;n--)
             {
                 var (from,at,item,slot)=aside[n];
@@ -336,22 +332,63 @@ namespace Heliopause
             Pack.Fit(outfit);
         }
 
-        // Older journeys put loose gear beyond the rail's three hooks. Only take
-        // whole stacks into free pockets, preserving the rest for a later visit.
-        bool RailGear => System.Array.FindIndex(Closet.Slots,Closet.Hangers,s=>!s.Empty)>=0;
-
-        void RecoverGear()
+        // A rack with three hooks stood in the Swift once, and older journeys left suits
+        // and gear on it. They go to the hold, then into the pack, each with its air. What
+        // finds no room waits for the next free place and is saved where it is.
+        void ClearRack()
         {
+            if(Hull!=ShipType.Swift || Closet.Empty || AtTitle || Boarding || Crew?.Visiting==true || Pack.Open) return;
             var pack=Pack.Store;
-            for(int i=Closet.Hangers;i<Closet.Slots.Length;i++)
+            for(int i=0;i<Closet.Slots.Length;i++)
             {
                 var item=Closet.Slots[i].Item;
-                if(item==Tool.None || Outfits.Is(item) && pack.Fits(item)<2) continue;
-                int at=pack.Free(item,Inventory.BeltSize);
-                if(at<0 || !Items.Move(Closet,i,Closet.Revision,pack,at,pack.Revision)) continue;
-                if(Outfits.Is(item)) Pack.Fit(outfit); // A packed suit takes two places.
+                if(item==Tool.None) continue;
+                // Blocks in the hold stand in the ledger, so a kit goes into the pack.
+                int at=item==Tool.Kit?-1:Stores.Free(item);
+                if(at>=0) { Items.Move(Closet,i,Closet.Revision,Stores,at,Stores.Revision); continue; }
+                if(Outfits.Is(item) && pack.Fits(item)<2 || (at=pack.Free(item,Inventory.BeltSize))<0) continue;
+                if(Items.Move(Closet,i,Closet.Revision,pack,at,pack.Revision)) Pack.Fit(outfit);
             }
-            Pack.Fit(outfit);
+        }
+
+        float bared=float.NegativeInfinity;
+
+        // Out of the suit and into everyday clothes. It goes where the pack window is
+        // open: into the hold beside it, else into the pack.
+        internal bool TakeOff()
+        {
+            if(!Outfits.Suited(outfit) || !Inventory.OnFoot(this) || !Feet.Grounded) return false;
+            // Nobody stands without air by a slip of the hand. The second press does it.
+            if(OnSuit && Time.unscaledTime>=bared)
+            {
+                bared=Time.unscaledTime+8;
+                CrewNotice("No air here. Again to take it off");
+                return false;
+            }
+            var worn=outfit;
+            var item=Outfits.Item(worn);
+            var suit=new ItemStack { Item=item, Count=1, Charge=System.Math.Clamp(suitSeconds,0,SuitCapacity) };
+            var store=Pack.Beside==Stores?Stores:Pack.Store;
+            int at=store.Free(item);
+            if(store==Stores && at<0) store=Pack.Store;
+            if(store==Pack.Store)
+            {
+                // Count the pockets of the clothes he will stand in.
+                Pack.Fit(Outfit.Clothes);
+                at=store.Fits(item)<2?-1:store.Free(item,Inventory.BeltSize);
+                if(at<0)
+                {
+                    Pack.Fit(worn);
+                    CrewNotice("Free two places in your pack");
+                    return false;
+                }
+            }
+            bared=float.NegativeInfinity;
+            store.Slots[at]=suit;
+            store.Revision++;
+            PutOn(default,null);
+            Pack.Selected=store==Stores?Inventory.SlotCount+at:at;
+            return true;
         }
 
         // ------------------------------------------------------------ closets
@@ -377,15 +414,16 @@ namespace Heliopause
             Closet.Revision++;
         }
 
-        // Tanks fill where they hang, as long as the pumps run.
+        // Tanks fill where they hang, in the Swift in her hold, as long as the pumps run.
         void FillClosets(float dt)
         {
-            if(Crew?.Visiting==true && Hull!=ShipType.Swift || !Atmosphere.Pumping(Hull.Air.Entry)) return;
-            for(int i=0;i<Closet.Slots.Length;i++)
-                if(Outfits.Is(Closet.Slots[i].Item))
+            if(Crew?.Visiting==true || !Atmosphere.Pumping(Hull.Air.Entry)) return;
+            var store=Hull==ShipType.Swift?Stores:Closet;
+            for(int i=0;i<store.Slots.Length;i++)
+                if(Outfits.Is(store.Slots[i].Item))
                 {
-                    double tank=Items.Tank(Closet.Slots[i].Item);
-                    Closet.Slots[i].Charge=System.Math.Min(tank,Closet.Slots[i].Charge+dt*tank/120);
+                    double tank=Items.Tank(store.Slots[i].Item);
+                    store.Slots[i].Charge=System.Math.Min(tank,store.Slots[i].Charge+dt*tank/120);
                 }
         }
 
@@ -393,17 +431,24 @@ namespace Heliopause
         {
             // The builder takes hold of a closet as of any other part.
             aimed=Build?.Active==true ? null : closets.Aim(this,ray,out hanger,ReachFor(Use.Closet));
+            // Swift's switches by the cabin door lie behind the reach of her rail.
+            if(aimed!=null && ObservedHull==ShipType.Swift && TouchPlate.Aimed(ray)) aimed=null;
             if(aimed==null) return false;
             focus=Use.Closet;
             if(Dressing) { Prompt=""; return true; }
             var there=Outfits.Worn(aimed.Store.Slots[hanger].Item);
             Prompt=there!=Outfit.None ? $"E   Put on the {Outfits.Of(there).Name}" : Outfits.Suited(outfit) ? $"E   Hang up the {Outfits.Of(outfit).Name}" : "";
+            if(aimed.Single)
+            {
+                if(there!=Outfit.None && Outfits.Suited(outfit)) Prompt="E   Swap suits";
+                return true;
+            }
             // What lies on the shelf of a friend is his.
-            if(aimed.Ship<0 && (!aimed.OpenRail || RailGear))
+            if(aimed.Ship<0)
             {
                 if(Prompt.Length>0)
-                    OfferAction(aimed.OpenRail?Alternative.Recover:Alternative.Shelf,there!=Outfit.None?"Put on suit":"Hang up suit",aimed,hanger);
-                Prompt+=(Prompt.Length>0?"      ":"")+(aimed.OpenRail?"F   Recover gear":"F   Shelf");
+                    OfferAction(Alternative.Shelf,there!=Outfit.None?"Put on suit":"Hang up suit",aimed,hanger);
+                Prompt+=(Prompt.Length>0?"      ":"")+"F   Shelf";
             }
             return true;
         }
@@ -416,12 +461,7 @@ namespace Heliopause
         void OpenShelf()
         {
             if(aimed==null || Dressing || aimed.Ship>=0) return;
-            if(!aimed.OpenRail) { aimed.Open(this); return; }
-            if(!RailGear) return;
-            int before=Closet.Revision;
-            RecoverGear();
-            if(Closet.Revision!=before) Journey.Save(this,true);
-            if(RailGear) Notify("Free more space in your pack");
+            aimed.Open(this);
         }
     }
 

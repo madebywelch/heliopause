@@ -46,6 +46,8 @@ namespace Heliopause
             Pack.LoadBelt(true);
             Pack.Stow();
             Stores.Clear();
+            // The first suit may already lie in the hold that was just emptied.
+            FurnishCloset();
             clues=0;
             // A guest stands beside the clearing that the marks belong to.
             foreach(var (name,latitude,longitude) in LandingSite.Showings(LandingSite.Host))

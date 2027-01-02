@@ -296,9 +296,32 @@ namespace Heliopause
             Limb(new Shoot(new Vector3(-.35f,.04f,.03f),new Vector3(.28f,-.02f,-.33f),new Vector3(.03f,.02f,0)),default,.012f,3);
         }
 
+        // Each handful keeps within the vertices and indices reserved for litter.
         void Handful(int form)
         {
             int seed=7001+97*form;
+            switch(lineage.Tree.Name)
+            {
+                case "Needlekeep": FallenSprays(seed,form); break;
+                case "Skirtleaf": FoldedLeaves(seed); break;
+                default: FallenFronds(seed,form); break;
+            }
+            for(int i=0;i<3;i++)
+            {
+                float k=Sample(seed+i+67),a=Turn*i+5*k;
+                Flake(Ray(a)*(.12f+.34f*Sample(seed+i+71)),a+2*k,.07f+.07f*k,.030f+.022f*Sample(seed+i+79),bark*(1.05f+.3f*k));
+            }
+        }
+
+        // From olive to straw and umber. None is fresh.
+        (Color shade,Color light) Dried(float k)
+        {
+            var dry=Color.Lerp(new Color(.56f,.42f,.21f),new Color(.36f,.25f,.15f),k);
+            return (Color.Lerp(shade,dry,.72f),Color.Lerp(light,dry,.80f));
+        }
+
+        void FallenFronds(int seed,int form)
+        {
             for(int i=0;i<3+form%2;i++)
             {
                 float k=Sample(seed+i),a=Turn*i+2*k,length=.45f+.55f*Sample(seed+i+11);
@@ -315,15 +338,59 @@ namespace Heliopause
                 var along=Ray(a)*length;
                 var side=Vector3.Cross(along,Vector3.up).normalized;
                 var middle=Ray(a+2)*(.10f+.36f*Sample(seed+i+53));
-                // From olive to straw and umber. None is fresh.
-                var dry=Color.Lerp(new Color(.56f,.42f,.21f),new Color(.36f,.25f,.15f),k);
+                var dry=Dried(k);
                 Blade(new Shoot(middle-.5f*along+Vector3.up*(.014f+.008f*i),along,Vector3.up*(.01f+.035f*k)+side*(.10f*(k-.5f))),
-                    side,.15f*length,.24f,k-.5f,Color.Lerp(shade,dry,.72f),Color.Lerp(light,dry,.80f),0,5,true,pairs:7);
+                    side,.15f*length,.24f,k-.5f,dry.shade,dry.light,0,5,true,pairs:7);
             }
-            for(int i=0;i<3;i++)
+        }
+
+        // Needlekeep drops the ends of its limbs whole: a short twig with
+        // finely cut sprays in pairs behind the one at its tip.
+        void FallenSprays(int seed,int form)
+        {
+            bool small=form==1;
+            for(int i=0;i<(small?3:2);i++)
             {
-                float k=Sample(seed+i+67),a=Turn*i+5*k;
-                Flake(Ray(a)*(.12f+.34f*Sample(seed+i+71)),a+2*k,.07f+.07f*k,.030f+.022f*Sample(seed+i+79),bark*(1.05f+.3f*k));
+                float k=Sample(seed+i),a=Turn*i+2*k;
+                var along=Ray(a)*(.30f+.14f*Sample(seed+i+11));
+                var twig=new Shoot(Ray(a+2.2f)*(.16f+.22f*Sample(seed+i+23))-.5f*along+Vector3.up*.024f,along,
+                    Ray(a+1.57f)*(.05f*(k-.5f))+Vector3.up*.014f);
+                Limb(twig,default,.010f+.006f*k,3);
+                for(int j=0;j<(small?3:5);j++)
+                {
+                    float u=Sample(seed+10*i+j+37);
+                    int pair=(j+1)/2;
+                    float fork=pair==0?0:(j%2==0?-1:1)*(.60f+.25f*u);
+                    float length=(.24f+.11f*u)*lineage.Length;
+                    var spray=Ray(a+fork)*length;
+                    var dry=Dried(.6f*k+.4f*u);
+                    // The midrib stands proud, so the drooping edges stay above the soil.
+                    Blade(new Shoot(twig.Join(1-pair/3f,3),spray+Vector3.up*(.03f*u),Vector3.up*(.012f+.02f*u)),
+                        Vector3.Cross(spray,Vector3.up).normalized,.29f*length,-.2f,.5f*(u-.5f),dry.shade,dry.light,0,3,true,pairs:14);
+                }
+            }
+        }
+
+        // Skirtleaf drops broad leaves that dry folded along the midrib. One
+        // half lies on the ground and the other stands up from it.
+        void FoldedLeaves(int seed)
+        {
+            for(int i=0;i<2;i++)
+            {
+                float k=Sample(seed+i),a=Turn*i+2*k;
+                var along=Ray(a)*(.30f+.25f*Sample(seed+i+11));
+                Limb(new Shoot(Ray(a+1.3f)*(.34f*Sample(seed+i+23))-.5f*along+Vector3.up*.012f,along,Vector3.up*.014f),default,.010f+.007f*k,3);
+            }
+            for(int i=0;i<5;i++)
+            {
+                float k=Sample(seed+i+37),a=Turn*i+2*k,length=(.36f+.20f*Sample(seed+i+43))*lineage.Length;
+                var along=Ray(a)*length;
+                float fold=.50f+.35f*k,lean=Mathf.Atan(fold*lineage.Curl)*(i%2==0?1:-1);
+                var side=Vector3.Cross(along,Vector3.up).normalized*Mathf.Cos(lean)+Vector3.up*Mathf.Sin(lean);
+                var middle=Ray(a+2)*(.12f+.36f*Sample(seed+i+53));
+                var dry=Dried(k);
+                Blade(new Shoot(middle-.5f*along+Vector3.up*(.020f+.006f*i),along,Vector3.up*(.01f+.02f*k)),
+                    side,.35f*length,fold,.3f*(k-.5f),dry.shade,dry.light,0,5,true,pairs:8);
             }
         }
 

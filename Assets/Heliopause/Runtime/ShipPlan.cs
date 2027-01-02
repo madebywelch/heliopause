@@ -102,6 +102,8 @@ namespace Heliopause
             public string name,body;
             public Vector3 center,normal,up;
             public string[] fields;
+            // On a sheet of glass that belongs to the ship. Only the light of the fields is drawn.
+            public bool pane;
         }
 
         // An open bay in the belly with slings under it. The eyes are in pairs, starboard first:
@@ -135,9 +137,6 @@ namespace Heliopause
             // The middle of a case that hangs there.
             internal Vector3 Place(int i) => new(Side*Pitch*(i%Abreast-(Abreast-1)*.5f),Roof-.02f-.195f,Row(i/Abreast));
         }
-        // The ends of an open clothes rail. Enclosed closets use their own frame.
-        [Serializable] public sealed class Rack { public Vector3[] pegs; }
-        public Rack suits;
         public Slings slings;
         // Toilet, basin and shower, see Washroom. seat is the middle of the rim and yaw
         // the way one sits on it, 0 ahead. The water of the basin falls from its spout to

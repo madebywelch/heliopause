@@ -11,13 +11,13 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]
 RUNTIME = 'Assets/Heliopause/Runtime/'
-# Counter, then the line it goes in front of, old and new.
+# Counter, then the line it goes in front of, in both builds.
 MARKS = {
-    'Looked++;': ('var a=pilots[i];', 'if(!b.Ready || b.World!=a.World || b.Low>a.High) break;'),
-    'Stepped++;': ('bool struck=pair.Step(',)*2,
-    'Swept++;': ('var inv=Inverse(rotation);',)*2,
-    'Boxes++;': ('var gap=Abs(mid-a.center)-reach-a.extents;',)*2,
-    'Axes++;': ('var offset=origin-a.center;',)*2,
+    'Visit(a.Pilot,b.Pilot);': 'if(!b.Ready || b.World!=a.World || b.Low>a.High) break;',
+    'Stepped++;': 'bool struck=pair.Step(',
+    'Swept++;': 'var inv=Inverse(rotation);',
+    'Boxes++;': 'var gap=Abs(mid-a.center)-reach-a.extents;',
+    'Axes++;': 'var offset=origin-a.center;',
 }
 
 
@@ -28,10 +28,13 @@ def cut(text, start, end):
 
 def contacts(text, name, build):
     """Everything up to the sending of a blow, which Crowd.cs records instead."""
-    for counter, lines in MARKS.items():
-        if text.count(lines[build]) != 1:
-            raise SystemExit(f'Check {name} {lines[build]}')
-        text = text.replace(lines[build], f'Count.{counter} {lines[build]}')
+    for counter, line in MARKS.items():
+        if build == 0 and counter.startswith('Visit(') and line not in text:
+            # Older builds compared every roster pair before there was a sweep.
+            counter, line = 'Looked++;', 'var a=pilots[i];'
+        if text.count(line) != 1:
+            raise SystemExit(f'Check {name} {line}')
+        text = text.replace(line, f'Count.{counter} {line}')
     text = text[:text.index('        void Deliver(')] + '    }\n}\n'
     return text.replace('namespace Heliopause', f'namespace Heliopause.{name}')
 
@@ -41,6 +44,7 @@ def main():
     options.add_argument('old')
     options.add_argument('--dotnet', required=True)
     options.add_argument('--unity', required=True)
+    options.add_argument('--swift', action='store_true', help='Swift only, counts without timings')
     options.add_argument('--passes', type=int, default=8000)
     options = options.parse_args()
     sdk = pathlib.Path(options.dotnet).resolve().parent
@@ -71,7 +75,7 @@ def main():
             raise SystemExit('The comparison does not compile')
         runs = [subprocess.Popen([options.dotnet, 'exec', '--runtimeconfig', folder / 'run.runtimeconfig.json', folder / 'run.dll',
                                   ROOT / 'Assets/Heliopause/Models/Resources/SwiftPlan.json', part, str(options.passes)],
-                                 stdout=subprocess.PIPE, text=True) for part in ('passes', 'square', 'spread')]
+                                 stdout=subprocess.PIPE, text=True) for part in (('swift',) if options.swift else ('passes', 'square', 'spread'))]
         for run in runs:
             print(run.communicate()[0], end='')
         if any(run.returncode for run in runs):

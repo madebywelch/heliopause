@@ -60,6 +60,19 @@ def shell():
             for z0, z1, h in ((1.36, 1.60, .69), (1.60, 1.74, .56)): [box("Engine housing " + t, s * 1.25, s * 1.70, y + e * h, y + e * (h - .13 if z0 < 1.5 else .24), z0 - .02, z1) for e in (1, -1)]
 
 
+def nook(): A, t = W.ALCOVE, W.ALCOVE["lining"]; return A["x"][0] + t, A["x"][1] - t, A["z"][0] + t, A["z"][1] - t
+
+
+def around(x0, x1, z0, z1): a, b, c, d = nook(); return [((x0, x1), (z0, c)), ((x0, x1), (d, z1)), ((x0, a), (c, d)), ((b, x1), (c, d))]
+
+
+def alcove():
+    """Its floor, its board and its back carry and stop what is put in. The cover behind the wall is as solid as it looks."""
+    a, b, c, d = nook(); A = W.ALCOVE; y0, y1 = W.AFT[1], A["back"]; o = y1 + .024; e = A["lining"] + .014
+    box("Alcove", a - e, b + e, y0, o, c - e, c, room="Cabin"); box("Alcove", a - e, b + e, y0, o, d, d + e, room="Cabin"); box("Alcove", a - e, a, y0, o, c, d, room="Cabin"); box("Alcove", b, b + e, y0, o, c, d, room="Cabin")
+    box("Alcove", a, b, y1, o, c, d, room="Cabin"); box("Alcove", a, b, W.AFT[0] + .012, y1, A["shelf"] - A["board"], A["shelf"], room="Cabin")
+
+
 def rooms():
     F = W.FLOOR; hx, hw = W.HOLE["x"], W.HOLE["half"]; wide = lambda y, z: W.hull.half(y, z, W.SKIN) + .02
     for a, b, x in ((W.STERN[1], -2.40, 1.25), (-2.40, 1.87, 1.72), (1.87, 3.18, 1.25), (3.18, W.EDGE, 1.40)): w = min(x, wide(a, F + .02), wide(b, F + .02)); box("Floor", -w, w, a, b, F - .06, F, "floor")
@@ -68,7 +81,8 @@ def rooms():
         box("Floor", wide(W.STERN[1], F + .02), min(W.AFT_CASE, wide(a, F)), a, b, F - .06, F, "floor")
     box("Engine housing starboard", W.AFT_CASE, 1.48, W.STERN[1], W.WET["wall"][0], F, W.BUNK["z"], room="Cabin")
     box("Footwell", -1.45, 1.45, 3.33, 3.39, F, F + .9, "guard")
-    for n, (a, b) in (("Helm wall", W.FORE), ("Cabin wall", W.AFT)): w = wide(a, 2.0); box(n + " port", -w, hx - hw, a, b, F, 3.20); box(n + " starboard", hx + hw, w, a, b, F, 3.20); box(n + " head", -1.5, 1.5, a, b, F + W.JAMB_HEIGHT, 3.40)
+    for n, (a, b) in (("Helm wall", W.FORE), ("Cabin wall", W.AFT)): w = wide(a, 2.0); [box(n + " port", *q, a, b, *v) for q, v in (around(-w, hx - hw, F, 3.20) if n == "Cabin wall" else [((-w, hx - hw), (F, 3.20))])]; box(n + " starboard", hx + hw, w, a, b, F, 3.20); box(n + " head", -1.5, 1.5, a, b, F + W.JAMB_HEIGHT, 3.40)
+    alcove()
     box("Stern wall", -1.55, 1.55, *W.STERN, F, 3.25); T = W.WET; x0, x1 = T["x"]; d0, d1 = T["door"]; box("Washroom wall", x0, x1, T["wall"][0], d0, F, 3.38); box("Washroom wall", x0, x1, d1, W.AFT[0], F, 3.38); box("Washroom wall head", x0, x1, d0, d1, F + W.JAMB_HEIGHT, 3.38); box("Washroom back", x0, 1.68, *T["wall"], F, 3.30)
     for n, y in (("Door helm", W.FORE[1]), ("Door cabin", W.AFT[1])): box(n, hx - .50, hx + .50, y + .018, y + .050, W.LEAF_BOTTOM, W.LEAF_TOP, body=n)
     box("Door washroom", x0 - .050, x0 - .018, sum(T["door"]) / 2 - .47, sum(T["door"]) / 2 + .47, W.LEAF_BOTTOM, W.LEAF_TOP, body="Door washroom")

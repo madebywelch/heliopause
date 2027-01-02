@@ -134,6 +134,13 @@ Lather Foam(Suds s, float2 p, float3 sun, float footprint)
 {
     Lather o = Froth(p+s.laceAt,s.lace,1,sun,footprint);
     [branch] if (s.roller>.01) o = Over(o,Froth(p+s.rollerAt,s.roller,14,sun,footprint));
+    // A dense breaker scatters more of the light falling on it. Keep
+    // the holes between cells clear and leave the stranded rim alone.
+    if (_WorldVariant == 0)
+    {
+        float dense = smoothstep(.32,.88,max(s.roller,s.lace))*o.cover;
+        o.pile += dense*(1.25-o.pile);
+    }
     [branch] if (s.rim>.01) o = Over(o,Froth(p+s.rimAt,s.rim,0,sun,footprint));
     return o;
 }
@@ -209,6 +216,16 @@ Suds SurfFoam(Surge w, float2 p, float thickness, float rise)
     // Freezing spray thickens the edge of quiet water into slush.
     float slush = _WorldVariant>2.5 ? .55*(1-smoothstep(.02,.22,thickness))*smoothstep(.40,.72,Grain(place+o.laceAt,113,.61,.02).g) : 0;
     float sheet = .50*exp(-3*elapsed)*(1-smoothstep(.02,.3,abs(rise)));
+    // On Vesper the broken crest and its trail lose their air as the
+    // water spreads into a thin sheet. Keep a little lace at the lip.
+    if (_WorldVariant == 0)
+    {
+        float body = smoothstep(.025,.18,thickness);
+        roller *= lerp(.38,1.30,body);
+        trail *= lerp(.38,1.45,body);
+        sheet *= lerp(.65,1.25,body);
+        lip *= .65;
+    }
     o.roller = saturate(roller*born);
     o.lace = saturate(max(max(trail*born,max(.62*lip,sheet)*size),slush));
     return o;

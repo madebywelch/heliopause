@@ -32,7 +32,8 @@ class DrawerSound(unittest.TestCase):
                      "landed=bars>=0 && count>bars;", "bool ring=landed && dt<10;",
                      "float target=moving ? 4*travel*(1-travel) : 0;",
                      "speed=MoveTowards(speed,target,dt*16);",
-                     "if(settled && stop) note.Strike(stop,.28f);"):
+                     'stop=Resources.Load<AudioClip>("Ship/FurnaceStop");',
+                     "if(settled && stop) note.Strike(stop,.16f);"):
             self.assertIn(line, maker)
         self.assertLess(maker.index("settled=moving"), maker.index("travel=slide;"))
         self.assertIn("dt/1.1f", source("MakerFurnace"))

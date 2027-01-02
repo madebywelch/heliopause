@@ -29,8 +29,8 @@ export default {
   action:
     "On foot, hold the backtick key (`) just left of 1 on a US keyboard and point with the mouse, or hold D-pad down and point with the right stick. Release when the centre reads Dig, Scan or Look. Release on Cancel to keep your last mode.",
   hero: {
-    src: "/cut-iron.webp",
-    alt: "A blue ring wraps partway around Fe on the multi-tool’s round screen.",
+    src: "/tool-lens.webp",
+    alt: "A blue light glows inside the fixed lens at the front of the multi-tool.",
   },
   facts: [
     ["Up", "Dig", "Soil hose"],
@@ -41,7 +41,7 @@ export default {
     {
       // Runtime/ClawRig.cs (ReadClaw, Draw), ShellCasting.cs (SidePlate), HandheldScanner.cs (Range), LifeDetector.cs.
       heading: "Three modes, one grip",
-      body: "Check the round screen. Dig shows how much soil you carry or a ring around the ore you’re cutting. Scan shows nearby targets as dots. At “No match”, aim at a plant, animal or ore within 64 m. The separate life detector calls this range “SWEEP”. Look shows the distance to the spot you’re aiming at. For sealing foam, draw the separate foam gun from your belt.",
+      body: "The fixed lens glows as you cut. The round screen shows soil volume or cutting progress in Dig. Scan shows nearby targets as dots or identifies ore. At “No match”, aim at a plant, animal or ore within 64 m. The separate life detector calls this range “SWEEP”. Look shows distance and zoom. For sealing foam, draw the separate foam gun from your belt.",
       picture: {
         src: "/mode-menu.webp",
         alt: "A shovel marks Dig above Cancel, an eye marks Look on the left and three arcs mark Scan on the right.",
@@ -62,7 +62,7 @@ export default {
       heading: "Find and cut iron",
       keywords: ["earth canister full", "loose ore"],
       // Runtime/Latch.cs (ScanPress).
-      body: "Use Look for a closer view or Scan to read the ore name and grade. Hold the right mouse button or L2 for either. In Scan you can also hold the left mouse button or R2 on bare rock. Read the distance from the spot you’re aiming at. “Down” means the ore lies below it. “In” means dig into the face. Switch to Dig and hold the left mouse button or R2 on the same spot. Scan again after a cut to check how much ground is left. At “Too close. Step back to dig”, back away until the beam catches the rock. At “Something stands here”, aim farther from the floor or machine. Look for an orange spot where the beam hits. Read the ore’s symbol on the round screen, such as Fe for iron or Cu for copper. Watch the percentage climb. The ring closes once per lump. After the first tenth of a second, you can release for up to a quarter of a second and resume on the same spot. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
+      body: "Use Look for a closer view or Scan to read the ore name and grade. Hold the right mouse button or L2 for either. In Scan you can also hold the left mouse button or R2 on bare rock. Read the distance from the spot you’re aiming at. “Down” means the ore lies below it. “In” means dig into the face. Switch to Dig and hold the left mouse button or R2 on the same spot. Scan again after a cut to check how much ground is left. At “Too close. Step back to dig”, back away until the beam catches the rock. At “Something stands here”, aim farther from the floor or machine. Look for an orange spot where the beam hits. Read the ore’s symbol on the round screen, such as Fe for iron or Cu for copper. In Scan, GRADE tells you how rich the ore is. In Dig, the percentage under the symbol tracks one lump. It starts over when the ring closes. After the first tenth of a second, you can release for up to a quarter of a second and resume on the same spot. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
       picture: {
         src: "/iron-beam.webp",
         alt: "A blue beam splits into strands where it hits the red iron ore.",

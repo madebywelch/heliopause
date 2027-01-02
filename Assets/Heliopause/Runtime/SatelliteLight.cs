@@ -43,7 +43,8 @@ namespace Heliopause
             if(night<=0) return;
             float strength=Moon(game,out var direction)*night*(1-.9f*cover);
             if(strength<=.01f) return;
-            lamp.color=new Color(.72f,.82f,1);
+            // Silver on water and stone, with the same perceived brightness.
+            lamp.color=new Color(.80f,.82f,.84f);
             lamp.intensity+=.13f*strength;
             lamp.transform.rotation=inverse*Quaternion.LookRotation(-direction,
                 direction.y>.998f?Vector3.forward:Vector3.up);

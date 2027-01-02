@@ -14,6 +14,7 @@ Shader "Heliopause/CloudMarch"
         #define CLOUD_PASSED
         #include "../../Shaders/CloudBanks.hlsl"
 
+        float2 _CloudBlock; // gathered pixels per fresh ray
         float4 _CloudPattern; // pixel of each block marched now, frame, angle of a gathered pixel
         struct Varyings { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
         Varyings Vert(uint id : SV_VertexID)
@@ -48,7 +49,7 @@ Shader "Heliopause/CloudMarch"
                 o.cloud = float4(0,0,0,1);
                 o.distance = -1;
                 o.passed = 1;
-                // Each pixel stands for a block of four by four on the screen.
+                // Each gathered pixel spans two screen pixels per axis.
                 // Skip it where ground or hull covers all that filters from it.
                 // The image may be smaller than the window. RenderScale sees to that
                 // when the GPU falls behind, and _ScreenParams keeps the window.
@@ -56,9 +57,9 @@ Shader "Heliopause/CloudMarch"
                 bool open = false;
                 [unroll] for (int y=-1;y<=1;y++)
                 [unroll] for (int x=-1;x<=1;x++)
-                    open = open || SampleSceneDepth(i.uv+texel*4*float2(x,y))==UNITY_RAW_FAR_CLIP_VALUE;
+                    open = open || SampleSceneDepth(i.uv+texel*2*_CloudBlock*float2(x,y))==UNITY_RAW_FAR_CLIP_VALUE;
                 if (!open) return o;
-                float2 uv = (floor(i.pos.xy)*2+_CloudPattern.xy+.5)*2*texel;
+                float2 uv = (floor(i.pos.xy)*_CloudBlock+_CloudPattern.xy+.5)*2*texel;
                 Observer eye = Observe(Sight(uv));
                 // Where the sightline misses all weather nothing is near. Taken for
                 // close by, a fall from orbit drew the clouds of the planet into space.
@@ -138,9 +139,9 @@ Shader "Heliopause/CloudMarch"
                 Gathered o;
                 int2 pixel = int2(i.pos.xy), last = int2(_CloudFresh_TexelSize.zw)-1;
                 // Where this pixel lies between the samples of this frame.
-                float2 at = (float2(pixel)-_CloudPattern.xy)*.5;
-                int2 corner = int2(floor(at));
-                float2 share = at-float2(corner);
+                float2 delta = float2(pixel)-_CloudPattern.xy;
+                int2 corner = int2(floor((delta+.5)/_CloudBlock));
+                float2 share = (delta-float2(corner)*_CloudBlock)/_CloudBlock;
                 float4 mean = 0, square = 0;
                 float count = 0, far = 0, solid = 1e9;
                 [unroll] for (int y=-1;y<=2;y++)
@@ -204,12 +205,12 @@ Shader "Heliopause/CloudMarch"
                     // The pixel marched just now has its own past at hand.
                     float4 then = past;
                     if (w<1) then = Hold(Split(SAMPLE_TEXTURE2D_LOD(_CloudPast,sampler_LinearClamp,
-                        (float2(tap)*2+_CloudPattern.xy+.5)*_CloudPast_TexelSize.xy+shift,0)),mean,spread);
+                        (float2(tap)*_CloudBlock+_CloudPattern.xy+.5)*_CloudPast_TexelSize.xy+shift,0)),mean,spread);
                     change += w*(Split(LOAD_TEXTURE2D(_CloudFresh,tap))-then);
                     seen += w;
                 }
-                // Three pixels in four go by their neighbours. Trust those by half, and
-                // where all are new trust the fourth no more, or it stands out as a dot.
+                // Most pixels go by their neighbours. Trust those by half, and
+                // where all are new trust the fresh sample no more, or it stands out as a dot.
                 float gain = max(lerp(.06,.12,saturate(speed)),rcp(1+.25*age))*(any(share>0) ? .5 : lerp(.5,1,saturate(age/6)));
                 o.cloud = Join(past+change/max(seen,.25)*gain);
                 o.age = min(64,age+1)/64;

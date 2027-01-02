@@ -13,6 +13,9 @@ namespace Heliopause
         [LookView("iron-chips")]
         static IEnumerator IronChips(Vector3 spot,Vector3 light) => OreWalk(false,true);
 
+        [LookView("quartz-sides")]
+        static IEnumerator QuartzSides(Vector3 spot,Vector3 light) => OreWalk(true);
+
         [LookView("vesper-light")]
         static IEnumerator VesperLight(Vector3 spot,Vector3 light)
         {
@@ -74,7 +77,7 @@ namespace Heliopause
                         if(d>=best) continue;
                         best=d; bx=e; bz=n;
                     }
-                    if(best==25 && (chips || body.rise>0)) continue;
+                    if(best==25 && (chips || body.rise>0 || Only=="quartz-sides")) continue;
                     x=bx; z=bz;
                     var way=new Vector2(body.normal.x,body.normal.z).normalized;
                     if(way==Vector2.zero) way=Vector2.right;

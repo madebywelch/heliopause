@@ -115,6 +115,10 @@ Shader "Heliopause/Touch plate"
                 float glass=step(.5,i.face.z);
                 float seed=frac(dot(GetObjectToWorldMatrix()._m03_m13_m23,float3(.371,.733,.517))*7.3)*91+3;
 
+                uint bits=unity_RendererUserValue;
+                float age=_TouchPress.w;
+                float fade=1-smoothstep(.04,.36,age);
+                half3 answer=lerp(Cyan,Ink,.5)*fade;
                 half3 albedo=half3(.052,.056,.060), glow=0;
                 half smoothness=.46, metallic=.85;
                 [branch] if(glass<.5)
@@ -123,6 +127,19 @@ Shader "Heliopause/Touch plate"
                     float edge=saturate(1-dot(n,normalize(cross(i.up,i.along)))*sign(dot(cross(i.up,i.along),n)));
                     albedo+=.10*smoothstep(.02,.35,edge);
                     smoothness+=.10*(Hash(floor(mm*3)+seed)-.5);
+
+                    // Only the inward chamfer sees the pressed door glass (Sign.Door = 1).
+                    if(age>=0 && age<.36 && i.face.w==1 && (bits&31u)==1u && ((bits>>20)&7u)!=0u)
+                    {
+                        // A neighbouring field can be close to the rim. The press
+                        // belongs here only when centred on this plate.
+                        float3 offset=_TouchPress.xyz-GetObjectToWorldMatrix()._m03_m13_m23;
+                        float here=step(dot(offset,offset),.015*.015);
+                        float r=length(_TouchPress.xyz-i.p)*1000;
+                        float2 across=float2(dot(n,i.along),dot(n,i.up));
+                        float inward=saturate(dot(across,-mm)/30);
+                        glow+=answer*here*inward*.16*(1-smoothstep(36,65,r));
+                    }
                 }
                 else
                 {
@@ -130,7 +147,7 @@ Shader "Heliopause/Touch plate"
                     float x=mm.x+36*count;
                     float field=clamp(floor(x/72),0,count-1);
                     float2 at=float2(x-72*field-36,mm.y);
-                    uint bits=unity_RendererUserValue, k=(uint)field;
+                    uint k=(uint)field;
                     uint icon=(bits>>(5*k))&31, state=(bits>>(20+3*k))&7;
 
                     albedo=half3(.0045,.0055,.0065);
@@ -181,12 +198,10 @@ Shader "Heliopause/Touch plate"
                     }
 
                     // The light answers under the finger and runs out in a third of a second.
-                    float age=_TouchPress.w;
                     if(state!=0 && age>=0)
                     {
                         float r=length(i.p-_TouchPress.xyz)*1000;
-                        float fade=1-smoothstep(.04,.36,age);
-                        glow+=lerp(Cyan,Ink,.5)*fade*(.19*exp(-r*r/(2*pow(7+34*age,2)))+.20*ink*step(r,46));
+                        glow+=answer*(.19*exp(-r*r/(2*pow(7+34*age,2)))+.20*ink*step(r,46));
                     }
                 }
 

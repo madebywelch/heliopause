@@ -114,6 +114,11 @@ namespace Heliopause
             menuTap.clip=Resources.Load<AudioClip>("Flight/MenuTap");
         }
 
+        internal void PlayMenuTap()
+        {
+            if(menuTap && menuTap.clip) menuTap.PlayOneShot(menuTap.clip);
+        }
+
         // All rows share a centre line with their chevron and input sign.
         bool SessionItem(float x,float y,string title,bool primary=false,string detail=null)
         {
@@ -141,7 +146,7 @@ namespace Heliopause
             }
             if(detail!=null) TitleDetail(end,y-13,detail,muted,x+530-end,16);
             bool click=hands.Push(r);
-            if(click && menuTap.clip) menuTap.PlayOneShot(menuTap.clip);
+            if(click) PlayMenuTap();
             if(!titleNews && (click || on && hands.Directional && Event.current.type==EventType.Repaint)) titleReturn=title;
             return click;
         }

@@ -11,7 +11,12 @@ namespace Heliopause
     public static partial class LookViews
     {
         [LookView("hose-heat")]
-        static IEnumerator HoseHeat(Vector3 spot,Vector3 light)
+        static IEnumerator HoseHeat(Vector3 spot,Vector3 light) => RecordHose(spot,null);
+
+        [LookView("hose-full")]
+        static IEnumerator HoseFull(Vector3 spot,Vector3 light) => RecordHose(spot,new DigViews.FullHose());
+
+        static IEnumerator RecordHose(Vector3 spot,DigViews.FullHose full)
         {
             deadline+=900;
             yield return Home();
@@ -31,8 +36,9 @@ namespace Heliopause
             var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
             try
             {
-                const string name="heat";
-                Face(yaw,85);
+                string name=full==null?"heat":"spill";
+                if(full!=null) tool.NearlyFull();
+                Face(yaw,full==null?85:48);
                 yield return Frames(48);
                 float top=game.transform.position.y;
                 Debug.Log($"LOOK shaft {name} start {top} audio {AudioSettings.outputSampleRate}");
@@ -40,15 +46,22 @@ namespace Heliopause
                 using var film=File.Create(path+".mjpeg.txt");
                 using var sound=new BinaryWriter(File.Create(path+".pcm.txt"));
                 using var log=new StreamWriter(path+".csv");
-                log.WriteLine("frame,feetDepth,glow,work");
+                log.WriteLine(full==null?"frame,feetDepth,glow,work":"frame,held,work,flow,grains");
                 if(!AudioRenderer.Start()) throw new InvalidOperationException("Missing audio renderer");
                 AudioListener.volume=game.Settings.volume;
                 try
                 {
-                    for(int frame=0;frame<312;frame++)
+                    for(int frame=0;frame<(full==null?312:234);frame++)
                     {
-                        Face(yaw,85);
-                        Squeeze(MouseButton.Left);
+                        if(full==null) Face(yaw,85);
+                        else if(frame<100) Face(yaw+Mathf.SmoothStep(0,44,frame/100f),48);
+                        else
+                        {
+                            // The bottom can be beyond reach. Pour on the bank and dig into the mound.
+                            float turn=Mathf.SmoothStep(0,1,(frame-100)/29f);
+                            Face(yaw+44+80*turn,48-15*turn);
+                        }
+                        Squeeze(full==null?MouseButton.Left:full.Trigger(frame));
                         Press();
                         yield return Frames(1);
                         int n=AudioRenderer.GetSampleCountForCaptureFrame();
@@ -57,8 +70,10 @@ namespace Heliopause
                         foreach(float s in samples) sound.Write((short)Mathf.Clamp(s*32767,-32768,32767));
                         Grab(image);
                         film.Write(image.EncodeToJPG(91));
-                        log.WriteLine(FormattableString.Invariant($"{frame},{top-game.transform.position.y:F3},{tool.HeatGlow:F3},{tool.Doing}"));
+                        if(full!=null) full.Observe(tool,frame,log);
+                        else log.WriteLine(FormattableString.Invariant($"{frame},{top-game.transform.position.y:F3},{tool.HeatGlow:F3},{tool.Doing}"));
                     }
+                    full?.Check();
                 }
                 finally
                 {

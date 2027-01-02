@@ -1,6 +1,7 @@
 import type { Entry } from "../lib/catalog";
 import { download } from "./guide";
 import GuidePicture from "./guide-picture";
+import GuideStep from "./guide-step";
 
 const path = "/almanac/getting-started/";
 
@@ -64,11 +65,7 @@ export function Walkthrough({ guide }: { guide: Entry }) {
               Step {i + 1} of {guide.sections.length}
             </span>
             <h2>{heading}</h2>
-            {body.split("\n").map((line) => (
-              <p key={line} className="mb-3 text-base">
-                {line}
-              </p>
-            ))}
+            <GuideStep body={body} />
             {i === 0 && (
               <div className="flex flex-wrap gap-x-5">
                 <a href={download}>Download for Windows ↗</a>

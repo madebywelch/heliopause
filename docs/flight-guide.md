@@ -319,7 +319,7 @@ Leave a step of clearance. Aim at the recessed pull and press **E** when you see
 
 ### Use the cabin
 
-Aim at a chair, door or drawer until its prompt appears. Click or press **E**. The bedside reading lamp has a local switch. Use Habitat for the other cabin lights.
+Aim at a chair, door or drawer until its prompt appears. Click or press **E**. In Swift, aim at the switch beside the cabin door and press **E** or **Square** to cycle from Night to Full to Off and back to Night. The switch by the bunk controls the reading lamp separately.
 
 Step clear of the side hatch and aim through the opening to close it. It stays open until you do. Press **F** at the hatch to make it close behind you. Kestrel’s ladder retracts before the cover shuts. In a crosswind, rain can blow through a partly open door and wet the deck.
 

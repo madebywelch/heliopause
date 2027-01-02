@@ -375,11 +375,13 @@ namespace Heliopause
             Mark(free,hands);
             Lamp(free);
             // A full canister still lets the pilot excavate, but takes no more soil.
-            flowing=blocked || Doing==Work.Take && (hopper>=Full || mining.Aimed) ? Work.None : Doing;
+            var contact=blocked || Doing==Work.Take && mining.Aimed ? Work.None : Doing;
+            bool spill=contact==Work.Take && hopper>=Full;
+            flowing=spill?Work.None:contact;
             flowed=Time.frameCount;
             var eye=game.eyes.transform;
             var nozzle=game.Tools.Nozzle;
-            stream.Tick(new GroundStream.Source { Doing=flowing,IronFace=ironFace,Contact=aim,Outward=Outward,Brush=Brush,Level=Level,Stuff=stuff,
+            stream.Tick(new GroundStream.Source { Doing=contact,Spill=spill,IronFace=ironFace,Contact=aim,Outward=Outward,Brush=Brush,Level=Level,Stuff=stuff,
                 Mouth=nozzle?nozzle.position:eye.position+eye.forward*.6f-eye.up*.25f,Way=nozzle?nozzle.forward:eye.forward },this,blocked,dt);
         }
 

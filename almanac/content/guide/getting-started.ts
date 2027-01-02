@@ -1,6 +1,7 @@
 // Install and save choices: Tools/Updater/src/view.rs, SessionDisplay.cs.
 // Default controls: KeyMap.cs, Hands.cs, HandsTools.cs, Berth.cs, Inventory.cs.
 // Starter stock and prices: JourneyStart.cs, HomeShape.cs (Kg minus bars), HomeWheel.cs.
+// Stock purchases: FreightDepot.cs, CourierManifest.cs, FreightEconomy.cs, Items.cs (KitKg).
 // Ore and power: OreDisplay.cs, Substance.cs, HomeLedger.cs, HomeBoard.cs, HomeFire.cs.
 import { highPort, photos } from "../../lib/home";
 import { linuxStart, windowsAndLinux } from "../../lib/platforms.mjs";
@@ -76,7 +77,31 @@ export default {
         src: "/0544-cabin-door.webp",
         alt: "The “E Open” prompt appears on Swift’s wood-panelled cabin door beside the light switch.",
       },
-      body: "You stand up automatically, facing the cabin door. For more light, tap the room switch beside it. When you see “Open”, tap E or Square.\nWalk through with WASD or the left stick. Turn with the mouse or right stick to follow the gold “Door” marker to Swift’s side door.\nIf the side door is shut, face it and tap E or Square. At “Hold for options”, hold the same button to open the door menu. At “Step closer to the door” or “Aim at the door”, walk up to the mark and face it. At “Close door”, the way is open.\nYou can breathe on Vesper in your canvas jacket and boots. Leave the cabin suit by the bunk. Walk outside with W or the left stick. The marker changes to “Iron”.\nOn a friend’s Swift, you can open the locked side door from inside once you’ve landed. What you dig goes into your own pack.\nAlready at the helm? If you’re airborne, follow the descent cues to flat, dry ground. Release thrust and tap X or Circle once when prompted. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Follow the visor for a tap or a hold on C or L2. Once Swift settles, press F or Triangle to stand.",
+      body: `Open the cabin door
+You stand up facing the cabin door. For more light, tap the switch beside it.
+When you see “Open”, tap E or Square.
+Walk through with WASD or the left stick.
+Turn with the mouse or right stick to follow the gold “Door” marker.
+
+Leave through the side door
+Face Swift’s side door. Tap E or Square to open it.
+“Close door” means the way is open.
+Walk outside with W or the left stick. The marker changes to “Iron”.
+You can breathe on Vesper in your jacket and boots. Leave the cabin suit in Swift’s hold.
+
+Door still shut?
+“Step closer to the door” or “Aim at the door”. Walk up to the mark and face it.
+“Hold for options”. Hold E or Square for the door menu.
+
+Already at the helm?
+Follow the descent cues to flat, dry ground.
+Release thrust. When prompted, tap X or Circle once to brake.
+Wait for Swift to slow down. Lower the gear with L or D-pad up if needed.
+Tap or hold C or L2 as the visor says.
+Once Swift settles, press F or Triangle to stand.
+
+In a crew
+Once you’ve landed, tap E or Square to open a friend’s locked side door from inside.`,
     },
     {
       // QuestWindow.cs (ApproachReach), Groundwork.cs (IronApproach).
@@ -89,17 +114,57 @@ export default {
         src: "/0472-iron.webp",
         alt: "Three gold stripes mark a dark rock above “Iron 8 m”.",
       },
-      body: "Select the multi-tool with 1 or the button shown on your visor. Hold the backtick key (`) just left of 1 on a US keyboard or D-pad down. Move the mouse or right stick up to Dig and release.\nWalk to the three diagonal stripes marked “Iron”. Within 40 m the mark can shift to exposed rock. Follow it to the new spot. If you see rust on a slope, look uphill for chipped ridges with red bands. Aim at a band. If the visor says “Switch from Level to Dig”, press R or R3. When the quest says “Hold”, hold the left mouse button or R2. At “Too far away”, move closer and aim lower. If you see “Too close”, step back and aim at the band again. Look for “Fe”, the symbol for iron, on the tool’s round screen. Watch the percentage climb. The ring closes once per lump. If the screen reads SOIL, aim at an exposed red band. If your finger slips, keep aiming at the same spot and press again right away. Listen for a knock as each lump arrives. In a pit up to 2 m deep, keep walking into the wall and tap Space or Cross to catch the rim. If it’s out of reach, step back and dig a ramp.",
+      body: `Select Dig
+Select the multi-tool with 1 or the button shown for its slot on your visor.
+Hold the backtick key (\`) or D-pad down. On a US keyboard it’s just left of 1.
+Point up to Dig with the mouse or right stick, then release.
+
+Collect one lump
+Walk to the three diagonal stripes marked “Iron”.
+Within 40 m the mark can shift to exposed rock. Follow it.
+Aim at a red band. Look for “Fe”, the symbol for iron, on the tool’s round screen.
+When the visor says “Hold”, hold the left mouse button or R2.
+The ring closes and the percentage under Fe starts over.
+A knock means the iron is in your pack.
+
+Left your multi-tool in Swift?
+Stand by the side door and press Tab or D-pad up.
+Move the multi-tool from Swift’s hold to your pack.
+If it’s off your belt, move it to a belt slot.
+
+Trouble digging?
+“Too far away”. Move closer and aim lower.
+“Too close”. Step back and aim at the band again.
+“Switch from Level to Dig”. If prompted, press R or R3.
+“SOIL”. Aim at a red band. From rusty ground, look uphill for chipped ridges.
+Lost your grip? Keep aiming at the same spot and press again right away.
+
+Stuck in a pit?
+In a pit up to 2 m deep, walk into the wall and tap Space or Cross to catch the rim.
+Can’t reach it? Step back and dig a ramp.`,
     },
     {
       // JourneyQuests.cs (AdvanceQuestPin), QuestWindow.cs (QuestVisible), QuestText.cs and KeyMap.cs.
       // CrewGear.cs (FirstIron), CrewDoor.cs (StartingQuest).
-      heading: "Watch for the next quest",
+      heading: "How much iron is enough?",
       picture: {
         src: "/0456-quests.webp",
         alt: "Five quests have ticks. A gold diamond marks First steel as the current quest.",
       },
-      body: "Watch for the tick beside First iron. Completing it earns 40 XP, enough for your first level and one pilot point. Two seconds later, “Your first building” takes its place.\nIn a Swift crew, a friend’s first lump can move your visor to “Your first building” too. Only the pilot who dug it gets the tick and quest XP. To find your own lump, open Quests, select First iron and choose “Pin to visor”.\nYou can keep digging. One lump of iron starts a melt. Gather four (12 kg) to use a whole lump of graphite. Check your pack with Tab or D-pad up.\nIf your pack opens on storage, choose Attributes. Select +1 to spend the point, or close your pack to keep it.",
+      body: `Check the tick
+First iron ticks off. Its 40 XP earn your first level and one pilot point.
+Two seconds later, “Your first building” takes its place.
+
+Check your pack
+One lump of iron starts a melt. Gather four (12 kg) to use a whole lump of graphite.
+Open your pack with Tab or D-pad up.
+Choose Attributes if you see storage. Select +1 to spend the point or close the pack to keep it.
+
+In a crew
+A friend’s lump can advance your visor. Only the miner gets the iron, tick and quest XP.
+For your own tick, open Quests and select First iron.
+Choose “Pin to visor” and dig your own lump.
+Once you pin it, another pilot’s first lump won’t move your mark.`,
     },
     {
       // QuestText.cs (Quest.Room), Items.cs (Building crate), HomeBuild.cs (Ready), HomeFrames.cs (Hints), HomeYard.cs (AroundSwift), HomeLedger.cs (Explain).
@@ -108,22 +173,72 @@ export default {
         src: "/0486-socket.webp",
         alt: "The Shelter socket marker points to the cable beside the double doors. The quest says to stow it because Swift is too far away.",
       },
-      body: "Pick a flat patch on Swift’s left, opposite the steps, so a 30 m cable can reach the ship. Stand on the side where you want the door.\nClose your pack first. Press 3 or use the button shown on your visor to select the Building crate. If it’s off your belt, select it in your pack. Aim at clear ground. If you see “Too close to the ship”, aim farther from Swift. Left-click once or press R2 to place the whole shelter.\nFollow “Shelter socket” to the right of the door. Free your hands, step close and aim at the socket. At “Take the power cable”, tap E or Square. Look for “Ship socket” before walking away. Head for Swift’s left side, opposite the steps. If the hull blocks your way, follow “Walk around Swift’s nose” or “Walk around Swift’s tail”. If the cable won’t reach around Swift, stow it at the shelter socket and park closer. The socket is low, toward the tail. Step close and aim at it until you see “Connect the power cable”. Tap E or Square once. The lamp above the door lights up and “Your first building” ticks off. Face the door and tap or hold E or Square to open it. Look for the Home marker when you head back from a trip.",
+      body: `Place the Building crate
+Pick flat ground on Swift’s left, opposite the steps, within reach of the 30 m cable.
+Stand on the side where you want the door.
+Close your pack. Press 3 or use the button on your visor to select the Building crate.
+Aim at clear ground. Left-click once or press R2 to place the whole shelter.
+
+Take the power cable
+Free your hands. Follow “Shelter socket” to the right of the door.
+Step close and aim at the socket.
+At “Take the power cable”, tap E or Square. Look for “Ship socket”.
+
+Connect the power cable
+Walk to Swift’s left side, opposite the steps.
+If the hull blocks you, follow “Walk around Swift’s nose” or “Walk around Swift’s tail”.
+Aim at the low socket toward the tail from close by.
+At “Connect the power cable”, tap E or Square once.
+The lamp above the shelter door lights up. “Your first building” ticks off.
+Face the door and tap or hold E or Square to open it. Follow Home on later trips.
+
+Cable too short?
+“Swift is too far” or “Cable tight”. Return to “Shelter socket” beside the door.
+Aim at the socket. At “Stow the power cable”, tap E or Square.
+Park Swift closer, then take the cable again.
+
+Can’t place the crate?
+“Too close to the ship”. Aim farther from Swift.
+Crate missing from your belt? Select it in your pack.
+
+In a crew
+If the socket names a crewmate, they have the cable. Let them connect it.`,
     },
     {
-      // Runtime/Inventory.cs (DrawPackCraft), HomeCraft.cs (Destination), HomeBuild.cs (CarryingCase).
+      // Runtime/Inventory.cs (DrawPackCraft, ReadPad), DroppedItems.cs, CrewPiles.cs, HomeCraft.cs (Destination), HomeBuild.cs (CarryingCase).
       // JourneyQuests.cs (CheckWorkshop), QuestText.cs (FitStep, Short), HomeLedger.cs (HomeCable.Length).
       heading: "A furnace at home",
       picture: {
         src: "/0458-craft.webp",
         alt: "Furnace is selected in Craft. It costs 110 of Swift’s 180 blocks. A gold diamond marks Craft furnace.",
       },
-      body: "If you’re still holding the plug, follow “Shelter socket” back to the door. Aim at the socket and tap E or Square to stow it.\nInside the shelter, press Tab or D-pad up to open your pack. If your pack is full, put a stack in storage or drop one with Q or R3 in solo play. Choose Craft, select Furnace and choose Craft furnace. That spends 110 blocks and leaves 70. Missing blocks? Land your own Swift on dry ground within 60 m of home. Boarding a friend’s Swift won’t give you their blocks. At touchdown, press I or hold D-pad left if asked to stop the engines. Short of blocks? Land near SITE and choose Map → Ship → Review purchase at the helm. In a crew, the host buys blocks.\nCheck the belt slot the building crate left empty. If the furnace went into your pack, select it and choose Move to belt. Close the pack, equip the furnace with the belt number or button shown and aim at the shelter floor. If the preview won’t fit, move it away from the door. Left-click or press R2 to place it. That completes “A furnace at home”. If Swift is supplying power, “Power the furnace” also ticks off.",
+      body: `Craft the furnace
+Inside the shelter, press Tab or D-pad up to open your pack.
+Choose Craft, then select Furnace.
+Choose “Craft furnace”. That spends 110 blocks and leaves 70.
+
+Place the furnace
+Check the belt slot the Building crate left empty.
+If the furnace is in your pack, select it and choose “Move to belt”.
+Close the pack. Equip the furnace with the belt number or button shown.
+Aim at the shelter floor. Move the preview away from the door if it won’t fit.
+Left-click or press R2 to place the furnace.
+“A furnace at home” ticks off. If Swift supplies power, “Power the furnace” ticks off too.
+
+Can’t craft?
+Still holding the plug? Aim at “Shelter socket” and tap E or Square to stow it.
+Pack full? Store a stack or select one and drop it with Q or R3.
+Missing blocks? Land your own Swift on dry ground within 60 m of home.
+At touchdown, press I or D-pad left if asked to stop the engines.
+Still short? Land near SITE. At the helm, choose Map → Ship → Review purchase.
+
+In a crew
+Boarding a friend’s Swift won’t give you their blocks. Ask the host to buy more.`,
     },
     {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
       // Runtime/JourneyStart.cs (bay), Journey.cs (BaySchist), PlaceMap.cs (RememberHome), QuestText.cs (AtOre, FlightStep, Mine, SurfaceFlight, ReleaseThrust, LandingStep).
-      // SwiftModel.cs (AimChair), OreSweep.cs, FreightPin.cs (OreLead).
+      // QuestWindow.cs (HelmMark), SwiftModel.cs (AimChair), OreSweep.cs, FreightPin.cs (OreLead).
       // ProximityFlight.cs (LevelApproachDistance), QuestText.cs (SurfaceFlight, LandingStep).
       // QuestText.cs (Mine, SelectDig, Equip), GroundTool.cs (Range).
       // CrewGear.cs (FirstGraphite).
@@ -132,7 +247,7 @@ export default {
         src: "/drawing-0466-survey.webp",
         alt: "At the main landing site, quartz lies north of Swift, graphite farther north and copper southeast.",
       },
-      body: "If another Swift pilot finds their first Graphite while you’re on “Find graphite”, your visor switches to “Power the furnace”. To get your own tick, pin “Find graphite” again.\nAt “Find graphite”, go around Swift to the light above the side door. If the door is shut, tap E or Square to open it. Walk up the middle of the steps. An amber glow under the door means the steps are blocked. Walk straight into the low sill. From a pit, look up and tap E or Square at “Climb aboard”. Aim at the pilot seat or just beside it and press E or Square to sit down. At “Unload cargo before lift-off”, leave cargo on the ground. For a box in the slings, step outside, aim at the box and tap E to lower it. If Swift is buried, start the engines and hold Space or R2 to pull free. Check the right screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. If Graphite is already marked, follow it. Otherwise scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the right screen. Follow the Graphite arrow. Match the distance on the marker to the one on your quest. Other ores may show only a symbol. Aim at one to see its name and distance. Another pulse keeps the same find even if you’ve flown closer to another deposit. On journeys started from build 0466, look about 600 to 700 m from your landing site. Older saves can put Graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. When the visor says to climb, keep holding to clear the trees. If you’re upside down, press R once or choose D-pad down → More → Level the ship. Wait for Swift to level out. Turn with the mouse or right stick. With mouse steering off, use the left and right arrow keys. Fly forward with W or the left stick.\nAt “Get ready to brake” or a cue to coast, release W or centre the left stick. Let go of climb and descent. If you see a countdown, wait for “Tap”. Swift sounds a warning at the brake cue. Tap X or Circle once. If Swift is already braking, wait. If you stop short, follow the arrow again. If you overshoot, wait for HOLD and turn as directed before flying forward again.\nAt GEAR 4/4, leave the legs down. At GEAR UP, follow the descent cues. Hold C or L2 to descend, release to coast and brake when prompted. At “Lower the landing gear”, press L or D-pad up. Watch the visor as you descend. A fast descent brings the brake cue sooner. If the visor calls for another brake before landing, tap X or Circle once and wait. Watch the cue for C or L2. At “Tap”, use short taps to descend. At “Hold”, hold only that control over flat, dry ground until touchdown. Release early to hover.\nPress F or Triangle to stand. If Swift shows “Still” and a height, you’re hovering. Finish landing and try again. Follow the arrow to the side door. Press E or Square if it’s closed and walk out. Outside, the arrow points to the ore. Look for dark Graphite schist under the stacked layers. On new solo journeys in the western bay, it sticks up above the soil. Walk within 6 m of the Graphite mark. If it shifts to exposed rock, aim there. Follow the visor prompt to equip the multi-tool. To switch to Dig, hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, move up and release. Follow any left or right cue. Step closer or aim down at the Graphite mark as directed. If you see “Switch from Level to Dig”, press R or R3. At “Hold”, hold the left mouse button or R2 on the exposed rock or the mark. Aim at the quest mark so the beam tries nearby exposed Graphite first. A depth in metres means the rock is buried. If you dig a hole first, keep aiming at the mark. At “Too far away”, step closer and aim down again. Stop when a lump reaches your pack.",
+      body: "If you’re following “Find graphite” automatically, your visor switches to “Power the furnace” when another Swift pilot finds their first Graphite. To get your own tick, pin “Find graphite” again. Once you pin it, another pilot’s first lump won’t move your mark.\nAt “Find graphite”, go around Swift to the light above the side door. If the door is shut, tap E or Square to open it. Walk up the middle of the steps. An amber glow under the door means the steps are blocked. Walk straight into the low sill. From a pit, look up and tap E or Square at “Climb aboard”. If you see “Helm door”, face it and tap E or Square to open it. At “Helm”, aim at the pilot seat and press E or Square to sit down. At “Unload cargo before lift-off”, leave cargo on the ground. For a box in the slings, step outside, aim at the box and tap E to lower it. If Swift is buried, start the engines and hold Space or R2 to pull free. Check the right screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. If Graphite is already marked, follow it. Otherwise scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the right screen. Follow the Graphite arrow. Match the distance on the marker to the one on your quest. Other ores may show only a symbol. Aim at one to see its name and distance. Another pulse keeps the same find even if you’ve flown closer to another deposit. On a new solo journey in the western bay, look about 600 to 700 m from your landing site. Elsewhere, follow the distance on the marker.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. When the visor says to climb, keep holding to clear the trees. If you’re upside down, press R once or choose D-pad down → More → Level the ship. Wait for Swift to level out. Turn with the mouse or right stick. With mouse steering off, use the left and right arrow keys. Fly forward with W or the left stick.\nAt “Get ready to brake” or a cue to coast, release W or centre the left stick. Let go of climb and descent. If you see a countdown, wait for “Tap”. Swift sounds a warning at the brake cue. Tap X or Circle once. If Swift is already braking, wait. If you stop short, follow the arrow again. If you overshoot, wait for HOLD and turn as directed before flying forward again.\nAt GEAR 4/4, leave the legs down. At GEAR UP, follow the descent cues. Hold C or L2 to descend, release to coast and brake when prompted. At “Lower the landing gear”, press L or D-pad up. Watch the visor as you descend. A fast descent brings the brake cue sooner. If the visor calls for another brake before landing, tap X or Circle once and wait. Watch the cue for C or L2. At “Tap”, use short taps to descend. At “Hold”, hold only that control over flat, dry ground until touchdown. Release early to hover.\nPress F or Triangle to stand. If Swift shows “Still” and a height, you’re hovering. Finish landing and try again. Follow the arrow to the side door. Press E or Square if it’s closed and walk out. Outside, the arrow points to the ore. Look for silver folds in dark Graphite schist under the stacked layers. On new solo journeys in the western bay, it sticks up above the soil. Walk within 6 m of the Graphite mark. If it shifts to exposed rock, aim there. Follow the visor prompt to equip the multi-tool. To switch to Dig, hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, move up and release. Follow any left or right cue. Step closer or aim down at the Graphite mark as directed. If you see “Switch from Level to Dig”, press R or R3. At “Hold”, hold the left mouse button or R2 on the exposed rock or the mark. Aim at the quest mark so the beam tries nearby exposed Graphite first. A depth in metres means the rock is buried. If you dig a hole first, keep aiming at the mark. At “Too far away”, step closer and aim down again. Stop when a lump reaches your pack.",
     },
     {
       // QuestText.cs (ReturnHome, SurfaceFlight, LandingStep, LeaveShip), PlaceMap.cs (HomeLabel, ReturnMark, Travel), HomeLedger.cs (HomeCable.Length).
@@ -142,16 +257,16 @@ export default {
         src: "/start-door.webp",
         alt: "Two orange-edged steps lead up to Swift’s open side door. A lamp lights the sill.",
       },
-      body: "Lost Swift? Your visor normally points to Home once you have a shelter. Without a home here, it points to parked Swift. If it points elsewhere, press M, select Swift’s arrow and choose Follow landing spot. Close the map with Escape or Circle. Walk to Swift’s side door. The flag stays here after takeoff. Before boarding, reopen the map, select the flag and choose Stop following to restore Home.\nStuck outside with Swift landed? Empty your hands and look away from anything you can use. Under the hull or in a deep pit, stand still and hold E or Square for one second, even without a prompt. Elsewhere, push against the obstacle for two seconds without moving, then hold E or Square while still pushing. You can’t call from inside a home.\nBack at the helm, follow the visor to Home or the name you gave your shelter. Start the engines and lift off. Follow the turns and climb when prompted. Release W or centre the left stick when prompted. Let go of climb and descent. If you see a countdown, coast until “Tap”. At the brake cue, tap X or Circle once and wait for Swift to slow down.\nAim to park with Swift’s left socket within 30 m of the shelter socket. Once you start down near Home, the visor keeps guiding you through braking and gear changes. When prompted, lower the gear with L or D-pad up. Brake again only if prompted. Tap C or L2 if prompted to descend in short steps. When the visor says to hold to land, keep C or L2 down until touchdown. If asked to stop the engines at touchdown, press I or hold D-pad left. When Swift settles, check the visor. If “Power the furnace” or “First steel” says the cable can’t reach Swift, start the engines if needed and hold Space or R2 to lift off. Park closer to the shelter or power post.\nOnce in reach, press F or Triangle to leave the helm. Walk to the side door, open it with E or Square if needed and step outside.",
+      body: "Lost Swift? Your visor normally points to Home once you have a shelter. Without a home here, it points to parked Swift. If it points elsewhere, press M, select Swift’s arrow and choose Follow landing spot. Close the map with Escape or Circle. Walk to Swift’s side door. The flag stays here after takeoff. Before boarding, reopen the map, select the flag and choose Stop following to restore Home.\nStuck outside with Swift landed? Empty your hands and look away from anything you can use. Under the hull or in a deep pit, stand still and hold E or Square for one second, even without a prompt. Elsewhere, push against the obstacle for two seconds without moving, then hold E or Square while still pushing. You can’t call from inside a home.\nBack at the helm, follow the visor to Home or the name you gave your shelter. Start the engines and lift off. Follow the turns and climb when prompted. Release W or centre the left stick when prompted. Let go of climb and descent. If you see a countdown, coast until “Tap”. At the brake cue, tap X or Circle once and wait for Swift to slow down.\nAim to park with Swift’s left socket within 30 m of the shelter socket. Once you start down near Home, the visor keeps guiding you through braking and gear changes. When prompted, lower the gear with L or D-pad up. Brake again only if prompted. Tap C or L2 if prompted to descend in short steps. When the visor says to hold to land, keep C or L2 down until touchdown. If asked to stop the engines after landing, press I or D-pad left. When Swift settles, check the visor. If “Power the furnace” or “First steel” says the cable can’t reach Swift, start the engines if needed and hold Space or R2 to lift off. Park closer to the shelter or power post.\nOnce in reach, press F or Triangle to leave the helm. Walk to the side door, open it with E or Square if needed and step outside.",
     },
     {
       // ShipType.cs (Swift.Side and Swift.Port), QuestText.cs (Arrival, ReturnHome, Heat, Charge, Quest.Power, Quest.Steel), HomeCraft.cs, HomeBoard.cs (Lever).
-      // HomeBoard.cs (PumpCableStow), HomeLedger.cs (CableAsk), HomeYard.cs (Spot).
+      // HomeBoard.cs (PumpCableStow), HomeLedger.cs (CableAsk), HomeYard.cs (AroundSwift, CarryPrompt), HomeLedger.cs (Explain).
       // MakerDisplay.cs and Crates.cs name the furnace output rows.
       // Runtime/JourneyQuests.cs (CheckRoom, CheckPower), HomeLedger.cs, QuestWindow.cs (WorkshopMark).
       heading: "Power the furnace",
       picture: photos.port,
-      body: "Takeoff drops the cable. Boarding with the plug drops it too. Reconnect Swift even if “Power the furnace” already has a tick and your visor says “First steel”. Follow “Power cable” to the loose plug. Free your hands, step close and aim at it. At “Take the power cable”, tap E or Square.\nCan’t see the plug in the grass? Aim at the socket beside the shelter door. Tap E or Square at “Wind in the power cable”, then tap again to take it.\nFollow “Ship socket” to Swift’s left side, opposite the steps. If Swift blocks the way, follow “Walk around Swift’s nose” or “Walk around Swift’s tail”. Step close and aim at the socket. Press the same button at “Connect the power cable”. The shelter light comes back on. If a crewmate has the cable, wait for them to connect it. If they disconnect, follow “Power cable” to pick it up.\nIf “Fly back” still shows at the shelter, check where you left Swift. To free your hands, aim at the shelter socket or power post and tap E or Square to stow the power cable. At “Power cable won’t reach around Swift” or “Swift too far”, park her within 30 m of the socket. At “Oil pump connected”, stow it first, then follow the mark to the pump and press E or Square to unplug it. Go back for the power cable.\nNo shelter socket or home power? Craft a Power post in your pack for 60 blocks. Move it to your belt, equip it and place it on Swift’s left, opposite the steps. Press E or Square at the post to take the cable and again at Swift to connect.\nIf the visor marks “Power post lever”, press E or Square twice from off or once at “Let the ship charge your home”. Look for “The ship is charging your home”. If the furnace still needs more power, check Swift’s power.",
+      body: "Takeoff drops the cable. Boarding with the plug drops it too. Reconnect Swift even if “Power the furnace” already has a tick and your visor says “First steel”. Follow “Power cable” to the loose plug. Free your hands, step close and aim at it. At “Take the power cable”, tap E or Square.\nCan’t see the plug in the grass? Aim at the socket beside the shelter door. Tap E or Square at “Wind in the power cable”, then tap again to take it.\nFollow “Ship socket” to Swift’s left side, opposite the steps. If Swift blocks the way, follow “Walk around Swift’s nose” or “Walk around Swift’s tail”. Step close and aim at the socket. Press the same button at “Connect the power cable”. The shelter light comes back on. If a crewmate has the cable, wait for them to connect it. If they disconnect, follow “Power cable” to pick it up.\nIf “Fly back” still shows at the shelter, check where you left Swift. To free your hands, aim at the shelter socket or power post and tap E or Square to stow the power cable. At “Swift is too far”, park her within 30 m of the socket. At “Oil pump connected”, stow it first, then follow the mark to the pump and press E or Square to unplug it. Go back for the power cable.\nNo shelter socket or home power? Craft a Power post in your pack for 60 blocks. Move it to your belt, equip it and place it on Swift’s left, opposite the steps. Press E or Square at the post to take the cable and again at Swift to connect.\nIf the visor marks “Power post lever”, press E or Square twice from off or once at “Let the ship charge your home”. Look for “The ship is charging your home”. If the furnace still needs more power, check Swift’s power.",
     },
     highPort,
     {
@@ -159,7 +274,7 @@ export default {
       // MakerSound.cs (Bars), MakerFurnace.cs, HomeFire.cs (Waits).
       heading: "First steel",
       picture: photos.furnace,
-      body: "At “Door around corner”, follow the marker around the shelter. Step inside and follow “Furnace”. With empty hands, press E or Square at the furnace. Shift-click one lump of Iron or select it and press Triangle to move it to “Ore in”. When the quest asks for Graphite, move one lump there too. Each melt uses one lump of Iron and a quarter of a lump of Graphite. “Batch loaded” confirms the furnace has taken the ore. Close the furnace window. Look at the glass above the pot for the progress bar and seconds left. Listen for a ring as the steel lands in “Bars out”. The first bar in the tray completes First steel and earns 40 XP. Reopen the furnace with E or Square. Shift-click or press Triangle to take steel from the lower rows marked “Bars out”.",
+      body: "At “Door around corner”, follow the marker around the shelter. Step inside and follow “Furnace”. With empty hands, press E or Square at the furnace. Shift-click one lump of Iron or select it and press Triangle to move it to “Ore in”. When the quest asks for Graphite, move one lump there too. Each melt uses one lump of Iron and a quarter of a lump of Graphite. Look for “Making Steel” once the melt starts. Close the furnace window. Look at the glass above the pot for the progress bar and seconds left. Listen for a ring as the steel lands in “Bars out”. When “Ore in” is empty, the glass lists the finished bars above “Ready to take”. The first bar in the tray completes First steel and earns 40 XP. Reopen the furnace with E or Square. Shift-click or press Triangle to take steel from the lower rows marked “Bars out”.",
     },
     {
       // Maker.cs (CopperForWire), MakerDisplay.cs, LoadSlings.cs, Latch.cs (ScanPress).
@@ -175,7 +290,7 @@ export default {
       // Runtime/QuestText.cs (Missing, InFurnace, Melt), JourneyQuests.cs (Personal).
       // GroundHand.cs (Look), GroundOre.cs (TargetEdge), HandheldScanner.cs (SurfaceOre).
       // Runtime/OreDisplay.cs, OreSweep.cs (FollowingSelection).
-      // Wares.cs (Dim), MakerDisplay.cs (DrawPrinter), QuestWindow.cs (QuestPrint).
+      // Wares.cs (Dim), MakerDisplay.cs (DrawPrinter), QuestWindow.cs (QuestPrint), Crafting.cs (UpgradeSlot), ClawRig.cs.
       heading: "Gather copper for wire",
       picture: {
         src: "/0528-copper.webp",
@@ -198,7 +313,7 @@ export default {
     },
     {
       // Runtime/QuestText.cs (Load, Return, Deliver), QuestWindow.cs (BoxMark),
-      // Messages.cs (Collected), HomeBoard.cs (TipBox), OreBox.cs (QuestBits.Copper), CrewHomes.cs (ServeTip).
+      // Messages.cs (Collected), HomeBoard.cs (TipBox), OreBox.cs (Reach, QuestBits.Copper), CrewHomes.cs (ServeTip).
       heading: "Fly copper home in an ore box",
       body: "At the helm, switch to Ore and follow Copper. If there’s no mark, press Tab or choose More → Scan pulse. Land and step outside. Follow the Ore box mark. Tap E or Square to let the box down. Step aside so the box can come down. Once it lands, tap again to pick it up.\nAim at dry ground within 10 m of the copper and tap E or Square to set the box down. If asked to move it closer, pick it up with the same button and set it beside the rock.\nIf Dig is ready, aim straight at the copper. At “Choose Scan”, hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, point right and release. Hold the left mouse button or R2 at the mark until you see “Copper”. A reading like “0.6 m down” or “0.6 m in” tells you how much ground covers the ore. Stay there when you release. “Choose Dig” stays on the visor. Open the ring again, point up and release.\nStep closer or aim down if prompted. At “Hold”, hold the left mouse button or R2 on the copper until you see “→ ore box”. If you see “→ Pack”, move the box closer and dig again.\nPick up the loaded box. Follow SLINGS to the side opposite Swift’s door. Aim low and tap E or Square at “Hang it in the slings”. Follow Home and land by your shelter. Let the box down and carry it to the furnace. At “Tip in”, tap E or Square. If the tray is full, set the box down and clear a slot in “Ore in”.\nKeep aiming at the furnace to see how many kilograms went in. Copper in the tray completes the quest for the whole crew, even if the furnace says “No power”.",
       picture: {
@@ -239,7 +354,7 @@ export default {
         src: "/0543-ridge.webp",
         alt: "How high can I land? in Quests lists the climb, landing and look back at Home.",
       },
-      body: "After taking the Hand lamp, pin “How high can I land?” in Quests. You can skip the ore box and oil trips. Board your own Swift and close the side door before takeoff. Pick any ridge at least 100 m above Home. The High ground mark is one suggestion. Land on a flat patch.\nIf the air outside is thin, put on the cabin suit from the rail by the bunk before opening the door. Step outside, close any open menus and centre the Home mark in your view. Stay within 100 m of Swift until you see the tick. Come back aboard and close the door to seal Swift again.",
+      body: "After taking the Hand lamp, pin “How high can I land?” in Quests. You can skip the ore box and oil trips. Board your own Swift and close the side door before takeoff. Pick any ridge at least 100 m above Home. The High ground mark is one suggestion. Land on a flat patch.\nIf the air outside is thin, press Tab or D-pad up and put on the cabin suit from the hold before opening the door. Step outside, close any open menus and centre the Home mark in your view. Stay within 100 m of Swift until you see the tick. Come back aboard and close the door to seal Swift again.",
     },
     {
       // JourneyQuests.cs (Available), QuestText.cs (Linger, SuitWorkshop).
@@ -276,15 +391,16 @@ export default {
         src: "/0339-latch.webp",
         alt: "A gloved hand grips one case. The tether leads back to Swift, where another case hangs in orange straps.",
       },
-      body: "In daylight above Vesper, leave the helm of your own Swift. Put on a suit and let it fill. Shut the helm and cabin doors. Open the side door and step out on the tether. Drift up past Swift’s nose and look back at the ship. Hold F or L2 to haul yourself back to the door. Step inside and close it. The tick appears when your suit starts refilling or is already full.",
+      body: "In daylight above Vesper, leave the helm of your own Swift. Put on a suit from your pack or Swift’s hold and let it fill. Shut the helm and cabin doors. Open the side door and step out on the tether. Drift up past Swift’s nose and look back at the ship. Hold F or L2 to haul yourself back to the door. Step inside and close it. The tick appears when your suit starts refilling or is already full.",
     },
     {
+      // StarMap.cs (SetWaypoint), HelmPointer.cs (Command), LumenQuests.cs.
       heading: "A second horizon",
       picture: {
         src: "/0392-lumen.webp",
         alt: "Golden cloud banks stretch across Lumen beneath a thin blue rim of atmosphere.",
       },
-      body: "After the Hand lamp, pin this trip in Quests. From orbit, choose Lumen on the map, set the waypoint and choose Align + warp. If the path is blocked, watch Navigation for a wait or a world to visit first. Brake on arrival. Follow Low ground or land anywhere dry with breathable air.",
+      body: "After the Hand lamp, pin this trip in Quests. From orbit, choose Lumen on the map, set the waypoint and choose Align + warp. If Swift is already aligned, choose Warp. If the path is blocked, watch Navigation for a wait or a world to visit first. Brake on arrival. Follow Low ground or land anywhere dry with breathable air.",
     },
     {
       heading: "Breath on Lumen",

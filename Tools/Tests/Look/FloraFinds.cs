@@ -7,6 +7,19 @@ namespace Heliopause
     // Copied beside the field by render.sh, whose private rows hold every plant.
     public sealed partial class FloraField
     {
+        // Where the plants of one tree kind and population stand, east and north of the player.
+        internal List<Vector2> Leaning(int kind,int population)
+        {
+            double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
+            var found=new List<Vector2>();
+            foreach(var patch in layers[0].patches)
+                foreach(ref readonly var plant in patch.plants[..patch.count])
+                    if(lines[plant.line].TreeKind==kind && lines[plant.line].Population==population)
+                        found.Add(new Vector2((float)(patch.x*(double)layers[0].side+plant.root.x-east),
+                            (float)(patch.z*(double)layers[0].side+plant.root.z-north)));
+            return found;
+        }
+
         internal IEnumerable<(double e,double n,float y,float scale)> WildAntlers()
         {
             foreach(var bed in treeLitter.Values)
@@ -145,6 +158,13 @@ namespace Heliopause
             throw new InvalidOperationException("Sunroof missing from distant crowns");
         }
 
+        // The picture clock is frozen. Put the footstep two seconds before it.
+        internal void BrookStep(Vector3 at)
+        {
+            Tremor.Feel(east+at.x,north+at.z,Tremor.Step);
+            Shudder(game.EcologyTime-2);
+        }
+
         // Grown, whole and standing by themselves, the clearest first.
         internal List<(Vector3 at,float tall,string name)> Portraits(int species,Vector3 near,float within,
             Dictionary<Vector3,Vector3> facing=null)
@@ -168,6 +188,24 @@ namespace Heliopause
                 }
             all.Sort((a,b)=>b.score.CompareTo(a.score));
             return all.ConvertAll(p=>(p.at,p.tall,p.name));
+        }
+
+        internal int PopulationAt(Vector3 at)
+        {
+            double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
+            float best=1;
+            int population=-1;
+            foreach(var patch in layers[0].patches)
+                foreach(ref readonly var plant in patch.plants[..patch.count])
+                {
+                    var p=new Vector3((float)(patch.x*(double)layers[0].side+plant.root.x-east),at.y,
+                        (float)(patch.z*(double)layers[0].side+plant.root.z-north));
+                    float gap=(p-at).sqrMagnitude;
+                    if(gap>=best) continue;
+                    best=gap;
+                    population=lines[plant.line].Population;
+                }
+            return population;
         }
     }
 }

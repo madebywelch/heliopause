@@ -184,10 +184,20 @@ export default {
       },
     },
     {
+      // Runtime/DroppedItems.cs (ShelfAhead, AimShelf, AimPile), SwiftPlan.json (shelf).
+      heading: "The shelf by the bunk",
+      keywords: ["storage", "alcove", "put down", "small things"],
+      body: "Look for the lit oak shelf in the wall at the head of the bunk. With the multi-tool, hand lamp or another loose thing in your hand, aim at the shelf and press E or Square to put it down. The shelf has room for four different things, and they stay in sight. Aim at one and press E or Square to take it back. The cabin light switch also turns the shelf light on and off.",
+      picture: {
+        src: "/swift-shelf.webp",
+        alt: "An oil canister, a hand lamp, the multi-tool and a life detector stand on two lit oak levels in Swift’s cabin wall.",
+      },
+    },
+    {
       // Runtime/RoofWindow.cs (AimRoof, Tick, Duration, ByHand), DoorHabits.cs (DoorUse, Linger).
       heading: "Open the roof window",
       keywords: ["skylight", "stuck hatch", "guest"],
-      body: "Once Swift has landed, look up beside the bunk. Aim at the small plate on the window frame and press E to open the window. Guests can do this too. Hold E and release over “Auto-close on”. The window closes once everyone is clear. Repeat to turn it off.\nWhen Swift’s power pack is empty, the plate goes dark and the window won’t close by itself. Press E at the plate to move the window by hand at half speed.\nFrom the roof, aim at the pane to open the window, the rim to close it or the centre to climb in. Press E.",
+      body: "Once Swift has landed, look up beside the bunk. Aim at the glass or the small plate on the frame and press E to open the roof window. Guests can do this too. Aim at the rim or plate and press E to close it.\nAim through the centre and press E to take hold. Hold W to climb out. From the roof, take hold the same way and hold S to climb down. On a controller, push the left stick up to climb out or pull it down to climb in. Stop moving to pause, reverse to go back or press E to let go.\nAt the plate, hold E and release over “Auto-close on”. The window closes once everyone is clear. Repeat to turn it off. When Swift’s power pack is empty, the plate goes dark and the window won’t close by itself. Press E to move it by hand at half speed.",
       picture: {
         src: "/swift-roof.webp",
         alt: "Blue sky through the cabin roof window. A small dark plate sits beside the frame.",
@@ -201,7 +211,7 @@ export default {
       body: "Over open water, stop moving sideways and forward or back. Leave the legs up. Hold C or L2 alone until Swift touches the water, then release C or L2. Swift stays afloat. Flying solo, close the side door and skylight before diving. Hold C or L2 again to sink, even with the engines off. Release it to rise, or tap H while diving and release C or L2 to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks.",
       picture: {
         src: "/cabin.webp",
-        alt: "A dark cabin suit hangs beside two empty hangers on Swift’s rail.",
+        alt: "Swift’s bunk beside the window, with the wooden cabin door shut.",
       },
     },
     {

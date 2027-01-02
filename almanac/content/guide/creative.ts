@@ -1,10 +1,10 @@
-// Runtime/Creative.cs (Show, Block, Choose), KeyMap.cs and CreativePlacement.cs.
+// Runtime/Creative.cs (Show, Block, Choose), Hands.cs, KeyMap.cs and CreativePlacement.cs.
 // FaunaPlacement.cs (AnimalSite, PlaceAnimal, Check, Add), HomeWheel.cs.
 export default {
   name: "Creative",
   keywords: ["F4", "spawn", "place animals", "catalog", "free building", "unsafe habitat"],
   since: "0388",
-  changed: "0482",
+  changed: "0552",
   summary: "Creative is a flight where you can build for free and choose which animals to meet.",
   action:
     "Step outside on foot with your hands free. Press F4, choose Animals, pick a species and select Aim to place.",
@@ -58,9 +58,9 @@ export default {
       picture: { src: "/swift-frame.webp", alt: "Swift on level ground beside trees on Vesper." },
     },
     {
-      // JourneyStart.cs, HomeWheel.cs (WheelCentre).
+      // JourneyStart.cs (Equip), Inventory.cs (LoadBelt), HomeWheel.cs (WheelCentre), HomeShape.cs (HomeCost.Of, Framable, FrameKg).
       heading: "Build for free",
-      body: "Choose Creative from the main menu to start a free building flight. Confirming Replace & start ends your current flight and keeps a backup. Step outside Swift, press 8 for the Builder and hold Q. Point at Room on the Shell page to see “Free”. In New journey, press 2 for the Builder and check the material cost instead.",
+      body: "Choose Creative from the main menu to start a free building flight. Confirming Replace & start ends your current flight and keeps a backup. Step outside Swift, press 8 for the Builder and hold Q. On the Shell page, point at Wall to see “Free”. In New journey, press 2 for the Builder and hold Q. The same wall costs 30 blocks and five steel bars. Room says “Draw to size” in both modes.",
       picture: {
         src: "/tool-builder.webp",
         alt: "The Builder previews a wall before placement.",
@@ -78,7 +78,7 @@ export default {
     {
       // ShipPlacement.cs, CrewMenu.cs and Journey.cs (Summary).
       heading: "Check parking before placing a ship",
-      body: "Check how many of the four spaces are full. To free one, unload a parked ship you placed, aim at it and press X. Removing it also removes anything left inside. Placed ships stay with the flight. Look for “Placed ships” above Continue when hosting.",
+      body: "Check how many of the four spaces are full. To free one, unload a parked ship you placed. Press F4, pick Swift under Ships and choose Aim to place. Aim at the parked ship and press X. If asked, click to remove the ship and everything left inside. Placed ships stay with the flight. Look for “Placed ships” above Continue when hosting.",
       picture: { src: "/swift-frame.webp", alt: "Swift parked on the grass beside the trees." },
     },
     {

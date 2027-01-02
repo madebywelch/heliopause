@@ -38,7 +38,7 @@ namespace Heliopause
             _=>homeView.Site.Parts.TryGetValue(homeKey,out var part) && part.Is(HomePart.Open)?"Close door":"Open"
         };
 
-        enum Alternative { None, Automatic, Winch, Shelf, Recover, Fill, Lash, Unlash, TakeIn, Cooler, Storage, Draw, Tip }
+        enum Alternative { None, Automatic, Winch, Shelf, Fill, Lash, Unlash, TakeIn, Cooler, Storage, Draw, Tip }
         Alternative second,third;
         object actionTarget;
         int actionSlot;
@@ -56,7 +56,6 @@ namespace Heliopause
             Alternative.Automatic=>DoorAutomatic?"Auto-close off":"Auto-close on",
             Alternative.Winch when actionTarget is Vehicle v=>(v.Here?"Winch ":"Recover ")+v.Spec.Callsign,
             Alternative.Shelf=>"Open shelf",
-            Alternative.Recover=>"Recover gear",
             Alternative.Fill=>"Put your ore in",
             Alternative.Lash=>"Lash down",
             Alternative.Unlash=>"Undo strap",
@@ -100,7 +99,6 @@ namespace Heliopause
                         else HandleHome(HomePart.AutoClose);
                         break;
                     case Alternative.Winch: Winch(); break;
-                    case Alternative.Recover:
                     case Alternative.Shelf: OpenShelf(); break;
                     case Alternative.Cooler: HandleHome(cooler:true); break;
                     case Alternative.Storage: OpenLocker(homeView.Site,homeFitting); break;

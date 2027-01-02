@@ -334,7 +334,7 @@ namespace Heliopause
                 {
                     Basin(rig.Root,new(1.515f,.866f,-1.47f),.215f);
                 }
-                if(rig.Plan.touchPlates is { Length:>0 } plates) Board.Fit(plates,rig.Body);
+                if(rig.Plan.touchPlates is { Length:>0 } plates) Board.Fit(plates,rig.Body,rig.Switches);
             }
             else
             {
@@ -377,6 +377,10 @@ namespace Heliopause
             game.VesselLights?.Apply(game);
         }
 
+        internal enum RoomLight { Off, Night, Full }
+        internal RoomLight NextRoomLight => IsOn("Cabin") ? RoomLight.Off :
+            IsOn("Night") ? RoomLight.Full : RoomLight.Night;
+
         public void Toggle(string circuit)
         {
             if(!game.Power.Live && circuit is not ("Toilet lid" or "Reactor")) return;
@@ -384,10 +388,9 @@ namespace Heliopause
             if(Board?.Work(circuit,false)==true) return;
             if(circuit==TouchBoard.Room)
             {
-                // Off, night, full and round again.
-                if(IsOn("Cabin")) { disabled.Add("Cabin"); disabled.Remove("Dark"); }
-                else if(IsOn("Night")) { disabled.Remove("Cabin"); disabled.Add("Dark"); }
-                else disabled.Add("Dark");
+                var next=NextRoomLight;
+                if(next==RoomLight.Full) disabled.Remove("Cabin"); else disabled.Add("Cabin");
+                if(next==RoomLight.Off) disabled.Remove("Dark"); else disabled.Add("Dark");
                 // The lamps under the lockers and at the table belong to the hauler's one room.
                 if(game.Hull.Plan!=null)
                     foreach(var lamp in new[]{ "Galley","Chart" })
@@ -448,6 +451,7 @@ namespace Heliopause
             Panel?.Tick(Time.deltaTime);
             wet?.Tick(Time.deltaTime);
             Board?.Tick();
+            TouchPlate.Light(Mathf.Lerp(.55f,1,Mathf.InverseLerp(-.1f,.3f,game.Sun.Direction.y))*Mathf.Lerp(.4f,1,Mathf.Clamp01(game.PowerPercent/15)));
             // The amber field and the low knock are one answer. What does move has its own sound.
             if(TouchPlate.Tick(Time.deltaTime,game.Crew?.Visiting==true ? .8f : 0)) game.Refused();
         }

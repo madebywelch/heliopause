@@ -3,6 +3,8 @@ import { currentRequirements, macHelp, windowsAndLinux } from "../lib/platforms.
 import { system } from "../lib/source";
 import { deeds, keyboard, label, limits, type Place, suits } from "../lib/start";
 
+import { Flight } from "./flight-chart";
+
 export const download = "https://dl.playheliopause.com/HeliopauseSetup.exe";
 // Runtime/Snapshots.cs, ShotReview.cs and SettingsMenu.cs.
 export const shotReview =
@@ -70,146 +72,6 @@ function Install() {
       </p>
       <p className="mt-6" id="replace-save">
         {replaceSave}
-      </p>
-    </section>
-  );
-}
-
-const ground = "M0 104Q40 98 80 103T160 101V120H0Z";
-const trees = "M4 104V84L-2 86L6 76L16 86L8 84V104ZM144 104V86L136 88L146 76L156 88L148 86V104Z";
-const Van = ({ x, y, legs = true }: { x: number; y: number; legs?: boolean }) => (
-  <g transform={`translate(${x} ${y})`}>
-    {legs && <path d="M-15 0L-18 11M15 0L18 11" stroke="#a9bec8" strokeWidth="3" />}
-    <path d="M-24 -4Q-24 -18 -12 -19H9Q22 -18 25 -5L20 2H-20Z" fill="#e5cbb8" />
-    <path d="M-24 -5H12L18 2H-20Z" fill="#1f4c49" />
-    <path d="M10 -16Q20 -15 23 -5L14 -4Z" fill="#88dbdc" />
-  </g>
-);
-const Arrow = ({ d }: { d: string }) => (
-  <path d={d} stroke="#ffc47d" strokeWidth="3" fill="none" markerEnd="url(#tip)" />
-);
-const flight: { name: string; keys: string[]; does: string; sign: string; draw: ReactNode }[] = [
-  {
-    name: "Sit down",
-    keys: ["E"],
-    does: "Walk to the left chair in front, the one with the screens. Look at it and press E.",
-    sign: "You see the screens and the valley.",
-    draw: (
-      <>
-        <path d="M56 40H70V76H98V88H56Z" fill="#c8693e" />
-        <path d="M60 88V104M94 88V104" stroke="#a9bec8" strokeWidth="4" />
-        <path d="M104 74L118 60" stroke="#a9bec8" strokeWidth="3" />
-        <path d="M112 44H138V62H112Z" fill="#88dbdc" />
-      </>
-    ),
-  },
-  {
-    name: "Start the engines",
-    keys: ["I"],
-    does: "At ENGINE OFF, press I or D-pad left.",
-    sign: "The screen changes to ENGINE RUNNING.",
-    draw: (
-      <>
-        <Van x={80} y={90} />
-        <path d="M58 106V114M80 106V116M102 106V114" stroke="#ffc47d" strokeWidth="3" />
-      </>
-    ),
-  },
-  {
-    name: "Rise",
-    keys: ["Space"],
-    does: "Hold Space or the right trigger until you clear the trees, then let go.",
-    sign: "The ship keeps rising until you brake or air slows it.",
-    draw: (
-      <>
-        <Van x={80} y={44} />
-        <Arrow d="M34 92V38" />
-      </>
-    ),
-  },
-  {
-    name: "Fly",
-    keys: ["W", "Mouse"],
-    does: "Turn with the mouse. Hold W to fly toward the mark. Release W before braking.",
-    sign: "Release W and the ship coasts.",
-    draw: (
-      <>
-        <Van x={56} y={50} />
-        <Arrow d="M92 44Q118 44 140 30" />
-      </>
-    ),
-  },
-  {
-    name: "Stop over open ground",
-    keys: ["X"],
-    does: "At the brake cue, tap X once. If BRAKING already shows, wait.",
-    sign: "Speed falls to zero and the ship holds position.",
-    draw: (
-      <>
-        <Van x={84} y={46} />
-        <path d="M84 60V96" stroke="#a9bec8" strokeDasharray="3 5" strokeWidth="2" />
-        <path d="M58 101H110" stroke="#ffc47d" strokeWidth="4" />
-      </>
-    ),
-  },
-  {
-    name: "Land",
-    keys: ["L", "C"],
-    does: "At GEAR UP, lower the legs with L when prompted. At GEAR 4/4, leave them down. Follow the visor to tap C or hold C to land.",
-    sign: "The legs take the weight. You have landed.",
-    draw: (
-      <>
-        <Van x={80} y={90} />
-        <Arrow d="M34 36V88" />
-      </>
-    ),
-  },
-];
-
-function Flight() {
-  return (
-    <section className="chart" id="flight">
-      <h2>Up and down again</h2>
-      <p className="mb-6">
-        Press <Key>E</Key> to leave the bunk. Look with the mouse and walk with <Key>W</Key>{" "}
-        <Key>A</Key> <Key>S</Key> <Key>D</Key>. To open a closed door, face it and tap <Key>E</Key>.
-      </p>
-      <svg width="0" height="0" className="absolute" aria-hidden="true">
-        <marker
-          id="tip"
-          viewBox="0 0 10 10"
-          refX="5"
-          refY="5"
-          markerWidth="4"
-          markerHeight="4"
-          orient="auto"
-        >
-          <path d="M0 0L10 5L0 10Z" fill="#ffc47d" />
-        </marker>
-      </svg>
-      <ol className="steps grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
-        {flight.map((s, i) => (
-          <li key={s.name}>
-            <svg viewBox="0 14 160 104" aria-hidden="true">
-              {i > 0 && <path d={trees} fill="#223c32" />}
-              <path d={ground} fill={i ? "#2d4a36" : "#30424e"} />
-              {s.draw}
-            </svg>
-            <h3>{s.name}</h3>
-            <p className="mb-2">
-              {s.keys.map((k) => (
-                <Key key={k}>{k}</Key>
-              ))}
-            </p>
-            <p>{s.does}</p>
-            <p className="sign">{s.sign}</p>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-6">
-        You start with the legs down. <Key>L</Key> or D-pad up raises or lowers them. Fold them
-        before flying fast in air. Wind can tear them off. With the legs up, the hull takes the
-        landing. If the ship leans or tumbles, <Key>R</Key> levels it.
       </p>
     </section>
   );

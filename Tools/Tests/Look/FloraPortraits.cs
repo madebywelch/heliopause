@@ -9,6 +9,43 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("vesper-brook-lid")]
+        static IEnumerator BrookLid(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            HideShip(true);
+            bool Hollow(double x,double z)
+            {
+                if(!OceanWorld.TryLand(x,z,out float deck,out var normal) || normal.y<.98f) return false;
+                var bed=Habitat.Sample(x,z,deck+LandingGear.Feet[0].y,normal);
+                return bed.Variety==2 && bed.Suitable(2) && bed.Abundance(2)>.45f && bed.Abundance(0)<.5f;
+            }
+            var field=game.weather.GetComponent<FloraField>();
+            for(int attempt=0;attempt<6;attempt++)
+            {
+                yield return Settle(213+attempt,Hollow,0,4,(x,z)=>{});
+                for(int frame=0;frame<60;frame++)
+                {
+                    field.Refresh(false);
+                    yield return Frames(1);
+                }
+                field.Refresh(true);
+                var mat=field.Portraits(2,Vector3.zero,14).Find(p=>p.name=="Brook Lantern Mat");
+                if(mat.tall<=0) continue;
+                field.BrookStep(mat.at);
+                var inv=Quaternion.Inverse(game.Rotation);
+                var sun=Vector3.ProjectOnPlane(SolarSystem.Observe(game).Direction,Vector3.up).normalized;
+                var aim=inv*(mat.at+Vector3.up*.032f);
+                var eye=aim+inv*(Vector3.up*.48f+Quaternion.AngleAxis(55,Vector3.up)*sun*.31f);
+                yield return Still("brook-lid",eye,aim,inv*Vector3.up,19);
+                Debug.Log($"LOOK Brook Lantern Mat at {mat.at}, {field.Closed} closed of {field.Openings}");
+                HideShip(false);
+                game.enabled=true;
+                yield break;
+            }
+            throw new InvalidOperationException("No mature Brook Lantern Mat in six hollows.");
+        }
+
         // Rainfern, Lantern Mat and Ribbon Sedge as a walker finds them in the
         // landing valley, up to three of each, and the height of every variety in metres.
         [LookView("vesper-plants")]

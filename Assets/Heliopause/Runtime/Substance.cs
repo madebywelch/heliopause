@@ -245,7 +245,8 @@ namespace Heliopause
             new(HomeKind.Turbine,.40f),
             new(HomeKind.Press,.30f),
             new(Tool.OilPump,.30f,(Substance.Steel,6),(Substance.Wire,2),(Substance.Carbon,2)),
-            new(Tool.Grip,.05f,(Substance.Steel,1))
+            new(Tool.Grip,.05f,(Substance.Steel,1)),
+            new(HomeKind.SuitStand,.05f)
         };
         static Tool Named(string name) => Enum.TryParse(name,out Tool tool)?tool:Tool.None;
         // Saves know a row by what it makes, so the list can change.

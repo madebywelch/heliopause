@@ -361,6 +361,9 @@ namespace Heliopause
 
         internal State For(int peer) => active.TryGetValue(peer,out var gear)?gear:default;
 
+        internal static byte[] EncodeUpdate(in State state,(int order,int kg) overflow=default) =>
+            Encode(Kind.Update,state,overflow);
+
         static byte[] Encode(Kind kind,in State state,(int order,int kg) overflow=default)
         {
             using var data=new MemoryStream(48);
@@ -425,7 +428,7 @@ namespace Heliopause
             if(state.Numbered) state.PendingReport=++PendingReport;
             told=state;
             toldAt=now;
-            Send(Encode(Kind.Update,state,homes.Overflow));
+            Send(EncodeUpdate(state,homes.Overflow));
         }
 
         internal override void Joined(int peer)
@@ -616,7 +619,7 @@ namespace Heliopause
             active[source]=state;
             // Follow a live pickup, never an arriving pilot's old achievement.
             // Leave personal ticks, points and deliberate pin changes alone.
-            if(known && pilot.Hull==ShipType.Swift && game is { Poor:true, QuestsHidden:false } &&
+            if(known && pilot.Hull==ShipType.Swift && game is { Poor:true, QuestsHidden:false, ManualOrePin:false } &&
                 game.Hull==ShipType.Swift && !game.QuestDone(game.QuestPin))
             {
                 if(game.QuestPin==Quest.Iron && !previous.FirstIron && state.FirstIron)

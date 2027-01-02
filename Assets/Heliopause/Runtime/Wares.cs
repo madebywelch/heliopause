@@ -88,15 +88,36 @@ namespace Heliopause
             }
         }
 
+        // Share one linear mask across the local lamp and crew lamps.
+        readonly Texture2D lampCookie=LampCookie();
+        static Texture2D LampCookie()
+        {
+            const int size=128;
+            var mask=new Texture2D(size,size,TextureFormat.RGBA32,false,true)
+                { name="Hand lamp", wrapMode=TextureWrapMode.Clamp };
+            for(int y=0;y<size;y++)
+            for(int x=0;x<size;x++)
+            {
+                float u=(x+.5f)*2/size-1;
+                float v=((y+.5f)*2/size-1)*2.5f;
+                float radius=Mathf.Sqrt(u*u+v*v);
+                float value=Mathf.SmoothStep(1,0,Mathf.InverseLerp(.22f,1,radius));
+                mask.SetPixel(x,y,new Color(value,value,value,1));
+            }
+            mask.Apply(false,true);
+            return mask;
+        }
+
         // Wide enough to walk by, bright enough for a cave. Only the holder's own lamp throws shadows.
-        static Light Beam(Transform lamp,bool own)
+        Light Beam(Transform lamp,bool own)
         {
             var light=Child(lamp,"Beam").gameObject.AddComponent<Light>();
             light.transform.localPosition=new Vector3(0,.118f,.12f);
             light.type=LightType.Spot;
             light.range=60;
-            light.spotAngle=74;
-            light.innerSpotAngle=12;
+            light.spotAngle=100;
+            light.innerSpotAngle=60;
+            light.cookie=lampCookie;
             light.intensity=60;
             light.color=new Color(.93f,.97f,1);
             light.shadows=own?LightShadows.Soft:LightShadows.None;

@@ -607,21 +607,23 @@ namespace Heliopause
                 Crew.Get<CrewGear>().Kept is { Pack:not null } newer && newer.LastHold>=state.Stay.LastHold)
             {
                 // A disconnect can beat the last gear update. Only the local
-                // save has both halves of a Swift cabin suit exchange.
+                // save has both halves of a Swift cabin suit exchange, as long as
+                // neither pack carries the suit that changed hands.
                 if(Hull==ShipType.Swift && state.Stay.Guest==GuestSave.Checkpoint &&
-                    (Outfit==Outfit.Cabin && newer.Outfit==Outfit.Clothes ||
-                     Outfit==Outfit.Clothes && newer.Outfit==Outfit.Cabin))
+                    (Outfit==Outfit.Cabin && newer.Outfit==Outfit.Clothes && !Array.Exists(newer.Pack,s=>s.Item==Inventory.Tool.CabinSuit) ||
+                     Outfit==Outfit.Clothes && newer.Outfit==Outfit.Cabin && Stores.Holds(Inventory.Tool.CabinSuit)+Closet.Holds(Inventory.Tool.CabinSuit)>0))
                 {
                     newer.Outfit=Outfit;
                     newer.Suit=suitSeconds;
                 }
                 RestoreGear(newer);
             }
-            // Before personal rails a visitor could leave with the only suit. Since
-            // then an empty rail means that the pilot left the suit somewhere.
+            // Before each pilot had a suit of his own a visitor could leave with the only
+            // one. Since then a ship without one means that he left it somewhere.
             if(!state.Stay.OwnRail && Hull==ShipType.Swift && !Outfits.Suited(Outfit) &&
                 !Array.Exists(Closet.Slots,s=>Outfits.Is(s.Item)) &&
-                !Array.Exists(Pack.Store.Slots,s=>Outfits.Is(s.Item)) && Closet.Slots[0].Empty)
+                !Array.Exists(Pack.Store.Slots,s=>Outfits.Is(s.Item)) &&
+                !Array.Exists(Stores.Slots,s=>Outfits.Is(s.Item)) && Closet.Slots[0].Empty)
             {
                 Closet.Slots[0]=ItemStack.Of(Inventory.Tool.CabinSuit);
                 Closet.Revision++;

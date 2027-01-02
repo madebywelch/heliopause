@@ -317,6 +317,8 @@ Shader "Heliopause/Highland"
                     float3 skyLight = MarineSky(reflected,roughness);
                     skyLight = lerp(GroundLight()*float3(.021,.051,.082),skyLight,smoothstep(-.18,.25,incidence));
                     float3 deep = lerp(float3(.034,.135,.128),float3(.010,.061,.074),smoothstep(0,3,i.column));
+                    float green = LowlandRiver(i.arc.z+_SurfDomain.x,_WorldVariant)*smoothstep(0,2,i.column);
+                    deep *= lerp(float3(1,1,1),float3(1,1.35,.38),green);
                     float3 water = HighlandLight(deep,_LocalSun.x,beam,u);
                     water = lerp(water,skyLight,reflection);
                     rock = lerp(rock,water,smoothstep(-bank,bank,i.column));

@@ -8,7 +8,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Heliopause
 {
-    // March the clouds for one pixel in sixteen and gather the rest from the
+    // March the clouds for one pixel in each block and gather the rest from the
     // frames before. The gathered image has half the resolution of the screen,
     // which the sky filters behind its own features. Reflection captures keep
     // marching inside the sky shader.
@@ -22,6 +22,10 @@ namespace Heliopause
         static readonly int Pattern=Shader.PropertyToID("_CloudPattern"), Bolts=Shader.PropertyToID("_CloudBolt");
         static readonly GlobalKeyword Marched=GlobalKeyword.Create("_CLOUD_MARCH");
         static readonly Vector2[] Order={new(0,0),new(1,1),new(1,0),new(0,1)};
+        // Alternate rows as we visit all six pixels. Keep the same history
+        // resolution and the same number of samples along each ray.
+        static readonly Vector2[] WideOrder={new(0,0),new(1,1),new(2,0),new(0,1),new(1,0),new(2,1)};
+        static readonly int Block=Shader.PropertyToID("_CloudBlock");
         readonly Expedition game;
         readonly Camera eyes;
         readonly UniversalAdditionalCameraData data;
@@ -179,7 +183,10 @@ namespace Heliopause
             material.SetMatrix(Turn,turned);
             material.SetVector(Moved,new Vector4(moved.x,moved.y,moved.z,lost ? 0 : 1));
             Gathered=lost ? 0 : Gathered+1;
-            var offset=Order[frame%4];
+            var order=game.Settings.clouds==2 ? WideOrder : Order;
+            int columns=order.Length/2;
+            var offset=order[frame%order.Length];
+            material.SetVector(Block,new Vector4(columns,2,0,0));
             // How far off heaps run together goes by the window. By the size drawn,
             // whole fields of cloud would change their look when RenderScale steps.
             material.SetVector(Pattern,new Vector4(offset.x,offset.y,frame%64,
@@ -193,7 +200,7 @@ namespace Heliopause
             var now=graph.ImportTexture(history[(frame+1)%2]);
             var known=graph.ImportTexture(memory[frame%2]);
             var kept=graph.ImportTexture(memory[(frame+1)%2]);
-            var small=new TextureDesc((width+1)/2,(height+1)/2)
+            var small=new TextureDesc((width+columns-1)/columns,(height+1)/2)
             {
                 format=GraphicsFormat.R16G16B16A16_SFloat, filterMode=FilterMode.Bilinear, name="Cloud march"
             };

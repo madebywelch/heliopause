@@ -13,7 +13,7 @@ namespace Heliopause
         static bool IsLedge(Crag crag) => CragShapes.Forms[crag.form].Kind==CragShapes.Kind.Ledge;
 
         // Rivers lie kilometres apart. Look for standing water first, lay rocks only there.
-        static bool NearestLedge(string label,double east,double north,out Crag best,out double away)
+        static bool NearestLedge(string label,double east,double north,out Crag best,out double away,bool lowland=false)
         {
             best=default;
             away=double.PositiveInfinity;
@@ -36,7 +36,7 @@ namespace Heliopause
                 CragRule.Lay(key.x,key.z,found);
                 foreach(var crag in found)
                 {
-                    if(!IsLedge(crag)) continue;
+                    if(!IsLedge(crag) || (lowland && (crag.ground<1.5f || crag.ground>36))) continue;
                     ledges++;
                     double gap=Math.Sqrt(Math.Pow(crag.east-east,2)+Math.Pow(crag.north-north,2));
                     if(gap<away) (best,away)=(crag,gap);
@@ -61,7 +61,10 @@ namespace Heliopause
         [LookView("trailing-coins")]
         static IEnumerator TrailingCoins(Vector3 spot,Vector3 light) => ShowStreamBank(coins:true);
 
-        static IEnumerator ShowStreamBank(bool lace=false,bool coins=false)
+        [LookView("lowland-river")]
+        static IEnumerator LowlandRiver(Vector3 spot,Vector3 light) => ShowStreamBank(lowland:true);
+
+        static IEnumerator ShowStreamBank(bool lace=false,bool coins=false,bool lowland=false)
         {
             deadline+=1800;
             const string flag="HELIOPAUSE_VARIED_LANDINGS";
@@ -81,7 +84,7 @@ namespace Heliopause
                     if(seed<9) Call(game,"MoveSite",seed);
                     var site=LandingSite.Current;
                     var (e,n)=seed<9 ? (site.East,site.North) : (-99562.75,-110741.5);
-                    if(!NearestLedge(seed<9 ? $"start {seed}" : "known river",e,n,out var ledge,out double away)) continue;
+                    if(!NearestLedge(seed<9 ? $"start {seed}" : "known river",e,n,out var ledge,out double away,lowland)) continue;
                     shown++;
                     yield return CragStand(ledge.east,ledge.north);
                     var ledges=Crags.All().Where(IsLedge).ToList();
@@ -98,6 +101,11 @@ namespace Heliopause
                         yield return Still($"bank-{seed}-{label}",Place(ledge.east+at.x,ledge.north+at.z,ledge.ground+rise),
                             Place(ledge.east+front.x*aim,ledge.north+front.z*aim,ledge.ground+.4f),up,62);
                         Debug.Log($"LOOK bank {label} rocks {string.Join(" ",Crags.Drawn)} triangles {Crags.Triangles}");
+                    }
+                    if(lowland)
+                    {
+                        yield return Look("lowland-river",5,3,1.6f,1);
+                        yield break;
                     }
                     if(coins)
                     {

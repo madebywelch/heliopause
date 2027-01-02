@@ -10,7 +10,10 @@ namespace Heliopause
         // arms. The outer fans sit lower than the inner ones, even from below.
         void Sunroof(WillowPart part)
         {
-            var fork = up*3.55f + right*.21f;
+            // Lift the whole umbrella above young pines as the tree grows.
+            // Keep the crown depth and the shared stump cut unchanged.
+            const float forkHeight = 12.55f;
+            var fork = up*forkHeight + right*.21f;
             SunroofBole(part,fork);
             if (part != WillowPart.Log && (lod == 0 || collision)) WillowRoots();
             if (part == WillowPart.Stump) return;
@@ -29,7 +32,7 @@ namespace Heliopause
                 // same side when the player walks through a detail transition.
                 float reach = 7.55f + .9f*(Sample(140+i)-.5f)
                     + (lineage.Population == 0 ? .85f : -1.15f)*outward.x;
-                var end = outward*reach + up*(8.05f+.6f*(Sample(160+i)-.5f));
+                var end = outward*reach + up*(forkHeight+4.5f+.6f*(Sample(160+i)-.5f));
                 var arm = new Shoot(fork,end-fork,up*1.13f-outward*1.53f);
                 var hinge = new Bough(Sample(180+i));
                 SunroofWood(arm,.207f,.038f,Pick(9,5,3),steps,hinge);
@@ -44,7 +47,7 @@ namespace Heliopause
                     int id = 2+5*i+j;
                     var root = arm.Join(t,steps);
                     var tip = Ray(a)*(reach*(inner ? .53f : .98f))
-                        + up*((inner ? 8.73f : 8.05f)+.73f*(Sample(220+id)-.5f));
+                        + up*(forkHeight+(inner ? 5.18f : 4.5f)+.73f*(Sample(220+id)-.5f));
                     var joint = hinge.At(t);
                     if (lod < 2)
                         SunroofWood(new Shoot(root,tip-root,up*.38f),inner ? .095f : .066f,

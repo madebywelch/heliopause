@@ -15,10 +15,14 @@ Shader "Heliopause/Rain"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #define _SURFACE_TYPE_TRANSPARENT 1
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "../Shore/Lamps.hlsl"
             #include "../Shore/ShipVolume.hlsl"
             #include "../Shore/WaterContact.hlsl"
             #include "HomeCover.hlsl"
+            float4 _LocalSun;
             float _Runoff, _OchreAcid;
             #include "RainShelter.hlsl"
             float3 _BayMin, _BayMax;
@@ -95,15 +99,30 @@ Shader "Heliopause/Rain"
                 clip(min(HullDistance(p)-.02,HomeRain(p)));
                 clip(-Sheltered(p));
                 if (TubeShelter(p,_FlightRotation) || UnderPanel(p)) discard;
+                // At night only a short part of the falling drop's path glints.
+                // Keep it at the head so it still ends at the point of impact.
+                float night = 1-smoothstep(-.12,.02,_LocalSun.x);
+                float along = 1-(1-i.uv.x)*lerp(1,3.5,night);
+                f.x = 1-abs(along*2-1);
                 // Subpixel streaks alias to rows of dots. Reduce their contrast
                 // and let distance haze carry the far rain instead.
-                float2 width = fwidth(i.uv);
+                float2 width = fwidth(float2(along,i.uv.y));
                 float coverage = 1-smoothstep(.72,1.6,max(width.x,width.y));
                 // The head catches more light than the blurred, thinning tail.
-                float head = .42+.58*smoothstep(.05,.81,i.uv.x);
-                float streak = smoothstep(.0,.24,f.x)*f.y*f.y*head;
+                float head = .42+.58*smoothstep(.05,.81,along);
+                // Keep fine glints visible when the pixel misses the centre line.
+                float streak = smoothstep(.0,.24,f.x)*lerp(f.y*f.y,f.y,night)*head;
                 float fade = 1-smoothstep(6,19,range);
-                return half4(sky*.86+beam*scatter,.27*streak*coverage*fade*i.alpha);
+                float3 light = sky*.86+beam*scatter;
+                if (night > 0)
+                {
+                    clip(along);
+                    float3 view = -ray;
+                    float3 lamps = FindLamps(p,GetNormalizedScreenSpaceUV(i.position),view,view,1).matt;
+                    // Pick up weaker parts of the beam with the same peak near a lamp.
+                    light += tint*night*2.4*lamps/(.25+lamps);
+                }
+                return half4(light,.27*streak*coverage*fade*i.alpha);
             }
             ENDHLSL
         }

@@ -46,6 +46,16 @@ namespace Heliopause
                 Require(there(),what+$" done={oven.State.Done} running={oven.State.Running} starved={oven.State.Starved} heat={oven.State.Heat} full={oven.Full}");
             }
 
+            if(only=="home-electric-drawer")
+            {
+                store.Slots[Furnace.Half]=ItemStack.Of(Tool.Steel,6);
+                store.Revision++;
+                Fill(site,9);
+                yield return Settle(200);
+                yield return shot("finished-steel",World(site,new Vector3(4.48f,1.02f,5.86f)),World(site,new Vector3(4.7f,.36f,6.56f)),42);
+                Clear();
+                yield break;
+            }
             if(only=="home-electric-round")
             {
                 Stand(World(site,new Vector3(0,.05f,-.7f)));

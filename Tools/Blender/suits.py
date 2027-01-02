@@ -24,7 +24,7 @@ SHOULDER, ELBOW, WRIST = np.array([0.224, 1.343, -0.008]), np.array([0.290, 1.06
 HIP, KNEE, ANKLE = np.array([0.114, 0.875, 0.0]), np.array([0.139, 0.486, 0.031]), np.array([0.156, 0.171, 0.012])
 # Names of layers in SuitFinish.cs. The band on the upper arm is Wool, which takes the colour of the crew member.
 LAYERS = ["SuitShell", "SuitFlex", "Wool", "Rubber", "Black", "Bone", "Orange", "Ivory", "HullDark", "DarkSteel", "Steel", "Gaiter", "Shield", "SuitLamp",
-          "Trouser", "Leather", "Shirt", "Canvas"]
+          "Trouser", "Leather", "Shirt", "Canvas", "CabinYoke"]
 PARTS = ["Chest", "LeftArm", "LeftForearm", "LeftLeg", "LeftShin", "LeftBoot", "RightArm", "RightForearm", "RightLeg", "RightShin", "RightBoot",
          "SuitHelmet", "NeckRing", "Frame", "Slat", "Hanger"]
 rng = np.random.default_rng(617)
@@ -308,7 +308,9 @@ def cabin():
         slack = 0.35 + 0.9 * np.exp(-((y - 0.99) / 0.05) ** 2) + 0.8 * np.exp(-((y - 0.86) / 0.05) ** 2) + 0.6 * np.exp(-((y - 1.27) / 0.05) ** 2) * np.abs(np.sin(2 * pi * u)) ** 2
         return 0.0052 * slack * soft(u, (y - 0.80) / 0.6)
 
-    torso(s, "SuitShell", body, 2.25, drape)
+    # The orange yoke crosses beneath the harness and meets both sleeve caps.
+    torso(s, "SuitShell", body, 2.25, drape, (body[0][0], 1.290), nv=117)
+    torso(s, "CabinYoke", body, 2.25, drape, (1.290, body[-1][0]), nv=33)
     # Darker stretch cloth along the flanks and down the back, where the body bends.
     side = lambda u, y, g: drape(u, y, g) + 0.0016
     for k in (0.25, 0.75):
@@ -426,7 +428,9 @@ def cabin():
     arm = [(-0.036, 0.012, 0.014, -0.004), (-0.030, 0.028, 0.034, -0.004), (-0.012, 0.046, 0.055, -0.002), (0.016, 0.0590, 0.0680, 0.002), (0.050, 0.0630, 0.0710, 0.003), (0.100, 0.0590, 0.0650, 0.003),
            (0.190, 0.0525, 0.0565, 0.001), (0.262, 0.0510, 0.0530, 0), (0.300, 0.0505, 0.0520, 0), (0.330, 0.036, 0.036, 0)]
     give = lambda u, t: 0.0050 * (0.45 + 1.0 * np.exp(-((t - 0.275) / 0.045) ** 2) + 0.7 * np.exp(-((t - 0.02) / 0.05) ** 2)) * fold(u, t / 0.30)
-    limb(s, "SuitShell", SHOULDER, ELBOW, arm, 2.05, give, nv=84)
+    # Hide the change of cloth under the crew band.
+    limb(s, "CabinYoke", SHOULDER, ELBOW, arm, 2.05, give, (arm[0][0], 0.110), nv=34)
+    limb(s, "SuitShell", SHOULDER, ELBOW, arm, 2.05, give, (0.110, arm[-1][0]), nv=50)
     cuff(s, "Wool", SHOULDER, ELBOW, 0.098, 0.126, 0.0632, 0.0692, 0.003, 0.003, 2.05)
     limb(s, "SuitFlex", SHOULDER, ELBOW, [(t, a + 0.0018, b + 0.0018, c) for t, a, b, c in arm], 2.05, give, (0.225, 0.312), nv=40)
     s.on("RightForearm")
@@ -1168,6 +1172,7 @@ def shots(suits, folder):
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     paint = {"SuitShell": ((.60, .30, .11), (.24, .30, .33)), "SuitFlex": ((.07, .08, .09),) * 2, "Wool": ((.08, .5, .48),) * 2, "Rubber": ((.03,) * 3,) * 2, "Black": ((.015,) * 3,) * 2, "Bone": ((.10, .09, .07),) * 2,
+             "CabinYoke": ((.80, .11, .015),) * 2,
              "Orange": ((.5, .10, .02),) * 2, "Ivory": ((.55, .52, .45),) * 2, "HullDark": ((.06, .07, .08),) * 2, "DarkSteel": ((.18, .18, .17),) * 2, "Steel": ((.5, .5, .5),) * 2, "Gaiter": ((.1,) * 3,) * 2,
              "Shield": ((.10, .07, .03),) * 2, "SuitLamp": ((.7, .7, .65),) * 2}
     for which, (number, suit) in enumerate(suits):

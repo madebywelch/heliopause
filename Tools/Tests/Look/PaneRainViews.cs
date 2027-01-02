@@ -32,6 +32,26 @@ namespace Heliopause
             throw new System.InvalidOperationException("No sunset above the cloud field");
         }
 
+        [LookView("rain-lamps")]
+        static IEnumerator RainLamps(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=true;
+            yield return Home();
+            SitMinute(Expedition.Station.Helm);
+            Set("Exterior",false);
+            Set(game.GetComponent<Instruments>(),"ShowFps",false);
+            BinarySystem.Reset(BinarySystem.Time+SolarSystem.Period*.5);
+            yield return Frames(90);
+            ((System.Collections.Generic.HashSet<string>)Get(game.systems,"disabled")).Remove("Landing");
+            game.systems.Apply();
+            if(!game.weather.DebugPanel.Set(game,WeatherPreset.Rain))
+                throw new System.InvalidOperationException("Rain unavailable");
+            yield return Frames(75);
+            Debug.Log($"LOOK rain-lamps sun {Shader.GetGlobalVector("_LocalSun").x:F2} rain {game.weather.LocalAir.Rain:F3} drops {game.weather.shower.particleCount} lamps {game.systems.IsOn("Landing")}");
+            Save("rain-lamps");
+        }
+
         [LookView("rain-helm")]
         static IEnumerator RainHelm(Vector3 spot,Vector3 light)
         {

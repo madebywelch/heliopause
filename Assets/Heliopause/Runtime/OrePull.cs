@@ -79,7 +79,7 @@ namespace Heliopause
             Vector3 start, normal;
             float age=1, radius, clock;
             int seed;
-            bool running;
+            bool running, iron;
             internal float Kick => 1-SmoothStep(0,1,age/.15f);
 
             internal OrePull(Expedition game,ClawRig rig,bool remote=false)
@@ -205,6 +205,8 @@ namespace Heliopause
                     beam.SetWay(ore.Way);
                     goal=ore.Point;
                     face=ore.Normal;
+                    // Keep the last material through the receipt gap and fade.
+                    iron=ore.Ore==Matter.Iron;
                     grit.SetFloat("_Ore",(int)ore.Ore);
                 }
                 leap=Min(1,leap+dt/.105f);
@@ -403,7 +405,7 @@ namespace Heliopause
                     var next=route[i]+jitter*(eye.right*bend+eye.up*(.015f*Cos(23*i+clock*21)));
                     Line(previous,next,.034f,ray*(.32f*air));
                     Line(previous,next,.009f,ray*3.4f);
-                    if(!plain && (i==route.Count-5 || i==route.Count-3))
+                    if(!iron && !plain && (i==route.Count-5 || i==route.Count-3))
                     {
                         float sign=i==route.Count-5?1:-1;
                         var fork=Vector3.Lerp(next,route[^1],.55f)+across*(sign*.105f);
@@ -417,6 +419,28 @@ namespace Heliopause
                 }
                 Line(previous,contact+face*.04f,.034f,ray*(.32f*air));
                 Line(previous,contact+face*.04f,.009f,ray*3.4f);
+                if(iron)
+                {
+                    // The last tenth of a second of a basic cut flashes white.
+                    float heat=SmoothStep(0,1,InverseLerp(.78f,1,p));
+                    Puff(at,.12f,ember*(1.2f+heat));
+                    Puff(at,.046f+heat*.012f,new Color(5,2.8f,1.1f)*strength*(1+heat));
+                    if(plain) return;
+
+                    // Stagger four short flights, changing direction on each launch.
+                    if(across.sqrMagnitude<.01f) across=eye.right;
+                    for(int i=0;i<4;i++)
+                    {
+                        float flight=clock*9+i*.25f;
+                        float u=Repeat(flight,1);
+                        var way=Quaternion.AngleAxis(i*97+Floor(flight)*137.5f,face)*across;
+                        var tip=at+way*(.025f+.075f*u)+face*(.026f*u);
+                        var tint=new Color(5,2,.35f)*(strength*(1-u)*(1+heat));
+                        Line(tip-way*(.014f+.012f*u),tip,.004f,tint);
+                        Puff(tip,.006f,tint);
+                    }
+                    return;
+                }
                 Puff(at,.13f,ember*1.1f);
                 Puff(at,.064f,new Color(4,1.6f,.55f)*strength);
                 if(plain) return;

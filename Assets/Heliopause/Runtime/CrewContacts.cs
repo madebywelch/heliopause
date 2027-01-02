@@ -16,7 +16,7 @@ namespace Heliopause
             internal CrewPilot Pilot;
             internal CrewFrame Was;
             internal bool Ready,Seen;
-            internal int Order,World;
+            internal int Order,World,NextFlying;
             internal double Low,High,At;
             internal float Radius,Speed;
             double x,y,z,vx,vy,vz;
@@ -103,14 +103,25 @@ namespace Heliopause
                     Meet(a,b,pairs[key],now);
                 else pairs.Remove(key);
 
+            // Link airborne ships in sweep order. A parked ship follows only
+            // these links, a flying one still checks every later neighbour.
+            int next=sorted.Count;
+            for(int i=sorted.Count-1;i>=0;i--)
+            {
+                var track=sorted[i];
+                if(!track.Ready) continue;
+                track.NextFlying=next;
+                if(!track.Pilot.Frame.Landed) next=i;
+            }
             for(int i=0;i<sorted.Count && sorted[i].Ready;i++)
             {
                 var a=sorted[i];
-                for(int j=i+1;j<sorted.Count;j++)
+                bool parked=a.Pilot.Frame.Landed;
+                for(int j=parked ? a.NextFlying : i+1;j<sorted.Count;j=parked ? sorted[j].NextFlying : j+1)
                 {
                     var b=sorted[j];
                     if(!b.Ready || b.World!=a.World || b.Low>a.High) break;
-                    if(!a.Seen || !b.Seen || a.Pilot.Frame.Landed && b.Pilot.Frame.Landed || !a.Near(b,step)) continue;
+                    if(!a.Seen || !b.Seen || !a.Near(b,step)) continue;
                     var (first,second)=a.Order<b.Order ? (a,b) : (b,a);
                     if(pairs.ContainsKey((first.Pilot.Peer,second.Pilot.Peer))) continue;
                     Meet(first,second,Pair.Last(first.Pilot.Peer,second.Pilot.Peer,first.Was,second.Was,before),now);

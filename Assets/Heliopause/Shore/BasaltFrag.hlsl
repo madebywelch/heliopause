@@ -318,7 +318,7 @@
                 [branch] if (strand)
                 {
                     Stir stir = FindStir(seaUV);
-                    float4 wash = SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_SeaWake,seaUV*_SeaGrid.x+.5,0);
+                    float4 wash = SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_LinearClamp,seaUV*_SeaGrid.x+.5,0);
                     stir.foam = max(stir.foam,wash.z*(1-.77*saturate(-2.3*wash.w)));
                     tide = FindStrand(seaUV,local.y,smoothstep(.72,.92,n.y),footprint,stir);
                     // The sea paints its own bed where it is deeper than a hand.
@@ -527,7 +527,8 @@
                     n = normalize(lerp(n,float3(0,1,0),.75*heaped));
                     // Foam gathers against it where the water moves.
                     float collar = tide.thickness/(.03+.10*knot.a);
-                    tide.foam.lace = max(tide.foam.lace,.58*exp(-collar*collar)*saturate(5*tide.reach)*(1-heaped));
+                    float gathered = _WorldVariant == 0 ? .92 : .58;
+                    tide.foam.lace = max(tide.foam.lace,gathered*exp(-collar*collar)*saturate(5*tide.reach)*(1-heaped));
                 }
                 // The 1.61 m gravel map carries both the stone faces and the
                 // hollows between them. Measure how far a face stands above
@@ -863,6 +864,15 @@
                     float3 bedHue = lerp(float3(1.30,.95,.60),float3(1.42,.89,.50),Biome(_WorldVariant));
                     tint = lerp(tint,lerp(tint,bedTone*bedHue,(.78-.24*turf)*lerp(.45,1,_WorldLiving[(int)_WorldVariant]))*lerp(.80,.56,_WorldLiving[(int)_WorldVariant]),bare*(1-.8*bands.x));
                     albedo = lerp(albedo,tint*earth,wash*(.48+.35*blanket)*(1-.62*turned));
+                    // Between the blades, keep the grain and damp patches of the
+                    // bed as its rusty brown gives way to distant green pasture.
+                    if (_WorldVariant==0)
+                    {
+                        float pasture = smoothstep(.05,.55,region.y)*hold.z*bare*blanket
+                            *(1-saturate(bands.x+bands.y+beach+cutShare+scar.a+exposed+litter.stone));
+                        float3 redEarth = dot(albedo,float3(.30,.59,.11))*float3(1.95,.72,.36);
+                        albedo = lerp(albedo,redEarth,pasture);
+                    }
                     [branch] if (_BiomeLand>.5 && _WorldVariant==0)
                     {
                         // Only the sea is known to stand anywhere. Mud out of its reach stays dull.
@@ -1070,6 +1080,14 @@
                     look.hollow = look.body ? saturate((.98-i.weather.r)/.32) : 0;
                     crystal = OreFace(look,local,vein.axis,n,vein.broad,vein.grade,(1-.25*saturate(n.y)*step(ground,0)*(1-cutShare))*(1-.8*vein.fresh),
                         clamp(texel*6,.35,1.8),footprint);
+                    if (i.ore.y == 4)
+                    {
+                        // Shards maps one quartz side to alpha 0..0.75. Keep
+                        // the grain under the milky band and fray its edges.
+                        float across = i.weather.a-.375+.045*(vein.broad.r-.5)+.025*(i.weather.r-.8);
+                        float milk = 1-smoothstep(.065,.205,abs(across));
+                        crystal.albedo = lerp(crystal.albedo, .72*crystal.albedo+float3(.56,.59,.62), milk);
+                    }
                     // Dust and rust dull the open ground. Blocks and fresh holes keep their colours.
                     albedo = lerp(albedo,crystal.albedo*(.55+.62*i.weather.r)*(.72+.42*cavities),vein.bare*(1-.35*step(.001,ground)*(1-vein.fresh)));
                     gloss = lerp(gloss,crystal.gloss,vein.bare);

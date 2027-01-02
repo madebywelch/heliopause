@@ -2,8 +2,8 @@ Shader "Heliopause/Pressure glass"
 {
     Properties
     {
-        // Share of the sky that the coated top of the windshield mirrors to an eye outside.
-        _Crown ("Sky in the windshield",Range(0,1))=0
+        // Share of the sky that the coated glass mirrors to an eye outside.
+        _Crown ("Sky in the glass",Range(0,1))=0
     }
     SubShader
     {
@@ -27,14 +27,22 @@ Shader "Heliopause/Pressure glass"
             #include "../Shore/ShipVolume.hlsl"
             TEXTURECUBE(_CabinRadiance); SAMPLER(sampler_CabinRadiance);
             float4 _CabinMin, _CabinMax, _CabinProbe;
-            struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; float3 pane : TEXCOORD2; float crown : TEXCOORD3; };
+            struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; float3 pane : TEXCOORD2; float2 crown : TEXCOORD3; };
             float _Flight, _Mist;
             TEXTURE2D(_PaneRain); SAMPLER(sampler_PaneRain);
             float4 _Faults[12];
             float _FaultCount, _Crown;
             float _PaneRadius; // Maximum optical radius in atlas tiles
-            // From the brow of the nose up over the pilot's head. The side windows end at 2.66 m.
-            float Crown(float3 p,float3 n) { return p.z>2.72 ? smoothstep(.22,.62,normalize(n).y) : 0; }
+            // Windshield and side coatings in Swift's deck coordinates, before the hull turns.
+            float2 Crown(float3 p,float3 n)
+            {
+                if(p.z>2.72) return float2(smoothstep(.22,.62,normalize(n).y),0);
+                if(abs(p.x)<1.45) return 0; // Roof hatch and the crown of the canopy.
+                // Sill and head heights above the floor in swift/ship.py.
+                float2 span = p.z>1 || p.x>0 ? float2(1.04,1.86) : // Helm and door
+                              p.z>-1.5 ? float2(1.19,1.85) : float2(1.09,1.63); // Galley and bunk
+                return float2(0,saturate((p.y-span.x)/(span.y-span.x)));
+            }
             float4 _SnowCoat; // w: flakes melting on the pane
             #ifdef _HULL_CROWD
             Varyings Vert(float3 p : POSITION, float3 n : NORMAL, float4 tag : TEXCOORD0, uint id : SV_InstanceID)
@@ -223,7 +231,12 @@ Shader "Heliopause/Pressure glass"
                 // Schlick reflectance for laminated glass (n ~ 1.5).
                 float mirror=.04+.96*f;
                 // Only the outer face, and only where there is sky to show. The pilot's view stays as clear as before.
-                if(!inside && dot(ray,normal)<0) mirror=max(mirror,_Crown*i.crown*SkyShare(reflected));
+                if(!inside && dot(ray,normal)<0 && _Crown>0)
+                {
+                    float coating=smoothstep(.04,.94,i.crown.y);
+                    mirror=max(mirror,_Crown*(i.crown.x+coating)*SkyShare(reflected));
+                    specular*=lerp(half3(1,1,1),half3(.48,.72,1),coating);
+                }
                 float fresnel=mirror*(1-wet)*(1-fracture);
                 float transmitted=alpha*(1-fresnel);
                 float opacity=transmitted+fresnel;

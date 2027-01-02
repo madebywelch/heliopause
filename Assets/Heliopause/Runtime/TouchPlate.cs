@@ -6,13 +6,16 @@ using UnityEngine.Rendering;
 namespace Heliopause
 {
     // The one kind of control on every ship: dark glass, flush in its wall, with
-    // one to four fields that light up. Doors and ramps have a plate with a single
-    // field on both faces of their wall and a pad in front of it for the hand.
+    // one to four fields that light up. Swift has metal paddles in its place, see
+    // TouchPaddle.cs, and lit fields on the glass of her helm, see TouchGlass.cs.
+    // Doors and ramps have a plate with a single field on both faces of their
+    // wall and a pad in front of it for the hand.
     // Everything a plate shows is one number of its renderer, so all plates of
     // a ship draw with one material and no mesh is ever made again.
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     sealed partial class TouchPlate
     {
+        internal enum Make { Plate, Paddle, Light }
         internal enum State { Dead, Off, Half, On, Moving, Refused }
 
         // Metres. The plan of a ship keeps this much of its wall clean.
@@ -32,55 +35,69 @@ namespace Heliopause
         static readonly List<TouchPlate> all=new();
 
         readonly Transform frame;
+        // How far the touched face stands before the place.
+        readonly float proud;
         readonly ShipPlan.Panel[] places;
-        readonly MeshRenderer[] faces;
+        readonly Transform[] faces;
+        // One for each glass, or one for each paddle, place after place.
+        readonly MeshRenderer[] drawn;
         readonly BoxCollider[] pads=Array.Empty<BoxCollider>();
         readonly State[] states;
         readonly bool[] sulks;
         uint symbols, shown;
 
         // The control of one opening, the same field at each of its places.
-        internal TouchPlate(Transform frame,ShipPlan.Panel[] places,Sign sign,bool solid=true,float reach=Reach,float width=.14f)
+        internal TouchPlate(Transform frame,ShipPlan.Panel[] places,Sign sign,bool solid=true,float reach=Reach,float width=.14f,Make make=Make.Plate)
         {
             this.frame=frame;
             this.places=places;
-            faces=new MeshRenderer[places.Length];
+            proud=make==Make.Light ? 0 : Proud;
+            faces=new Transform[places.Length];
+            drawn=new MeshRenderer[places.Length];
             if(solid) pads=new BoxCollider[places.Length];
             for(int i=0;i<places.Length;i++)
             {
-                faces[i]=Mount(places[i].position,places[i].normal,Vector3.up,1);
+                faces[i]=Mount(places[i].position,places[i].normal,Vector3.up,i,1,make);
                 if(!solid) continue;
                 // A little larger than the plate, or it takes a steady hand from a walk.
                 pads[i]=faces[i].gameObject.AddComponent<BoxCollider>();
                 (pads[i].center,pads[i].size)=(new(0,0,-reach*.5f),new(width,width,reach));
             }
-            (states,sulks)=Ready(new[]{ sign });
+            (states,sulks)=Ready(new[]{ sign },make);
             if(solid) all.Add(this);
         }
 
         // A plate in a room. TouchBoard says what its fields do.
-        internal TouchPlate(Transform frame,Vector3 center,Vector3 normal,Vector3 up,Sign[] fields,bool live=true)
+        internal TouchPlate(Transform frame,Vector3 center,Vector3 normal,Vector3 up,Sign[] fields,bool live=true,Make make=Make.Plate)
         {
             if(fields.Length is 0 or >4) throw new ArgumentException("A touch plate has one to four fields");
             this.frame=frame;
+            proud=make==Make.Light ? 0 : Proud;
             places=new[]{ new ShipPlan.Panel{ position=center,normal=normal } };
-            faces=new[]{ Mount(center,normal,up,fields.Length) };
-            (states,sulks)=Ready(fields);
+            drawn=new MeshRenderer[make==Make.Paddle ? fields.Length : 1];
+            faces=new[]{ Mount(center,normal,up,0,fields.Length,make) };
+            (states,sulks)=Ready(fields,make);
             if(live) all.Add(this);
         }
 
-        (State[],bool[]) Ready(Sign[] fields)
+        (State[],bool[]) Ready(Sign[] fields,Make make)
         {
             for(int i=0;i<fields.Length;i++) symbols|=(uint)fields[i]<<5*i;
             var start=new State[fields.Length];
             Array.Fill(start,State.Off);
             shown=symbols;
             for(int i=0;i<start.Length;i++) shown|=(uint)State.Off<<20+3*i;
-            foreach(var face in faces) face.SetShaderUserValue(shown);
+            if(make==Make.Paddle)
+            {
+                (goals,stands,pushes)=(new float[fields.Length],new float[fields.Length],new float[fields.Length]);
+                // The first picture shows them where they belong.
+                Stir();
+            }
+            else foreach(var face in drawn) face.SetShaderUserValue(shown);
             return (start,new bool[fields.Length]);
         }
 
-        MeshRenderer Mount(Vector3 center,Vector3 normal,Vector3 up,int fields)
+        Transform Mount(Vector3 center,Vector3 normal,Vector3 up,int place,int fields,Make make)
         {
             if(!finish)
             {
@@ -93,13 +110,21 @@ namespace Heliopause
             node.SetParent(frame,false);
             // The front looks along -Z, as on every stamp.
             node.SetLocalPositionAndRotation(center,Quaternion.LookRotation(-normal,up));
-            node.gameObject.AddComponent<MeshFilter>().sharedMesh=casts[fields-1] ? casts[fields-1] : casts[fields-1]=Cast(fields);
-            var face=node.gameObject.AddComponent<MeshRenderer>();
-            face.sharedMaterial=finish;
-            face.shadowCastingMode=ShadowCastingMode.Off;
+            if(make==Make.Paddle) MountPaddles(node,place,fields);
+            else if(make==Make.Light) drawn[place]=MountLight(node,fields);
+            else drawn[place]=Draw(node,casts[fields-1] ? casts[fields-1] : casts[fields-1]=Cast(fields),finish);
             var near=node.gameObject.AddComponent<LODGroup>();
-            near.SetLODs(new[]{ new LOD(.008f,new Renderer[]{ face }) });
+            near.SetLODs(new[]{ new LOD(.008f,make==Make.Paddle ? drawn[(place*fields)..(place*fields+fields)] : new Renderer[]{ drawn[place] }) });
             near.RecalculateBounds();
+            return node;
+        }
+
+        static MeshRenderer Draw(Transform node,Mesh shape,Material look)
+        {
+            node.gameObject.AddComponent<MeshFilter>().sharedMesh=shape;
+            var face=node.gameObject.AddComponent<MeshRenderer>();
+            face.sharedMaterial=look;
+            face.shadowCastingMode=ShadowCastingMode.Off;
             return face;
         }
 
@@ -110,6 +135,8 @@ namespace Heliopause
             if(finish) UnityEngine.Object.Destroy(finish);
             if(signs) UnityEngine.Object.Destroy(signs);
             (finish,signs)=(null,null);
+            DisposePaddles();
+            DisposeLights();
             all.Clear();
             touched=null;
             late=false;
@@ -122,6 +149,7 @@ namespace Heliopause
             if(states[field]==state) return;
             states[field]=state;
             sulks[field]=false;
+            Aim(field,state);
             Paint();
         }
 
@@ -138,8 +166,12 @@ namespace Heliopause
         }
 
         // The control of an opening, from 0, shut, to 1, open.
-        internal void Show(float stroke,bool busy=false) =>
+        internal void Show(float stroke,bool busy=false)
+        {
             Set(0,busy || stroke is >0 and <1 ? State.Moving : stroke<=0 ? State.Off : State.On);
+            // The paddle of a door travels with the leaf and arrives when it does.
+            Aim(0,Mathf.Clamp01(stroke));
+        }
 
         // Single-field doors use the second symbol's first bit for a red lamp:
         // the room beyond needs a suit. Good air beyond shows nothing.
@@ -158,19 +190,21 @@ namespace Heliopause
                 uint lamp=(facingA ? goodB : goodA) ? 0 : 1u<<5;
                 if(lamps[i]==lamp) continue;
                 lamps[i]=lamp;
-                if(faces[i]) faces[i].SetShaderUserValue(shown|lamp);
+                if(goals==null && drawn[i]) drawn[i].SetShaderUserValue(shown|lamp);
             }
+            if(goals!=null) PaintPaddles();
         }
 
         void Paint()
         {
+            if(goals!=null) { PaintPaddles(); return; }
             uint next=symbols;
             if(powered)
                 for(int i=0;i<states.Length;i++) next|=(uint)(sulks[i] ? State.Refused : states[i])<<20+3*i;
             if(next==shown) return;
             shown=next;
-            for(int i=0;i<faces.Length;i++)
-                if(faces[i]) faces[i].SetShaderUserValue(next|(lamps?[i]??0u));
+            for(int i=0;i<drawn.Length;i++)
+                if(drawn[i]) drawn[i].SetShaderUserValue(next|(lamps?[i]??0u));
         }
 
         // ----------------------------------------------------------------- hand
@@ -192,6 +226,14 @@ namespace Heliopause
         {
             foreach(var plate in all)
                 if(plate.pads.Length==0 && plate.frame && plate.Under(ray,Finger,0,out _)>=0) return true;
+            return false;
+        }
+
+        // Whether the eye rests on any glass, as loosely as a walker's press counts.
+        internal static bool Aimed(Ray ray)
+        {
+            foreach(var plate in all)
+                if(plate.frame && plate.Under(ray,Finger,.02f,out _)>=0) return true;
             return false;
         }
 
@@ -218,10 +260,10 @@ namespace Heliopause
             foreach(var face in faces)
             {
                 if(!face || !face.gameObject.activeInHierarchy) continue;
-                var t=face.transform;
+                var t=face;
                 float into=Vector3.Dot(ray.direction,t.forward);
                 if(into<.05f) continue;
-                float d=Vector3.Dot(t.position-t.forward*Proud-ray.origin,t.forward)/into;
+                float d=Vector3.Dot(t.position-t.forward*proud-ray.origin,t.forward)/into;
                 if(d<.05f || d>=distance) continue;
                 var at=t.InverseTransformPoint(ray.GetPoint(d));
                 float half=Pitch*.5f*states.Length;
@@ -236,9 +278,9 @@ namespace Heliopause
         }
         Transform nearest;
 
-        internal Vector3 Middle(int field) => Middle(faces[0].transform,field);
+        internal Vector3 Middle(int field) => Middle(faces[0],field);
         Vector3 Middle(Transform plate,int field) =>
-            plate.TransformPoint((field-(states.Length-1)*.5f)*Pitch,.004f,-Proud);
+            plate.TransformPoint((field-(states.Length-1)*.5f)*Pitch,goals==null ? .004f : .004f+(stands[field]-.5f)*Travel,-proud);
 
         // A finger on the glass of whatever plate the ray meets. The light answers
         // when the hand arrives, or at once if both hands are busy. When nothing has changed a
@@ -271,14 +313,20 @@ namespace Heliopause
             late=hand?.Begin(at,point,Vector3.back)==true;
             (touched,spot,before,since)=(plate,field,plate.states[field],0);
             (press,pressed)=(at,point);
-            if(!late) Glow();
+            if(!late) Answer();
         }
 
         internal static void Land()
         {
             if(!late) return;
             late=false;
-            if(touched!=null && press) Glow();
+            if(touched!=null && press) Answer();
+        }
+
+        static void Answer()
+        {
+            touched.Push(spot);
+            Glow();
         }
         static Transform press;
         static Vector3 pressed;
@@ -294,6 +342,7 @@ namespace Heliopause
         // True in the frame in which the answer turns out to be no.
         internal static bool Tick(float dt,float slow=0)
         {
+            Move(dt);
             if(touched==null || late) return false;
             float was=since;
             since+=dt;

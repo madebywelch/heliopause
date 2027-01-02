@@ -188,6 +188,25 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     o.gloss = lerp(.02,.16+.07*firm+.09*dense,solid);
     o.bump = .75*rubble.lift*(1-solid)+.85*beds.lean*solid;
 
+    // Stagger the lips of successive Soil Hose scoops. Distance across the
+    // ground bends each lip down in the middle, even as the wall turns.
+    float scoops = smoothstep(.04,.15,depth)*(1-smoothstep(.76,.97,abs(n.y)))
+        *(1-solid)*(1-rubble.stone)*(1-ground.w)*(1-smoothstep(3,6,dist));
+    [branch] if (Dug(ground) && scoops>0)
+    {
+        float2 uv = local.xz/.56+.18*(broad.gb-.5);
+        float2 a = frac(uv)-.5, b = frac(uv+.5)-.5;
+        float2 bend = float2(dot(a,a),dot(b,b))*.20;
+        float d = depth+.075*(broad.r-.5)+.032*(middle.g-.5)+.012*(grain.g-.5);
+        float2 lips = (frac((d+bend)/.40+float2(.5,0))-.5)*.40;
+        float edge = abs(lips.x)<abs(lips.y) ? lips.x : lips.y;
+        // A broad light face above a short, dark undercut reads through the grit.
+        float crest = 1-smoothstep(.006,.047,abs(edge+.023));
+        float shade = smoothstep(-.008,.008,edge)*(1-smoothstep(.008,.063,edge));
+        o.albedo *= 1+scoops*(.32*crest-.62*shade);
+        o.bump.y += scoops*(.24*crest-.32*shade);
+    }
+
     [branch] if (detail>0)
     {
         // Crumbs catch raking light even between stones. Finer grit is

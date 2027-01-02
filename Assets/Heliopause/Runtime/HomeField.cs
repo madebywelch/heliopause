@@ -1603,10 +1603,10 @@ namespace Heliopause
                 HomeKind.SolarArray=>new(.26f,1.25f,.26f), HomeKind.Turbine=>new(.16f,1.5f,.16f), HomeKind.Battery=>new(.42f,.53f,.24f), HomeKind.PowerPost=>new(.22f,.59f,.24f),
                 HomeKind.Dock=>new(.43f,.56f,.2f), HomeKind.Press=>new(.54f,.79f,.4f),
                 HomeKind.Bunk=>new(.98f,.26f,.4f), HomeKind.Table=>new(.6f,.37f,.35f), HomeKind.Chair=>new(.25f,.23f,.24f),
-                HomeKind.Closet=>new(.71f,1.02f,.35f), HomeKind.Furnace=>new(.5f,.75f,.44f), HomeKind.Printer=>new(.85f,.67f,.42f), HomeKind.Charger=>new(.98f,.26f,.10f), _=>default
+                HomeKind.SuitStand=>new(.41f,1.02f,.35f), HomeKind.Closet=>new(.71f,1.02f,.35f), HomeKind.Furnace=>new(.5f,.75f,.44f), HomeKind.Printer=>new(.85f,.67f,.42f), HomeKind.Charger=>new(.98f,.26f,.10f), _=>default
             };
             if(bulk==default) return false;
-            block=new Block { Centre=f.Position+Vector3.up*bulk.y+f.Rotation*new Vector3(0,0,f.Kind==HomeKind.Closet?0:-.02f), Half=bulk, Turn=f.Rotation, Fitting=f.Id };
+            block=new Block { Centre=f.Position+Vector3.up*bulk.y+f.Rotation*new Vector3(0,0,f.Kind is HomeKind.Closet or HomeKind.SuitStand?0:-.02f), Half=bulk, Turn=f.Rotation, Fitting=f.Id };
             if(f.Kind==HomeKind.Charger)
             {
                 // The beam of one bay ends past the cable.

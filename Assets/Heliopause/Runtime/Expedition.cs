@@ -208,7 +208,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat;
         float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 90;
-        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray, Keeper, Sleep, Shells, Pile, Glass }
+        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray, Keeper, Sleep, Shells, Pile, Shelf, Glass }
         Use focus;
         RaycastHit engineeringHit;
 
@@ -988,7 +988,7 @@ namespace Heliopause
             }
             else if(Crew.Visiting && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat && focus==Use.None)
                 Target=Crew.CabinControl(click);
-            else if (focus is not (Use.Pile or Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut or Use.Crane or Use.Printer or Use.Foam or Use.Closet or Use.Roof) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
+            else if (focus is not (Use.Pile or Use.Shelf or Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut or Use.Crane or Use.Printer or Use.Foam or Use.Closet or Use.Roof) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
             {
                 if(focus==Use.None && Hull==ShipType.Turnstone)
                     Target=avionics.RigPoint(eyes.transform.position,eyes.transform.forward,click);
@@ -1299,7 +1299,7 @@ namespace Heliopause
                     Prompt="E   Board "+ShipType.Find(ship.Ship).Name;
                     return;
                 }
-                if(AimPile(ray)) return;
+                if(AimPile(ray) || AimShelf(ray)) return;
                 if(AimRoof(ray)) return;
                 if(AimWreck(ray)) return;
                 // Full hands have prompts of their own, and in the sea they must not hide the way out.
@@ -1453,6 +1453,7 @@ namespace Heliopause
             switch (focus)
             {
                 case Use.Pile: TakePile(); break;
+                case Use.Shelf: Pack.PutDownHeld(this); break;
                 case Use.Parked: BoardParked(); break;
                 case Use.Closet: UseCloset(); break;
                 case Use.Earth: OpenOntoEarth(); break;

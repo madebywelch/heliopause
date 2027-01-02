@@ -731,7 +731,7 @@ namespace Heliopause
                 for(int i=0;i<2;i++)
                 {
                     var o=Ray(turn+.4f+i*PI);
-                    var at=limb.top+o*(radius*.92f)-Vector3.up*(radius*(1.75f+.35f*i));
+                    var at=limb.top+o*(radius*1.06f)-Vector3.up*(radius*(1.75f+.35f*i));
                     int first=points.Count;
                     for(int c=0;c<4;c++)
                     {

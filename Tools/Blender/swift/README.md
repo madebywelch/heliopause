@@ -52,4 +52,4 @@ everything shut, engines level, legs standing on level ground, steps out. A turn
 - **The hull has one finish.** Cream, rescue orange, joints and rivets are in the pictures. Move a joint in `livery.py` and bake again.
 - **The mount of a leg stands in three ways at once.** The leg and its strut swing through it, the pod turns beside it and draws its air past it, and the headlight sits in front of the forward one. `check.py legs` asks the drawing for the first, `moves` and `yokes` for the pod.
 - **Bare metal under the belly mirrors the ground.** From 30 m it is gone. What has to be read from there wears enamel.
-- **Touch plates, printer, suits and the load in the slings are not in the files.** The plan says where they belong.
+- **Touch plates, printer and the load in the slings are not in the files.** The plan says where they belong.

@@ -11,6 +11,8 @@ namespace Heliopause
     sealed class ShipRig
     {
         internal readonly ShipPlan Plan;
+        // Swift has metal paddles wherever there is no screen.
+        internal readonly TouchPlate.Make Switches;
         // Ship axes. The own ship's never moves.
         internal readonly Transform Root;
         readonly Dictionary<string,(Transform at,ShipPlan.Body body)> bodies=new();
@@ -29,6 +31,7 @@ namespace Heliopause
         {
             Root=root;
             Plan=plan;
+            Switches=ship==ShipType.Swift ? TouchPlate.Make.Paddle : TouchPlate.Make.Plate;
             if(ship.Channels)
             {
                 Works=new(root,ship.Table());
@@ -303,6 +306,6 @@ namespace Heliopause
         }
 
         // The control beside a door, on both faces of its wall.
-        internal TouchPlate Control(string door,bool solid=true) => new(Root,Plan.Door(door).panels,Sign.Door,solid);
+        internal TouchPlate Control(string door,bool solid=true) => new(Root,Plan.Door(door).panels,Sign.Door,solid,make:Switches);
     }
 }

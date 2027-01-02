@@ -146,6 +146,52 @@ namespace Heliopause
         static Vector3 AtHatch => Fleet.Active.Side.Landing;
         static Vector3 InHold => Fleet.Active.Aft.Landing+Vector3.forward*1.5f;
 
+        static void CheckRoofWindow(Expedition game)
+        {
+            var window=game.Skylight;
+            var home=game.transform.position;
+            var wall=new GameObject("Window obstruction").AddComponent<BoxCollider>();
+            try
+            {
+                Put(game,window.Below);
+                window.Settle(false);
+                var eye=window.Below+Vector3.up*1.6f;
+                var centre=window.Middle;
+                bool Aim(Vector3 from,Vector3 to) => (bool)Call(game,"AimRoof",new Ray(from,to-from));
+                wall.size=Vector3.one*.2f;
+                wall.transform.position=Vector3.Lerp(eye,centre,.6f);
+                Physics.SyncTransforms();
+                Expect(!Aim(eye,centre),"cannot reach through a wall to open the pane");
+                wall.enabled=false;
+                Expect(!Aim(centre+Vector3.down*2.3f,centre),"closed glass beyond reach");
+                foreach(float x in new[]{-.28f,0,.28f})
+                    Expect(Aim(eye,centre+Vector3.right*x) && game.Prompt.Contains("Open roof window"),$"open from beside the bunk at {x} m");
+                Call(game,"UseRoof");
+                window.Tick(4);
+                Physics.SyncTransforms();
+                Expect(window.Aperture==1 && Aim(eye,centre+Vector3.forward*.49f) && game.Prompt.Contains("Close roof window"),"close at the rim");
+                foreach(bool above in new[]{false,true})
+                {
+                    game.Feet.TakeWindow(above);
+                    Aim(eye,centre);
+                    string line=Instruments.AimText(game.Prompt,null,false,false);
+                    string direction=above ? "Climb down" : "Climb up";
+                    Expect(line==(above?"S":"W")+"   "+direction,"one climb direction on the frame: "+line);
+                    Expect(!game.MoveRoof(false),"hands on the rim block closing");
+                    Call(game,"UseRoof");
+                    Expect(!game.Feet.AtWindow,"use again lets go");
+                }
+            }
+            finally
+            {
+                wall.enabled=false;
+                UnityEngine.Object.Destroy(wall.gameObject);
+                if(game.Feet.AtWindow) game.Feet.DropWindow();
+                window.Settle(false);
+                Put(game,home);
+            }
+        }
+
         static void CheckOpenDoors(Expedition game)
         {
             var home=game.transform.position;

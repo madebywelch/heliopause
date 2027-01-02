@@ -239,6 +239,18 @@ namespace Heliopause
             return box.yMax<=SwiftBrow(box.x,box.xMax,h,scale,h)+16;
         }
 
+        void GraphiteFlag(Vector2 pin,Rect flag,string text,int letters,bool right)
+        {
+            float line=pin.y-flag.yMax;
+            Fill(pin.x-2,flag.yMax,4,line,panel);
+            Fill(pin.x-1,flag.yMax,2,line,amber);
+            GUI.DrawTexture(new Rect(pin.x-6,pin.y-6,12,12),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,panel,0,6);
+            GUI.DrawTexture(new Rect(pin.x-4,pin.y-4,8,8),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,amber,0,4);
+            VisorStrip(flag);
+            Fill(right?flag.x:flag.xMax-4,flag.y,4,flag.height,amber);
+            Text(flag.x,flag.y-1,text,letters,frost,flag.width,true,height:flag.height);
+        }
+
         internal static bool SmallHome(bool onFoot,bool secondary,Vector3 ray) =>
             onFoot && (secondary || ray.z>=ray.magnitude*Mathf.Cos(3*Mathf.Deg2Rad));
 
@@ -347,6 +359,28 @@ namespace Heliopause
                 ConsiderMark(pin,center,range,label,accent);
                 if((pin-center).sqrMagnitude<18*18) return (icon,default);
                 accent.a*=.65f;
+            }
+            // A straight leader keeps the ground position exact. Try the other
+            // side of the post before falling back to the ordinary ore sign.
+            if(pilot && !game.Exterior && !edge && !iconOnly && sign==PlaceKind.Ore &&
+                DepositSigns.Label(label)==Crafting.Plain(Matter.Graphite) && !OreIconOnly(pin,w,h,label))
+            {
+                float rise=Mathf.Min(120,pin.y-top);
+                var stem=new Rect(pin.x-2,pin.y-rise+28,4,rise-28);
+                if(rise>=52 && !Obstructed(stem))
+                {
+                    for(int side=0;side<2;side++)
+                    {
+                        bool right=side==0;
+                        var flag=new Rect(right?pin.x-2:pin.x+2-width,pin.y-rise,width,28);
+                        if(flag.x<8 || flag.xMax>w-8 || Obstructed(flag)) continue;
+                        var clear=flag;
+                        if(game.Hull==ShipType.Swift && (!ClearSwiftPost(ref clear,w,h,scale) || clear.x!=flag.x)) continue;
+                        GraphiteFlag(pin,flag,text,letters,right);
+                        placeTags.Add(stem);
+                        return (icon,flag);
+                    }
+                }
             }
             PinOutline(pin,direction,accent,edge,sign==null,sought && edge?1.5f:1);
             if(!edge && sign.HasValue) game.Map.Signs.Draw(pin,30,sign.Value,accent,label);

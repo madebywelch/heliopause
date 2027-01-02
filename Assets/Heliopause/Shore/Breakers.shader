@@ -76,7 +76,7 @@ Shader "Heliopause/Breakers"
 
             float Height(float2 uv)
             {
-                return SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_SeaWake,uv,0).x;
+                return SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_LinearClamp,uv,0).x;
             }
 
             float SeaRange()
@@ -206,7 +206,7 @@ Shader "Heliopause/Breakers"
                 ClipAtLens(i.pos,i.gradient);
                 #ifdef _DECK_WATER
                 float3 swell = SeaSurface(i.seaUV);
-                float4 sheet = DeckSheet(i.pos,swell.x+SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_SeaWake,i.seaUV*_SeaGrid.x+.5,0).x-i.crest.x);
+                float4 sheet = DeckSheet(i.pos,swell.x+SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_LinearClamp,i.seaUV*_SeaGrid.x+.5,0).x-i.crest.x);
                 i.gradient = lerp(i.gradient,swell.yz,sheet.w);
                 float cover = sheet.x, veil = 1, contactDistance = lerp(.5,WaterHullDistance(i.pos),sheet.w);
                 #else
@@ -269,7 +269,7 @@ Shader "Heliopause/Breakers"
                 float fine = dist<120 ? FineBed(i.seaUV+_WaveOffset.zw,dist*1.25/max(1,_ScreenParams.y)).x : 0;
                 float depth = column+elevation-fine;
                 clip(depth-.004);
-                float4 wake = SAMPLE_TEXTURE2D(_SeaWake,sampler_SeaWake,i.seaUV*_SeaGrid.x+.5);
+                float4 wake = SAMPLE_TEXTURE2D(_SeaWake,sampler_LinearClamp,i.seaUV*_SeaGrid.x+.5);
                 #ifdef _DECK_WATER
                 wake = lerp(float4(0,0,sheet.y,0),wake,sheet.w);
                 #endif
@@ -412,6 +412,14 @@ Shader "Heliopause/Breakers"
                     foam = Over(air,foam);
                 }
                 float3 loss = SeaExtinction(max(froth.cover,.4*churn));
+                if (river)
+                {
+                    // Absorb blue along both legs of the light path. The bed
+                    // stays clear at the edge and the reflected sky is separate.
+                    float lowland = LowlandRiver(standing,_WorldVariant);
+                    loss *= lerp(float3(1,1,1),float3(1,.84,2.6),lowland);
+                    minerals *= lerp(float3(1,1,1),float3(1,1.55,.32),lowland);
+                }
                 float3 clear = exp(-loss*max(0,lerp(sunk/-below.y,hitDepth*BentPath(v.y),solid)));
                 Lamplight lamps = (Lamplight)0;
                 [branch] if (dist<110)

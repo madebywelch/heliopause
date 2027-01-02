@@ -1,0 +1,34 @@
+{
+  "scene": {
+    "view": "On foot on Vesper, you followed a Foldray from Knotbloom to the straw nest under a flat stone. Flight stops. Its long wings double back and pleat against its sides.",
+    "scale": "Span 88 mm (FaunaBuildFoldray.cs). Foley estimates only: 4 g settling at 0.2 m/s on millimetre pads, immovable palm of rough stone. Two silk-thin wings under a gram each sweep a few cm at 0.3 m/s. A dry hollow stem, milligrams, flicks back a few mm.",
+    "time": "0 to 65 ms pads meet stone. 30 to 300 ms wing ribs gather. At the rim a straw may spring back for 100 ms. Tail gone by 400 ms.",
+    "ear": "Half a metre above the lip in still mild meadow air. Open sides, no room tail. Mono point source. FoldrayAudio.Play gives the pearl priority and fades contact from 2 to 4 m.",
+    "intent": "The quiet end of the chase. Aim for the insect-scale definition of Microcosmos (1996). No pearl click, footstep, UI chime, chirp or continuous air.",
+    "repeat": "Once per touchdown, possibly several of a family of two to six close together. Fingertip level, -34 LUFS. Silence between visits."
+  },
+  "takesPerPrompt": 4,
+  "layers": {
+    "pad": [
+      "Macro wildlife foley, just the landing contact. A four gram pollinator brakes at its nest and plants tiny suede foot pads together on a flat grainy stone. From half a metre above in still open air, a warm muted little pat with a pinhead of grit at the front. Weight absorbed in sixty milliseconds, instantly still. Gentle and dry. No hard ticking, wings or steps.",
+      "One soft touch in extreme close detail. Let the velvet tip of a miniature felt mallet fall two millimetres onto a slab of unpolished slate, then hold it there. Barely enough force to hear a small round low tuck under the felt fibres, gone in a blink. This is a tiny creature coming to rest in a sheltered meadow. Dry isolated contact without bounce or ringing.",
+      "A soft tiny thump. Close microphone on a single fingertip gently patting the smooth cool face of a heavy flagstone, fleshy skin cushioning the touch. Very short, soft bass with a dry powdery edge. As light as a sleeping mouse setting its paw down. One quiet contact then silence, no slide, knock or echo."
+    ],
+    "fold": [
+      "A tiny winged creature has just touched its nest stone. Isolate the wings tucking away, like two thumb-length pieces of very fine raw silk folding back on themselves in a single quick stroke. Close delicate rising friction across fine ribs, then a soft muffled stop against fur within a quarter second. Half a metre above, quiet outdoors. No beating, buzz or voice.",
+      "Detailed dry macro foley of a moth at rest closing its wings. Think of a miniature pleated silk fan being gathered gently between fingertips, a fine rippling shrrup getting smaller as the folds nest tightly together. One fluid movement lasting three tenths of a second, intimate and light, then complete stillness. Open meadow air, no wooden snap or paper tearing."
+    ],
+    "stem": [
+      "Single close wildlife detail at the rim of a straw nest. A four gram animal settles beside a flat stone, nudging one short dry hollow grass stem. Hear only that stem flex and spring back a few millimetres against its neighbour. A tiny brittle brush with a warm woody end, a tenth of a second then quiet. Sheltered open air, ear just above the nest. No footfall or wind.",
+      "Record one oat husk slipping under the edge of another in a miniature nest under a rock. Close dry foley, a swift delicate rasp along the hollow fibre ending in a faint papery tick as tension releases. Just one movement over a fingernail length in a tenth of a second. Light as a moth alighting. Still air and silence around it. No crunching leaves or snapping twig."
+    ]
+  },
+  "seconds": 0.65,
+  "influence": 0.45,
+  "mixColumns": ["layer", "promptIndex", "takeIndex", "trimMs", "lengthMs", "speed", "lowPassHz", "delayMs", "relativePeakDb"],
+  "mixes": {
+    "A": [["pad", 2, 1, 286, 90, 1.25, 3800, 0, 0], ["fold", 1, 0, 220, 120, 0.84, 4400, 32, -16]],
+    "B": [["pad", 2, 0, 245, 85, 1.18, 4200, 0, -3], ["fold", 0, 1, 0, 255, 0.93, 6200, 23, 0]],
+    "C": [["pad", 2, 1, 286, 90, 1.25, 3800, 0, -5], ["stem", 1, 3, 156, 167, 1.12, 7400, 48, 0]]
+  }
+}

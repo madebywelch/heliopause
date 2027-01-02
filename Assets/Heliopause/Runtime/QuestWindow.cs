@@ -95,7 +95,30 @@ namespace Heliopause
             missedMark=null;
         }
 
-        internal Quest QuestPin;
+        Quest questPin;
+        internal Quest QuestPin
+        {
+            get => questPin;
+            set
+            {
+                if(questPin!=value) ManualOrePin=false;
+                questPin=value;
+            }
+        }
+        internal bool ManualOrePin { get; private set; }
+
+        internal void PinFromWindow(Quest quest)
+        {
+            // Hiding and showing the current card preserves how it was selected.
+            if(quest!=QuestPin)
+            {
+                QuestPin=quest;
+                ManualOrePin=quest is Quest.Iron or Quest.Graphite;
+                QuestsHidden=false;
+            }
+            else QuestsHidden=!QuestsHidden;
+        }
+
         internal float QuestResultUntil;
         internal bool QuestsHidden;
         internal bool QuestsOpen { get; private set; }
@@ -171,8 +194,7 @@ namespace Heliopause
         {
             if(game.QuestDone(preview)) return;
             refreshQuest=0;
-            game.QuestsHidden=preview==game.QuestPin && !game.QuestsHidden;
-            game.QuestPin=preview;
+            game.PinFromWindow(preview);
             questAction=false;
             game.SwitchSound(!game.QuestsHidden);
         }
@@ -696,7 +718,7 @@ namespace Heliopause
             refreshQuest=0; // Recheck the held item when the pack closes.
             var quest=game.QuestPin;
             if(!game.Settings.hud || game.QuestsHidden || game.QuestDone(quest) ||
-                quest is Quest.Room or Quest.Iron or Quest.Graphite)
+                quest is Quest.Room or Quest.Graphite)
             {
                 packPlan=default;
                 return;
@@ -965,7 +987,7 @@ namespace Heliopause
                 textY+=(questCard.height-extra-61-height-range-below)*.5f;
                 icon.x=x+width-60;
                 if(done) QuestSign(icon.center.x,icon.center.y,true);
-                else if(plan.Checked(0) && plan.Stage!=QuestStage.Stow)
+                else if(plan.Checked(0) && plan.Stage!=QuestStage.Stow && game.Pack.Store.Owns(Tool.Mover))
                     KitImage(game.Pack.Store.Owns(Tool.Grip)?Tool.Grip:Tool.Mover,RowIcon(icon));
             }
             else if(loading) KitImage(plan.Ingredient,RowIcon(icon));
@@ -1032,12 +1054,6 @@ namespace Heliopause
                 {
                     bool drift=visorPlan.Stage==QuestStage.Nose;
                     DrawPin(w,h,scale,drift?game.NoseMark:Expedition.SwiftBow,drift?"Past the nose":"Swift",Brass);
-                    return true;
-                }
-                if(visorPlan.Stage==QuestStage.Rail && game.RidgeHanger() is int peg)
-                {
-                    var tips=game.Model.Rig.Plan.suits.pegs;
-                    DrawPin(w,h,scale,Vector3.Lerp(tips[0],tips[1],peg*.5f)+Vector3.down*.65f,"Suit rail",Brass);
                     return true;
                 }
                 if(visorPlan.Stage==QuestStage.Ridge && game.RidgeMark() is Vector3 ridge)

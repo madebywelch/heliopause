@@ -34,7 +34,6 @@ namespace Heliopause
 
         // The rig above the neck. It carries every limb of the same wearer.
         internal Transform Wearer => transform.parent;
-        internal bool OnOpenRail { get; set; }
 
         // What this copy of the suit is. Only the hard domes are mirrors.
         internal Outfit Style { get; private set; }=Outfit.Field;

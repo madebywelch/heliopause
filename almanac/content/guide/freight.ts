@@ -1,4 +1,4 @@
-// Runtime/CrewFreight.cs, ShipCargo.cs, CourierManifest.cs, FreightDepot.cs, LoadSlings.cs, Avionics.cs (lift warning).
+// Runtime/KeyMap.cs, Hands.cs, CrewFreight.cs, ShipCargo.cs, CourierManifest.cs, FreightDepot.cs, LoadSlings.cs, Avionics.cs (lift warning).
 // CourierManifest first shipped with the 0008 playtest.
 // Runtime/StarMap.cs, FreightBoard.cs, FreightEconomy.cs (RestoreSaved, StockPrice), Items.cs (KitKg), HomeLedger.cs (Issued).
 export default {
@@ -6,7 +6,7 @@ export default {
   keywords: ["shipping", "hauling", "tie down", "cargo straps"],
   order: 10,
   since: "0008",
-  changed: "0543",
+  changed: "0552",
   summary: "Ship services show your load, repair bill and building supplies.",
   action:
     "At the helm, press M and choose Ship. For more crates, follow the bearing to SITE, your first landing spot.",
@@ -62,9 +62,9 @@ export default {
       },
     },
     {
-      // Runtime/CourierManifest.cs (ReadBalance) and FreightEconomy.cs (legacy payments).
+      // Runtime/CourierManifest.cs (ReadBalance), FreightEconomy.cs (CanRestock), HomeLedger.cs (Issued), FreightBoard.cs (available credits).
       heading: "Credits, repairs and supplies",
-      body: "You start with 1,200 credits and can’t earn more money on a new flight. Land on dry ground for repairs. To buy crates, land within 150 m of your original landing site, marked SITE. It doubles as a depot. Leave room for all ten crates, then choose Review purchase. Check how many blocks and credits you’ll have left before choosing Confirm purchase. In a crew, only the host can buy crates.",
+      body: "Your first balance is 1,200 credits. Check the Ship page for what you have left. Land on dry ground for repairs. To buy crates, land within 150 m of your original landing site, marked SITE. It doubles as a depot. With 900 blocks or fewer aboard, choose Review purchase. Check how many blocks and credits you’ll have left before choosing Confirm purchase. In a crew, only the host can buy crates.",
       picture: { src: "/helm.webp", alt: "Swift’s helm under the curved windscreen." },
     },
     {
@@ -125,10 +125,10 @@ export default {
     {
       // Runtime/Expedition.cs (HandReach), Freight.cs (FreightReach), LoadSlings.cs (Aim).
       heading: "Load Swift",
-      body: "With a case in hand, follow SLINGS to the loading side of the hull. Move within 2 m and aim at the sling. When you see “Hang it in the slings”, press E. Aim at a hanging box and tap E or Square to let it down. If Swift waits, step aside to clear the landing spot. If other boxes are waiting below, hold E and choose Take in boxes. The plate outside the side door loads or unloads the whole set. If the helm reads INSUFFICIENT LIFT, the ship is too heavy to hover. Check the mass on the Ship page and unload before takeoff.",
+      body: "With a case in hand, follow SLINGS to the loading side of the hull. Move within 2 m and aim at the sling. When you see “Hang it in the slings”, press E. Aim at a hanging box and tap E or Square to let it down. If Swift waits, step aside to clear the landing spot. If other boxes are waiting below, hold E and choose Take in boxes. The plate outside the side door loads or unloads the whole set. If Flight reads TOO HEAVY TO LIFT on the ground or INSUFFICIENT LIFT in the air, Swift can’t hold her weight. Check the mass on the Ship page and unload before takeoff.",
       picture: {
         src: "/swift.webp",
-        alt: "Swift parked with the side door accessible for loading.",
+        alt: "Swift’s side door is open. The slings are on the far side.",
       },
     },
   ],

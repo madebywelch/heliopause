@@ -162,6 +162,7 @@ namespace Heliopause
         }
 
         internal const string Silver="Kestrel  /  Silvered glass";
+        internal const string Reeded="Swift cabin pane / Reeded glass";
         const int Tile=128;
 
         // Veneer figure. Every other finish draws its relief in the shader.
@@ -210,6 +211,14 @@ namespace Heliopause
             var grain=paint.Grain;
             bool glass=paint.Glass;
             if(glass && name=="K / silica laminate") return new Material(pane){name=name};
+            if(glass && name==Reeded)
+            {
+                var reeds=Resources.Load<Shader>("ReededGlass");
+                if(!reeds) throw new InvalidOperationException("Missing Resources/ReededGlass.shader");
+                var leaf=new Material(reeds){name=name};
+                leaf.SetColor("_Tint",baseColor.gamma);
+                return leaf;
+            }
             // Lamps, mirrors and glass keep the stock shader. Circuits and
             // damage drive their colours through property blocks.
             if(!glass && glow==0 && name!=Silver)

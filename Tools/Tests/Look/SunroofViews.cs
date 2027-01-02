@@ -149,7 +149,7 @@ namespace Heliopause
                     float along=Mathf.Clamp(Vector3.Dot(offset,direction),0,distance);
                     return (offset-direction*along).magnitude;
                 }
-                float Broadside(Vector3 d) => gully ? 12*Mathf.Abs(Vector3.Dot(d,facing[tree.at])) : 0;
+                float Broadside(Vector3 d) => (gully ? 12 : name=="Burrowbush" ? 8 : 0)*Mathf.Abs(Vector3.Dot(d,facing[tree.at]));
                 var way=Enumerable.Range(-4,9).Select(k=>Quaternion.AngleAxis(21*k,Vector3.up)*sun)
                     .OrderByDescending(d=>wood.Where(w=>w.at!=tree.at)
                         .Select(w=>Clearance(w.at-tree.at,d)).DefaultIfEmpty(30).Min()
@@ -190,6 +190,7 @@ namespace Heliopause
                     yield return Still("sunroof-1000m",Place(farX,farZ,y+284),Place(e,n,y+4),Quaternion.Inverse(game.Rotation)*Vector3.up,38);
                 }
                 else if(name!="Burrowbush" && name!="Knifefan" && name!="Rushbrush" && name!="Skirtleaf") yield return Still(name.ToLowerInvariant()+"-300m",root+inv*(way*288+Vector3.up*84),root+up*4,up,38);
+                if(name=="Stairpine") yield return StairpineShelves(field);
                 if(name=="Needlekeep")
                 {
                     // Retrace the 300 m sightline through the last mesh and the
@@ -208,6 +209,7 @@ namespace Heliopause
                     }
                     (eyes.transform.localPosition,eyes.transform.localRotation,eyes.fieldOfView)=home;
                 }
+                if(name=="Burrowbush") yield return BurrowbushChange(field);
                 HideShip(false);
                 game.enabled=true;
                 yield break;

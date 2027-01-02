@@ -3,7 +3,7 @@
 #include "SeaState.hlsl"
 
 float4 _DiveOptics; // entrained air, unused, exterior observer, someone in the water
-TEXTURE2D(_SeaWake); SAMPLER(sampler_SeaWake); // height, speed, foam and rest level of the hull's own waves
+TEXTURE2D(_SeaWake); // height, speed, foam and rest level of the hull's own waves
 float4 _SeaGrid; // inverse width, metres per cell, UV step, deck height above sea datum
 
 // The point where a sight line leaves the lens.
@@ -18,7 +18,7 @@ float LensClearance(float3 lens)
 {
     float column;
     float level = SeaSurface(lens.xz,column).x;
-    return lens.y-level-SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_SeaWake,lens.xz*_SeaGrid.x+.5,0).x*saturate(column*.65);
+    return lens.y-level-SAMPLE_TEXTURE2D_LOD(_SeaWake,sampler_LinearClamp,lens.xz*_SeaGrid.x+.5,0).x*saturate(column*.65);
 }
 
 // A lens can be half under. The grid is too coarse to agree with the exact

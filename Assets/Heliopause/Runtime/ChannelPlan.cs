@@ -68,6 +68,8 @@ namespace Heliopause
         public Leg[] legs;
         public Level[] levels;
         public Vector3 spawn,beside;
+        // Places for things on an open shelf, each the middle of what it stands on.
+        public Vector3[] shelf;
 
         // The tables never change while the game runs.
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]

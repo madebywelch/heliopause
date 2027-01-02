@@ -46,7 +46,7 @@ namespace Heliopause
         internal struct Source
         {
             internal GroundTool.Work Doing;
-            internal bool IronFace;
+            internal bool IronFace, Spill;
             internal Vector3 Contact, Outward, Mouth, Way;
             internal float Brush, Level;
             internal float4 Stuff;
@@ -395,7 +395,7 @@ namespace Heliopause
             mix=give?load:iron?new float4(0,0,0,1):hose.Stuff;
             if(iron) due.z=0;
             // Some two cubic metres in a second go into what is there already.
-            if(!give) load=math.lerp(load,mix,2*dt/(2*dt+Mathf.Max(.5f,hose.Level*GroundTool.Full)));
+            if(!give && !hose.Spill) load=math.lerp(load,mix,2*dt/(2*dt+Mathf.Max(.5f,hose.Level*GroundTool.Full)));
             float hard=give?0:mix.w;
             Dye(hose.Contact);
             float wide=doing==GroundTool.Work.Bore?1:hose.Brush;
@@ -422,13 +422,15 @@ namespace Heliopause
             // the fast middle of the curve, within the thousand grain budget.
             if(iron) rates.w=1200;
             bool take=doing==GroundTool.Work.Take && !iron;
-            if(take)
+            if(take && !hose.Spill)
             {
                 if(chipBatch==Rock) Scoop(at,normal,side,over,wide,range,dt);
                 else handful=0;
                 rates.xyz=due.xyz=float3.zero;
             }
             else handful=0;
+            // Loose chips stay near the face, so fewer fill the same patch.
+            if(hose.Spill) rates*=.32f;
             due+=dt*rates;
             // Clay sticks together, and tears off a handful at a time.
             gulp-=dt;
@@ -456,6 +458,16 @@ namespace Heliopause
                 // Pull crumbs together just above the cut. The spray travels
                 // farther before it spreads and falls onto the growing mound.
                 var ground=at+offset*(give?.63f*Mathf.Min(1,loose):.50f);
+                if(hose.Spill)
+                {
+                    // Start free of the face. Fly already drops shed crumbs under local gravity.
+                    grains[count++]=new Grain {
+                        position=ground+normal*.05f, bend=normal*Random.Range(.8f,2.1f)+Any()*1.25f,
+                        falling=true, seed=seed, stuff=stuff==Rock?chipBatch:stuff, size=size, swirl=Random.Range(-1f,1f),
+                        life=Random.Range(.32f,.58f)
+                    };
+                    continue;
+                }
                 var bend=at+normal*lift+(offset*(give?.44f:.10f)+Any()*.035f)*loose;
                 // Equal flight times preserve the spacing at emission. Keep most
                 // fragments close to the centreline right into the mouth.
@@ -473,7 +485,7 @@ namespace Heliopause
                 if(clouds==Puffs) { dusty=0; break; }
                 var drift=Vector3.ProjectOnPlane(Any(),normal);
                 puffs[clouds++]=new Puff { p=at+drift*(wide*.32f)+normal*.05f,
-                    v=give?drift*1.3f+normal*.32f:out_*1.2f-drift*.32f, life=Random.Range(.22f,.52f),
+                    v=give || hose.Spill?drift*1.3f+normal*.32f:out_*1.2f-drift*.32f, life=Random.Range(.22f,.52f),
                     size=Random.Range(.25f,.57f)*(.6f+.4f*wide), seed=Random.value, load=Random.Range(.25f,.58f) };
             }
             if(chipBatch!=Rock) hard=1;
@@ -568,7 +580,7 @@ namespace Heliopause
                 ref var g=ref grains[i];
                 if(clip && paths[i].stopped) { g.life=0; continue; }
                 var p=g.position;
-                if(g.pulled)
+                if(g.pulled || g.falling)
                 {
                     float phase=g.age/g.life;
                     float tumble=g.age*(g.stuff==Clay?310:750)*(.65f+g.seed);

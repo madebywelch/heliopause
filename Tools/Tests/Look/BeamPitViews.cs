@@ -56,6 +56,7 @@ namespace Heliopause
                 Face(0,12);
                 yield return Frames(60);
                 if(!game.Pack.LampOn || !game.Cutter.Lit) throw new InvalidOperationException("Expected both lights in the pit");
+                Save("lamp-pit-on");
                 // Exercise the same switch as E without depending on editor input timing.
                 if(!game.CanSwitchLamp) throw new InvalidOperationException("No switch prompt in the pit");
                 game.Pack.SwitchLamp(game);

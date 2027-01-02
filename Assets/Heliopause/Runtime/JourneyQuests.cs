@@ -112,6 +112,8 @@ namespace Heliopause
             QuestPin=saved!=null && QuestBits.Available((Quest)saved.PinnedQuest)?(Quest)saved.PinnedQuest:Quest.Iron;
             QuestResultUntil=0;
             QuestsHidden=saved?.QuestsHidden==true;
+            ManualOrePin=saved?.ManualOrePin==true && saved.PinnedQuest==(int)QuestPin &&
+                QuestPin is Quest.Iron or Quest.Graphite;
             personalQuests=(saved?.PersonalQuests??0)&(QuestBits.Personal|QuestBits.Seat);
             Home.Ledger.Workshop|=(saved?.WorkshopQuests??0)&QuestBits.Workshop;
             // Old Learned includes ore flown straight into a box. Only collected
@@ -147,7 +149,9 @@ namespace Heliopause
 
         internal void AdvanceQuestPin()
         {
-            if(QuestsHidden || QuestBits.Optional(QuestPin) || !QuestDone(QuestPin)) return;
+            if(!QuestDone(QuestPin)) return;
+            ManualOrePin=false;
+            if(QuestsHidden || QuestBits.Optional(QuestPin)) return;
             for(int i=Array.IndexOf(QuestBits.Order,QuestPin)+1;i<QuestBits.Order.Length;i++)
             {
                 var next=QuestBits.Order[i];
@@ -167,6 +171,7 @@ namespace Heliopause
             state.SawSwift=sawSwift;
             state.PinnedQuest=(int)QuestPin;
             state.QuestsHidden=QuestsHidden;
+            state.ManualOrePin=ManualOrePin && !QuestDone(QuestPin);
             state.PersonalQuests=personalQuests;
             state.LumenWalk=lumenWalk;
             state.WorkshopQuests=Home.Ledger.Workshop;

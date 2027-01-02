@@ -1,7 +1,7 @@
 // Runtime/HullFrost.cs, IceLoad.Advance: frost needs cold, damp air. Whole hull and drives apart. Engines warm
 // only their own skin. Sun in orbit takes 0.007 a second at Vesper, so half in 99 s. DriftLoad: snow on the sides.
 // ThermalZone.cs, Frost: none above index 0.38 (-4.6 °C), full below 0.18 (-20.6 °C), index from WorldClimate.cs.
-// SnowClimate.cs, SnowLoad and SnowCover: wind strips the top. HullFrost.cs, DriftLoad: sides. No mass anywhere. docs/flight-guide.md: 2 and 5 minutes.
+// SnowClimate.cs, SnowLoad and SnowCover: wind strips the top. HullFrost.cs, DriftLoad: sides. No mass anywhere. SnowField.cs (Gain), SnowClimate.cs (SnowCover.Hold) give 0.005 × 0.4 per second in heavy snow.
 // WetHull.hlsl and Snow.hlsl: wet plates show neither. JourneyRecord.cs keeps Ice (0182) and Drift (0174).
 export default {
   name: "Snow and frost",

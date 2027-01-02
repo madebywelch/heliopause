@@ -43,12 +43,12 @@ namespace Heliopause
         internal static Sign[] Signs(string[] fields) => Array.ConvertAll(fields,f=>Use(f).sign);
         internal static string[] Acts(string[] fields) => Array.ConvertAll(fields,f=>Use(f).act);
 
-        internal static TouchPlate Build(Transform frame,ShipPlan.Plate p,bool live) =>
-            new(frame,p.center,p.normal,p.up.sqrMagnitude>.1f ? p.up : Vector3.up,Signs(p.fields),live);
+        internal static TouchPlate Build(Transform frame,ShipPlan.Plate p,bool live,TouchPlate.Make make=TouchPlate.Make.Plate) =>
+            new(frame,p.center,p.normal,p.up.sqrMagnitude>.1f ? p.up : Vector3.up,Signs(p.fields),live,p.pane ? TouchPlate.Make.Light : make);
 
-        internal void Fit(ShipPlan.Plate[] plates,Func<string,Transform> body)
+        internal void Fit(ShipPlan.Plate[] plates,Func<string,Transform> body,TouchPlate.Make make=TouchPlate.Make.Plate)
         {
-            foreach(var p in plates) spots.Add(new Spot{ Plate=Build(body(p.body),p,true),Acts=Acts(p.fields) });
+            foreach(var p in plates) spots.Add(new Spot{ Plate=Build(body(p.body),p,true,make),Acts=Acts(p.fields) });
             Tick();
         }
 
@@ -80,6 +80,16 @@ namespace Heliopause
 
         internal string Label(string act)
         {
+            if(game.Hull==ShipType.Swift && game.Seat==Expedition.Station.Walking)
+            {
+                if(act==Room) return game.systems.NextRoomLight switch
+                {
+                    CabinSystems.RoomLight.Full=>"E   Set cabin lights to full",
+                    CabinSystems.RoomLight.Night=>"E   Set cabin lights to night",
+                    _=>"E   Turn off cabin lights"
+                };
+                if(act=="Reading") return On(act) ? "E   Turn off reading lamp" : "E   Turn on reading lamp";
+            }
             string state=On(act) ? "ON" : "OFF";
             return act switch
             {

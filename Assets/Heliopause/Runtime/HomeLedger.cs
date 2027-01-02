@@ -1445,7 +1445,7 @@ namespace Heliopause
                     site.Anchor.Level+HomeShape.Low(spot)<high)) return HomeRefusal.BedPit;
             }
             if(spot.Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
-            if(spot.Kind is HomeKind.Locker or HomeKind.Bunk or HomeKind.Closet && spot.Mount!=HomeMount.Floor) return HomeRefusal.Loose;
+            if(spot.Kind is HomeKind.Locker or HomeKind.Bunk or HomeKind.Closet or HomeKind.SuitStand && spot.Mount!=HomeMount.Floor) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Panel or HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer or HomeKind.Shelf && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,out blocker,edge);
             if(!guidance && !world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;

@@ -34,9 +34,9 @@ namespace Heliopause
             // Its outline alone, for the preview.
             Robot, Bin, Litter, Humus, OilTank, SandBed, PeatBed, Rip,
             // Rods and Rime are drawn over the heater and the cooler while they run.
-            Heater, Rods, Cooler, Rime, Outlet, Thermometer, FieldSkirt, ToolRack
+            Heater, Rods, Cooler, Rime, Outlet, Thermometer, FieldSkirt, ToolRack, SuitStand
         }
-        internal const int Count=(int)Part.ToolRack+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
+        internal const int Count=(int)Part.SuitStand+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
         internal const bool BootPath=true;
         const int Gasket=0, Tread=7;
@@ -145,7 +145,7 @@ namespace Heliopause
             HomeKind.Heater=>Part.Heater, HomeKind.Cooler=>Part.Cooler, HomeKind.Thermometer=>Part.Thermometer,
             HomeKind.SolarArray=>Part.ArrayBase, HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,
             HomeKind.Dock=>Part.Dock, HomeKind.Press=>Part.Press, HomeKind.Bunk=>Part.Bunk, HomeKind.Table=>Part.Table,
-            HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf, HomeKind.Furnace=>Part.Furnace, HomeKind.Printer=>Part.Printer, HomeKind.Closet=>Part.Closet, HomeKind.Charger=>Part.Charger, HomeKind.Greenhouse=>Part.Window, HomeKind.Pad=>Part.Slab,
+            HomeKind.Chair=>Part.Chair, HomeKind.Shelf=>Part.Shelf, HomeKind.Furnace=>Part.Furnace, HomeKind.Printer=>Part.Printer, HomeKind.Closet=>Part.Closet, HomeKind.SuitStand=>Part.SuitStand, HomeKind.Charger=>Part.Charger, HomeKind.Greenhouse=>Part.Window, HomeKind.Pad=>Part.Slab,
             _=>throw new ArgumentOutOfRangeException(nameof(kind))
         };
 

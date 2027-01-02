@@ -76,6 +76,7 @@ namespace Heliopause
 
         static IEnumerator Dents()
         {
+            if(Wanted("dent-erosion")) Footprints.CheckErosion();
             if(Wanted("dent-checks") || Wanted("dent-scratch")) yield return DentChecks();
             if(Wanted("dent-cost")) yield return DentCosts();
             yield return Trials();

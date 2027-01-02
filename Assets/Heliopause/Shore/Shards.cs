@@ -253,6 +253,10 @@ public static partial class ShoreBuilder
                     copy.AddRange(face);
                     hull.Add(copy);
                 }
+            bool quartz = rooted && ore == (int)Heliopause.Matter.Quartz;
+            var growth = quartz ? b + a * x1 + c * z1 : Vector3.zero;
+            Vector3 stripe = Vector3.zero;
+            int front = 0, end = 0, worn = 0, wornEnd = 0;
             Vector3 sum = Vector3.zero;
             foreach (var face in faces)
             {
@@ -282,12 +286,52 @@ public static partial class ShoreBuilder
                     indices.Add(turned ? k : k - 1);
                     indices.Add(turned ? k - 1 : k);
                 }
+                int skinStart = quartz && skin != null ? skin.Count : 0;
                 if (skin != null && rooted && ore == (int)Heliopause.Matter.Iron)
                     skin.IronFace(vertices, first, centre, across.normalized, turned, tag);
                 else if (!broken) skin?.Weather(vertices, first, centre, swell * Min(1.2f, a.magnitude + b.magnitude + c.magnitude), turned, tag, thumbed,
                     thumbed ? .11f : Max(.34f, .19f * (a.magnitude + b.magnitude + c.magnitude)));
+                if (quartz)
+                {
+                    // The fan normal includes area. Its cross with the growth
+                    // direction picks the broadest side and runs across it.
+                    var width = Vector3.Cross(normal, growth);
+                    if (width.sqrMagnitude > stripe.sqrMagnitude)
+                    {
+                        stripe = width;
+                        front = first;
+                        end = vertices.Count;
+                        worn = skinStart;
+                        wornEnd = skin?.Count ?? 0;
+                    }
+                }
                 face.Clear();
                 spare.Push(face);
+            }
+            if (end > front)
+            {
+                stripe.Normalize();
+                float low = float.PositiveInfinity, high = float.NegativeInfinity;
+                for (int i = front; i < end; i++)
+                {
+                    float u = Vector3.Dot(vertices[i] - centre, stripe);
+                    low = Min(low, u);
+                    high = Max(high, u);
+                }
+                // Keep the stripe in the same place when the weathered mesh replaces the solid.
+                void Stripe(Geometry mesh, int from, int to)
+                {
+                    for (int i = from; i < to; i++)
+                    {
+                        float u = InverseLerp(low, high, Vector3.Dot(mesh.vertices[i] - centre, stripe));
+                        var color = mesh.weather[i];
+                        // Alpha below .9 still means rock. Unmarked rock stays at .75.
+                        color.a = (byte)RoundToInt(191 * u);
+                        mesh.weather[i] = color;
+                    }
+                }
+                Stripe(this, front, end);
+                if (skin != null) Stripe(skin, worn, wornEnd);
             }
             faces.Clear();
             if (broken) Break(Heliopause.Strata.Hash(state, 57), centre, a, b, c, new Vector4(grade, ore + .4f, fold.x, fold.y), skin,

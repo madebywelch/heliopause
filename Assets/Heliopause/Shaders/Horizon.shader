@@ -424,11 +424,16 @@ Shader "Heliopause/Horizon"
                 return true;
             }
 
-            float4 Planet(float3 lit, Disc disc, float3 direction, float world)
+            float4 Planet(float3 lit, Disc disc, float3 direction, float world, float sharp)
             {
                 float mask = 1-smoothstep(1-disc.edge,1+disc.edge,disc.radial);
                 float altitude = max(0,disc.radial-1)*Radius;
-                float3 atmosphere = OrbitalAir(lit*mask,direction,disc.n,disc.z,altitude,world);
+                // When a pixel spans several scale heights, cover the surface
+                // and its thin air together. Keep resolved orbital scattering.
+                float thin = sharp*smoothstep(5500,22000,disc.footprint);
+                float coverage = lerp(1,mask,thin);
+                float3 atmosphere = OrbitalAir(lit*(mask/max(coverage,1e-6)),direction,disc.n,disc.z,altitude,world);
+                atmosphere *= coverage;
                 [branch] if (world==3 && _RimeLight>0)
                 {
                     // Refracted light reaches the ice nearest the shadow edge first.
@@ -440,7 +445,7 @@ Shader "Heliopause/Horizon"
                     float reflected = .051*facing + 1.7*dot(atmosphere,float3(.21,.72,.07));
                     atmosphere = lerp(atmosphere,copper*reflected,_RimeLight*shadow*mask);
                 }
-                return float4(atmosphere,max(mask,exp2(-altitude/4700)));
+                return float4(atmosphere,lerp(max(mask,exp2(-altitude/4700)),mask,thin));
             }
 
             float3 Atmosphere(float3 direction, float horizon, float world, float solarY, float vacuum)
@@ -524,6 +529,9 @@ Shader "Heliopause/Horizon"
                         see = disc.footprint;
                         scale = Radius*(rcp((home ? _PlanetDeparture : _WorldDiscs[id]).w)-disc.z)*Plain;
                     }
+                    // One pixel of coverage for a distant limb on a Vesper night.
+                    float sharp = !home && world==0 ? smoothstep(.061,.31,-_LocalSun.x)*(1-smoothstep(10500,39000,height)) : 0;
+                    disc.edge *= 1-.5*sharp;
                     float4 body;
                     [branch] if (_WorldShape[id].y<.5)
                     {
@@ -539,9 +547,14 @@ Shader "Heliopause/Horizon"
                         [branch] if (sky) heaps = FarClouds(top,above,direction,id,see,scale);
                         if (home) { outer = lit; if (disc.radial<1) cloud = heaps; }
                         if (home && detail>=1) continue;
-                        body = Planet(lit*heaps.a+heaps.rgb,disc,direction,id);
+                        body = Planet(lit*heaps.a+heaps.rgb,disc,direction,id,sharp);
                     }
                     #if !_AIRLESS
+                        // Roll off bright reflections below the film bloom knee.
+                        // Scale all channels together and keep partial coverage.
+                        float peak = Max3(body.r,body.g,body.b);
+                        float excess = max(0,peak-.6*body.a);
+                        body.rgb *= 1-sharp*excess*excess/max(1e-8,peak*(excess+.25*body.a));
                         // By day the lit air lies in front of another world.
                         if (detail>=1) { satellite = body + satellite*(1-body.a); body = 0; }
                     #endif
@@ -637,6 +650,15 @@ Shader "Heliopause/Horizon"
                     float3 clearing = lerp(exp2(-float3(.016,.036,.082)/max(.035,rayY+.045))*(1-.6*smoothstep(.4,.85,_CloudLayer.z)),1,vacuum);
                     color = color*(1-satellite.a*max(vacuum,dark*.9))+satellite.rgb*clearing;
                     star *= 1-satellite.a;
+
+                    // Vesper's airglow lies behind the clouds. The long path
+                    // through haze at the very limb hides the bottom of the band.
+                    if (world==0)
+                    {
+                        float band = smoothstep(0,.08,horizon)*(1-smoothstep(.08,.26,horizon));
+                        float fair = 1-smoothstep(.12,.76,_CloudLayer.z);
+                        color += float3(0,.068,.048)*band*dark*fair*(1-vacuum);
+                    }
                 }
                 [branch] if (_FarShare<1)
                 {

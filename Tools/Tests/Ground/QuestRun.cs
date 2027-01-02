@@ -1244,8 +1244,43 @@ namespace Heliopause
             Require(!game.Hovering && !game.Lost,"landed at the mark");
         }
 
+        // Read each plan before the next frame, then leave the fresh belt for JourneyDig.
+        static void CheckFirstDigTool()
+        {
+            var pack=game.Pack.Store.Slots;
+            var hold=game.Stores.Slots;
+            int belt=game.BeltTool(Tool.Grip);
+            int bag=Inventory.BeltSize;
+            Require(belt>=0 && game.Pack.Store.Holds(Tool.Mover)==0,"fresh multi-tool on belt");
+            var grip=pack[belt];
+            var previous=hold[0];
+            var pocket=pack[bag];
+            QuestPlan Iron() => game.QuestText((int)Quest.Iron);
+            try
+            {
+                hold[0]=grip;
+                pack[belt]=default;
+                var fetch=Iron();
+                Require(fetch.Door && fetch.Current.Contains("Swift") && fetch.Current.Contains("multi-tool") &&
+                    !fetch.Current.Contains("Soil hose"),"stored grip leads back to Swift");
+                pack[bag]=ItemStack.Of(Tool.Mover);
+                Require(Iron().Current.Contains("Soil hose"),"loose hose works while grip is stored");
+                hold[0]=previous;
+                pack[bag]=grip;
+                var move=Iron();
+                Require(move.Current.Contains("multi-tool") && move.Current.Contains("belt"),"packed grip goes to belt");
+            }
+            finally
+            {
+                pack[bag]=pocket;
+                pack[belt]=grip;
+                hold[0]=previous;
+            }
+        }
+
         static IEnumerator Rust()
         {
+            CheckFirstDigTool();
             var hud=game.GetComponent<Instruments>();
             Vector3 rock=default;
             yield return PlayFor(3,()=>hud.StarterRock(out rock));
