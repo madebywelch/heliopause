@@ -1,4 +1,5 @@
 using UnityEngine;
+using Tool = Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
@@ -110,8 +111,62 @@ namespace Heliopause
             }
             for (int i = 0; i < heels.Length; i++) heels[i] = Voice();
             for (int i = 0; i < scuffs.Length; i++) scuffs[i] = Voice();
+            hand = Voice();
+            contact = Voice();
             suit = boots.AddComponent<AudioLowPassFilter>();
             suit.enabled = false;
+        }
+
+        // A stack lands as one object. Use the same floor as the boots and keep
+        // the contact below a walking heel.
+        readonly AudioSource hand, contact;
+        readonly Takes metal = new("Flight/CellLatch", 2), glass = new("Outdoors/OreRing", 3);
+        readonly Takes cloth = new("Suit/Fabric", 3), stone = new("Outdoors/BitRock", 3);
+        readonly Takes stow = new("Suit/OrePack", 3);
+        readonly AudioClip plant = Resources.Load<AudioClip>("Sedge/SedgeSet");
+        int dropFrame = -1, takeFrame = -1;
+
+        bool HandsAudible => !game.Halted && !AudioListener.pause && !game.Lost &&
+            game.Settings.steps > 0 && game.Settings.volume > 0;
+
+        internal void Drop(Tool item, RaycastHit hit)
+        {
+            if (!HandsAudible || dropFrame == Time.frameCount) return;
+            dropFrame = Time.frameCount;
+            var floor = Surface(hit);
+            if (floor == null) return;
+            bool plate = floor == cabin || floor == ramp;
+            bool hardFloor = plate || floor == rock;
+            float air = game.Outside ? Squall.DensityAt(game.Altitude) : game.damage.Pressure / 101.3f;
+            float gain = game.Settings.steps * Hearing.Level(air);
+            if (gain <= 0) return;
+            float pan = Mathf.Clamp(game.transform.InverseTransformPoint(hit.point).x, -.65f, .65f);
+            var (clip, level, pitch) = item switch
+            {
+                Tool.Glass or Tool.Monocular or Tool.Lamp => (glass.Next(), .23f, 1.52f),
+                Tool.CabinSuit or Tool.FieldSuit or Tool.ColdSuit or Tool.Strap or Tool.Thread or
+                    Tool.CoatedThread or Tool.PaneSkin => (cloth.Next(), .11f, 1.24f),
+                Tool.Ore or Tool.Carbon or Tool.LeafturnerShell => (stone.Next(), .14f, .92f),
+                Tool.Cuttings or Tool.Hay or Tool.Compost or Tool.Dung or Tool.Cellarbread or
+                    Tool.Keepnut => (plant, .12f, 1.08f),
+                _ => (metal.Next(), .18f, .96f)
+            };
+            hand.panStereo = contact.panStereo = pan;
+            hand.pitch = pitch;
+            if (clip) hand.PlayOneShot(clip, gain * level * (hardFloor ? 1 : .72f));
+            contact.pitch = 1.32f;
+            var landing = floor.Draw(random);
+            if (landing) contact.PlayOneShot(landing, gain * floor.gain * (plate ? .13f : .085f));
+        }
+
+        internal void PickUp()
+        {
+            if (!HandsAudible || takeFrame == Time.frameCount) return;
+            takeFrame = Time.frameCount;
+            var clip = stow.Next();
+            hand.panStereo = .1f;
+            hand.pitch = 1.13f;
+            if (clip) hand.PlayOneShot(clip, game.Settings.steps * .18f);
         }
 
         Bank Surface(RaycastHit hit)
@@ -126,8 +181,8 @@ namespace Heliopause
             // On a hull with a plan the treads hang on its moving bodies.
             if (game.ObservedHull.Plan != null && (support.name == "Steps" || support.name.StartsWith("Ramp ", System.StringComparison.Ordinal))) return ramp;
             if (deck.IsChildOf(ship)) return cabin;
-            // Homes have the ship's deck plate. A shelter floor is soft.
-            if (support.name == "Home shell") return game.Home.Fabric(hit) ? soil : cabin;
+            // Both shelter and home floors carry the boot on a built deck.
+            if (support.name == "Home shell") return cabin;
             // Freight decks, cases and the trike are plate. A log is not.
             if (!GroundBed.Terrain(support)) return support.TryGetComponent<FloraTrunk>(out _) || support.name==FloraField.CushionName ? soil : ramp;
             return Ground(hit, GroundBed.Read(game, hit).Surface);
@@ -364,6 +419,8 @@ namespace Heliopause
         {
             sticky = 0;
             soles.Clear();
+            hand.Stop();
+            contact.Stop();
             lastBank = null;
             foreach (var voice in heels) voice.Stop();
             foreach (var voice in scuffs) voice.Stop();

@@ -341,7 +341,7 @@ namespace Heliopause
             landing=1.5f;
             InAir=floating=false;
             snag=0;
-            if(OceanWorld.HasAir(OceanWorld.World) || !Earth(footing) || closing<.6f) return true;
+            if(OceanWorld.HasAir(OceanWorld.World) || !GroundBed.Terrain(footing) || closing<.6f) return true;
             // Where there is no air the grains fly out from under each tyre.
             foreach(var w in Spec.Wheels)
                 game.weather.exhaust.Regolith.Kick(game.Rotation*Root.TransformPoint(w.X,.03f,w.Z),game.Rotation*(along*.35f+vertical*(.25f*Mathf.Min(6,closing))),

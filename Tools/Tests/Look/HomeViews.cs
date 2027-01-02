@@ -292,16 +292,6 @@ namespace Heliopause
             else yield return Pair("furnace-floor");
         }
 
-        static void StartQuestViews()
-        {
-            var hud=game.GetComponent<Instruments>();
-            hud.enabled=true;
-            game.Settings.hud=game.Settings.markers=true;
-            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
-            game.Equip(true);
-            game.BeginQuests(null);
-        }
-
         static IEnumerator FirstIronViews()
         {
             StartQuestViews();

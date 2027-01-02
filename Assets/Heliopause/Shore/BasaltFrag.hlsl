@@ -1299,7 +1299,7 @@
                         float grain = .65+.55*saturate(dot(albedo,float3(2,3,1)));
                         cutRock = lerp(albedo,regional*grain,rim);
                     }
-                    else regional = RegionalRock(local.y,footprint,seaUV,slope,false,regionalSand/max(.15,1-mark));
+                    else regional = PlainRock(local.y,footprint,seaUV,slope,false,regionalSand/max(.15,1-mark));
                     if (island<.5 && ground<.5) regional*=.54;
                     regional = lerp(regional,albedo,mark);
                     float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);

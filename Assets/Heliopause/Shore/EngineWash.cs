@@ -275,7 +275,18 @@ public sealed class EngineWash : MonoBehaviour
             Array.Resize(ref bank.outlets,1);
             KestrelDrives.Volume(bank.outlets[0],socket.axis,socket.radius,true);
         }
+        SeatMainLight(model.Type);
         if(model.Type.Plan==null) kestrel.Finish();
+    }
+
+    void SeatMainLight(ShipType ship)
+    {
+        // Swift's fixed bell flares for 46 cm. Light the inner wall from
+        // inside the lip and keep the unshadowed light out of the cabin.
+        var main=bells[0];
+        bool recessed=ship==ShipType.Swift;
+        main.glow.transform.localPosition=main.axis*(recessed ? -.15f : .47f);
+        main.glow.range=recessed ? .75f : 4.8f;
     }
 
     // A visitor borrows the captain's shell and engines. The axes and bore
@@ -284,6 +295,7 @@ public sealed class EngineWash : MonoBehaviour
     {
         if(kestrel==null) return;
         visited=drives;
+        SeatMainLight(ship);
         for(int i=0;i<bells.Length;i++) bells[i].exit.localPosition=ship.Outlets[i].Point;
         foreach(var bank in controls)
             bank.lamp.transform.parent.localPosition=KestrelDrives.Socket(bank.circuit,bank.side,ship).mouth;

@@ -23,13 +23,16 @@ Shader "Heliopause/Wet Basalt"
             // to place the vertices of every pass alike, see SAME_PLACE.
             #pragma use_dxc
             #pragma never_use_dxc metal
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
-            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ GROUND_KEPT
+            // One form for every light. Each of these has a number beside its keyword that
+            // says the same: hard shadows, no shade in corners, the empty shadow map of a
+            // night. As keywords they made eight forms of the longest shader in the game.
+            // Never a single cascade, see PictureOptions.Shade.
+            #define _MAIN_LIGHT_SHADOWS_CASCADE 1
+            #define _ADDITIONAL_LIGHT_SHADOWS 1
+            #define _SHADOWS_SOFT 1
+            #define _SCREEN_SPACE_OCCLUSION 1
+            #define _CLUSTER_LIGHT_LOOP 1
             #include "BasaltFrag.hlsl"
             ENDHLSL
         }

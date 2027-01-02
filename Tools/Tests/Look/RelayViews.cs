@@ -252,7 +252,7 @@ namespace Heliopause
                 // Match drift with the suit jets, aiming the pilot at the case.
                 Vector3 Offset() => Quaternion.Inverse(game.Rotation)*game.Path.Local(satellite.PositionNow-game.Path.RelativePosition)
                     -game.eyes.transform.position;
-                for(int i=0;i<120 && game.CatchPrompt?.Contains("Catch satellite")!=true;i++)
+                for(int i=0;i<120 && !game.CatchOffered;i++)
                 {
                     var offset=Offset();
                     var change=Vector3.ClampMagnitude(offset.normalized*(offset.magnitude-.85f)*.55f,1);

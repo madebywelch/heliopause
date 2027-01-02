@@ -774,16 +774,11 @@ float3 HighlandLight(float3 rock, float facing, float beam, Upland u)
     return rock*(diffuse+.47*sun*beam*saturate(facing)*u.sun);
 }
 
-// Ground close by draws its own ore, so it asks for the land without it.
-float3 RegionalRock(float h, float footprint, float2 xz, float3 normal, bool stained, float sandCover = 0)
+// Every world but the Highland ones. Ground close by draws its own ore, so it asks
+// for the land without it, and it has its own Upland already.
+float3 PlainRock(float h, float footprint, float2 xz, float3 normal, bool stained, float sandCover = 0)
 {
     float3 offset = ArcOffset(xz), p = _SphereOrigin.xyz+offset;
-    [branch] if (Highland(_WorldVariant))
-    {
-        Upland u = ReadUpland(xz,normalize(p+float3(0,_SphereOrigin.w,0)),footprint);
-        u.height = h;
-        return UplandRock(p,footprint,xz,normal,u,stained);
-    }
     float3 q = Domain(p,_WorldVariant);
     float mass = Continent(q);
     float detail = Field(RotateBand(q)*.00027);
@@ -811,6 +806,18 @@ float3 RegionalRock(float h, float footprint, float2 xz, float3 normal, bool sta
     rock = Canopy(rock,p,h,xz,normal,distanceToEye,region,bands.xy,hold,h,0,false);
     [branch] if (snowy) rock = SnowOver(rock,snow,normal.y,detail);
     return rock;
+}
+
+float3 RegionalRock(float h, float footprint, float2 xz, float3 normal, bool stained)
+{
+    [branch] if (Highland(_WorldVariant))
+    {
+        float3 p = _SphereOrigin.xyz+ArcOffset(xz);
+        Upland u = ReadUpland(xz,normalize(p+float3(0,_SphereOrigin.w,0)),footprint);
+        u.height = h;
+        return UplandRock(p,footprint,xz,normal,u,stained);
+    }
+    return PlainRock(h,footprint,xz,normal,stained);
 }
 
 float3 RegionalLighting(float3 rock, float facing, float3 pos)

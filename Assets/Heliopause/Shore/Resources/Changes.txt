@@ -1,3 +1,9 @@
+0546
+- Moon dust stays outside closed shelters. Boots sound like the deck
+- Swift's main engine glows inside the bell under power
+- Undermined rocks land with a thud, heavier for bigger ones
+- Hear items land on different surfaces and slip into your pack
+
 0545
 - Read oxygen time at a glance and open Swift's hold with Tab
 - Plant cases charging on distant ships use less bandwidth

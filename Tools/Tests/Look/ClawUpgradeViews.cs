@@ -111,7 +111,7 @@ namespace Heliopause
                     yield return Frames(18);
                     Look(root+Vector3.up*1.1f);
                     yield return Frames(15);
-                    ready=cutter.TreePrompt?.Contains("Fell")==true;
+                    ready=cutter.FellOffered;
                     if(ready) break;
                 }
                 if(!ready) throw new InvalidOperationException("No reachable trunk");

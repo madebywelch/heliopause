@@ -559,7 +559,7 @@ namespace Heliopause
             for(int i=0;i<900 && Feet().z<1.4f;i++)
             {
                 Look(World(site,new Vector3(3,1.35f,4)));
-                if(game.Prompt.Contains("Open door"))
+                if(game.OpenHomeDoorOffered)
                 {
                     press(Array.Empty<Key>());
                     yield return Tap(Key.E);

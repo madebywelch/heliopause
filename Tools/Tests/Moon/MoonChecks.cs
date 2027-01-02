@@ -236,6 +236,7 @@ namespace Heliopause
                         // Told to move, a pilot backs off and slides along with the
                         // speed limit wound down.
                         if(aside>0) { aside--; Tick(aside>210?Vector3.up:Vector3.right,Expedition.LimitAt(0)); field.Refusal=null; continue; }
+                        int rough=field.RoughTouches;
                         // C no longer flares. Brake below the rock's 2 m/s touchdown limit.
                         if(e.PilotSpeed>1.5f)
                         {
@@ -245,7 +246,7 @@ namespace Heliopause
                         }
                         else Tick(Vector3.down);
                         if(field.Refusal!=null) last=field.Refusal;
-                        if(field.Refusal?.StartsWith("GROUND")==true || field.Refusal!=null && ++steep%4==0) { refused++; aside=270; }
+                        if(field.RoughTouches!=rough || field.Refusal!=null && ++steep%4==0) { refused++; aside=270; }
                         field.Refusal=null;
                     }
                     if(!field.Anchored)

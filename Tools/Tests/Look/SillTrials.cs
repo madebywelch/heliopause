@@ -100,7 +100,7 @@ namespace Heliopause
             int moved=0,jumps=0,spaces=0,frames=0,shown=0;
             string worst="",trace="";
             bool space=false,tapped=false;
-            bool dig=leaving && (e.HatchCover>.25f || e.Prompt.Contains("Dig a way")), digging=false, barred=false;
+            bool dig=leaving && e.HatchBuried, digging=false, barred=false;
             var digger=dig ? e.StartCoroutine(Dug()) : null;
             IEnumerator Dug() { digging=true; yield return Hose(e,9,()=>e.Outside && Under(e) is >-.4f); digging=false; }
             while(Time.time-start<(dig ? 15 : 6) && !There())
@@ -117,7 +117,7 @@ namespace Heliopause
                 bool wasSpace=space;
                 space=pull ? e.Feet.EdgeInReach && e.Feet.Grounded : still>.6f && frames%30<3;
                 if(space && !wasSpace) spaces++;
-                bool offer=press && !tapped && e.Prompt.Contains("Climb") && e.Prompt.StartsWith("E ",StringComparison.Ordinal);
+                bool offer=press && !tapped && (e.ClimbOutOffered || e.ClimbOffered);
                 tapped=offer;
                 if(digging) {}
                 else if(pull) { if(space) Keys(Key.Space); else Keys(); }

@@ -298,6 +298,16 @@ namespace Heliopause
             capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()
         });
 
+        static void StartQuestViews()
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            game.Settings.hud=game.Settings.markers=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            game.Equip(true);
+            game.BeginQuests(null);
+        }
+
         static IEnumerator PackAttributes()
         {
             StartQuestViews();

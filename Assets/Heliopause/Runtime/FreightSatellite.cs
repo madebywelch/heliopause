@@ -146,11 +146,13 @@ namespace Heliopause
     {
         internal SatelliteHands RelayHands { get; private set; }
 
+        internal bool CatchOffered { get; private set; }
         internal string CatchPrompt { get; private set; }
 
         void WorkSatellite(Hands k,float dt)
         {
             SuitContacts();
+            CatchOffered=false;
             CatchPrompt=null;
             bool outside=InOrbit && Walk.State==Spacewalk.Phase.Adrift && Walk.Line.On!=Lifeline.Rail.None &&
                 !Walk.Returning && !Crew.Visiting;
@@ -166,12 +168,13 @@ namespace Heliopause
                     RelayHands=null;
                     var body=CatchTarget(out float speed);
                     if(body==null) return;
-                    bool matched=speed<=.5f;
-                    CatchPrompt=matched?(Hands.OnPad?"R3":"G")+"   Catch satellite":
+                    CatchOffered=speed<=.5f;
+                    CatchPrompt=CatchOffered?(Hands.OnPad?"R3":"G")+"   Catch satellite":
                         $"{speed:0.0} m/s relative. Get below 0.5";
-                    if(!matched || k?.Context!=Ctx.Space || k.Vanished || !k.Down(Act.Ramp)) return;
+                    if(!CatchOffered || k?.Context!=Ctx.Space || k.Vanished || !k.Down(Act.Ramp)) return;
                     RelayHands=new SatelliteHands(body);
                     sounds?.Cargo(true);
+                    CatchOffered=false;
                     CatchPrompt=null;
                     k=null; // The catch press cannot also let go.
                 }

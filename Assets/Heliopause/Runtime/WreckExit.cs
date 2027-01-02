@@ -7,6 +7,14 @@ namespace Heliopause
     // through, and a line covers a drop or a wall that no staircase fits.
     public sealed partial class Expedition
     {
+        internal bool AtClosedHelmDoor => focus==Use.BayDoor && !Bay.Door.Open;
+        internal bool OpenHatchOffered => PointingAtDoor && !open && !Crew.VisitingHatchLocked &&
+            (Aloft ? !Bleeding : steps.CanOpen);
+        internal bool CloseHatchOffered => PointingAtDoor && open && !Crew.VisitingHatchLocked;
+        internal bool PickupConfirmed => focus==Use.Return && CallingShip && ShipComing;
+        internal bool ClimbOffered => focus==Use.ClimbIn || focus==Use.Return && !CallingShip;
+        internal bool PickupOffered => focus==Use.Return && CallingShip && !ShipComing;
+
         Vector3 HatchSill => Model ? ObservedHull.Side.Sill : new(2.45f,.05f,-3.32f);
         Vector3 HatchHead => HatchSill+Vector3.up*1.9f;
 
@@ -183,6 +191,10 @@ namespace Heliopause
                 HatchCrowded ? "E   Squeeze out through the gap" : "E   Climb out";
             return true;
         }
+
+        internal bool OpenBuriedHatchOffered => focus==Use.Earth;
+        internal bool ClimbOutOffered => focus==Use.ClimbOut;
+        internal bool HatchBuried => HatchCover>Passable;
 
         const float BankChokes=.8f;
 

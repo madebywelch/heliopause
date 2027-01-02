@@ -44,13 +44,13 @@
         {
             "first": {
                 "serializedVersion": "2",
-                "Hash": "6f90ba0d6b24cddfc281cd27e9cb7890"
+                "Hash": "7eda18f271cfb83a241c0308d16c7f0e"
             },
             "second": {
                 "shaderName": "Heliopause/Wet Basalt",
                 "shaderAssetGUID": "3bda467a3d1534697afc51f91297356d",
                 "shaderAssetLocalIdentifierInFile": 4800000,
-                "keywordNames": "_ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS_CASCADE _SHADOWS_SOFT",
+                "keywordNames": "",
                 "subShaderIndex": 0,
                 "passIndex": 3,
                 "graphicsStateInfoSet": [
@@ -748,13 +748,13 @@
         {
             "first": {
                 "serializedVersion": "2",
-                "Hash": "6eb1de54cb4199fe0fc31b5a88633b2d"
+                "Hash": "8701ebb95ba61e1a1f0443bc754a15a3"
             },
             "second": {
                 "shaderName": "Heliopause/Wet Basalt",
                 "shaderAssetGUID": "3bda467a3d1534697afc51f91297356d",
                 "shaderAssetLocalIdentifierInFile": 4800000,
-                "keywordNames": "_ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS_CASCADE _SCREEN_SPACE_OCCLUSION _SHADOWS_SOFT",
+                "keywordNames": "",
                 "subShaderIndex": 0,
                 "passIndex": 0,
                 "graphicsStateInfoSet": [
@@ -869,6 +869,44 @@
                         "appBackface": false,
                         "wireframe": false,
                         "invertProjectionMatrix": true,
+                        "unfilterableTextureBindings": 0,
+                        "nonfilteringSamplerBindings": 0
+                    },
+                    {
+                        "vertexLayout": 8312886075135095653,
+                        "renderPass": 15945554207292896147,
+                        "renderState": 15649462741326987297,
+                        "subPassIndex": -1,
+                        "topology": 0,
+                        "forceCullMode": -1,
+                        "shadingRateCombinerPrimitive": 0,
+                        "shadingRateCombinerFragment": 0,
+                        "baseShadingRate": 0,
+                        "depthBias": 0.0,
+                        "slopeDepthBias": 0.0,
+                        "userBackface": false,
+                        "appBackface": false,
+                        "wireframe": false,
+                        "invertProjectionMatrix": false,
+                        "unfilterableTextureBindings": 0,
+                        "nonfilteringSamplerBindings": 0
+                    },
+                    {
+                        "vertexLayout": 11659881426366102182,
+                        "renderPass": 15945554207292896147,
+                        "renderState": 15649462741326987297,
+                        "subPassIndex": -1,
+                        "topology": 0,
+                        "forceCullMode": -1,
+                        "shadingRateCombinerPrimitive": 0,
+                        "shadingRateCombinerFragment": 0,
+                        "baseShadingRate": 0,
+                        "depthBias": 0.0,
+                        "slopeDepthBias": 0.0,
+                        "userBackface": false,
+                        "appBackface": false,
+                        "wireframe": false,
+                        "invertProjectionMatrix": false,
                         "unfilterableTextureBindings": 0,
                         "nonfilteringSamplerBindings": 0
                     }
@@ -4095,13 +4133,13 @@
         {
             "first": {
                 "serializedVersion": "2",
-                "Hash": "ac57c082f8a20f873296fb2f1dc605d7"
+                "Hash": "600048702d130995e237a2368d5a7676"
             },
             "second": {
                 "shaderName": "Heliopause/Wet Basalt",
                 "shaderAssetGUID": "3bda467a3d1534697afc51f91297356d",
                 "shaderAssetLocalIdentifierInFile": 4800000,
-                "keywordNames": "GROUND_KEPT _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS_CASCADE _SCREEN_SPACE_OCCLUSION _SHADOWS_SOFT",
+                "keywordNames": "GROUND_KEPT",
                 "subShaderIndex": 0,
                 "passIndex": 0,
                 "graphicsStateInfoSet": [
@@ -4334,60 +4372,6 @@
                         "appBackface": false,
                         "wireframe": false,
                         "invertProjectionMatrix": true,
-                        "unfilterableTextureBindings": 0,
-                        "nonfilteringSamplerBindings": 0
-                    }
-                ]
-            }
-        },
-        {
-            "first": {
-                "serializedVersion": "2",
-                "Hash": "76c8516c37575042067566d609fdf880"
-            },
-            "second": {
-                "shaderName": "Heliopause/Wet Basalt",
-                "shaderAssetGUID": "3bda467a3d1534697afc51f91297356d",
-                "shaderAssetLocalIdentifierInFile": 4800000,
-                "keywordNames": "_ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS_CASCADE _SHADOWS_SOFT",
-                "subShaderIndex": 0,
-                "passIndex": 0,
-                "graphicsStateInfoSet": [
-                    {
-                        "vertexLayout": 8312886075135095653,
-                        "renderPass": 15945554207292896147,
-                        "renderState": 15649462741326987297,
-                        "subPassIndex": -1,
-                        "topology": 0,
-                        "forceCullMode": -1,
-                        "shadingRateCombinerPrimitive": 0,
-                        "shadingRateCombinerFragment": 0,
-                        "baseShadingRate": 0,
-                        "depthBias": 0.0,
-                        "slopeDepthBias": 0.0,
-                        "userBackface": false,
-                        "appBackface": false,
-                        "wireframe": false,
-                        "invertProjectionMatrix": false,
-                        "unfilterableTextureBindings": 0,
-                        "nonfilteringSamplerBindings": 0
-                    },
-                    {
-                        "vertexLayout": 11659881426366102182,
-                        "renderPass": 15945554207292896147,
-                        "renderState": 15649462741326987297,
-                        "subPassIndex": -1,
-                        "topology": 0,
-                        "forceCullMode": -1,
-                        "shadingRateCombinerPrimitive": 0,
-                        "shadingRateCombinerFragment": 0,
-                        "baseShadingRate": 0,
-                        "depthBias": 0.0,
-                        "slopeDepthBias": 0.0,
-                        "userBackface": false,
-                        "appBackface": false,
-                        "wireframe": false,
-                        "invertProjectionMatrix": false,
                         "unfilterableTextureBindings": 0,
                         "nonfilteringSamplerBindings": 0
                     }
@@ -4724,13 +4708,13 @@
         {
             "first": {
                 "serializedVersion": "2",
-                "Hash": "fd18b1c343f86a5888fa9c1336f15eb7"
+                "Hash": "b6673d1ca53a0c43e4593007a7ed5542"
             },
             "second": {
                 "shaderName": "Heliopause/Wet Basalt",
                 "shaderAssetGUID": "3bda467a3d1534697afc51f91297356d",
                 "shaderAssetLocalIdentifierInFile": 4800000,
-                "keywordNames": "_ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP",
+                "keywordNames": "",
                 "subShaderIndex": 0,
                 "passIndex": 1,
                 "graphicsStateInfoSet": [
@@ -5374,13 +5358,13 @@
         {
             "first": {
                 "serializedVersion": "2",
-                "Hash": "2b5a6cd91f18d187607c4cc5febb4492"
+                "Hash": "d29769827f338962af4d0b47cd14de3f"
             },
             "second": {
                 "shaderName": "Heliopause/Wet Basalt",
                 "shaderAssetGUID": "3bda467a3d1534697afc51f91297356d",
                 "shaderAssetLocalIdentifierInFile": 4800000,
-                "keywordNames": "_ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS_CASCADE _SHADOWS_SOFT",
+                "keywordNames": "",
                 "subShaderIndex": 0,
                 "passIndex": 4,
                 "graphicsStateInfoSet": [

@@ -60,7 +60,6 @@ namespace Heliopause
         // end the flight.
         internal const float HardestBlow=29;
         const float Sight=26000;
-        const string Rough="GROUND TOO ROUGH   /   MOVE ASIDE";
 
         readonly OrbitalRocks rocks=new();
         Orbit tracked;
@@ -96,6 +95,13 @@ namespace Heliopause
         public Vector3? Great {get;private set;}
         // Why the last touch did not become a landing.
         public string Refusal {get; internal set;}
+        // Belt clears the notice before a view can see the contact.
+        internal int RoughTouches {get;private set;}
+        string Rough()
+        {
+            RoughTouches++;
+            return "GROUND TOO ROUGH   /   MOVE ASIDE";
+        }
 
         public void Dispose() => rocks.Dispose();
         internal bool Shaped => rocks.Complete;
@@ -294,7 +300,7 @@ namespace Heliopause
             game.damage.Contact(hit.point,hit.normal,Mathf.Min(closing,HardestBlow),0);
             Impacts++;
             // The belly met a boulder or a ridge before the shoes met ground.
-            if(struck>=0 && closing<4 && game.GearDown) Refusal=Rough;
+            if(struck>=0 && closing<4 && game.GearDown) Refusal=Rough();
         }
 
         // Ground of one rock below the four shoes, seen along the struts.
@@ -380,7 +386,7 @@ namespace Heliopause
             for(int i=0;i<4;i++) feet+=LandingGear.Feet[i]*.25f;
             var rest=ground.middle-level*feet;
             Refusal=Quaternion.Angle(pose,level)>22 ? "TOO STEEP   /   ADJUST PITCH AND BANK" :
-                !Stand(rock,rest,level,out var final) || final.uneven>.3f || !Clear(rock,rest,level) ? Rough :
+                !Stand(rock,rest,level,out var final) || final.uneven>.3f || !Clear(rock,rest,level) ? Rough() :
                 drift.magnitude>=2 ? "TOO FAST   /   TOUCH DOWN BELOW 2" : null;
             if(Refusal!=null)
             {

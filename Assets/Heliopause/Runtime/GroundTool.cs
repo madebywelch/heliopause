@@ -19,6 +19,7 @@ namespace Heliopause
         readonly Expedition game;
         readonly GroundStream stream;
         readonly CanSound can;
+        readonly StoneLanding landing;
         readonly RaycastHit[] hits=new RaycastHit[12];
         Light spot;
         float quiet, hopper, seen, spun;
@@ -75,6 +76,7 @@ namespace Heliopause
             GroundJudge.Veto=Veto;
             stream=new GroundStream(game);
             can=new CanSound(game);
+            landing=new StoneLanding(game);
         }
 
         internal void DrawOil() => can.Draw();
@@ -85,6 +87,7 @@ namespace Heliopause
             Tripod?.Dispose();
             stream.Dispose();
             can.Dispose();
+            landing.Dispose();
             if(spot) UnityEngine.Object.Destroy(spot.gameObject);
             Shader.SetGlobalVector(MarkTint,Vector4.zero);
             GroundJudge.Veto=null;

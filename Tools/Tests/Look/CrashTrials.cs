@@ -702,7 +702,7 @@ namespace Heliopause
                     yield return null;
                     yield return null;
                     Debug.Log($"LOOK {label} at the inner door, says '{e.Prompt}'");
-                    if(!e.Prompt.Contains("Open ")) break;
+                    if(!e.AtClosedHelmDoor) break;
                     yield return Tap(Key.E);
                     for(float until=Time.time+3;Time.time<until && e.Bay.Door.Aperture<.99f;) yield return null;
                     moved=Time.time;
@@ -766,10 +766,10 @@ namespace Heliopause
                 Keys();
                 yield return Wait(.3f);
             }
-            IEnumerator Use(Predicate<string> offer,int most)
+            IEnumerator Use(Func<bool> offer,int most)
             {
-                for(int i=0;i<most && !offer(e.Prompt);i++) yield return null;
-                if(!offer(e.Prompt)) yield break;
+                for(int i=0;i<most && !offer();i++) yield return null;
+                if(!offer()) yield break;
                 yield return Tap(Key.E);
                 for(int i=0;i<300 && e.ChangingSeat;i++) yield return null;
                 yield return Wait(.4f);
@@ -792,7 +792,7 @@ namespace Heliopause
             Debug.Log($"LOOK {label} at the door, {Now()}");
             if(before>.25f)
             {
-                yield return Use(p=>p.Contains("Open side door"),30);
+                yield return Use(()=>e.OpenBuriedHatchOffered || e.OpenHatchOffered,30);
                 yield return Wait(1.6f);
                 Judge(e.HatchAperture>.9f && !e.Outside,$"{label} the door opens onto the earth, {Now()}");
                 if(!quiet) yield return shoot(label+"-earth",eyes.position,eyes.position+eyes.forward,eyes.up,64);
@@ -804,9 +804,8 @@ namespace Heliopause
                 {
                     var was=e.transform.position;
                     int had=GroundLog.Order.Count;
-                    bool Way() => e.Prompt.Contains("Climb out") || e.Prompt.Contains("out through");
-                    yield return Hose(e,e.Outside ? 14 : 6,()=>e.Outside ? Under(e) is >-.4f : e.HatchCover<=.25f || Way());
-                    if(round>0 && !Way() && had==GroundLog.Order.Count && (e.transform.position-was).magnitude<.3f) break;
+                    yield return Hose(e,e.Outside ? 14 : 6,()=>e.Outside ? Under(e) is >-.4f : e.HatchCover<=.25f || e.ClimbOutOffered);
+                    if(round>0 && !e.ClimbOutOffered && had==GroundLog.Order.Count && (e.transform.position-was).magnitude<.3f) break;
                 }
                 Debug.Log($"LOOK {label} dug, {GroundLog.Order.Count-records} records, {Now()}");
                 if(!quiet && round==0) yield return shoot(label+"-dug",eyes.position,eyes.position+eyes.forward,eyes.up,64);
@@ -814,7 +813,7 @@ namespace Heliopause
                 Toward(e,Door(e,e.Hull.Side.Sill.x*e.Hull.Entry.Out+1.2f,1.1f));
                 yield return Wait(.2f);
                 // W into the doorway may have begun the climb already.
-                if(!e.ChangingSeat) yield return Use(p=>p.Contains("Climb out") || p.Contains("out through"),30);
+                if(!e.ChangingSeat) yield return Use(()=>e.ClimbOutOffered,30);
                 for(int i=0;i<300 && e.ChangingSeat;i++) yield return null;
                 // No earth and no prompt: the door stands free, and he walks.
                 if(!e.Outside && e.HatchCover<=.25f) yield return Go(Door(e,e.Hull.Side.Sill.x*e.Hull.Entry.Out+1.4f,0),.8f,5);
@@ -827,11 +826,11 @@ namespace Heliopause
             if(!quiet) yield return shoot(label+"-outside",eyes.position,e.weather.transform.TransformPoint(Door(e,3f,1f)),eyes.up,64);
             for(int round=0;round<4 && e.Outside;round++)
             {
-                if(!e.Prompt.Contains("Climb aboard")) yield return Go(Door(e,e.Hull.Side.Sill.x*e.Hull.Entry.Out+.4f,.1f),.7f,6);
+                if(!e.ClimbOffered) yield return Go(Door(e,e.Hull.Side.Sill.x*e.Hull.Entry.Out+.4f,.1f),.7f,6);
                 Toward(e,Door(e,1.5f,1.1f));
                 yield return Wait(.2f);
                 Debug.Log($"LOOK {label} before the door from outside, {Now()}");
-                yield return Use(p=>p.Contains("Climb aboard") || p.Contains("in through") || p.Contains("Open side door"),10);
+                yield return Use(()=>e.ClimbOffered || e.OpenHatchOffered,10);
                 if(e.Outside) yield return Go(inside,.7f,3);
             }
             Judge(went && !e.Outside,$"{label} is back aboard, {Now()}");
@@ -847,7 +846,7 @@ namespace Heliopause
                 Toward(e,c.bounds.center);
                 yield return null;
                 yield return null;
-                if(e.Prompt.Contains("helm") && !e.Prompt.Contains("door")) yield return Use(p=>true,1);
+                yield return Use(()=>e.PointingAtHelm,0);
             }
             for(int i=0;i<48 && e.Seat!=Expedition.Station.Helm;i++)
             {
@@ -856,8 +855,8 @@ namespace Heliopause
                 yield return null;
                 yield return null;
                 // A shut door stands before the seat on some decks.
-                if(e.Prompt.Contains("Open door to the helm")) { yield return Use(p=>true,1); yield return Wait(1.2f); yield return Go(chair,.8f,4); }
-                else if(e.Prompt.Contains("helm") && !e.Prompt.Contains("door")) yield return Use(p=>true,1);
+                if(e.AtClosedHelmDoor) { yield return Use(()=>e.AtClosedHelmDoor,0); yield return Wait(1.2f); yield return Go(chair,.8f,4); }
+                else yield return Use(()=>e.PointingAtHelm,0);
             }
             Judge(e.Seat==Expedition.Station.Helm,$"{label} is back at the helm, {Now()}");
             watching=false;

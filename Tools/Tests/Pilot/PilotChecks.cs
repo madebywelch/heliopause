@@ -537,7 +537,7 @@ namespace Heliopause
             yield return Until(()=>game.transform.position.x>=1,2,"walks straight to Swift's side door");
             Rest();
             yield return Frames(2);
-            Must(game.Prompt.Contains("Open side door"),"side door in reach without steering");
+            Must(game.OpenHatchOffered,"side door in reach without steering");
         }
 
         IEnumerator VanRooms()
@@ -1682,8 +1682,18 @@ namespace Heliopause
             yield return Wait(1);
             yield return Shot("fallen",0);
             Say($"outside in the air: fall {game.Fall.Active} loose {game.Fall.Loose} '{game.Prompt}' '{game.Message}'");
-            for(float t=0;t<40 && !game.Prompt.Contains("return") && game.Outside;t+=Frame) yield return Step();
-            if(game.Outside) { Note(game.Prompt.Contains("return"),"a way back is offered"); yield return Tap(Key.E,Btn.Square); }
+            for(float t=0;t<40 && game.Outside && !game.ClimbOffered && !game.PickupOffered;t+=Frame) yield return Step();
+            if(game.Outside)
+            {
+                Note(game.ClimbOffered || game.PickupOffered,"a way back is offered");
+                if(game.PickupOffered)
+                {
+                    Press(Key.E,Btn.Square,true);
+                    for(float t=0;t<4 && game.Outside && !game.PickupConfirmed;t+=Frame) yield return Step();
+                    Press(Key.E,Btn.Square,false);
+                }
+                else if(game.ClimbOffered) yield return Tap(Key.E,Btn.Square);
+            }
             yield return Until(() => !game.Outside && !game.Lost,30,"and is back aboard");
             yield return Wait(1);
             yield return Shot("returned");
@@ -1822,7 +1832,7 @@ namespace Heliopause
                 Physics.Raycast(game.eyes.transform.position,game.eyes.transform.forward,out var met,2.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 Say($"at the crew door: '{game.Prompt}' {game.steps.HatchHint}, the eye meets {(met.collider ? met.collider.name : "nothing")} at {met.point:F2}");
                 if(i==0) yield return Shot("crashed-door",0);
-                bool stair=game.Prompt.Contains("Open");
+                bool stair=game.OpenHatchOffered || game.OpenBuriedHatchOffered;
                 yield return Tap(Key.E,Btn.Square);
                 yield return Wait(5);
                 if(stair && game.HatchAperture==1) yield return Walk(Foot.x+Side*.9f,Foot.y,.5f);
@@ -1835,7 +1845,7 @@ namespace Heliopause
                 yield return Aim(Leaf(false));
                 yield return Frames(5);
                 Say($"beside the wreck: '{game.Prompt}'");
-                bool stair=!new[]{"Climb","Dig","Squeeze"}.Any(game.Prompt.Contains);
+                bool stair=!game.ClimbOffered && !game.HatchBuried;
                 if(!stair || game.HatchAperture<1) yield return Tap(Key.E,Btn.Square);
                 yield return Wait(5);
                 if(stair) { yield return Walk(Foot.x,Foot.y,.4f); yield return Walk(Step1.x,Step1.y); }
@@ -1974,15 +1984,15 @@ namespace Heliopause
             yield return Aim(new Vector3(0,1.5f,Foot.y));
             yield return Shot("swimming");
             // Back to her side, as anybody would.
-            for(float t=0;t<30 && !game.Prompt.Contains("aboard") && game.Outside;t+=Frame) { look=Turn(Leaf(false)-game.eyes.transform.position); held.Add(Key.W); yield return Step(); }
+            for(float t=0;t<30 && !game.ClimbOffered && game.Outside;t+=Frame) { look=Turn(Leaf(false)-game.eyes.transform.position); held.Add(Key.W); yield return Step(); }
             Rest();
             Say($"beside her in the water at {game.transform.position:F2}: '{game.Prompt}'");
             yield return Shot("ladder");
-            if(Van && game.Prompt.Contains("Call the ship"))
+            if(Van && game.PickupOffered)
             {
                 // A storm takes a small ship away faster than anybody swims. She comes when she is called.
                 Press(Key.E,Btn.Square,true);
-                for(float t=0;t<60 && game.Outside && !game.Prompt.Contains("Climb aboard");t+=Frame) yield return Step();
+                for(float t=0;t<60 && game.Outside && !game.ClimbOffered;t+=Frame) yield return Step();
                 Press(Key.E,Btn.Square,false);
                 yield return Frames(4);
                 Say($"called her: '{game.Prompt}' '{game.Message}' outside {game.Outside}");

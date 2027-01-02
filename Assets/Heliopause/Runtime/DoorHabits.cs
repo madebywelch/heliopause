@@ -20,6 +20,8 @@ namespace Heliopause
         Control? doorAimed;
 
         bool homeDoor;
+        internal bool OpenHomeDoorOffered => focus==Use.Home && homeDoor &&
+            homeView.Site.Parts.TryGetValue(homeKey,out var part) && !part.Is(HomePart.Open);
         internal bool DoorChoices => !Build.Active && Inventory.OnFoot(this) &&
             (doorAimed.HasValue && !ManualDoors || homeDoor && focus==Use.Home);
         internal bool DoorAutomatic => doorAimed is Control door ? ClosesBehind(door) :

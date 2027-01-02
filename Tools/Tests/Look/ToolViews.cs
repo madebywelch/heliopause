@@ -122,7 +122,7 @@ namespace Heliopause
                 yield return Frames(1);
                 Press();
                 yield return Frames(3);
-                if(drill.Portable.Set || pack.Slots[0].Charge!=0 || !game.Prompt.Contains("Fill canister"))
+                if(drill.Portable.Set || pack.Slots[0].Charge!=0 || !game.Cutter.FillOilOffered)
                     throw new InvalidOperationException("At the seep after E: "+game.Prompt);
             }
             Gamepad pad=null;

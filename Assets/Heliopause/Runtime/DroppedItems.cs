@@ -162,11 +162,11 @@ namespace Heliopause
             return p.Spot.Locate(this,out at);
         }
 
-        bool FloorForPile(Vector3 point,out DroppedPile pile)
+        bool FloorForPile(Vector3 point,out DroppedPile pile,out RaycastHit hit)
         {
             pile=default;
             var up=transform.up;
-            if(!Physics.Raycast(point+up*.55f,-up,out var hit,1.25f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+            if(!Physics.Raycast(point+up*.55f,-up,out hit,1.25f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
                 || Vector3.Dot(hit.normal,up)<.8f || hit.collider is CharacterController) return false;
             var turn=Quaternion.LookRotation(Vector3.ProjectOnPlane(transform.forward,hit.normal),hit.normal);
             var centre=hit.point+hit.normal*.16f;
@@ -208,7 +208,7 @@ namespace Heliopause
             var ahead=transform.position+transform.forward*.95f;
             foreach(float side in new[]{0f,-.42f,.42f,-.84f,.84f})
             {
-                if(!FloorForPile(ahead+transform.right*side,out var place) || !LocatePile(place,out var at)) continue;
+                if(!FloorForPile(ahead+transform.right*side,out var place,out var floor) || !LocatePile(place,out var at)) continue;
                 LoosePile merge=null;
                 int near=0;
                 bool blocked=false;
@@ -231,6 +231,7 @@ namespace Heliopause
                 if(!Pack.LiftToGround(this,slot,count,out var stack,out reason)) return false;
                 if(merge==null) piles.Add(merge=new LoosePile { Data=place });
                 merge.Data.Append(stack);
+                Feet?.boots.Drop(stack.Item,floor);
                 Pack.Recount();
                 reason=null;
                 return true;
@@ -299,6 +300,7 @@ namespace Heliopause
                 piles.Remove(aimedPile);
             }
             else if(first.Item==Inventory.Tool.Grip) aimedPile.Hide();
+            Feet?.boots.PickUp();
             CrewNotice($"Picked up {taken}");
             aimedPile=null;
         }

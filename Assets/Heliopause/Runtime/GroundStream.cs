@@ -1,5 +1,8 @@
 using System;
 using Unity.Mathematics;
+using Unity.Burst;
+using Unity.Jobs;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object=UnityEngine.Object;
@@ -29,7 +32,7 @@ namespace Heliopause
 
         struct Grain
         {
-            internal Vector3 ground, bend;
+            internal Vector3 ground, bend, position;
             internal float age, life, size, seed, swirl;
             internal int stuff;
             internal bool back;
@@ -148,6 +151,9 @@ namespace Heliopause
             var hot=sparks.main;
             hot.maxParticles=Flashes;
             hot.gravityModifier=.7f;
+            var collision=sparks.collision;
+            collision.type=ParticleSystemCollisionType.World;
+            collision.lifetimeLoss=1;
             var streak=sparks.GetComponent<ParticleSystemRenderer>();
             streak.renderMode=ParticleSystemRenderMode.Stretch;
             streak.velocityScale=.03f;
@@ -321,7 +327,7 @@ namespace Heliopause
                     {
                         float seed=Random.value;
                         var aside=Vector3.ProjectOnPlane(Any(),Vector3.up)*.22f;
-                        grains[count++]=new Grain { ground=from+aside, bend=to+aside*1.5f, seed=seed, stuff=Sand, runs=true, life=Random.Range(.45f,.9f),
+                        grains[count++]=new Grain { position=from, ground=from+aside, bend=to+aside*1.5f, seed=seed, stuff=Sand, runs=true, life=Random.Range(.45f,.9f),
                             size=.016f+.034f*seed*seed*seed, swirl=Random.Range(-1f,1f) };
                     }
                     if(Random.value<.12f && clouds<Puffs && OceanWorld.HasAir(world))
@@ -387,7 +393,7 @@ namespace Heliopause
                 if(iron) ground=at+offset*(.24f*seed);
                 int batch=iron?(Random.value<.42f?Jasper:Hematite):stuff;
                 // A few stones lie in any earth.
-                grains[count++]=new Grain { ground=ground, bend=bend, seed=seed, stuff=stuff==Loam && Random.value<.10f?Rock:batch, back=give,
+                grains[count++]=new Grain { position=give?mouth:at, ground=ground, bend=bend, seed=seed, stuff=stuff==Loam && Random.value<.10f?Rock:batch, back=give,
                     age=(stuff==Clay?.05f*Random.value:(due[stuff]-1)/rates[stuff])-dt, life=(.14f+.062f*range)*slow*(iron?1:Random.Range(.85f,1.15f)),
                     size=size*(.83f+.19f*wide), swirl=Random.Range(-1f,1f)*Mathf.Min(1.6f,loose) };
             }
@@ -402,6 +408,8 @@ namespace Heliopause
                     size=Random.Range(.25f,.57f)*(.6f+.4f*wide), seed=Random.value, load=Random.Range(.25f,.58f) };
             }
             if(hard<.3f) return;
+            var collision=sparks.collision;
+            collision.enabled=!OceanWorld.HasAir(OceanWorld.World);
             fly+=dt*46*hard;
             for(;fly>=1;fly--)
                 sparks.Emit(new ParticleSystem.EmitParams { position=at+Any()*(wide*.5f)+out_*.05f, velocity=out_*Random.Range(.5f,2.4f)+Any()*2.2f,
@@ -410,6 +418,30 @@ namespace Heliopause
 
         // 64 kB for each kind of ground, from the first grain of it.
         void Pose(int stuff,Matrix4x4 pose) => (poses[stuff]??=new Matrix4x4[Most])[posed[stuff]++]=pose;
+
+        struct Path
+        {
+            internal float3 from,to;
+            internal bool stopped;
+        }
+
+        [BurstCompile]
+        struct Clip : IJob
+        {
+            internal GrainBarriers.Field field;
+            internal NativeArray<Path> paths;
+            internal int count;
+            public void Execute()
+            {
+                for(int i=0;i<count;i++)
+                {
+                    var path=paths[i];
+                    path.stopped=field.Stops(path.from,path.to,path.from);
+                    paths[i]=path;
+                }
+            }
+        }
+        NativeArray<Path> paths;
 
         void Fly(Vector3 mouth,Vector3 way,float dt)
         {
@@ -421,23 +453,37 @@ namespace Heliopause
             }
             Array.Clear(posed,0,Batches);
             var side=Vector3.Cross(way,Vector3.up).normalized;
+            bool clip=count>0 && !OceanWorld.HasAir(OceanWorld.World);
+            if(clip && !paths.IsCreated) paths=new(Most,Allocator.Persistent);
+            Vector3 Control(in Grain g) => mouth+way*.46f+side*(g.swirl*.065f);
+            static float Progress(in Grain g)
+            {
+                float t=g.age/g.life;
+                return g.runs?t*(.4f+.6f*t):g.back?1-t*(1.22f-.22f*t):t*(.52f+.48f*t);
+            }
             for(int i=0;i<count;i++)
             {
                 ref var g=ref grains[i];
-                float t=g.age/g.life;
+                float t=Progress(g), u=1-t;
+                var p=g.runs?Vector3.Lerp(g.ground,g.bend,t):
+                    g.ground*(u*u*u)+g.bend*(3*u*u*t)+Control(g)*(3*u*t*t)+mouth*(t*t*t);
+                if(clip) paths[i]=new Path { from=g.position,to=p };
+                g.position=p;
+            }
+            if(clip)
+                new Clip { field=game.weather.exhaust.Regolith.Obstacles(game),paths=paths,count=count }.Run();
+            for(int i=0;i<count;i++)
+            {
+                ref var g=ref grains[i];
+                if(clip && paths[i].stopped) { g.life=0; continue; }
+                var p=g.position;
                 if(g.runs)
                 {
-                    // Off slowly and faster on the way, and gone into the sand at its end.
-                    var rolled=Vector3.Lerp(g.ground,g.bend,t*(.4f+.6f*t));
-                    Pose(Sand,Matrix4x4.TRS(rolled,Quaternion.Euler(g.seed*900+g.age*900,g.seed*521,g.age*700*g.swirl),Vector3.one*(g.size*Mathf.Min(1,4*(1-t)))));
+                    Pose(Sand,Matrix4x4.TRS(p,Quaternion.Euler(g.seed*900+g.age*900,g.seed*521,g.age*700*g.swirl),Vector3.one*(g.size*Mathf.Min(1,4*(1-g.age/g.life)))));
                     continue;
                 }
-                // Accelerate into the mouth. The outgoing jet leaves quickly
-                // and reaches the surface at full size before settling into it.
-                t=g.back?1-t*(1.22f-.22f*t):t*(.52f+.48f*t);
-                float u=1-t;
-                var c=mouth+way*.46f+side*(g.swirl*.065f);
-                var p=g.ground*(u*u*u)+g.bend*(3*u*u*t)+c*(3*u*t*t)+mouth*(t*t*t);
+                float t=Progress(g), u=1-t;
+                var c=Control(g);
                 if(g.stuff is Sand or Clay)
                 {
                     // Sand is a streak and clay a rope, both along the way they fly.
@@ -629,6 +675,7 @@ namespace Heliopause
             if(haze) Object.Destroy(haze.gameObject);
             if(sparks) Object.Destroy(sparks.gameObject);
             if(glow) Object.Destroy(glow.gameObject);
+            if(paths.IsCreated) paths.Dispose();
             hiss?.Dispose();
             if(hum)
             {

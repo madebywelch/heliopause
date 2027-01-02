@@ -562,14 +562,20 @@ namespace Heliopause
             var out_=-belt.Nearest.normalized;
             game.StopTurn(Quaternion.LookRotation(Vector3.Cross(out_,Mathf.Abs(out_.x)<.9f?Vector3.right:Vector3.up),out_));
             Press(Key.C);
-            int touch=0;
+            int touch=0,rough=belt.RoughTouches;
             string message="";
             for(;touch<5400 && !belt.Anchored;touch++)
             {
                 yield return frames(1);
                 if(game.Message!=message) { message=game.Message; Say($"message '{message}' at {belt.Clearance:F1} m, {game.PilotSpeed:F2} m/s"); }
                 // Told to move aside, a pilot does.
-                if(message.StartsWith("GROUND")) { Press(Key.Space); yield return frames(60); Press(Key.D); yield return frames(75); Press(Key.C); message=""; }
+                if(belt.RoughTouches!=rough)
+                {
+                    Press(Key.Space); yield return frames(60);
+                    Press(Key.D); yield return frames(75);
+                    Press(Key.C);
+                    rough=belt.RoughTouches;
+                }
             }
             Press();
             yield return frames(60);

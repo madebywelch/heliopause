@@ -222,7 +222,8 @@ namespace Heliopause
             if(Wanted("snow-visor-door"))
             {
                 Front(WeatherPreset.Rain,14);
-                Stand(On(8.5f,KestrelWalk.Entrance,.05f),270,0);
+                float doorZ=game.Hull==ShipType.Swift?game.Hull.Entry.Z:KestrelWalk.Entrance;
+                Stand(On(8.5f,doorZ,.05f),270,0);
                 yield return frames(90);
                 Pass(600);
                 yield return Reel("door-out",.5f,0);
@@ -231,10 +232,10 @@ namespace Heliopause
                 Press(Key.W);
                 for(int i=0;i<900 && game.Outside;i++)
                 {
-                    var way=new Vector3(1,1.35f,KestrelWalk.Entrance)-game.eyes.transform.position;
+                    var way=new Vector3(1,1.35f,doorZ)-game.eyes.transform.position;
                     Face(Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg,0);
                     if(game.Prompt!=said) Log($"visor prompt {said=game.Prompt}");
-                    if(said.Contains("Open side door")) { Press(); yield return Tap(Key.E); yield return frames(80); Press(Key.W); }
+                    if(game.OpenHatchOffered) { Press(); yield return Tap(Key.E); yield return frames(80); Press(Key.W); }
                     yield return frames(1);
                 }
                 Press();

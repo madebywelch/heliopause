@@ -163,16 +163,17 @@ namespace Heliopause
 
         static IEnumerator IntoShip()
         {
-            place(new Vector3(8.5f,0,KestrelWalk.Entrance),270);
+            float doorZ=game.Hull==ShipType.Swift?game.Hull.Entry.Z:KestrelWalk.Entrance;
+            place(new Vector3(8.5f,0,doorZ),270);
             yield return Soak(270,WeatherPreset.Rain);
             save("wipe-ship-before");
             press(new[]{Key.W});
             string said="";
             for(int i=0;i<500 && game.Outside;i++)
             {
-                Look(new Vector3(1,1.35f,KestrelWalk.Entrance));
+                Look(new Vector3(1,1.35f,doorZ));
                 if(game.Prompt!=said) Debug.Log($"LOOK wipe prompt {said=game.Prompt} at {game.transform.position:F2}");
-                if(said.Contains("Open side door")) { press(Array.Empty<Key>()); yield return Tap(Key.E); yield return frames(40); press(new[]{Key.W}); }
+                if(game.OpenHatchOffered) { press(Array.Empty<Key>()); yield return Tap(Key.E); yield return frames(40); press(new[]{Key.W}); }
                 yield return frames(1);
             }
             for(int i=0;i<12;i++) yield return frames(1);
@@ -208,7 +209,7 @@ namespace Heliopause
                 for(int i=0;i<300 && !Wipe.Active && game.Home.Into(site,game.transform.position).z<1.2f;i++)
                 {
                     Look(World(site,new Vector3(3,1.4f,4)));
-                    if(game.Prompt.Contains("Open door")) { press(Array.Empty<Key>()); yield return Tap(Key.E); yield return frames(25); press(new[]{Key.W}); }
+                    if(game.OpenHomeDoorOffered) { press(Array.Empty<Key>()); yield return Tap(Key.E); yield return frames(25); press(new[]{Key.W}); }
                     yield return frames(1);
                 }
                 Require(game.Home.Into(site,game.transform.position).z>-1.5f && game.Home.Indoors,$"through the door on foot, {game.Home.Into(site,game.transform.position):F2}");

@@ -167,6 +167,8 @@ namespace Heliopause
         static readonly Unity.Profiling.ProfilerMarker Cost=new("Heliopause.EarthMover");
         float oilTime;
         int dipped=-1;
+        internal bool FillOilOffered { get; private set; }
+        internal bool FellOffered { get; private set; }
         internal bool FillingOil { get; private set; }
         // Where the intake of the canister lies in the oil.
         double3 sip;
@@ -205,6 +207,7 @@ namespace Heliopause
                 TreePrompt="Canister full";
                 return false;
             }
+            FillOilOffered=true;
             TreePrompt=hands.OnPad?"Hold Click   Fill canister":"Hold Left click   Fill canister";
             if(!hands.Held(Act.Click)) return false;
             // Half-litre strokes keep pack revisions and crew reports off the frame clock.
@@ -227,6 +230,7 @@ namespace Heliopause
             if(drill.Store.Fill(drill.Vent(World,point.x,point.z),strokes*Drilling.Dip,ref can)==0) return false;
             pack.Store.Revision++;
             if(can.Charge<ItemStack.OilCapacity) return true;
+            FillOilOffered=false;
             TreePrompt="Canister full";
             return false;
         }
@@ -235,6 +239,7 @@ namespace Heliopause
         {
             using var _=Cost.Auto();
             TreePrompt=null;
+            FillOilOffered=FellOffered=false;
             FillingOil=!(Tripod?.PourTime>0) && Dip(hands,dt);
             dipped=Time.frameCount;
             if(!FillingOil) oilTime=0;
@@ -453,6 +458,7 @@ namespace Heliopause
                 if(hands!=null)
                 {
                     treeStroke=false;
+                    FellOffered=tree;
                     if(tree) TreePrompt="Hold click   Fell this tree";
                 }
                 return false;
