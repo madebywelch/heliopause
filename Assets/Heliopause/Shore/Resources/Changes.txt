@@ -1,3 +1,24 @@
+0556
+- Vesper's trees keep their distinct shapes up to a kilometre away
+- Nearby pilots move more smoothly in crowds of 200
+- Swift shows climb and descent arrows and a red brake warning
+- Clicking Play twice during an update opens the game only once
+- You can still play your current build if another is damaged
+- Launcher reports now hide names even beside letters like İ
+- Hear your boot land as you step out of a pit or onto a threshold
+- Find an instruction in the Almanac and jump to its section
+- In low sun, shadows stay attached to the gravel beside Swift
+- Rain glints in sunlight and softens in Swift's shadow
+- XP shows combined rewards and counts every attribute point earned
+- Dark patches help solid iron stand out in molten steel
+- Loose iron splits into low wedges along the red bands
+- Long stalks now arch over Lantern Mat leaves and carry brown bulbs
+- Charcoal rock crowns Vesper's warm, stepped cliffs
+- The Leafturner now has a moss green shell above pale legs
+- The Pocketbill's charcoal bill stands out against its brown cheek
+- A red outline shows which fitting blocks placement
+- Leaves rustle softly as Pocketbills hop away
+
 0555
 - Pack dug soil into building blocks as you travel
 - Turning away no longer sends ore to the wrong box

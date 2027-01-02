@@ -15,7 +15,7 @@ namespace Heliopause
             crack=new(parent,"PocketbillCrack",5);
             tamp=new(parent,"PocketbillTamp",2);
             alarm=new(parent,"PocketbillAlarm",CallRange,3);
-            hop=new(parent,"PocketbillTamp",16,1.5f,1.15f);
+            hop=new(parent,"PocketbillHop",16,1.5f);
         }
 
         internal void Crack(Expedition game,Vector3 stone) => crack.Play(game,stone);

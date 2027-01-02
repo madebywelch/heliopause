@@ -111,6 +111,15 @@ namespace Heliopause
             for(int i=0;i<4;i++) uvs.Add(Vector2.left);
         }
 
+        public void VerticalArrow(float x,float y,float height,Color tint)
+        {
+            float w=Mathf.Abs(height)*.38f;
+            Bar(x-w*.38f,y-height*.22f,w*.76f,Mathf.Abs(height)*.56f,tint);
+            Vector2 tip=new(x,y+height*.5f);
+            Quad(tip,new(x+Mathf.Sign(height)*w,y),new(x-Mathf.Sign(height)*w,y),tip,tint);
+            for(int i=0;i<4;i++) uvs.Add(Vector2.left);
+        }
+
         public void Bar(float x,float y,float w,float h,Color tint) =>
             Line(new Vector2(x,y),new Vector2(x+w,y),h,tint);
 

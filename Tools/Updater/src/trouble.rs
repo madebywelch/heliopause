@@ -2,7 +2,7 @@
 use std::{fmt::Display, io};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind { Offline, NoAnswer, Login, Gone, Clock, DiskFull, Held, NoWrite, Damaged, Spoiled, Unsigned, Running, Blocked, Refused, Closed, TrialClosed(u32), Graphics(u32), NoGame, Stopped, Other }
+pub enum Kind { Offline, NoAnswer, Login, Gone, Clock, DiskFull, Held, NoWrite, Damaged, UnavailableBuild, Spoiled, Unsigned, Running, Blocked, Refused, Closed, TrialClosed(u32), Graphics(u32), NoGame, Stopped, Other }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Help { TryAgain, LogIn, SetClock, MakeRoom, Repair, ShowGame, Report }
@@ -49,6 +49,7 @@ impl Trouble {
             Kind::Held => format!("Another program, possibly your antivirus, is using a game file.{play}"),
             Kind::NoWrite => format!("The launcher cannot write to its folder.{play}"),
             Kind::Damaged => "Some game files are damaged.".into(),
+            Kind::UnavailableBuild => format!("That build is unavailable.{play}"),
             Kind::Spoiled => format!("Part of the download was damaged and discarded.{play}"),
             Kind::Unsigned => format!("Update rejected. Signature could not be verified.{play}"),
             Kind::Running => "Heliopause is already open.".into(),
@@ -121,7 +122,7 @@ mod tests {
     fn a_number_from_com_is_understood() { assert_eq!(Trouble::from(io::Error::from_raw_os_error(0x8007_0005u32 as i32)).kind, Kind::NoWrite); }
     #[test]
     fn every_trouble_has_a_sentence_and_a_button() {
-        for kind in [Kind::Offline, Kind::NoAnswer, Kind::Login, Kind::Gone, Kind::Clock, Kind::DiskFull, Kind::Held, Kind::NoWrite, Kind::Damaged, Kind::Spoiled,
+        for kind in [Kind::Offline, Kind::NoAnswer, Kind::Login, Kind::Gone, Kind::Clock, Kind::DiskFull, Kind::Held, Kind::NoWrite, Kind::Damaged, Kind::UnavailableBuild, Kind::Spoiled,
             Kind::Unsigned, Kind::Running, Kind::Blocked, Kind::Refused, Kind::Closed, Kind::NoGame, Kind::Stopped, Kind::Other] {
             let trouble = Trouble::new(kind, "x");
             assert!(trouble.sentence(true).ends_with('.') && trouble.sentence(true).len() < 130 && !trouble.help().1.is_empty());

@@ -1253,17 +1253,26 @@ namespace Heliopause
                         shade,light,.039f,Pick(6,2,2),lod==0,hinge.At(t),lod==0 && j%2==0);
                 }
             }
-            int spikes = variant==1 ? 1 : 2;
+            // Twin sends up opposite pairs. Brook adds a tall central lantern.
+            // Keep the same tips even when the curved stalk becomes a ribbon.
+            int spikes = variant switch { 1 => 1, 2 => 7, _ => 6 };
+            var shoulder = Color.Lerp(light,pollen,.45f);
+            var tip = Color.Lerp(bark,pollen,.7f);
             for (int i = 0; i < spikes; i++)
             {
-                float a = Whorl(i+variant);
-                var stem = new Shoot(down*.058f,Ray(a)*(.189f*lineage.Spread) + up*((.37f-.086f*i)*lineage.Length),
-                    up*(.121f*lineage.Curl)-Ray(a)*.035f);
+                float a = Whorl(variant) + (i/2)*(PI/3) + (i%2)*PI;
+                float spread = variant==1 ? .83f : i==6 ? 0 : .46f+.27f*(i/2);
+                var reach = Ray(a)*((.035f+.37f*spread)*lineage.Spread);
+                float rise = (.51f-.16f*spread+.018f*Sample(815+i))*lineage.Length;
+                // Pull the foot upright, then bend down under the hanging bulb.
+                var stem = new Shoot(down*.058f,reach+up*rise,
+                    up*(rise*.42f*lineage.Curl)-reach*.24f);
                 var hinge = new Bough(Sample(815+i));
-                Limb(stem,hinge,.006f,Pick(9,1,1));
+                Limb(stem,hinge,.006f,Pick(7,4,3));
                 var cap = stem.At(1);
-                if (lod == 0) Bulb(cap,down*(.062f*lineage.Length),.024f,a,Color.Lerp(light,pollen,.45f),Color.Lerp(bark,pollen,.7f),10,7,hinge.At(1));
-                else Blade(new Shoot(cap,down*.07f,zero),Ray(a),.030f,0,0,light,pollen,0,2,false,hinge.At(1));
+                var drop = down*(.074f*lineage.Length);
+                if (lod == 0) Bulb(cap,drop,.027f,a,shoulder,tip,6,5,hinge.At(1));
+                else Blade(new Shoot(cap,drop,zero),Ray(a),.030f,0,0,shoulder,tip,0,2,false,hinge.At(1));
             }
         }
 

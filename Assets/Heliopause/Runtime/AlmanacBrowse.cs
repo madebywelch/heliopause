@@ -74,7 +74,7 @@ namespace Heliopause
         static readonly Rect Ahead=new(380,678,174,42);
         Place Current() => new Place { Page=Page,Shelf=shelf,Row=row,Link=linkFocus,First=first,Scroll=scroll,
             Search=Page==null && !Browsing ? new Search { Query=query,Answer=Answer,
-                Results=results.ToArray(),Talk=talk } : null };
+                Results=results.ToArray(),Sections=sectionHits,Talk=talk } : null };
 
         void Depart()
         {
@@ -82,6 +82,7 @@ namespace Heliopause
             forward.Clear();
             trailOffset=0;
             linkFocus=-1;
+            jumpAfterLayout=false;
             Page=null;
             shelf=null;
             searching=false;
@@ -94,12 +95,14 @@ namespace Heliopause
             trailOffset=0;
             keys=false;
             linkFocus=place.Link;
+            jumpAfterLayout=false;
             Page=place.Page;
             shelf=place.Shelf;
             searching=place.Search!=null;
             query=place.Search?.Query??"";
             Answer=place.Search?.Answer;
             talk=place.Search?.Talk;
+            sectionHits=place.Search?.Sections;
             results.Clear();
             if(searching) results.AddRange(place.Search.Results);
             else results.AddRange(entries);

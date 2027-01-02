@@ -10,6 +10,38 @@ namespace Heliopause
     {
         static Mesh hull,lines;
         static Material green,amber;
+        static Material mask,stroke;
+        static readonly MaterialPropertyBlock[] shifts=new MaterialPropertyBlock[8];
+
+        // Mask all parts before drawing shifted copies outside their combined silhouette.
+        internal static void Blocking(HomeParts.Part part,in Matrix4x4 pose)
+        {
+            HomeParts.Load();
+            if(!mask)
+            {
+                var shader=Resources.Load<Shader>("HomeBlocker");
+                mask=new Material(shader);
+                stroke=new Material(shader) { renderQueue=mask.renderQueue+1 };
+                stroke.SetInt("_Compare",(int)CompareFunction.NotEqual);
+                stroke.SetInt("_Pass",(int)StencilOp.Keep);
+                stroke.SetInt("_Channels",(int)ColorWriteMask.All);
+                for(int i=0;i<shifts.Length;i++)
+                {
+                    float angle=i*Mathf.PI/4;
+                    shifts[i]=new MaterialPropertyBlock();
+                    shifts[i].SetVector("_Shift",new Vector4(Mathf.Cos(angle),Mathf.Sin(angle),0,0));
+                }
+            }
+            var mesh=HomeParts.Of(part,1);
+            var draw=new RenderParams(mask) { shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false };
+            Graphics.RenderMesh(draw,mesh,0,pose);
+            draw.material=stroke;
+            foreach(var shift in shifts)
+            {
+                draw.matProps=shift;
+                Graphics.RenderMesh(draw,mesh,0,pose);
+            }
+        }
 
         internal static Mesh Hull
         {
@@ -110,6 +142,8 @@ namespace Heliopause
 
         internal static void Dispose()
         {
+            if(mask) Object.Destroy(mask);
+            if(stroke) Object.Destroy(stroke);
             if(hull) Object.Destroy(hull);
             if(lines) Object.Destroy(lines);
             if(green) Object.Destroy(green);

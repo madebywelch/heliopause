@@ -166,7 +166,9 @@ impl Store {
     }
 
     pub fn go_back(&self) -> Result<Build, Trouble> {
-        let (now, old) = (self.current(), self.previous().ok_or_else(|| Trouble::new(Kind::Other, "no earlier build"))?);
+        let (now, old) = (self.current(), self.previous().ok_or_else(|| Trouble::new(Kind::UnavailableBuild, "no earlier build"))?);
+        // Back and Restore must both pass the Play check before changing either slot.
+        self.ready(&old).map_err(|e| Trouble::new(Kind::UnavailableBuild, format!("{}: {}", old.id, e.detail)))?;
         let now = now.map(|b| b.id);
         self.keep(&State { current: Some(old.id.clone()), previous: now.clone(), left: now, ..self.state()? })?;
         Ok(old)

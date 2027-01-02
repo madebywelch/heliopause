@@ -1,4 +1,5 @@
 using System;
+using Unity.Jobs.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -128,7 +129,7 @@ namespace Heliopause
                 Get<CrewHomes>().OpenJournal(journal);
                 Debug.Log($"Crew ground seed={seed} terrain={journal.Terrain} records={GroundLog.Order.Count} cold={journal.Cold} resident order={journal.Resident} {GroundLedger.ResidentHistory()}");
             }
-            Debug.Log($"Crew server listening on {Address}:{Port}, pilots={Pilots.Length}");
+            Debug.Log($"Crew server listening on {Address}:{Port}, pilots={Pilots.Length}, processors={SystemInfo.processorCount}, jobWorkers={JobsUtility.JobWorkerCount}");
         }
     }
 }

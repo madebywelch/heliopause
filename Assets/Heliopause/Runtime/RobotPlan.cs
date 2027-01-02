@@ -889,11 +889,11 @@ namespace Heliopause
                 far.Partner=first.Id;
                 far.Pass=near.Pass;
             }
-            var no=TestWork(site,first,edit.Peer,world,near);
+            var no=TestWork(site,first,edit.Peer,world,near,out _);
             if(no!=HomeRefusal.None) return no;
             if(pair)
             {
-                no=TestWork(site,second,edit.Peer,world,far);
+                no=TestWork(site,second,edit.Peer,world,far,out _);
                 if(no!=HomeRefusal.None) return no;
             }
             site.Fittings.Add(first.Id,first);
@@ -930,8 +930,9 @@ namespace Heliopause
             return false;
         }
 
-        HomeRefusal TestWork(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,PadWork stage,ushort edge=0)
+        HomeRefusal TestWork(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,PadWork stage,out ushort blocker,ushort edge=0)
         {
+            blocker=0;
             surveyed=null;
             if(RobotCode.Extended(site)) return HomeRefusal.Busy;
             if(spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
@@ -960,6 +961,7 @@ namespace Heliopause
             foreach(var other in site.Fittings.Values)
                 if(other.Id!=spot.Id && HomeShape.Meets(spot,other))
                 {
+                    blocker=other.Id;
                     if(!pad) return HomeRefusal.Room;
                     return other.Kind switch
                     {

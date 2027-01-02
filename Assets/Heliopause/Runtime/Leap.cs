@@ -55,7 +55,8 @@ namespace Heliopause
         float haul=-1, hauled, clasp, stoop;
         // A low edge takes a long step and no hands. How long he has leaned against one.
         bool low;
-        float leaning, carrying;
+        float leaning, carrying, treadStart;
+        bool trodden;
         // Hands on an edge outside, for whoever wants to show it.
         internal bool Hoisting => haul>=0;
         // Both gloves are on it or on their way, and a tool has to wait.
@@ -290,6 +291,8 @@ namespace Heliopause
             if((body.position-stayed).sqrMagnitude>.01f || !game.Outside || game.steps.Overturned) { Land(); return false; }
             if(motor.enabled) motor.enabled=false;
             var up=body.up;
+            // Mount can still finish an ordinary stride on the approach frame.
+            if(low && haul==0) { treadStart=phase; trodden=false; }
             haul=Mathf.Min(1,haul+dt/hauled);
             if(low) return Tread(travel,control,dt);
             float rise=Vector3.Dot(edgeAhead.Stand-hung,up);
@@ -348,18 +351,24 @@ namespace Heliopause
             float rise=Vector3.Dot(edgeAhead.Stand-hung,up);
             var level=Vector3.ProjectOnPlane(edgeAhead.Stand-hung,up);
             var before=body.position;
-            body.position=stayed=hung+up*(rise*Mathf.SmoothStep(0,1,Mathf.Min(1,haul*1.15f)))+level*(haul*(.55f+.45f*haul));
+            const float plant=1/1.15f;
+            body.position=stayed=hung+up*(rise*Mathf.SmoothStep(0,1,Mathf.Min(1,haul/plant)))+level*(haul*(.55f+.45f*haul));
             Climbing=Grounded=true;
             VerticalSpeed=airTime=0;
             airborne=0;
             Pace=Vector3.ProjectOnPlane(body.position-before,up).magnitude/dt;
             Limber(dt);
-            // Half a stride belongs to it, so the boots pass each other once.
-            phase=Mathf.Repeat(phase+.9f*dt/hauled,2);
-            gait=Mathf.MoveTowards(gait,.7f,dt/.2f);
+            // Finish the swing as the body clears the lip. Keep the rest of
+            // this stride for walking on, even if we arrived just shy of a beat.
+            float beat=Mathf.Floor(treadStart)+1;
+            phase=haul<plant ? Mathf.Lerp(treadStart,beat,haul/plant) :
+                Mathf.Repeat(beat,2)+(haul-plant);
+            gait=Mathf.MoveTowards(gait,1,dt/.2f);
             knees.Tick(Vector3.Dot(body.position-before,up),dt);
             if(suit) rig.Pose(phase,Vector3.forward,Mathf.Max(stride,.5f),Mathf.SmoothStep(0,1,gait),0,stance,0,true,knees.Step-1.5f*knees.Bend,
-                brace:Vector3.back*(4*Mathf.Sin(Mathf.PI*haul)),breath:game.Visor.Lungs.Swell);
+                walking:haul>=plant,brace:Vector3.back*(4*Mathf.Sin(Mathf.PI*haul)),breath:game.Visor.Lungs.Swell);
+            if(haul>=plant && !trodden)
+                trodden=Plant(Mathf.Lerp(.31f,.47f,Pace/GroundSprint),Pace,true,requireSupport:true);
             if(control) Eyes(game.Settings.Motion);
             if(haul<1) return true;
             haul=-1;

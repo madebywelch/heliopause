@@ -103,7 +103,7 @@ namespace Heliopause
         {
             questsKept=false;
             ExperienceLeft=0;
-            LevelUp=false;
+            Receipt=default;
             Home.Ledger.Reward=Reward;
             wasLanded=false;
             lumenWalk=saved?.LumenWalk==true;

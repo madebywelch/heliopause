@@ -75,13 +75,24 @@ impl Clean {
 }
 fn replace(line: &str, name: &str) -> String {
     let low = line.to_lowercase();
-    if low.len() != line.len() || !low.contains(name) { return line.into(); }
+    // Matches arrive in order. Walk the original once, rejecting offsets inside
+    // an expansion (İ -> i + combining dot). Equal total lengths can hide shifts.
+    let mut chars = line.chars();
+    let mut lower_at = 0;
+    let mut original = |at: usize| {
+        while lower_at < at {
+            lower_at += chars.next()?.to_lowercase().map(char::len_utf8).sum::<usize>();
+        }
+        (lower_at == at).then_some(line.len() - chars.as_str().len())
+    };
     let (mut out, mut from) = (String::new(), 0);
-    while let Some(i) = low[from..].find(name).map(|i| i + from) {
-        let end = i + name.len();
-        let whole = !low[..i].chars().next_back().is_some_and(char::is_alphanumeric) && !low[end..].chars().next().is_some_and(char::is_alphanumeric);
+    for (at, _) in low.match_indices(name) {
+        let Some(i) = original(at) else { continue };
+        let Some(end) = original(at + name.len()) else { continue };
+        if line[..i].chars().next_back().is_some_and(char::is_alphanumeric)
+            || line[end..].chars().next().is_some_and(char::is_alphanumeric) { continue; }
         out += &line[from..i];
-        out += if whole { "NAME" } else { &line[i..end] };
+        out += "NAME";
         from = end;
     }
     out + &line[from..]
@@ -126,12 +137,43 @@ fn zip(parts: &[(String, Vec<u8>)]) -> Vec<u8> {
 mod tests {
     use super::*;
     #[test]
+    fn names_across_unicode_boundaries() {
+        let clean = Clean::new(&["Mira".into(), "İpek".into(), "Kai".into(), "Mac".into()]);
+        assert_eq!(clean.line("MiRa mirage MAC MIRA"), "NAME mirage MAC NAME");
+        assert_eq!(clean.line("MIRA İ🌙mIrA🌙İ mIRA"), "NAME İ🌙NAME🌙İ NAME");
+        assert_eq!(clean.line("İpEk i\u{307}PEK İpekyolu"), "NAME NAME İpekyolu");
+        assert_eq!(clean.line("東京Mira Mira٣ Kai KAİ"), "東京Mira Mira٣ NAME KAİ");
+        // Two expansions and one contraction cancel in bytes, but shift the middle.
+        assert_eq!(clean.line("İİ Mira 🌙K"), "İİ NAME 🌙K");
+    }
+
+    #[cfg(feature = "publish")] // The ZIP reader is available in the offline publish tests.
+    #[test]
+    fn local_zip_removes_names_from_facts_and_logs() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("launcher.log"), "MiRa İ MIRA mirage\nİpEk /home/test/log 192.0.2.1\n").unwrap();
+        let names = ["Mira".into(), "İpek".into()];
+        let facts = [("Host", "🌙mIRA İ İPEK".into())];
+        let path = make(root, root, &[], &names, &facts, None).unwrap();
+        let mut archive = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+        let mut report = String::new();
+        archive.by_name("report.txt").unwrap().read_to_string(&mut report).unwrap();
+        assert!(report.lines().any(|line| line == "Host: 🌙NAME İ NAME"));
+        let mut log = String::new();
+        archive.by_name("launcher.log").unwrap().read_to_string(&mut log).unwrap();
+        assert_eq!(log, "NAME İ NAME mirage\nNAME /home/NAME/log ADDRESS\n");
+    }
+
+    #[test]
     fn nobody_is_named() {
         let clean = Clean::new(&["Mary".into(), "MARY-PC".into(), "Mary Miller".into()]);
+        let users = "/Users";
+        assert_eq!(clean.line(&format!("Loaded {users}/Shared/a and {users}/guest/b")),
+                   format!("Loaded {users}/Shared/a and {users}/NAME/b"));
         for (from, to) in [
             ("C:\\Users\\mary\\AppData\\x.log", "C:\\Users\\NAME\\AppData\\x.log"),
             ("C:/Users/Old Joe/AppData", "C:/Users/NAME/AppData"),
-            ("Loaded /Users/Shared/a and /Users/bob/b", "Loaded /Users/Shared/a and /Users/NAME/b"),
             ("host MARY-PC says hello, Miller", "host NAME says hello, NAME"),
             ("summary of rosemary", "summary of rosemary"),
             ("connect to 192.168.1.20:7777, then 127.0.0.1:80", "connect to ADDRESS, then 127.0.0.1:80"),

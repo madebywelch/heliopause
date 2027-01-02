@@ -1,7 +1,7 @@
 """Blender -b -P Tools/Blender/fauna/leafturner.py -- Leafturner.fbx
 
 Source hp-4at2t. A metre long here, .02 m in the game (FaunaBuildLeafturner.cs).
-Follow with far.py -- Leafturner=90.
+Follow with far.py -- Leafturner=90, then python3 Tools/Blender/fauna/leafturner_shell.py.
 """
 import sys
 from pathlib import Path

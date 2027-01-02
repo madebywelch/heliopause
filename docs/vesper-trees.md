@@ -25,4 +25,4 @@ Copy the Sunroof entry in `FloraGeometry.Trees`. Set the name, place, traits and
 
 The field and building survey use the same candidates on Vesper terrain revisions 2 through 4. On the coarser grid, block widths round up to whole 9.14 m cells. New kinds occupy existing tree sites. The original plant identifiers, root coordinates and crew fall records stay intact. Keep the full crown clear of existing homes.
 
-Check a mature tree in the field. The `vesper-sunroof` view selects a real plant by scanner name and frames it from the ground and 300 m away. Beyond 382 m the current landscape uses painted cover. Follow hp-hgkxq0 for distant silhouettes and card time.
+Check a mature tree in the field. The `vesper-sunroof` view selects a real plant by scanner name and frames it from the ground, 300 m and 1 km away. It records the approach through the 240 to 320 m transition. Each row supplies a 128 × 128 side mask projected from its first mature model. Each distant tree uses two triangles. The mask preserves the broad outline but cannot show every branch angle. Keep the row count within the 32 shader profiles.

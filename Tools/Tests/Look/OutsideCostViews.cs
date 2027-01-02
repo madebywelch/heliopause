@@ -86,7 +86,7 @@ namespace Heliopause
             var grown=new List<(object batch,Mesh mesh,int kind)>();
             for(int i=0;i<batches.Count;i++)
                 if(batches[i]!=null && shape.GetValue(batches[i]) is Mesh mesh && mesh) grown.Add((batches[i],mesh,Math.Min(i/each,4)));
-            if(Part<object>(flora,"distantWillows") is {} distant && shape.GetValue(distant) is Mesh crown && crown) grown.Add((distant,crown,0));
+            if(Part<object>(flora,"cards") is {} distant && shape.GetValue(distant) is Mesh crown && crown) grown.Add((distant,crown,0));
             Debug.Log("LOOK outside plants drawn "+string.Join(", ",kinds.Select((kind,i)=>$"{kind} {flora.Count(i)} in {grown.Count(g=>g.kind==i)} meshes")));
             Save("outside-cost");
             // Times count only on a Studio alone. A shared one shows with a picture what each way leaves out.

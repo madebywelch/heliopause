@@ -66,9 +66,9 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
         // Cut hematite and jasper on the same axis as the slab joints.
         // Keep the broad beds legible after the fine laminae blur together.
         float depth = dot(p,axis)+.048*(broad.r-.5)+.018*(mid.r-.5)+.004*(fine.r-.5);
-        float beds = depth*2.6+.16*(broad.a-.5);
+        float beds = depth*(o.rubble ? 16 : 2.6)+.16*(broad.a-.5);
         float seam = abs(frac(beds)*2-1);
-        float width = .08+min(.4,footprint*5);
+        float width = .08+min(.4,footprint*(o.rubble ? 32 : 5));
         float jasper = smoothstep(.54-width,.54+width,seam);
         float lamina = smoothstep(.42,.66,abs(frac(depth*o.build.z)*2-1));
         band = lerp(jasper,lamina,.34*(1-smoothstep(.12,.45,fineness)));
@@ -147,7 +147,7 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     bloom = lerp(bloom,.45*o.bloom.a*weathered*(1-lathed)*(.22+1.5*grade),blur);
     // Loose copper carries two sets of joints through the stone. Bend each
     // separately and let the fine grain break up the edges of the crust.
-    [branch] if (o.rubble)
+    [branch] if (o.rubble && !o.iron)
     {
         float4 chip = Masses(p.zxy,.55,footprint);
         float3 along, dip;

@@ -1427,8 +1427,12 @@ namespace Heliopause
             return false;
         }
 
-        internal HomeRefusal TestFit(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,ushort edge=0,bool guidance=false)
+        internal HomeRefusal TestFit(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,ushort edge=0,bool guidance=false) =>
+            TestFit(site,spot,peer,world,out _,edge,guidance);
+
+        internal HomeRefusal TestFit(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,out ushort blocker,ushort edge=0,bool guidance=false)
         {
+            blocker=0;
             if(!HomeShape.Fitted(spot.Kind) || spot.Yaw>23 || spot.Mount>HomeMount.Ground) return HomeRefusal.Changed;
             if(spot.Kind is HomeKind.Compost or HomeKind.OilTank && spot.Mount!=HomeMount.Floor) return HomeRefusal.Loose;
             if(HomeShape.Bed(spot.Kind))
@@ -1443,7 +1447,7 @@ namespace Heliopause
             if(spot.Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Locker or HomeKind.Bunk or HomeKind.Closet && spot.Mount!=HomeMount.Floor) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Panel or HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer or HomeKind.Shelf && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
-            if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,edge);
+            if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,out blocker,edge);
             if(!guidance && !world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
             if(spot.Mount==HomeMount.Ground)
             {
@@ -1498,7 +1502,11 @@ namespace Heliopause
                 if(no!=HomeRefusal.None) return no;
             }
             foreach(var other in site.Fittings.Values)
-                if(other.Id!=spot.Id && HomeShape.Meets(spot,other)) return HomeRefusal.Room;
+                if(other.Id!=spot.Id && HomeShape.Meets(spot,other))
+                {
+                    blocker=other.Id;
+                    return HomeRefusal.Room;
+                }
             foreach(var part in site.Parts.Values)
                 if(HomeShape.Cuts(spot,part.Key,part.Kind) is var cut && cut!=HomeRefusal.None) return cut;
             return HomeShape.Stands(spot.Kind) && world.Trodden(site,spot)?HomeRefusal.Occupied:HomeRefusal.None;

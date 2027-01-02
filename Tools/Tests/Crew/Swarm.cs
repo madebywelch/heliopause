@@ -33,7 +33,7 @@ namespace Heliopause
         int first,count,total,seconds,lost;
         int[] mix;
         bool spread,clusters,measuring,film;
-        double next,start,end,origin=double.NaN,worst,distant,gap;
+        double next,start,end,origin=double.NaN,worst,distant,gap,longestDig;
         long down,up,asked,receipts,moved,sends,late;
         // Rotate each process's 30-pilot blocks across three clearings. Each sees
         // near and far peers, and each clearing gets all 100 slots with a balanced mix.
@@ -117,6 +117,7 @@ namespace Heliopause
                 log.WriteLine("pilot,down_KBps,up_KBps");
                 foreach(var bot in bots) log.WriteLine(bot.Traffic(1000*(end-start)));
             }
+            Debug.Log(FormattableString.Invariant($"DIG max_s={longestDig:F6} missing={asked-receipts}"));
             Debug.Log(FormattableString.Invariant($"SWARM {start:F6} {end:F6} {down} {up} {worst:F6} {distant:F6} {asked} {receipts} {moved} {lost} {gap:F6} {sends} {late}"));
             enabled=false;
             Application.Quit();
@@ -143,7 +144,7 @@ namespace Heliopause
             int used,peer;
             bool greeted,dead,equipped;
             double due,bite,last,x,z,baseY;
-            readonly HashSet<uint> pendingDigs=new();
+            readonly Dictionary<uint,double> pendingDigs=new();
             uint serial,acknowledged;
             internal bool Ready => equipped && !dead;
 
@@ -310,10 +311,11 @@ namespace Heliopause
             {
                 var at=f.Spot.Tread(f.Heading*Vector3.forward*2);
                 var cut=new GroundChange(GroundKind.Dig,at.East,Height(at.East,at.North)-.3-.5*(serial/87),at.North,default,.8f);
+                double sent=Now;
                 Replica(Terrain,false,w=> { w.Write(++serial); w.Write((byte)0); cut.Write(w); w.Write((byte)0); });
                 if(run.measuring)
                 {
-                    pendingDigs.Add(serial);
+                    pendingDigs.Add(serial,sent);
                     run.asked++;
                 }
             }
@@ -329,7 +331,8 @@ namespace Heliopause
                 Replica(Terrain,false,w=>w.Write(acknowledged));
 
                 // Warm-up, repeated slips and crumbs all need the cumulative ack.
-                if(!fresh || (packet[20]&16)!=0 || !pendingDigs.Remove(request)) return;
+                if(!fresh || (packet[20]&16)!=0 || !pendingDigs.Remove(request,out double sent)) return;
+                run.longestDig=Math.Max(run.longestDig,Now-sent);
                 run.receipts++;
                 if(BinaryPrimitives.ReadUInt16LittleEndian(packet.AsSpan(25))!=0) run.moved++;
             }

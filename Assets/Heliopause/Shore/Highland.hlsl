@@ -66,7 +66,8 @@ float4 CliffStone(float3 q, Slope s, float footprint)
 
     float3 at = RotateBand(q)/_TerrainDomain[0].w;
     float block = Field(at/24)-.5;
-    float level = s.height+14*(Field(at/175)-.5)+2*block;
+    float fold = Field(at/175)-.5;
+    float level = s.height+14*fold+2*block;
     float bed = lerp(Field(float3(at.xz/55,level/9)),.5,smoothstep(3,12,footprint));
     float fracture = 0, seam = 0;
     [branch] if (footprint<6)
@@ -81,6 +82,11 @@ float4 CliffStone(float3 q, Slope s, float footprint)
     float3 stone = lerp(float3(.092,.065,.051),float3(.335,.235,.149),pale);
     stone *= (1+.54*block+.44*seam)*(1-.56*fracture);
     stone = lerp(stone,float3(.194,.154,.112)*(1+.58*seam+.4*block),toe);
+    // A charcoal cap above nine 64 m beds from the local valley floor.
+    // Bend the contact with the courses and keep their joints and wet streaks.
+    float dip = 96*fold+12*block;
+    float cap = smoothstep(LifeHeight(544-dip),LifeHeight(608-dip),s.rise);
+    stone *= lerp(float3(1,1,1),float3(.22,.32,.54),cap);
     return float4(stone*(1-.50*washed),share);
 }
 

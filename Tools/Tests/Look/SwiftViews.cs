@@ -466,6 +466,36 @@ namespace Heliopause
                 game.enabled=true;
             }
             void Open() => rig["door"]=1;
+            if(Only=="swift-ramp-rain")
+            {
+                if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Swift required");
+                const string flag="HELIOPAUSE_VARIED_LANDINGS";
+                string previous=Environment.GetEnvironmentVariable(flag);
+                uint seed=unchecked((uint)Guid.NewGuid().GetHashCode());
+                try
+                {
+                    Environment.SetEnvironmentVariable(flag,"1");
+                    game.SelectTerrain(LandingSite.PreviewTerrain);
+                    Call(game,"MoveSite",seed);
+                }
+                finally { Environment.SetEnvironmentVariable(flag,previous); }
+                game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+                if(!game.weather.DebugPanel.Set(game,WeatherPreset.Rain))
+                    throw new InvalidOperationException("Rain unavailable");
+                game.steps.Deploy();
+                yield return Frames(240);
+                if(!game.HatchRequested) Call(game,"ToggleHatch",false);
+                yield return Frames(90);
+                Debug.Log($"LOOK ramp seed {seed} at {LandingSite.Current.East},{LandingSite.Current.North} rain {game.weather.LocalAir.Rain} sun {game.weather.daylight.intensity} hatch {game.HatchAperture}");
+                // Keep one shower and the open threshold in frame on both sides.
+                game.enabled=false;
+                rig.Set("parked");
+                Open();
+                rig.Pose();
+                yield return Photograph("swift-ramp-rain-out",At(.92f,2.56f,-.38f),At(4.8f,1.24f,-.55f),68,true);
+                yield return Photograph("swift-ramp-rain-in",At(4.35f,1.72f,1.15f),At(1.54f,1.76f,-.42f),62,true);
+                yield break;
+            }
             Place(new Vector3(-10.5f,0,3),200);
             yield return Frames(90);
             foreach(var skin in ship.GetComponentsInChildren<Renderer>())

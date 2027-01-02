@@ -2,7 +2,8 @@ Shader "Heliopause/Maker"
 {
     // Everything in a printer or a furnace that is hot, grows or bends. One
     // material each, and a number instead of a variant tells what it is:
-    // 0 a thing that grows, 1 a hose, 2 hot lining, 3 melt, 4 the stream, 5 its glass plate.
+    // 0 a thing that grows, 1 a hose, 2 hot lining, 3 melt, 4 the stream, 5 its glass plate,
+    // 6 iron melting in the pot.
     //
     // Colour holds the finish of the real part and in alpha how much of it is
     // metal. The coordinate holds the height at which a spot is made from 0 to
@@ -222,6 +223,21 @@ Shader "Heliopause/Maker"
                     // Hot metal in the open wears a dark scale until it is cold.
                     albedo*=lerp(1,.30,saturate(_Warm*4));
                     metal*=1-.6*saturate(_Warm*4);
+                }
+                else if(_Kind==6)
+                {
+                    // Scale clings to the shrinking iron. Heat opens gaps along its ragged edges.
+                    float3 p=i.local*32;
+                    float skin=.68*Noise(p)+.22*Noise(p*3.7)+.10*Noise(p*11);
+                    float edge=.36+.19*_Warm;
+                    float soft=max(.025,.5*fwidth(skin));
+                    float crust=smoothstep(edge-soft,edge+soft,skin);
+                    float hot=saturate(_Warm*3);
+                    albedo=lerp(albedo,half3(.016,.010,.009),hot);
+                    metal*=1-hot;
+                    gloss=lerp(gloss,.18,hot);
+                    glow=Glow(_Warm*lerp(.96,.14,crust));
+                    if(!front) n=-n;
                 }
                 else if(_Kind==2)
                 {

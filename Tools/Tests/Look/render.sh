@@ -38,6 +38,26 @@ trap 'rmdir "$cache/.running"' EXIT
 for part in Assets Packages ProjectSettings; do
     rsync -a --delete "$source_root/$part/" "$cache/$part/"
 done
+# Only the comparison project needs the old displaced shadow.
+if [[ ${HELIOPAUSE_LOOK_VIEWS:-} == vesper-gravel ]]; then
+    python3 - "$cache/Assets/Heliopause/Shore/Soil.hlsl" <<'PYTHON'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+source = path.read_text()
+seat = '    float seat = 1-smoothstep(1,1.55,r);'
+if source.count(seat) != 1:
+    raise SystemExit("Check the gravel shadow comparison in Soil.hlsl")
+source = source.replace('#define HELIOPAUSE_SOIL', '#define HELIOPAUSE_SOIL\nfloat _OldGravelCast;')
+path.write_text(source.replace(seat, """    if (_OldGravelCast>0)
+    {
+        float2 old = d+sun*rise*.62;
+        old = float2(c*old.x+s*old.y,c*old.y-s*old.x)*stretch;
+        cast = 1-smoothstep(.62,1.02,length(old)/radius);
+    }
+""" + seat))
+PYTHON
+fi
 # Exchange the expensive painted crown probes only inside the surveyed
 # stands. Keep the broad ground tint and today's shader everywhere else.
 if [[ ${HELIOPAUSE_LOOK_VIEWS:-} == crown-trial ]]; then

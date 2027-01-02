@@ -131,6 +131,20 @@ namespace Heliopause
             }
         }
 
+        internal void CheckSunroof(double e,double n)
+        {
+            int i=(int)Math.Floor(e/TreeSide),j=(int)Math.Floor(n/TreeSide);
+            if(stands.TryGetValue(StandSlot(i,j),out var stand) && stand.x==i && stand.z==j)
+                foreach(var (root,scale,kind) in stand.roots)
+                    if(FloraGeometry.Trees[kind].Name=="Sunroof" && Math.Abs(i*(double)TreeSide+root.x-e)<.05 &&
+                        Math.Abs(j*(double)TreeSide+root.z-n)<.05)
+                    {
+                        Debug.Log($"LOOK Sunroof at {e:F2},{n:F2} in stand {i},{j} scale {scale:F3}, {stands.Count} stands cached");
+                        return;
+                    }
+            throw new InvalidOperationException("Sunroof missing from distant crowns");
+        }
+
         // Grown, whole and standing by themselves, the clearest first.
         internal List<(Vector3 at,float tall,string name)> Portraits(int species,Vector3 near,float within,
             Dictionary<Vector3,Vector3> facing=null)

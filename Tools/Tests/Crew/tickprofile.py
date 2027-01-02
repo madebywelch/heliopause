@@ -170,6 +170,9 @@ COUNTERS = [
     ('digs and crumbs judged', 'second', 'GroundJudge', 'waiting.Remove(node);', '1'),
     ('dig surveys on a worker', 'second', 'GroundJudge', 'c.handle=c.count.Schedule();', '1'),
     ('digs waiting', 'standing', None, 'GroundJudge.Queue', None),
+    ('digs before dispatch', 'standing', None, 'GroundJudge.Queue-GroundJudge.Working', None),
+    ('digs in sift', 'standing', None, 'GroundJudge.Sifting', None),
+    ('digs in count or pour', 'standing', None, 'GroundJudge.Working-GroundJudge.Sifting', None),
     ('messages unread', 'standing', None, 'unread', None),
     ('bytes allocated', 'round', None, 'Allocated()-heap', None),
 ]
@@ -189,7 +192,14 @@ def count(runtime):
     for index, (_, _, file, anchor, amount) in enumerate(COUNTERS):
         if file:
             put(file, [(anchor, f'TickCount.Add({index},{amount});\n            ')])
-    put('GroundJudge', [('internal static bool Idle =>', 'internal static int Queue => waiting.Count;\n        ')])
+    put('GroundJudge', [
+        ('internal static bool Idle =>', '''internal static int Queue => waiting.Count;
+        internal static int Sifting;
+        '''),
+        ('c.stage=Stage.Crumbs;', 'Sifting++; '),
+        ('c.sift.Dispose();\n            Leave(node);', 'Sifting--; '),
+        ('waiting.Clear();', 'Sifting=0; '),
+    ])
     put('CrewTransport', [('public void Push() {', 'internal int Unread { get { lock(gate) return events.Count; } }\n        ')])
     path = runtime / 'CrewServer.cs'
     source = path.read_text()

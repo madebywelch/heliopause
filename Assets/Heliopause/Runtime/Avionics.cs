@@ -1722,7 +1722,7 @@ namespace Heliopause
                         if(float.IsPositiveInfinity(mass.RatedKg)) Metric(-86,"MASS",$"{mass.Kilograms:N0} KG",White);
                         else Metric(-86,"LOAD",$"{mass.LoadKg/1000:0.0} / {mass.RatedKg/1000:0} T",mass.Strain>=1?Red:mass.Strain>0?Gold:White);
                     }
-                    else Metric(-86,"V/S",Mathf.Abs(rate)>=10000?$"{rate*.001f:+0.00;-0.00;0.00} KM/S":$"{rate:+0.0;-0.0;0.0} M/S",
+                    else if(!glass) Metric(-86,"V/S",Mathf.Abs(rate)>=10000?$"{rate*.001f:+0.00;-0.00;0.00} KM/S":$"{rate:+0.0;-0.0;0.0} M/S",
                         approach && contact>limit ? contact>8?Red:Gold:Cyan);
                 }
             }
@@ -1736,6 +1736,18 @@ namespace Heliopause
                 else p.Text(0,-135,"IN WARP   /   AUTO CAPTURE",18,White,true,465);
                 return;
             }
+            void VerticalSpeed(bool large=false)
+            {
+                if(!Swift || !(space || flying || game.Crew?.Visiting==true)) return;
+                float speed=Mathf.Abs(rate);
+                var ink=approach && contact>limit ? contact>8?Red:Gold:Cyan;
+                string value=speed>=10000?$"{speed*.001f:0.00} KM/S":$"{speed:0.0} M/S";
+                bool moving=speed>=.05f;
+                if(moving) p.VerticalArrow(large?-120:88,large?-127:-87,Mathf.Sign(rate)*(large?36:23),ink);
+                else value="V/S  "+value;
+                p.Text(large?25:168,large?-141:-95,value,large?39:23,large?White:ink,true,large?240:134,keepHeight:true);
+            }
+
             float thrustScale=mass.AccelerationScale;
             bool descending=(space || flying) && rate<0;
             float drop=descending && (rate< -limit || mass.LiftAt(game.Altitude)<=Orbit.GravityAt(game.Altitude))
@@ -1782,6 +1794,14 @@ namespace Heliopause
             {
                 if(engine && !game.Holding) BrakePrompt();
                 string action=game.Holding?"BRAKING":"BRAKE NOW";
+                if(Swift && engine && !game.Local.Embedded)
+                {
+                    VerticalSpeed();
+                    p.Bar(-230,-124,460,46,Red);
+                    p.Text(0,-123,action,28,CabinLight.Hull,true);
+                    p.Text(0,-142,$"EST DROP  {Distance(drop)}",19,CabinLight.Hull,true);
+                    return;
+                }
                 cue=engine?$"{action}    /    EST DROP  {Distance(drop)}":"ENGINE OFF";
                 color=Red;
             }
@@ -1847,6 +1867,7 @@ namespace Heliopause
             else if(space && game.GuidingOrbit && !game.Debris.Anchored)
             {
                 p.Bar(-235,-107,470,1.5f,Grid);
+                VerticalSpeed();
                 p.Text(0,-142,OrbitCue(),34,game.Path.OrbitSafe?Cyan:Gold,true,465,keepHeight:true);
                 return;
             }
@@ -1898,7 +1919,15 @@ namespace Heliopause
             else if(approach && game.damage.LegsIntact<3 && !game.WaterSite) { cue="GEAR DAMAGED"; color=Gold; }
             else if(approach) { cue=sea?"WATER ENTRY RATE SAFE":"TOUCHDOWN RATE SAFE"; color=Cyan; }
             else if(game.Holding) cue="HOLDING POSITION";
+            else if(Swift && !game.Local.Lifting && !game.Local.Embedded)
+            {
+                p.Bar(-235,-107,470,1.5f,Grid);
+                if(offAtDial) p.Text(Dial.x,-99,"ENGINE OFF",19,Gold,true,132);
+                VerticalSpeed(true);
+                return;
+            }
             else cue=game.Local.Lifting?"LIFTING":"FREE FLIGHT";
+            VerticalSpeed();
             if(Swift && cue==Expedition.BrokenLeg && game.damage.LegsIntact<4 && !game.Local.Embedded)
             {
                 if(offAtDial) p.Text(Dial.x,-99,"ENGINE OFF",19,Gold,true,132);

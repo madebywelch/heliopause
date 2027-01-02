@@ -40,7 +40,7 @@ def join():
     return atlas
 
 
-def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038), voxel=.006, apart=(), faces=6000, place=None, crease=1.1):
+def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038), voxel=.006, apart=(), faces=6000, place=None, crease=1.1, tint=None):
     """Scale baked vertices to game metres. Bind supplies joint pivots in metres.
 
     Name several files to pack them as one body. Bind sets them well apart, or the
@@ -100,7 +100,10 @@ def pack(name, bind, extras=None, *, scale=1, ratios=(1, .25, .085, .038), voxel
     build.attach(low, order, np.take_along_axis(w, order, axis=1))
     build.SIZE = 1024
     maps = heal(build.bake(high, low, texture))
-    build.save(build.MODELS / f'Fauna/{name}Hide.png', np.dstack((build.srgb(maps['paint'][..., :3]), maps['code'][..., 0])))
+    hide = np.dstack((build.srgb(maps['paint'][..., :3]), maps['code'][..., 0]))
+    if tint:
+        tint(hide)
+    build.save(build.MODELS / f'Fauna/{name}Hide.png', hide)
     build.save(build.MODELS / f'Fauna/{name}Form.png', np.dstack((maps['normal'][..., :2], maps['sky'][..., 0], maps['flesh'][..., 0])))
     levels = []
     for level, ratio in enumerate(ratios):

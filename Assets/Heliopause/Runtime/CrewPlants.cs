@@ -1156,7 +1156,11 @@ namespace Heliopause
             int rows=layers[0].rows;
             int i=(int)Math.Floor(c.x/(double)rows),j=(int)Math.Floor(c.z/(double)rows);
             var patch=layers[0].At(i,j);
-            if(patch.x!=i || patch.z!=j) return;
+            if(patch.x!=i || patch.z!=j)
+            {
+                if(c.kind!=1) ForgetStand(i,j);
+                return;
+            }
             int site=c.x-i*rows+(c.z-j*rows)*rows;
             for(int n=0;n<patch.count;n++)
             {

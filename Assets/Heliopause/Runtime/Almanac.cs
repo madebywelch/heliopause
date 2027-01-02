@@ -37,10 +37,13 @@ namespace Heliopause
         }
 
         readonly List<Entry> entries=new(),results=new();
+        // Replaced on each query, so history can retain the original targets.
+        Dictionary<Entry,int> sectionHits;
         sealed class Search
         {
             internal string Query,Answer;
             internal Entry[] Results;
+            internal Dictionary<Entry,int> Sections;
             internal Conversation Talk;
         }
         internal Entry Page { get; private set; }
@@ -131,14 +134,20 @@ namespace Heliopause
             if(input!=query) forward.Clear();
             linkFocus=-1;
             query=input;
-            Match(input);
+            Match(input,includeSections:true);
         }
 
-        void Match(string input)
+        void Match(string input,bool includeSections=false)
         {
             results.Clear();
+            sectionHits=null;
             var words=input.Split(' ',StringSplitOptions.RemoveEmptyEntries);
-            bool Matches(string text) => words.All(w=>text.Contains(w,StringComparison.OrdinalIgnoreCase));
+            bool Matches(string text)
+            {
+                foreach(var word in words)
+                    if(!text.Contains(word,StringComparison.OrdinalIgnoreCase)) return false;
+                return true;
+            }
 
             int Rank(Entry e)
             {
@@ -149,7 +158,22 @@ namespace Heliopause
 
             // Stable ordering keeps kind and name order within each group.
             if(words.Length==0) results.AddRange(entries);
-            else results.AddRange(entries.Where(e=>Matches(e.Search)).OrderBy(Rank));
+            else
+            {
+                var primary=new List<Entry>();
+                foreach(var e in entries)
+                {
+                    if(Matches(e.Search)) primary.Add(e);
+                    else if(includeSections)
+                    {
+                        int section=Array.FindIndex(e.sections,s=>Matches(s.text));
+                        if(section<0) continue;
+                        (sectionHits??=new())[e]=section;
+                        results.Add(e);
+                    }
+                }
+                results.InsertRange(0,primary.OrderBy(Rank));
+            }
             first=row=0;
             scroll=0;
         }
@@ -227,7 +251,19 @@ namespace Heliopause
             Visit(next,row);
         }
 
-        internal void Visit(int i) => Visit(Page==null ? results[i] : Page.Related[i],i);
+        internal void Visit(int i)
+        {
+            if(Page!=null) { Visit(Page.Related[i],i); return; }
+            var entry=results[i];
+            var hits=sectionHits;
+            Visit(entry,i);
+            if(hits!=null && hits.TryGetValue(entry,out int section))
+            {
+                row=SectionStart+section;
+                if(laidOut==Page) Choose(row);
+                else jumpAfterLayout=true;
+            }
+        }
 
         void Visit(Entry next,int i)
         {
@@ -594,6 +630,11 @@ namespace Heliopause
                     if(Page!=null)
                     {
                         Article(Page);
+                        if(jumpAfterLayout)
+                        {
+                            jumpAfterLayout=false;
+                            Choose(row);
+                        }
                     }
                     else if(Count==0) Text(500,140,704,"No matching entries",22,Rain);
                     else
@@ -606,9 +647,14 @@ namespace Heliopause
                             y+=300;
                         }
                         y=Text(500,y,704,e.name,27,Porcelain)+10;
-                        if(e.buildLine!=null) y=Text(500,y,704,e.buildLine,18,Cabin,true)+8;
-                        y=Text(500,y,704,e.summary,18,Porcelain,true);
-                        Text(500,y+12,704,e.action,17,Sounding,true);
+                        if(sectionHits!=null && sectionHits.TryGetValue(e,out int section))
+                            Text(500,y,704,e.sections[section].heading,22,Sounding,true);
+                        else
+                        {
+                            if(e.buildLine!=null) y=Text(500,y,704,e.buildLine,18,Cabin,true)+8;
+                            y=Text(500,y,704,e.summary,18,Porcelain,true);
+                            Text(500,y+12,704,e.action,17,Sounding,true);
+                        }
                     }
                 }
                 string hint=Browsing ? (k.OnPad?$"{Sign(Btn.Up)} {Sign(Btn.Down)} {Sign(Btn.Left)} {Sign(Btn.Right)}   Choose       {Sign(Btn.R1)}   Search":$"{KeyMap.Arrows}   Choose       Type to search") :

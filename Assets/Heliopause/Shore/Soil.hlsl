@@ -44,6 +44,13 @@ void CopperLeaf(inout float3 bed, inout float2 tilt, float2 p, float2 axis, floa
     tilt = lerp(tilt,axis*fold.x+float2(-axis.y,axis.x)*fold.y,leaf);
 }
 
+float StoneFacet(float2 q)
+{
+    // Broken faces: a few straight cuts keep the outline from being an egg.
+    return max(max(dot(q,float2(.94,.34)),dot(q,float2(-.71,.70))),
+        max(dot(q,float2(-.42,-.91)),dot(q,float2(.62,-.78))));
+}
+
 // The stone of one cell, or its shadow. Top is the highest one here so far.
 // Split goes from a worn pebble at 0 to a slab with straight, flat faces at 1.
 void Stone(inout Litter o, inout float top, float2 p, float2 cell, float cover, float2 sun, float seen, float split = 0, float pavement = 0)
@@ -58,11 +65,10 @@ void Stone(inout Litter o, inout float top, float2 p, float2 cell, float cover, 
     // Narrow the fade as the bed fills so even the last cells keep their rims.
     float fade = lerp(.35,.035,pavement);
     float radius = lerp(lerp(.12,.42,k.y*k.y),.53+.14*k.y,pavement)*smoothstep(0,fade,1-h.z/cover);
+    if (radius<=0) return;
     float2 stretch = float2(1,lerp(1.25+.7*k.z,1.05+.36*k.z,pavement));
     float2 q = float2(c*d.x+s*d.y,c*d.y-s*d.x)*stretch;
-    // Broken faces: a few straight cuts keep the outline from being an egg.
-    float facet = max(max(dot(q,float2(.94,.34)),dot(q,float2(-.71,.70))),
-        max(dot(q,float2(-.42,-.91)),dot(q,float2(.62,-.78))));
+    float facet = StoneFacet(q);
     float r = lerp(length(q),facet*1.04,.55+.45*split)/radius;
     float rise = radius*(.38+.34*k.w)*(1-.52*pavement);
     if (r<1)
@@ -90,10 +96,15 @@ void Stone(inout Litter o, inout float top, float2 p, float2 cell, float cover, 
         o.shade *= 1-.8*seen*(1-edge)*step(.9,r);
         return;
     }
-    // The stone's own shadow, thrown away from the sun across the bed.
-    float2 e = d+sun*rise*.62;
-    e = float2(c*e.x+s*e.y,c*e.y-s*e.x)*stretch;
-    float cast = 1-smoothstep(.62,1.02,length(e)/radius);
+    // Project onto the whole throw in the same stretched frame as the stone.
+    // Along the centre line e stays zero from the base to the far cap.
+    float2 ray = float2(c*sun.x+s*sun.y,c*sun.y-s*sun.x)*stretch*(rise*.62);
+    float2 e = q+ray*saturate(-dot(q,ray)/max(dot(ray,ray),1e-12));
+    float shadowR = lerp(length(e),StoneFacet(e)*1.04,.55+.45*split)/radius;
+    float cast = 1-smoothstep(.62,1.02,shadowR);
+    // Centres lie in [.18,.82]. A cell drops out of the 3x3 search at
+    // least 1.18 cells from its centre. Fade radially before that edge.
+    cast *= 1-smoothstep(.95,1.17,length(d));
     float seat = 1-smoothstep(1,1.55,r);
     o.shade *= 1-seen*max(.78*cast,.34*seat)*step(top,0);
 }

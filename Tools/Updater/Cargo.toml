@@ -89,6 +89,10 @@ name = "update"
 required-features = ["sample"]
 
 [[test]]
+name = "play_once"
+required-features = ["sample"]
+
+[[test]]
 name = "hosts"
 required-features = ["sample"]
 

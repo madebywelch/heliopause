@@ -20,10 +20,10 @@ namespace Heliopause
             KitCard(line,game.LevelUp?Brass:Lip);
             if(game.LevelUp)
             {
-                Text(52,y+3,$"Level {game.Attributes.Level}    +1 point in Attributes",21,Brass,310);
+                Text(52,y+3,game.Receipt.LevelLine,21,Brass,310);
                 y+=32;
             }
-            Text(52,y+6,game.ExperienceLine,16,Ivory,310);
+            Text(52,y+6,game.Receipt.Line,16,Ivory,310);
         }
 
         void DrawLevelChange(float x,float y)

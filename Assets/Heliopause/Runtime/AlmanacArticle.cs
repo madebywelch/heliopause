@@ -9,6 +9,7 @@ namespace Heliopause
     {
         Picture enlarged;
         float[] anchors;
+        bool jumpAfterLayout;
         int? Destination
         {
             get

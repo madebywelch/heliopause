@@ -125,7 +125,7 @@ def build(work, logs, instrument=None):
     return app / 'Contents/MacOS' / info['CFBundleExecutable'], port
 
 
-def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **extra):
+def launch(player, work, logs, role, port, name=None, seen=True, saves=None, workers=2, **extra):
     name = name or role
     temp = work / name
     temp.mkdir()
@@ -143,7 +143,7 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
         unseen.append('-noaudio')
     # A small window of the guest leaves most of the captain's in sight, so neither stalls.
     wide, high = ('480', '300') if extra.get('CREW_HOSE') and role == 'guest' else ('1024', '640')
-    return subprocess.Popen([player, *unseen, '-job-worker-count', '2', '-screen-width', wide,
+    return subprocess.Popen([player, *unseen, '-job-worker-count', str(workers), '-screen-width', wide,
                              '-screen-height', high, '-screen-fullscreen', '0', '-logFile', logs / (name+'.log')],
                             env=env, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 

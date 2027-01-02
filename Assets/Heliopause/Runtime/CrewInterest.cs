@@ -17,7 +17,9 @@ namespace Heliopause
         static readonly float[] Every={ .13f,.2f,1,5,15 };
         const float Ship=12;
         internal const float Rebuild=.5f;
-        internal const int Nearest=8, Closest=32, Nearby=128, Drawn=512;
+        // Keep a square of 200 in the fast rings. A pilot on foot can have a
+        // stationary ship, which otherwise leaves their pose a second old.
+        internal const int Nearest=8, Closest=32, Nearby=200-Closest, Drawn=512;
         const double CloseRange=60, NearRange=250;
         // Ships are drawn this far from the eye.
         internal const float Sight=2200;

@@ -58,6 +58,38 @@ namespace Heliopause
             yield return Still("layered-scan",eye,screen.position,game.eyes.transform.up,fov);
         }
 
+        [LookView("swift-vertical-speed")]
+        static IEnumerator SwiftVerticalSpeed(Vector3 spot,Vector3 light)
+        {
+            game.enabled=true;
+            yield return Home();
+            SitMinute(Expedition.Station.Helm);
+            Set("Exterior",false);
+            game.Settings.terrainAlerts=true;
+            game.Settings.safeAutopilot=false;
+            groundEast=LandingSite.Current.East;
+            groundNorth=LandingSite.Current.North;
+            Drop(135,0,Quaternion.identity,true);
+            yield return Frames(120);
+            Time.captureDeltaTime=1f/30;
+            var screen=game.avionics.transform.Find("MFD 1");
+            IEnumerator Frame(string name)
+            {
+                var eye=game.eyes.transform.position;
+                float height=.42f*screen.lossyScale.x;
+                float fov=2*Mathf.Rad2Deg*Mathf.Atan2(height*.5f,Vector3.Distance(eye,screen.position));
+                yield return Still(name,eye,screen.position,game.eyes.transform.up,fov);
+            }
+            Drop(105,-12,Quaternion.identity,true);
+            yield return Frames(8);
+            yield return Frame("swift-climb");
+            // Capture the brake estimate between terrain scans, before PULL UP takes the row.
+            Drop(92,31,Quaternion.identity,true);
+            Set(game.Warning,"scan",.15f);
+            yield return Frames(3);
+            yield return Frame("swift-brake");
+        }
+
         [LookView("descent-panels")]
         static IEnumerator DescentPanels(Vector3 spot,Vector3 light)
         {

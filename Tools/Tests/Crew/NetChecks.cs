@@ -1272,6 +1272,15 @@ namespace Heliopause
             facts.Forget(3);
             verify(Round(52).Count==0,"nobody hears more about a pilot who has just left");
 
+            pilots.Clear();
+            interest.Clear();
+            for(int i=0;i<200;i++) At(i,1000+i*.5,true);
+            foreach(var p in pilots) interest.Add(p,p);
+            near=new CrewInterest.List();
+            interest.Make(near,0,53);
+            verify(near.Pilots.Count==199 && near.Pilots.TrueForAll(p=>p.Every<=.2f),
+                "all 199 other walkers on the square stay on the fast pose schedule with parked ships");
+
             // Ten friends join within five seconds, a tenth of a second of
             // work each. Later there really are too many.
             // Stated, because the setting needs an engine to read.

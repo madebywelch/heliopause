@@ -172,8 +172,50 @@ namespace Heliopause
                 "next landing saves the new pull");
         }
 
+        static void ExperienceReceipts()
+        {
+            var receipt=new ExperienceReceipt();
+            var start=new PilotProgress { Format=1 };
+            var smelt=start;
+            smelt.Award(Experience.Smelt,(int)Substance.Steel);
+            receipt.Add(start,smelt,Experience.Smelt,0,false);
+            Require(receipt.Line=="+6 XP   Smelting","single smelt");
+            var first=receipt;
+            var twice=smelt;
+            twice.Award(Experience.Smelt,(int)Substance.Steel);
+            receipt.Add(smelt,twice,Experience.Smelt,.2f,true);
+            Require(receipt.Line=="+9 XP   Smelting","repeated smelt keeps its cause");
+
+            var steel=smelt;
+            steel.Earn(PilotProgress.Steel);
+            receipt=first;
+            receipt.Add(smelt,steel,Experience.Quest,.39f,true);
+            Require(receipt.Line=="+46 XP   Smelting + quest" &&
+                receipt.LevelLine=="Level 1    +1 point in Attributes","first steel combines both awards");
+            receipt=first;
+            receipt.Add(smelt,steel,Experience.Quest,.4f,true);
+            Require(receipt.Line=="+40 XP   First steel","quest stands alone at the merge cutoff");
+
+            var next=steel;
+            next.Earn(1<<(int)Quest.Vacuum);
+            receipt.Add(steel,next,Experience.Quest,1,true);
+            var mined=next;
+            mined.Award(Experience.Ore,(int)Matter.Iron);
+            receipt.Add(next,mined,Experience.Ore,1.5f,true);
+            Require(receipt.Line=="+6 XP   Mining" &&
+                receipt.LevelLine=="Level 2    +2 points in Attributes","level gain survives separate XP lines");
+
+            var pilot=new PilotProgress { Format=1, XP=150 };
+            var jump=pilot;
+            jump.Earn(1<<(int)Quest.Vacuum);
+            receipt.Add(pilot,jump,Experience.Quest,1,false);
+            Require(receipt.Line=="+190 XP   Dressed for vacuum" &&
+                receipt.LevelLine=="Level 3    +2 points in Attributes","all crossed thresholds count");
+        }
+
         static void Attributes(string root)
         {
+            ExperienceReceipts();
             const PilotAttribute strength=PilotAttribute.Strength, running=PilotAttribute.Running;
             var data=Sample();
             var guest=new PilotProgress();

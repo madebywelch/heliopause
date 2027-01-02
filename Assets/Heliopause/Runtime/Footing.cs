@@ -1069,27 +1069,31 @@ namespace Heliopause
                 brace:Grounded ? body.InverseTransformDirection(wind)+(old ? Vector3.zero : 2.5f*Heave)+
                     (soft ? body.InverseTransformDirection(Vector3.ClampMagnitude(soil.Grade,.8f))*-6 : Vector3.zero)+Vector3.back*(6*bent) : Vector3.zero, breath:game.Visor.Lungs.Swell, arms:28*Dip-34*thrown, tuck:tuck*(1-Dip),
                 handsFree:!sliding && !Swimming && !Clinging && game.Tools?.HandsFree==true && game.Home?.Carried==null);
-            if (impact > 0)
-            {
-                bool leftFoot = phase < 1;
-                var leg = leftFoot ? rig?.Left : rig?.Right;
-                // The stance solver already found the triangle under this boot.
-                // A suitless player still has a supported controller at the feet.
-                RaycastHit floor;
-                if (suit) floor = leg.Floor;
-                else Physics.Raycast(body.position + up*.2f, -up, out floor, .4f,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                Contacts++;
-                LastFootfall = boots.Play(floor, leftFoot, impact * (1 - .48f * stance) * (1 + .3f * bent), Water, bent);
-                if (Water is >.02f and <.7f && suit) waters.Splash(leg.Sole,momentum,.45f+.42f*actual,.10f);
-                if (outside && suit && Water<=.02f) waters.Drip(leg.Sole,game.Visor.Soaked.Height);
-                if (outside && suit) leg.Sink = Footprints.Stamp(game,leg.Sole,leg.Forward,leftFoot);
-            }
+            if (impact > 0) Plant(impact,actual,outside);
             if (control) game.eyes.transform.localPosition = new Vector3(sway * (.42f + .3f * bent) * felt,
                 1.62f - (StandingHeight - motor.height) - Stooped + .006f * (1 - 2 * wave * wave) * weight * felt
                 + (old ? -.023f * compression * felt : knees.Step - (1.5f * knees.Bend + .085f * Dip) * felt), .11f + stance * .065f);
             if(control && soft) soil.ClearView(game.eyes);
             if(control && game.Local.Embedded) game.eyes.transform.position=game.ClearBank(game.eyes.transform.position);
+        }
+
+        bool Plant(float impact,float actual,bool outside,bool requireSupport=false)
+        {
+            bool leftFoot = phase < 1;
+            var leg = leftFoot ? rig?.Left : rig?.Right;
+            // The stance solver already found the triangle under this boot.
+            // A suitless player still has a supported controller at the feet.
+            RaycastHit floor;
+            if (suit) floor = leg.Floor;
+            else Physics.Raycast(body.position + body.up*.2f, -body.up, out floor, .4f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (requireSupport && !floor.collider) return false;
+            Contacts++;
+            LastFootfall = boots.Play(floor, leftFoot, impact * (1 - .48f * stance) * (1 + .3f * bent), Water, bent);
+            if (Water is >.02f and <.7f && suit) game.Waters.Splash(leg.Sole,momentum,.45f+.42f*actual,.10f);
+            if (outside && suit && Water<=.02f) game.Waters.Drip(leg.Sole,game.Visor.Soaked.Height);
+            if (outside && suit) leg.Sink = Footprints.Stamp(game,leg.Sole,leg.Forward,leftFoot);
+            return true;
         }
 
         // Somebody who lets go in front of a door, a panel or a wall brakes for it

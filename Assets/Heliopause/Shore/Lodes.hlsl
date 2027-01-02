@@ -133,7 +133,7 @@ OreLook Look(float ore)
     OreLook o;
     o.graphite = row==6;
     o.iron = row==2;
-    // Shards.cs adds a quarter to loose copper and .4 to the skin of a standing body.
+    // Shards.cs adds a quarter to loose copper and iron and .4 to the skin of a standing body.
     o.rubble = frac(ore)>.1 && frac(ore)<.3;
     o.body = frac(ore)>.3;
     o.hollow = 0;

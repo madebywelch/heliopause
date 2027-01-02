@@ -158,7 +158,7 @@ public static partial class ShoreBuilder
         // A rooted one is a part of the bed below, so its foot reaches under the
         // lowest ground beneath it. False means that the ground falls too far.
         public bool Shard(ref uint state, Vector3 centre, Vector3 a, Vector3 b, Vector3 c, int cuts, float wear,
-            float shade, float grade, int ore, Vector3 across, Geometry skin, float swell = .085f, bool rooted = false, bool thumbed = false, bool loose = false, bool plain = false)
+            float shade, float grade, int ore, Vector3 across, Geometry skin, float swell = .085f, bool rooted = false, bool thumbed = false, bool loose = false, bool plain = false, bool slab = false)
         {
             bool rubble = loose && ore == (int)Heliopause.Matter.Copper;
             bool chipped = loose && !plain && ore is (int)Heliopause.Matter.Copper or (int)Heliopause.Matter.Quartz;
@@ -217,6 +217,14 @@ public static partial class ShoreBuilder
                 Cut(n, support * (1 - wear * (.55f + .45f * Heliopause.Strata.Draw(ref state))));
             }
 
+            if (slab)
+            {
+                // Plane off one long edge and break the two ends obliquely.
+                Cut(new Vector3(0, 1, .64f), .52f);
+                Cut(new Vector3(1, .25f, .48f), .97f);
+                Cut(new Vector3(-1, .18f, -.56f), 1.02f);
+            }
+
             if (chipped)
             {
                 // Five cuts leave most of the joint block. Strike a ring of leaning
@@ -235,7 +243,7 @@ public static partial class ShoreBuilder
 
             var fold = Fold(across.normalized);
             // The quarter tells the shader that this is a loose piece.
-            var tag = new Vector4(grade, rubble ? ore + .25f : ore, fold.x, fold.y);
+            var tag = new Vector4(grade, rubble || slab ? ore + .25f : ore, fold.x, fold.y);
             int start = vertices.Count, firstIndex = indices.Count;
             bool broken = skin != null && rooted && ore == (int)Heliopause.Matter.Copper;
             if (broken)

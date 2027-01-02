@@ -154,10 +154,61 @@ namespace Heliopause
         internal Action<int,Experience,int> Reward;
     }
 
+    internal struct ExperienceReceipt
+    {
+        int xp,quests;
+        float lastAward;
+        string action;
+        bool multipleActions;
+        internal string Line { get; private set; }
+        internal int StartLevel { get; private set; }
+        internal int Points { get; private set; }
+        internal readonly string LevelLine => $"Level {StartLevel+Points}    +{Points} {(Points==1?"point":"points")} in Attributes";
+
+        internal void Add(PilotProgress before,PilotProgress after,Experience source,float now,bool visible)
+        {
+            // An overlapping level change outlasts the shorter XP merge window.
+            if(!visible || Points==0) StartLevel=before.Level;
+            Points=after.Level-StartLevel;
+            if(!visible || now-lastAward>=.4f)
+            {
+                xp=quests=0;
+                action=null;
+                multipleActions=false;
+            }
+            lastAward=now;
+            xp+=after.XP-before.XP;
+            quests|=after.Paid&~before.Paid;
+            string cause=source switch
+            {
+                Experience.Ore=>"Mining", Experience.Build=>"Building", Experience.Smelt=>"Smelting",
+                Experience.Craft=>"First craft", Experience.Landing=>"First landing", _=>null
+            };
+            if(cause!=null)
+            {
+                multipleActions|=action!=null && action!=cause;
+                action=cause;
+            }
+            Line=$"+{xp} XP   {Reason()}";
+        }
+
+        readonly string Reason()
+        {
+            if(multipleActions) return "Several actions";
+            if(quests==0) return action??"Quest";
+            bool several=(quests&(quests-1))!=0;
+            if(action!=null) return action+(several?" + quests":" + quest");
+            if(several) return "Quests";
+            foreach(var quest in QuestBits.Order)
+                if((quests&1<<(int)quest)!=0) return QuestBits.Name(quest);
+            return "Quest";
+        }
+    }
+
     public sealed partial class Expedition
     {
         internal PilotProgress Attributes => progress;
-        internal string ExperienceLine;
+        internal ExperienceReceipt Receipt;
         internal float ExperienceLeft;
         // The craft page and other windows can cover a whole level-up.
         // Spend the receipt's time only while the player can see it.
@@ -165,10 +216,8 @@ namespace Heliopause
         {
             ExperienceLeft-=UnityEngine.Time.unscaledDeltaTime;
         }
-        internal bool LevelUp;
-        internal int LevelBeforeNotice { get; private set; }
-        int shownXP;
-        float lastAward;
+        internal bool LevelUp => Receipt.Points>0;
+        internal int LevelBeforeNotice => Receipt.StartLevel;
 
         internal void Reward(int peer,Experience source,int id)
         {
@@ -198,23 +247,8 @@ namespace Heliopause
         void ShowExperience(PilotProgress before,Experience source)
         {
             if(progress.XP<=before.XP) return;
-            float now=UnityEngine.Time.unscaledTime;
-            bool combine=ExperienceLeft>0 && now-lastAward<.4f;
-            lastAward=now;
-            shownXP=(combine?shownXP:0)+progress.XP-before.XP;
-            // Keep the starting level across overlapping awards, including multi-level jumps.
-            if(ExperienceLeft<=0 || !LevelUp) LevelBeforeNotice=before.Level;
-            LevelUp=progress.Level>LevelBeforeNotice;
+            Receipt.Add(before,progress,source,UnityEngine.Time.unscaledTime,ExperienceLeft>0);
             if(sounds) sounds.ExperienceEarned(progress.Level>before.Level);
-            string reason=source switch
-            {
-                Experience.Ore=>"Mining", Experience.Build=>"Building", Experience.Smelt=>"Smelting",
-                Experience.Craft=>"First craft", Experience.Landing=>"First landing", _=>"Quest"
-            };
-            int added=progress.Paid&~before.Paid;
-            foreach(var quest in QuestBits.Order)
-                if((added&1<<(int)quest)!=0) { reason=QuestBits.Name(quest); break; }
-            ExperienceLine=$"+{shownXP} XP   {reason}";
             ExperienceLeft=LevelUp?4:2;
             AttributesChanged?.Invoke();
         }

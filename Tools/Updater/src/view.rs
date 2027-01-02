@@ -9,7 +9,7 @@ pub enum Action {
     Install, Play, Show, Help(Help), Report, GoBack, PlayPrevious(u32), Pause, GoOn, StartOver, Remove, Close }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Phase { Idle, Checking, Looking(f32), Loading { done: u64, total: u64, speed: u64, left: Option<u64> }, Paused { done: u64, total: u64 }, Finishing, Starting, Returning, Removing }
+pub enum Phase { Idle, Checking, Looking(f32), Loading { done: u64, total: u64, speed: u64, left: Option<u64> }, Paused { done: u64, total: u64 }, Finishing, Returning, Removing }
 
 #[derive(Clone, Debug)]
 pub struct Deck {
@@ -20,6 +20,8 @@ pub struct Deck {
     pub notes: Option<(u32, Vec<String>)>,
     pub phase: Phase,
     pub trouble: Option<Trouble>,
+    /// Play was clicked, and the game it opens has not ended yet.
+    pub launched: bool,
     pub running: bool,
     /// Somebody clicked Pause.
     pub paused: bool,
@@ -31,7 +33,7 @@ pub struct Deck {
 }
 impl Default for Deck {
     fn default() -> Self {
-        Deck { installed: None, previous: None, offered: None, notes: None, phase: Phase::Idle, trouble: None, running: false, paused: false,
+        Deck { installed: None, previous: None, offered: None, notes: None, phase: Phase::Idle, trouble: None, launched: false, running: false, paused: false,
             said: None, reporting: false, leaving: false, gone: false }
     }
 }
@@ -99,7 +101,7 @@ impl View {
             }
             (Some(_), _) => {
                 view.heading = "Ready to play".into();
-                view.main = Some((if deck.phase == Phase::Starting { "Starting" } else { "Play" }.into(), Action::Play));
+                view.main = Some((if deck.launched { "Starting" } else { "Play" }.into(), Action::Play));
                 view.small = work(deck.phase).map(|(f, text)| (f, match deck.phase {
                     Phase::Looking(_) => format!("{text} {}%", (f * 100.0) as u32),
                     Phase::Loading { .. } => format!("Update {}%, {text}", (f * 100.0) as u32),
@@ -139,7 +141,7 @@ impl View {
                 else if view.large.is_none() && view.small.is_none() { view.second = button; }
             }
         } else if let Some(said) = &deck.said { view.line = said.clone(); }
-        if let (Some(now), Some(old), false, Phase::Idle) = (deck.installed, deck.previous, deck.running, deck.phase) {
+        if let (Some(now), Some(old), false, Phase::Idle) = (deck.installed, deck.previous, deck.launched || deck.running, deck.phase) {
             if old < now && wrong.is_some_and(|t| t.kind == crate::trouble::Kind::TrialClosed(now)) {
                 view.heading = "Try the previous build".into();
                 view.main = Some((format!("Play build {old:04}"), Action::PlayPrevious(old)));

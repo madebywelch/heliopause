@@ -24,6 +24,8 @@ pub struct Engine {
     /// Install was pressed once. After a break it goes on without another click.
     agreed: AtomicBool,
     pace: Mutex<Pace>,
+    /// One look at the running programs at a time, so an old one never overwrites a newer one.
+    watching: Mutex<()>,
 }
 
 /// A new launcher is small. When it takes longer than this the game comes first, and what is loaded of it waits for the next look.
@@ -55,7 +57,7 @@ impl Engine {
         let engine = Arc::new(Engine {
             account: crate::account::Account::start(),
             deck: Mutex::new(Deck { leaving, ..Deck::default() }), download: Download::new(net.clone()), helper: Download::new(net.clone()), store, net, jobs, offered: Mutex::new(None),
-            wake: Box::new(wake), restart: AtomicBool::new(false), heard: AtomicBool::new(false), whole: AtomicBool::new(false), agreed: AtomicBool::new(false), pace: Default::default(),
+            wake: Box::new(wake), restart: AtomicBool::new(false), heard: AtomicBool::new(false), whole: AtomicBool::new(false), agreed: AtomicBool::new(false), pace: Default::default(), watching: Default::default(),
         });
         engine.refresh();
         let (one, two) = (engine.clone(), engine.clone());
@@ -80,10 +82,13 @@ impl Engine {
         });
     }
     fn watch(&self) {
-        let running = !platform::games(&self.store.builds()).is_empty();
-        if running { self.download.pause(Why::Playing); } else { self.download.resume(Why::Playing); }
+        let _one = self.watching.lock().unwrap();
+        let seen = !platform::games(&self.store.builds()).is_empty();
         // The monitor and child.wait() can both observe the same exit.
         let mut deck = self.deck.lock().unwrap();
+        // A look from just before our game opened does not see it yet.
+        let running = seen || deck.launched && deck.running;
+        if running { self.download.pause(Why::Playing); } else { self.download.resume(Why::Playing); }
         if deck.running == running { return; }
         deck.running = running;
         if running {
@@ -131,7 +136,7 @@ impl Engine {
         let send = |job| { let _ = self.jobs.send(job); };
         match action {
             Action::Install => { self.agreed.store(true, Relaxed); self.set(|d| { d.trouble = None; d.phase = Phase::Looking(0.0); }); send(Job::Install); }
-            Action::Play => { let me = self.clone(); std::thread::spawn(move || me.play()); }
+            Action::Play => if self.reserve() { let me = self.clone(); std::thread::spawn(move || me.play()); },
             Action::Show => if let Some(&id) = platform::games(&self.store.builds()).first() {
                 platform::show(id, self.store.current().map(|b| b.folder.join(b.release.run)).as_deref());
             },
@@ -167,7 +172,7 @@ impl Engine {
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     let deck = self.deck.lock().unwrap();
                     let due = deck.trouble.as_ref().map_or(last.elapsed() >= Duration::from_secs(5 * 60), |t| t.passes());
-                    if deck.phase == Phase::Idle && !deck.running && !deck.leaving && due { Job::Check } else { continue }
+                    if deck.phase == Phase::Idle && !deck.launched && !deck.running && !deck.leaving && due { Job::Check } else { continue }
                 }
                 Err(_) => return,
             };
@@ -192,7 +197,7 @@ impl Engine {
             self.refresh();
             self.download.resume(Why::Asked);
             self.set(|d| {
-                if d.phase != Phase::Starting { d.phase = Phase::Idle; }
+                d.phase = Phase::Idle;
                 d.paused = false;
                 match result {
                     Ok(()) => if d.trouble.as_ref().is_some_and(|t| t.passes()) || job != Job::Check { d.trouble = None },
@@ -342,14 +347,18 @@ impl Engine {
         Ok(())
     }
 
+    /// The first click takes the start, whatever the download does. `play` gives it back when the start fails or the game ends.
+    fn reserve(&self) -> bool {
+        let mut deck = self.deck.lock().unwrap();
+        if deck.launched || deck.running || deck.phase == Phase::Returning { return false; }
+        deck.launched = true;
+        deck.said = None;
+        deck.trouble = None;
+        true
+    }
+
+    /// Only after `reserve`.
     fn play(&self) {
-        {
-            let mut deck = self.deck.lock().unwrap();
-            if matches!(deck.phase, Phase::Starting | Phase::Returning) || deck.running { return; }
-            if deck.phase == Phase::Idle { deck.phase = Phase::Starting; }
-            deck.said = None;
-            deck.trouble = None;
-        }
         (self.wake)();
         let result = self.store.current().ok_or_else(|| Trouble::new(Kind::Damaged, "no build")).and_then(|build| {
             if !platform::games(&self.store.builds()).is_empty() { return Err(Trouble::new(Kind::Running, "")); }
@@ -368,15 +377,14 @@ impl Engine {
             if let (Some(account), Some(pipe)) = (&self.account, child.stdin.take()) { account.handoff(pipe); }
             Ok((build, child))
         });
-        let idle = |d: &mut Deck| if d.phase == Phase::Starting { d.phase = Phase::Idle };
         match result {
-            Err(t) => { self.log(format!("Play: {:?} {}", t.kind, t.detail)); self.set(|d| { idle(d); d.trouble = Some(t); }); }
+            Err(t) => { self.log(format!("Play: {:?} {}", t.kind, t.detail)); self.set(|d| { d.launched = false; d.trouble = Some(t); }); }
             Ok((build, mut child)) => {
                 let started = Instant::now();
-                self.download.pause(Why::Playing);
-                self.set(|d| { idle(d); d.running = true; });
+                self.set(|d| { self.download.pause(Why::Playing); d.running = true; });
                 let end = child.wait();
                 let elapsed = started.elapsed();
+                self.set(|d| d.launched = false);
                 self.log(format!("build {:04} ended after {} s: {end:?}", build.release.build, elapsed.as_secs()));
                 #[cfg(windows)]
                 let trouble = self.store.windows_ended(&build, elapsed, end.ok().and_then(|e| e.code()), || platform::active_cards().join(", "));

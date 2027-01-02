@@ -1,4 +1,7 @@
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.Universal;
 
 namespace Heliopause
 {
@@ -60,8 +63,39 @@ namespace Heliopause
             intensities=System.Array.ConvertAll(cabin,l=>l.intensity);
         }
 
+        // On Metal Unity's DXC emits a fixed [[color(0)]] for Horizon. When
+        // URP merges the skybox with deferred lighting the camera color can
+        // be attachment 2 instead. Start a fresh native pass for the skybox.
+        sealed class MetalSky : ScriptableRenderPass
+        {
+            public MetalSky() => renderPassEvent=RenderPassEvent.BeforeRenderingSkybox;
+
+            public void Begin(ScriptableRenderContext context,Camera camera)
+            {
+                if(camera.clearFlags!=CameraClearFlags.Skybox) return;
+                var renderer=camera.TryGetComponent<UniversalAdditionalCameraData>(out var data)
+                    ? data.scriptableRenderer : UniversalRenderPipeline.asset.GetRenderer(-1);
+                renderer.EnqueuePass(this);
+            }
+
+            sealed class Data {}
+            public override void RecordRenderGraph(RenderGraph graph,ContextContainer frames)
+            {
+                // An unsafe pass ends the native pass without issuing any draws.
+                using var builder=graph.AddUnsafePass<Data>("Separate Metal sky",out _);
+                builder.AllowPassCulling(false);
+                builder.SetRenderFunc(static (Data data,UnsafeGraphContext context) => {});
+            }
+        }
+        MetalSky metalSky;
+
         void Awake()
         {
+            if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Metal)
+            {
+                metalSky=new MetalSky();
+                RenderPipelineManager.beginCameraRendering+=metalSky.Begin;
+            }
             Shader.SetGlobalFloat("_KestrelWeather",0);
             landscape.gameObject.SetActive(false);
             fog=RenderSettings.fogColor;
@@ -588,6 +622,7 @@ namespace Heliopause
         void OnDestroy()
         {
             if(pressureShell) Destroy(pressureShell);
+            if(metalSky!=null) RenderPipelineManager.beginCameraRendering-=metalSky.Begin;
             lighting?.Dispose();
             radiance?.Dispose();
             shafts?.Dispose();

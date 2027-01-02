@@ -63,6 +63,7 @@ namespace Heliopause
         HomeSite site, draft;
         ushort key;
         HomeFitting spot;
+        ushort blocker;
         HomeSite moveSite;
         ushort moveKey, moveFitting;
         HomeKind before; // In hand when the lift began.
@@ -856,7 +857,8 @@ namespace Heliopause
                 tested=state;
                 asked=Time.time+.3f;
                 var edit=Edit();
-                Why=HomeShape.Fitted(edit.Kind)?Ledger.TestFit(site,spot,edit.Peer,Field,edit.Fitting):
+                blocker=0;
+                Why=HomeShape.Fitted(edit.Kind)?Ledger.TestFit(site,spot,edit.Peer,Field,out blocker,edit.Fitting):
                     Kit?Ledger.TestBundle(site,edit,Field):Ledger.Test(site,edit,Field);
                 if(Why==HomeRefusal.None && edit.Kind==HomeKind.Steps && !Walkable()) Why=HomeRefusal.Steep;
                 if(Why==HomeRefusal.None && edit.Kind is HomeKind.Panel or HomeKind.PowerPost && moveSite==null && site.Has(edit.Kind)) Why=HomeRefusal.Single;
@@ -1038,40 +1040,54 @@ namespace Heliopause
             }
             if(HomeShape.Fitted(Kind))
             {
-                var pose=frame*Matrix4x4.TRS(spot.Position,HomeField.Turn(spot),HomeShape.FittingScale(Kind)*1.002f);
-                if(spot.PathLamp)
-                {
-                    Field.Preview(Part.Post,pose*Matrix4x4.Scale(HomeField.PathPost),no);
-                    pose*=Matrix4x4.TRS(HomeField.PathHead,HomeField.PathTurn,Vector3.one);
-                }
-                if(Kind==HomeKind.Greenhouse)
-                {
-                    var deck=frame*site.DrayPose(spot);
-                    foreach(var face in Greenhouse.Faces)
-                        Field.Preview(HomeParts.Of(face.kind),deck*Matrix4x4.TRS(face.at,face.turn,Vector3.one),no);
-                    return;
-                }
-                if(Kind==HomeKind.DrayOutline) { HomeOutline.Draw(frame*site.DrayPose(spot),no); return; }
-                if(Kind==HomeKind.SolarArray)
-                {
-                    HomeArray.Pose(1,0,35,default,arrayPreview);
-                    foreach(var piece in arrayPreview) Field.Preview(piece.part,pose*piece.pose,no);
-                    for(int i=0;i<4;i++)
-                    {
-                        var turn=Quaternion.Euler(0,i*90,0);
-                        var edge=turn*new Vector3(0,.18f,HomeArray.Clearance);
-                        Field.Preview(Part.FrameRim,pose*Matrix4x4.TRS(edge,turn,new Vector3(2*HomeArray.Clearance/HomeShape.Cell,.3f,1)),no);
-                    }
-                }
-                else Field.Preview(Kind==HomeKind.Charger?HomeParts.Of(spot):HomeParts.Of(Kind),pose,no);
-                if(Kind==HomeKind.Charger) DrawCharger(frame,no);
-                if(Kind==HomeKind.Solar) Field.Preview(Part.SolarFace,frame*HomeField.Face(spot.Position+Vector3.up*HomeField.Pivot,spot.Yaw*HomeFitting.Turn,35),no);
-                if(Kind==HomeKind.Press) Field.Preview(Part.Ram,frame*Matrix4x4.TRS(spot.Position+spot.Rotation*new Vector3(.17f,.84f,0),spot.Rotation,Vector3.one),no);
-                if(Kind==HomeKind.Turbine) Field.Preview(Part.Rotor,frame*Matrix4x4.TRS(spot.Position+Vector3.up*(HomeSources.Hub-1.25f),spot.Rotation,Vector3.one),no);
+                if(Why==HomeRefusal.Room && blocker!=0 && site.Fittings.TryGetValue(blocker,out var other) &&
+                    other.Kind is not (HomeKind.Pad or HomeKind.DrayOutline))
+                    DrawFitting(frame,other,other.Kind,true,true);
+                DrawFitting(frame,spot,Kind,no,false);
                 Lay(spot.Mount==HomeMount.Ground && HomeShape.Yard(Kind) && !no);
                 return;
             }
             Show(frame,new HomePart(key,Kind,State(Kind)),no);
+        }
+
+        void DrawFitting(Matrix4x4 frame,HomeFitting spot,HomeKind kind,bool no,bool outline)
+        {
+            void DrawPart(Part part,Matrix4x4 at)
+            {
+                if(outline) HomeOutline.Blocking(part,at);
+                else Field.Preview(part,at,no);
+            }
+            var pose=frame*Matrix4x4.TRS(spot.Position,HomeField.Turn(spot),HomeShape.FittingScale(kind)*(outline?1:1.002f));
+            if(spot.PathLamp)
+            {
+                DrawPart(Part.Post,pose*Matrix4x4.Scale(HomeField.PathPost));
+                pose*=Matrix4x4.TRS(HomeField.PathHead,HomeField.PathTurn,Vector3.one);
+            }
+            if(kind==HomeKind.Greenhouse)
+            {
+                var deck=frame*site.DrayPose(spot);
+                foreach(var face in Greenhouse.Faces)
+                    DrawPart(HomeParts.Of(face.kind),deck*Matrix4x4.TRS(face.at,face.turn,Vector3.one));
+                return;
+            }
+            if(kind==HomeKind.DrayOutline) { HomeOutline.Draw(frame*site.DrayPose(spot),no); return; }
+            if(kind==HomeKind.SolarArray)
+            {
+                HomeArray.Pose(1,0,35,default,arrayPreview);
+                foreach(var piece in arrayPreview) DrawPart(piece.part,pose*piece.pose);
+                if(outline) return;
+                for(int i=0;i<4;i++)
+                {
+                    var turn=Quaternion.Euler(0,i*90,0);
+                    var edge=turn*new Vector3(0,.18f,HomeArray.Clearance);
+                    DrawPart(Part.FrameRim,pose*Matrix4x4.TRS(edge,turn,new Vector3(2*HomeArray.Clearance/HomeShape.Cell,.3f,1)));
+                }
+            }
+            else DrawPart(kind==HomeKind.Charger?HomeParts.Of(spot):HomeParts.Of(kind),pose);
+            if(!outline && kind==HomeKind.Charger) DrawCharger(frame,no);
+            if(kind==HomeKind.Solar) DrawPart(Part.SolarFace,frame*HomeField.Face(spot.Position+Vector3.up*HomeField.Pivot,spot.Yaw*HomeFitting.Turn,35));
+            if(kind==HomeKind.Press) DrawPart(Part.Ram,frame*Matrix4x4.TRS(spot.Position+spot.Rotation*new Vector3(.17f,.84f,0),spot.Rotation,Vector3.one));
+            if(kind==HomeKind.Turbine) DrawPart(Part.Rotor,frame*Matrix4x4.TRS(spot.Position+Vector3.up*(HomeSources.Hub-1.25f),spot.Rotation,Vector3.one));
         }
 
         // Nothing of a drawn room is shown through the player.

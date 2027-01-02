@@ -187,10 +187,10 @@ namespace Heliopause
             }
             if(Only.Contains("ore-land")) yield return OreLandings();
             bool Asked(string prefix,string label) => Array.IndexOf(Only.Split(','),prefix)>=0 && !label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-any")>=0 && label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-"+label)>=0;
-            bool iron=Only=="ore-swift-iron";
-            bool copper=Only=="ore-loose-copper";
-            bool swift=iron || copper || Only=="ore-swift-graphite";
-            var mineral=iron?Matter.Iron:copper?Matter.Copper:Matter.Graphite;
+            bool iron=Only is "ore-swift-iron" or "ore-loose-iron";
+            bool loose=Only is "ore-loose-copper" or "ore-loose-iron";
+            bool swift=iron || loose || Only=="ore-swift-graphite";
+            var mineral=iron?Matter.Iron:loose?Matter.Copper:Matter.Graphite;
             foreach(var (world,ore,main) in swift || Only=="ores-vesper-graphite"?new[]{(0,mineral.ToString(),false)}:Showpieces)
             {
                 string name=OceanWorld.Name(world).ToLowerInvariant()+"-"+ore.ToLowerInvariant()+(main?"-main":"");
@@ -208,7 +208,7 @@ namespace Heliopause
                     cut=false;
                 }
                 if(any) name+="-"+site.label;
-                if(copper) BinarySystem.Reset(Hour(new Strand{East=site.x,North=site.z,Out=Vector2.right},.55f,.78f,.4f));
+                if(loose) BinarySystem.Reset(Hour(new Strand{East=site.x,North=site.z,Out=Vector2.right},.55f,.78f,.4f));
                 game.Local.ManualEntry(site.shipX/OceanWorld.Radius,site.shipZ/OceanWorld.Radius,site.deck+3,Vector3.zero);
                 typeof(Expedition).GetProperty("InOrbit").SetValue(game,false);
                 game.StopTurn(Quaternion.identity);
@@ -231,11 +231,12 @@ namespace Heliopause
                 Place(heart+face*(6.5f+back)+strike*3.5f,0);
                 yield return Frames(150);
                 Vector3 On(Vector3 p,float up) { try { return Ground(p)+Vector3.up*up; } catch(InvalidOperationException) { return p+Vector3.up*up; } }
-                if(copper)
+                if(loose)
                 {
-                    var stone=LooseCopper(heart,light);
+                    var offset=iron?light*.72f+Vector3.up*.53f:light*.36f+Vector3.up*.61f;
+                    var stone=LooseStone(heart,light,mineral,offset);
                     game.transform.position=On(heart-light*70,.05f);
-                    yield return OreStill("loose-copper",stone+light*.36f+Vector3.up*.61f,stone,39);
+                    yield return OreStill(iron?"loose-iron":"loose-copper",stone+offset,stone,39);
                     yield break;
                 }
                 if(iron)
@@ -395,12 +396,12 @@ namespace Heliopause
 
         // On older terrain only the close display mesh has the quarter tag.
         // Identify loose stones by their block on the collision mesh.
-        static Vector3 LooseCopper(Vector3 heart,Vector3 light)
+        static Vector3 LooseStone(Vector3 heart,Vector3 light,Matter mineral,Vector3 offset)
         {
             bool Loose(Vector3 from,out RaycastHit hit) =>
                 Physics.Raycast(from,Vector3.down,out hit,24,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
                 GroundBed.Stone(hit.collider) && game.weather.Islands.Block(hit,out var rock) &&
-                rock.ore==Matter.Copper && !rock.rooted && !rock.Gone;
+                rock.ore==mineral && !rock.rooted && !rock.Gone;
             float best=float.NegativeInfinity;
             Vector3 target=default;
             for(int i=0;i<24000;i++)
@@ -408,15 +409,18 @@ namespace Heliopause
                 float a=i*2.39996f, r=.105f*Mathf.Sqrt(i);
                 var from=heart+Vector3.up*12+new Vector3(Mathf.Cos(a)*r,0,Mathf.Sin(a)*r);
                 if(!Loose(from,out var hit)) continue;
-                if(Physics.Linecast(hit.point+Vector3.up*.015f,hit.point+light*.36f+Vector3.up*.61f)) continue;
+                var aim=hit.point;
+                if(mineral==Matter.Iron && game.weather.Islands.Block(hit,out var piece))
+                    aim=hit.transform.TransformPoint(piece.centre)+Vector3.up*(.18f*piece.size);
+                if(Physics.Linecast(hit.point+Vector3.up*.015f,aim+offset)) continue;
                 float score=Vector3.Dot(hit.normal,Vector3.up+light*.55f);
                 for(int j=0;j<8;j++)
                     if(Loose(from+Quaternion.Euler(0,j*45,0)*Vector3.right*.14f,out _)) score++;
                 if(score<=best) continue;
                 best=score;
-                target=hit.point;
+                target=aim;
             }
-            if(float.IsNegativeInfinity(best)) throw new InvalidOperationException("No loose copper in view");
+            if(float.IsNegativeInfinity(best)) throw new InvalidOperationException($"No loose {mineral} in view");
             return target;
         }
 

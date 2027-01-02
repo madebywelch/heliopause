@@ -825,7 +825,7 @@ namespace Heliopause
                 yield return Hover();
                 yield break;
             }
-            if(Wants("settle") || release)
+            if(Wants("settle") || release || Wants("hour"))
             {
                 yield return Settle();
                 Leg("drain");
@@ -1527,10 +1527,21 @@ namespace Heliopause
             foreach(var item in site.Fittings.Values)
                 if(item.Kind==HomeKind.Furnace) game.Pack.Unlock(game,site,item.Id);
             // For unpauses the game, which hides the furnace window.
-            yield return Rest(3);
+            if(Wants("hour")) yield return HourPairs("furnace");
+            else yield return Rest(3);
             if(!game.Pack.Open || game.Pack.Oven==null) throw new InvalidOperationException("Furnace closed");
             game.Pack.Close(game);
 
+            if(Wants("hour"))
+            {
+                game.CrewHatch(false);
+                Sit(Expedition.Station.Helm);
+                if(!game.EngineOn) game.HelmAction("Engine");
+                yield return For(DriveResponse.StartSeconds+1);
+                yield return HourPairs("lift",i=>{ if(i==0) Press(Key.Space); if(i==120) Press(); });
+                if(!game.Hovering) throw new InvalidOperationException("Failed to lift");
+                yield break;
+            }
             Leg("flight setup");
             var home=LandingSite.Current;
             var target=Graphite(home);
@@ -1576,13 +1587,58 @@ namespace Heliopause
             }
         }
 
+        // Both players reach each stop before the first block. The idle player
+        // sleeps on its main thread, so it cannot submit more frames. Measure
+        // real Update intervals, never the fixed simulation clock or the wait.
+        IEnumerator HourPairs(string place,Action<int> action=null)
+        {
+            string root=Setting("GATE","");
+            int side=int.Parse(Setting("SIDE",""));
+            string Token(int step)=>Path.Combine(root,place+"-"+step);
+            void Await(int step)
+            {
+                var watch=Stopwatch.StartNew();
+                while(!File.Exists(Token(step)))
+                {
+                    if(watch.Elapsed.TotalSeconds>240) throw new TimeoutException(Token(step));
+                    System.Threading.Thread.Sleep(2);
+                }
+            }
+            Time.captureDeltaTime=1f/60;
+            File.WriteAllText(Token(-1-side),"");
+            Await(-2+side);
+            int frame=0;
+            for(int round=0;round<8;round++)
+            for(int part=0;part<4;part++)
+            {
+                int first=round%2;
+                if((part==0 || part==3 ? first : 1-first)!=side) continue;
+                int step=round*4+part;
+                if(step>0) Await(step-1);
+                Leg($"hour-{place}-{round}-{part}");
+                Debug.Log($"PERF scale {((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline).renderScale} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate}");
+                for(int i=0;i<40;i++)
+                {
+                    if(place!="furnace" && game.Paused) game.SetPaused(false);
+                    action?.Invoke(frame++);
+                    yield return null;
+                }
+                File.WriteAllText(Token(step),"");
+            }
+            Await(31);
+            Leg("transfer");
+            for(int i=0;i<BoundaryFrames;i++) yield return null;
+            Time.captureDeltaTime=0;
+        }
+
         // Replay first use before the background shader survey has time to finish.
         // State snapshots write to disk, so enable them only on a separate diagnostic run.
         IEnumerator Settle()
         {
             Leg("loading");
             // Creative chooses a fresh random site when given the first journey seed.
-            if(release) game.RequestJourney();
+            bool hour=Wants("hour");
+            if(release || hour) game.RequestJourney();
             else if(Setting("SAVE","").Length==0) game.RequestNew();
             else if(Journey.Available) game.RequestContinue();
             else throw new InvalidOperationException("No readable journey in the perf save root");
@@ -1599,7 +1655,26 @@ namespace Heliopause
                 if(states && !states.SaveToFile(Path.Combine(Folder,name+".graphicsstate")))
                     throw new InvalidOperationException("Cannot save "+name);
             }
-            if(release) yield return WalkToIron();
+            if(hour)
+            {
+                while(TitleView.Covers) yield return null;
+                if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Expected Swift");
+                game.Settings.size=.7f;
+                game.Settings.Revision++;
+                var siteStart=LandingSite.Current;
+                Debug.Log($"PERF hour {siteStart.East} {siteStart.North} Hz {Screen.currentResolution.refreshRateRatio.value}");
+                yield return HourPairs("wake");
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                yield return HourPairs("cabin",i=>Face(i*360f/640,5));
+                var hatch=game.Hull.Side;
+                Stand(hatch.Landing,Mathf.Atan2(hatch.Out.x,hatch.Out.z)*Mathf.Rad2Deg);
+                game.CrewHatch(true);
+                yield return For(2);
+                yield return HourPairs("landing");
+                Stand(Ground(new Vector3(18,0,4))+Vector3.up*.05f,0);
+                yield return For(2,_=>Face(0,55));
+            }
+            else if(release) yield return WalkToIron();
             else
             {
                 if(RecordedSettlement)
@@ -1647,7 +1722,7 @@ namespace Heliopause
                 if(game.Pack.Function==tool) yield break;
                 var mouse=Mouse.current;
                 Press(Key.Backquote);
-                if(release) yield return null;
+                if(release || hour) yield return null;
                 InputSystem.QueueStateEvent(mouse,new MouseState { delta=direction*90 });
                 yield return null;
                 InputSystem.QueueStateEvent(mouse,new MouseState());
@@ -1701,7 +1776,15 @@ namespace Heliopause
                     int held=0, frames=0;
                     Leg(ore?"ore":"dig");
                     InputSystem.QueueStateEvent(mouse,new MouseState().WithButton(MouseButton.Left));
-                    for(float t=0;t<(ore?8:4);t+=Time.unscaledDeltaTime)
+                    if(hour)
+                    {
+                        yield return HourPairs("pit",i=>{
+                            Face(yaw,pitch);
+                            if(game.Hands.Held(Act.Dig)) held++;
+                            frames++;
+                        });
+                    }
+                    else for(float t=0;t<(ore?8:4);t+=Time.unscaledDeltaTime)
                     {
                         Face(yaw,pitch);
                         yield return null;
@@ -1732,24 +1815,26 @@ namespace Heliopause
             }
             yield return Dig(release);
             Snapshot("ground");
-            Leg("builder");
-            if(release)
+            if(!hour)
             {
-                Press(Key.Digit2);
-                yield return null;
+                Leg("builder");
+                if(release)
+                {
+                    Press(Key.Digit2);
+                    yield return null;
+                    Press();
+                }
+                else yield return Hold(Inventory.Tool.Builder,Vector2.down);
+                yield return For(2);
+                Snapshot("builder");
+                Leg("wheel");
+                Press(Key.Q);
+                yield return For(2);
+                if(!game.Build.Choosing) throw new InvalidOperationException("Wheel did not open");
                 Press();
+                yield return For(1);
+                Snapshot("wheel");
             }
-            else yield return Hold(Inventory.Tool.Builder,Vector2.down);
-            yield return For(2);
-            Snapshot("builder");
-            Leg("wheel");
-            Press(Key.Q);
-            yield return For(2);
-            if(!game.Build.Choosing) throw new InvalidOperationException("Wheel did not open");
-            Press();
-            yield return For(1);
-            Snapshot("wheel");
-
             Leg("shelter setup");
             var ledger=game.Home.Ledger;
             var free=new Open(game.Home);
@@ -1763,9 +1848,10 @@ namespace Heliopause
             Leg("shelter");
             var placed=ledger.Commit(shelter,free,out site);
             if(placed!=HomeRefusal.None) throw new InvalidOperationException("Shelter placement failed "+placed);
-            yield return For(4,_=>Face(yaw,12));
+            if(hour) yield return HourPairs("base",i=>Face(yaw,12));
+            else yield return For(4,_=>Face(yaw,12));
             Snapshot("shelter");
-            if(release)
+            if(release || hour)
             {
                 yield return FurnaceFlight(site,free);
                 yield break;

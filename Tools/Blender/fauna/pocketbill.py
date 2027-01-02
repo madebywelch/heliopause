@@ -137,6 +137,16 @@ def bind(ob, arm):
     return JOINTS, skin
 
 
+def charcoal(hide):
+    # Both jaws bake at .50, the feet at .75. Follow the horn blend in FaunaRig.
+    code = hide[..., 3]
+    bill = (code > .2) & (code < .68)
+    rgb = hide[bill, :3]
+    # Keep the warmer pouch and cooler upper ridge visible through the charcoal.
+    horn = rgb*.16 + np.array((13, 16, 17))/255 + rgb[:, 2:3]*(0, 0, .14)
+    hide[bill, :3] = rgb + ramp(code[bill], .68, .55)[:, None]*(horn-rgb)
+
+
 def ball(rows, sides, end):
     a = np.linspace(.001, end, rows)[:, None]
     t = np.linspace(0, 2*np.pi, sides, endpoint=False)[None]
@@ -182,4 +192,4 @@ def outward(faces, d):
 
 
 if __name__ == '__main__':
-    tripo.pack('Pocketbill', bind, extras, voxel=.004, apart=('plumeL', 'plumeR'))
+    tripo.pack('Pocketbill', bind, extras, voxel=.004, apart=('plumeL', 'plumeR'), tint=charcoal)

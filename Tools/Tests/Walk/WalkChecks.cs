@@ -699,6 +699,61 @@ namespace Heliopause
                 }
             }
             finally { Clean(); }
+
+            var rig=(SuitRig)typeof(Footing).GetField("rig",Hidden).GetValue(feet);
+            int Prints(bool left) => game.TryGetComponent<Footprints>(out var tracks) ? (left?tracks.Left:tracks.Right) : 0;
+            foreach(var (home,height,run) in new[]{(false,.52f,3f),(true,.52f,3.4f),(false,1f,3f)})
+            {
+                Mesh mesh=null;
+                try
+                {
+                    var basePlane=GameObject.CreatePrimitive(PrimitiveType.Plane);
+                    boxes.Add(basePlane);
+                    basePlane.name="Ocean island";
+                    basePlane.transform.position=o;
+                    var lip=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    boxes.Add(lip);
+                    Object.DestroyImmediate(lip.GetComponent<BoxCollider>());
+                    // Terrain reads the grass and rock cover from the second UV set.
+                    mesh=lip.GetComponent<MeshFilter>().mesh;
+                    mesh.uv2=new Vector2[mesh.vertexCount];
+                    var top=lip.AddComponent<MeshCollider>();
+                    top.sharedMesh=mesh;
+                    lip.name=home?"Home shell":"Ocean island";
+                    lip.transform.position=o+new Vector3(0,height*.5f,2);
+                    lip.transform.localScale=new Vector3(4,height,4);
+                    Put(o+new Vector3(0,.05f,-run),0);
+                    int start=feet.Contacts;
+                    for(int i=0;i<180 && !feet.Hoisting;i++) Step(Vector3.forward);
+                    bool hands=height>.62f, left=feet.StridePhase>=1;
+                    var lead=left?rig.Left:rig.Right;
+                    int before=feet.Contacts, prints=Prints(left), other=Prints(!left);
+                    string label=$"{lip.name} {height} m, left {left}";
+                    Check(feet.Hoisting && feet.Clinging==hands && before>start && lead.Floor.collider!=top,
+                        $"{label} reached after walking on the lower floor");
+                    bool planted=false;
+                    for(int i=0;i<120 && feet.Hoisting;i++)
+                    {
+                        Step(Vector3.forward);
+                        if(feet.Contacts==before || planted) continue;
+                        planted=true;
+                        Check(!hands && feet.Hoisting && (feet.StridePhase<1)==left && lead.Floor.collider==top &&
+                            Mathf.Abs(lead.Sole.y-o.y-height)<.04f,$"{label} leading sole lands on top during the step");
+                        Say($"{label} contact {feet.Contacts}, floor {lead.Floor.collider}, sound {feet.LastFootfall}, sole {lead.Sole}");
+                    }
+                    int after=before+(hands?0:1);
+                    Check(!feet.Hoisting && planted!=hands && feet.Contacts==after &&
+                        Prints(left)==prints+(hands||home?0:1) && Prints(!left)==other,
+                        $"{label} contacts {before} to {feet.Contacts}, terrain strikes {Prints(left)-prints}/{Prints(!left)-other}");
+                    if(hands) continue;
+                    for(int i=0;i<4;i++) Step(Vector3.forward);
+                    Check(feet.Contacts==after && lead.Floor.collider==top,$"{label} no second plant on walking on");
+                    for(int i=0;i<60 && feet.Contacts==after;i++) Step(Vector3.forward);
+                    Check(feet.Contacts==after+1 && (feet.StridePhase<1)!=left && (left?rig.Right:rig.Left).Floor.collider==top,
+                        $"{label} next stride lands on the other foot");
+                }
+                finally { feet.Reset(); Clean(); Object.DestroyImmediate(mesh); }
+            }
         }
 
         // Start the pull at the waterline of a filled suit. The course is

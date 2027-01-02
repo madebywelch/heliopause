@@ -18,6 +18,10 @@ Run the existing player executable in a terminal on the same machine as the gues
 
 Set `PLAYER` to the executable inside the app. Wait for `Crew server listening on 127.0.0.1:47835, pilots=0`. Open another copy of the same build, choose Join and enter `127.0.0.1`. The first guest is pilot 1. Omitting `-crew-server` keeps the usual player, even in batch mode.
 
+For a dedicated server with 200 mixed pilots, budget at least four Unity job workers. Check `jobWorkers` on the listening line. Unity chooses the default for the hardware and platform. The reported logical processor count alone does not guarantee a worker count. On a host with at least four workers, add `-job-worker-count 4` to reproduce the four-worker setup. [Unity ignores a request above its default maximum](https://docs.unity.com/en-us/engine/6000.7/script-reference/unity/jobs/lowlevel/unsafe/jobsutility/jobworkermaximumcount). The server load test uses two through 100 pilots and four above that. Each crowd process keeps two.
+
+On a shared Studio with 200 on one square, two server workers left an average of 204.5 digs waiting to start and four left 2.3. The twelve active slots include sifting after the reply. Keep overlapping ground and each miner’s requests ordered. Run `python3 -B Tools/Tests/Crew/serverload.py --dig-queue --offline` for the queue model. Without `--offline` the same comparison counts work on a shared Studio. Only an exclusive run can establish reply times and pose gaps.
+
 By default one process hosts a fresh world in memory on loopback. It keeps time and accepts guests after everyone leaves. Stop the process to discard the world. No account or host save is involved. The server owns admissions, the seed, landing sites on Vesper, the shared clock and the ordered histories. Guests fly their own ships and draw the scene. This uses the existing protocol and adds zero bytes per update. With no guests there is no game traffic.
 
 To keep ground between launches, use the same file in an existing directory each time.
@@ -228,7 +232,7 @@ describe the managed check only. The shared server frame budget remains unproven
 | --- | --- |
 | On the same deck, and the nearest 8 | 15 |
 | Up to 32 within 60 m | 7.5 |
-| Through rank 160 within 250 m, ships through 2.2 km | 5 |
+| Through rank 200 within 250 m, ships through 2.2 km | 5 |
 | Remaining moving ships through rank 512 within 720 m | 5 |
 | Other moving ships through rank 512 within 2.2 km | 1.875 |
 | Other pilots through rank 512 within 2.2 km | 1 |
@@ -321,7 +325,7 @@ Build 0529 with hp-5yh65. These are code limits and calculated shares. The colum
 | CrewSeat cargo, 24 boxes per pilot, 2,048 UTF-8 bytes each | Up to 2,424 boxes | Up to 7,224 boxes | Excess per seat fails encoding. Roster splits near 32 KiB between seats, sends pages together. 14,794,752 B of allowed text at 301 can overrun a 1 MiB send queue and close the link. hp-zzsqu |
 | CrewTransport, 64 KiB payload, 128 incoming frames or 1 MiB per peer | Per link | Per link | Reads pause under pressure. Tick drains at least 64 available events or continues through 2 ms. Internal replica payload is 16 KiB, homes and parked ships get 65,529 B. |
 | CrewMeter, 16 base slots and 32 replica slots, 30 channels used | Same per link | Same | Byte channel indices name systems. Adding a 33rd replica without expanding the meter would exceed its send array. |
-| CrewInterest, ranks include preceding rings | 100 others, last in 5 Hz tier | 300 others, last 140 at 1 Hz | On a close square off deck, 8 get every send, next 24 every .13 s, next 128 every .2 s. Rank 513 falls to 5 s. Deck mates take priority. |
+| CrewInterest, ranks include preceding rings | 100 others, last in 5 Hz tier | 300 others, last 100 at 1 Hz | On a close square off deck, 8 get every send, next 24 every .13 s, next 168 every .2 s. Rank 513 falls to 5 s. Deck mates take priority. |
 | CrewSnapshots, 8 outstanding and 16 KiB per snapshot | Shares link budget | Shares link budget | Stalls defer updates. Person, rank and due arrays grow. Facts use owner and slot, no byte pilot index. |
 | Throng, 2,048 bodies and 128 paint slots | 100 other suits | 300 other suits | Full body pool returns -1. Paints are shared material pairs with slot zero for mirror. A 128th distinct pair throws during figure preparation. |
 | CrewTrikes.Most 64 per owner, CellLedger.Garage 32 per ship | One each fits | One each fits | New serial beyond owner limit is malformed. Cell bay addressing runs out earlier. No shared 64-pilot ceiling. |
@@ -355,16 +359,16 @@ Facepunch reports one community server with 1,000 players. That tells us neither
 
 For N connected pilots with N listeners, stable lists and healthy links, each send round checks N(N−1) tracks. CrewSnapshots.Pick rejects many just by comparing time. A queue of eligible tracks per link could skip those visits while retaining the same delivery order.
 
-Assume exactly 15 rounds/s, changing poses with stationary hulls, acknowledged, room for every due record, no shared decks and everyone close on the square. With the 0.02 s allowance, the first eight peers qualify every round, the next 24 every second round, the next 128 every third and the remainder every fifteenth. The spread example puts every peer beyond the flight safety margin on the same planet, eligible every 75 rounds.
+Assume exactly 15 rounds/s, changing poses with stationary hulls, acknowledged, room for every due record, no shared decks and everyone close on the square. With the 0.02 s allowance, the first eight peers qualify every round, the next 24 every second round, the next 168 every third and the remainder every fifteenth. The spread example puts every peer beyond the flight safety margin on the same planet, eligible every 75 rounds.
 
 | Pilots | Possible ship pairs | Pose visits per round today | Square eligible per round, mean | Spread eligible per round, mean |
 | ---: | ---: | ---: | ---: | ---: |
 | 100 | 4,950 | 9,900 | 4,233 (57% fewer) | 132 |
-| 300 | 44,850 | 89,700 | 21,580 (76% fewer) | 1,196 |
+| 300 | 44,850 | 89,700 | 24,780 (72% fewer) | 1,196 |
 
 The target of three groups of 100 on one planet combines 99 close peers with 200 distant ones per listener. That gives 300 × (8 + 24/2 + 67/3 + 200/75) = 13,500 eligible visits per round, 85% fewer than 89,700. Moving hulls can qualify sooner. The 300 on one square row is a stress case only.
 
-For that stress case, 300 × (8 + 24/2 + 128/3 + 139/15) = 21,580. These are modelled visits only. Rebuilding the queue by scanning every peer every round would lose the saving. Reconsider changes of ring, fresh tracks, missing acknowledgements and overdue records after a full line. Keep the current priority order and compare bytes per link. Check rounds per second and “poses left out, line full” before interpreting any reduction.
+For that stress case, 300 × (8 + 24/2 + 168/3 + 99/15) = 24,780. These are modelled visits only. Rebuilding the queue by scanning every peer every round would lose the saving. Reconsider changes of ring, fresh tracks, missing acknowledgements and overdue records after a full line. Keep the current priority order and compare bytes per link. Check rounds per second and “poses left out, line full” before interpreting any reduction.
 
 ## Known limits
 

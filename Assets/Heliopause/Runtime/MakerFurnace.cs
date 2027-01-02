@@ -528,6 +528,7 @@ namespace Heliopause
                 if(of!=fed)
                 {
                     fed=of;
+                    chunk.SetFloat("_Kind",of==Matter.Iron?6:0);
                     var s=new MakerShape();
                     for(int i=0;i<4;i++) Rock(s,of,new Vector3(Cos(i*1.7f)*.052f,.008f*i,Sin(i*1.7f)*.052f),.036f,i+3);
                     Fill(lumps,s);

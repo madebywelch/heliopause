@@ -309,7 +309,6 @@ namespace Heliopause
         static int FirstKeepnut => KnotFirst+Knotbloom.Forms;
         static int ArchModel => FirstKeepnut+Keepnut.Forms;
         static int Models => ArchModel+1;
-        Batch distantWillows;
         readonly Batch[] batches=new Batch[Models*3];
         internal const int GrazerLimit=8, PoseStride=9;
         readonly Vector4[] grazers=new Vector4[GrazerLimit*PoseStride];
@@ -437,8 +436,13 @@ namespace Heliopause
         void InitialiseCanopy()
         {
             span=layers[0].width*layers[0].rows;
-            crowns=new byte[span*span];
-            canopy=new Texture2D(span,span,TextureFormat.R8,false,true) {
+            treeSpan=StandWidth*layers[0].rows;
+            crowns=new byte[treeSpan*treeSpan];
+            kinds=new byte[crowns.Length];
+            kindMap=new Texture2D(treeSpan,treeSpan,TextureFormat.R8,false,true) {
+                name="Tree kinds",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Repeat
+            };
+            canopy=new Texture2D(treeSpan,treeSpan,TextureFormat.R8,false,true) {
                 name="Tree sites",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Repeat
             };
             InitialiseLee();
@@ -457,7 +461,7 @@ namespace Heliopause
             {
                 // Trees share the global line numbers. Flowers and shrubs pack tightly after their hosts.
                 int models=i switch { 0=>LineCount, 1=>LinesPerSpecies+Keepnut.Forms, 2=>LinesPerSpecies+1, 3=>LinesPerSpecies+Knotbloom.Forms, 4=>3, _=>LinesPerSpecies };
-                layers[i].soil=soils[i]=new Soil(i,layers[i].patches.Length+(i is 1 or 3?1:0),layers[i].rows*layers[i].rows,models);
+                layers[i].soil=soils[i]=new Soil(i,layers[i].patches.Length+(i is 0 or 1 or 3?1:0),layers[i].rows*layers[i].rows,models);
             }
         }
 
@@ -469,6 +473,8 @@ namespace Heliopause
             reservationEpoch=LandingSite.ReservationEpoch;
             pressure.Reset();
             Array.Clear(crowns,0,crowns.Length);
+            Array.Clear(kinds,0,kinds.Length);
+            stands.Clear();
             Array.Clear(bulk,0,bulk.Length);
             bulkChanged=true;
             firstView=true;
@@ -484,7 +490,7 @@ namespace Heliopause
             Array.Clear(approaching,0,approaching.Length);
             PrewarmedMeshes=0;
             ClearLitterMeshes();
-            distantWillows?.ClearMesh();
+            ClearCards();
             foreach(var batch in cutWillows) batch?.ClearMesh();
             foreach(var mesh in willowStumps) if(mesh) Destroy(mesh);
             foreach(var mesh in willowLogs) if(mesh) Destroy(mesh);
@@ -509,9 +515,10 @@ namespace Heliopause
                 // Release the old contacts above before replacing their storage.
                 DisposeLee();
                 Destroy(canopy);
+                Destroy(kindMap);
                 soils[0].Dispose();
                 var trees=layers[0]=new Layer(0,TreeSide,rows,35,100);
-                trees.soil=soils[0]=new Soil(0,trees.patches.Length,rows*rows,LineCount);
+                trees.soil=soils[0]=new Soil(0,trees.patches.Length+1,rows*rows,LineCount);
                 InitialiseCanopy();
             }
             world=World;
@@ -591,25 +598,29 @@ namespace Heliopause
         {
             int n=layers[0].rows;
             int x=patch.x*n,z=patch.z*n;
-            int origin=Slot(z)*span+Slot(x);
-            // A missing neighbour can still veto a root probe at the rim.
-            // Leave unconfirmed sites to the painted estimate until it arrives.
-            int rim=loaded && patch.partialTrees?Mathf.CeilToInt(8f*n/TreeSide):0;
+            if(patch!=surveyPatch) Sail(patch,loaded);
+            if(world==0)
+            {
+                // Keep the last live roots as they leave the collision ring.
+                if(!loaded) return;
+                CacheStand(patch);
+            }
+            int origin=TreeSlot(z)*treeSpan+TreeSlot(x);
             for(int row=0;row<n;row++)
             {
-                int start=origin+row*span;
-                Array.Fill(crowns,(byte)(loaded && rim==0?1:0),start,n);
-                if(rim>0 && row>=rim && row<n-rim) Array.Fill(crowns,(byte)1,start+rim,n-2*rim);
+                int start=origin+row*treeSpan;
+                Array.Fill(crowns,(byte)(loaded?1:0),start,n);
+                Array.Clear(kinds,start,n);
             }
             if(loaded)
                 for(int i=0;i<patch.count;i++)
                 {
                     ref var tree=ref patch.plants[i];
-                    int col=tree.site%n,row=tree.site/n;
-                    if(tree.CrownScale>=.025f && !fallen.ContainsKey((world,seed,x+col,z+row)))
-                        crowns[origin+col+row*span]=(byte)(2+lines[tree.line].Variant+8*Mathf.Clamp(Mathf.RoundToInt(tree.CrownScale*20),1,31));
+                    if(tree.CrownScale<.025f || Fallen(patch,layers[0],tree.site)) continue;
+                    int at=origin+tree.site%n+tree.site/n*treeSpan;
+                    kinds[at]=(byte)lines[tree.line].TreeKind;
+                    crowns[at]=(byte)(2+lines[tree.line].Variant+8*Mathf.Clamp(Mathf.RoundToInt(tree.CrownScale*20),1,31));
                 }
-            Sail(patch,loaded);
             changed=true;
         }
 
@@ -712,6 +723,7 @@ namespace Heliopause
             if(driftCave!=null && math.distance(driftCave.tube.Local(x,0,z).xz,driftCave.tube.hole.xz)<=radius+run.magnitude+25) ClearDrift();
             DisturbHeath(x,z,radius+run.magnitude);
             DisturbLitter(x,z,radius+run.magnitude);
+            DisturbStands(x,z,radius+run.magnitude);
             for(int species=refill?1:0;species<layers.Length;species++)
             {
                 var layer=layers[species];
@@ -1221,6 +1233,7 @@ namespace Heliopause
             Strata.Gather(world,x+layer.side*.5,z+layer.side*.5,layer.side*.75f,lodes);
             // Editor water probes can depend on a temporary survey origin.
             bool surveyed=world==0 && species==3 && only<0 && meadow && terrain is 2 or 4 && !Application.isEditor;
+            int survey=patch==surveyPatch?world:-1;
             bool groveTrees=species==0 && n!=TreeRows;
             if(surveyed) SurveyGrass(i,j,x,z,spacing);
             for(int a=Mathf.Max(0,only);a<(only<0?n*n:only+1);a++)
@@ -1261,7 +1274,8 @@ namespace Heliopause
                     // Tree spacing depends only on seed positions. Skip the terrain
                     // and habitat probes for sites the Keepnut census cannot use.
                     if(census!=null && !KeepnutClearOfTrees(e,b)) continue;
-                    if(census!=null ? !NutGround(e,b,out y,out normal) : !Ground(e,b,species,out y,out normal)) continue;
+                    if(survey>=0 ? !RootBed(e,b,species,false,survey,out y,out normal) :
+                        census!=null ? !NutGround(e,b,out y,out normal) : !Ground(e,b,species,out y,out normal)) continue;
                     if(!Recruit(world,species,e,b,y,normal,state,lodes,nuts,out habitat,out variant,out poison,out vacant))
                     {
                         if(species==2 && world==0 && ReliefMap.SurfaceRevision==4 && habitat.Clearance<0)
@@ -1281,7 +1295,7 @@ namespace Heliopause
                         !Recruit(world,species,e,b,y,normal,state,lodes,nuts,out habitat,out variant,out poison,out vacant)) continue;
                     runner=Mathf.Lerp(1.3f,.75f,edge*edge);
                 }
-                if(species==0 && !groveTrees && !VisibleRoot(e,b)) continue;
+                if(species==0 && !groveTrees && !VisibleRoot(e,b,survey:survey)) continue;
                 // The two millimetre sheet needs one unbroken rock face.
                 // Across a crease, a tangent plane could hang in midair.
                 if(lichen && (!Raintripe.Seated(e,b) || !VisibleRoot(e,b,true))) continue;
@@ -1307,7 +1321,7 @@ namespace Heliopause
                     if(vacant && !nuts) continue;
                     scale*=Mathf.Lerp(1,.35f,open*(1-Mathf.InverseLerp(.43f,.78f,pocket)));
                 }
-                if(species==0 && !groveTrees && (!RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b))) continue;
+                if(species==0 && !groveTrees && (!RootZone(e,b,y,scale,survey) || LostSupport(i*n+col,j*n+row,e,b))) continue;
                 if(cushion)
                 {
                     // Keep the whole crown inside its own four metre seed cell.
@@ -1330,7 +1344,7 @@ namespace Heliopause
                     // and eight support points. Saved logs still need their site.
                     if(!WoodEdge(point,in habitat,in lines[line],lineageSite)
                         && !Fallen(patch,layer,a)) continue;
-                    if(!VisibleRoot(e,b) || !RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b)) continue;
+                    if(!VisibleRoot(e,b,survey:survey) || !RootZone(e,b,y,scale,survey) || LostSupport(i*n+col,j*n+row,e,b)) continue;
                     if(grove<1) scale*=GroveScale(grove);
                 }
                 if(species==0 && world==0 && ReliefMap.Revision>=2)
@@ -1406,7 +1420,7 @@ namespace Heliopause
                     continue;
                 }
                 patch.plants[patch.count++]=specimen;
-                if(only<0) approaching[specimen.Model]=true;
+                if(only<0 && survey<0) approaching[specimen.Model]=true;
             }
             if(census!=null || patch.count==0 || only>=0) return;
             if(patch.flowers) SelectIvory(patch);
@@ -2131,10 +2145,10 @@ namespace Heliopause
             uint baseSeed=unchecked(Seed(World)+1597334677u*(uint)(x*tree.rows)+2798796415u*(uint)(z*tree.rows));
             Shader.SetGlobalInteger("_CanopySeed",unchecked((int)baseSeed));
             Shader.SetGlobalVector("_CanopyPatch",new Vector4((float)(east-x*(double)tree.side),
-                (float)(north-z*(double)tree.side),tree.rows/(float)tree.side,tree.far));
+                (float)(north-z*(double)tree.side),tree.rows/(float)tree.side,world==0?CardRange:tree.far));
             var eye=game.Rotation*game.eyes.transform.position;
             Shader.SetGlobalVector("_CanopyEye",new Vector4(eye.x,height+eye.y,eye.z,VerticalTreeScale));
-            Shader.SetGlobalFloat("_CanopySpan",loaded?span:0);
+            Shader.SetGlobalFloat("_CanopySpan",loaded?treeSpan:0);
             Shader.SetGlobalFloat("_TreeShade",tree.mid*Shape);
             Shader.SetGlobalVector("_SedgeRange",new Vector4(SedgeInner*Distance,SedgeOuter*Distance,0,0));
             // The ground paints the ferns beyond their meshes, from the same roots.
@@ -2145,15 +2159,19 @@ namespace Heliopause
             if(!loaded) return;
             if(changed)
             {
+                kindMap.SetPixelData(kinds,0);
+                kindMap.Apply(false);
                 canopy.SetPixelData(crowns,0);
                 canopy.Apply(false);
                 changed=false;
             }
             Shader.SetGlobalTexture("_TreeSites",canopy);
+            Shader.SetGlobalTexture("_TreeKinds",kindMap);
+            Shader.SetGlobalVectorArray("_TreeProfiles",profiles);
             // The physical observer may be walking far from the ship origin.
-            int left=(int)Math.Floor(targetX/tree.side)-tree.width/2;
-            int bottom=(int)Math.Floor(targetZ/tree.side)-tree.width/2;
-            Shader.SetGlobalVector("_TreeWindow",new Vector4(Slot(x*tree.rows),Slot(z*tree.rows),
+            int left=(int)Math.Floor(targetX/tree.side)-StandWidth/2;
+            int bottom=(int)Math.Floor(targetZ/tree.side)-StandWidth/2;
+            Shader.SetGlobalVector("_TreeWindow",new Vector4(TreeSlot(x*tree.rows),TreeSlot(z*tree.rows),
                 (left-x)*tree.rows,(bottom-z)*tree.rows));
         }
 
@@ -2234,6 +2252,7 @@ namespace Heliopause
                 Stream(3,camera,velocity,target.east,target.north,trail,draw);
             }
             else for(int i=0;i<layers.Length;i++) Stream(i,camera,velocity,target.east,target.north,trail,draw);
+            if(world==0 && draw && !hidden) DrawStands(target.east,target.north,camera,inv);
             if(draw) SupportCushions(world==2 && game.Outside && game.enabled ? game.Rotation*game.transform.position : camera);
             Keep(game.EcologyTime);
             Shudder(game.EcologyTime);
@@ -2303,7 +2322,7 @@ namespace Heliopause
             foreach(var soil in soils) soil?.Dispose();
             if(hooves.IsCreated) hooves.Dispose();
             ClearLitterMeshes();
-            distantWillows?.ClearMesh();
+            ClearCards();
             foreach(var batch in cutWillows) batch?.ClearMesh();
             foreach(var mesh in willowStumps) if(mesh) Destroy(mesh);
             foreach(var mesh in willowLogs) if(mesh) Destroy(mesh);
@@ -2323,6 +2342,7 @@ namespace Heliopause
             ClearHeath();
             if(flowerSites) Destroy(flowerSites);
             if(canopy) Destroy(canopy);
+            if(kindMap) Destroy(kindMap);
             if(cushionShell) Destroy(cushionShell);
             if(forest) Destroy(forest.gameObject);
         }

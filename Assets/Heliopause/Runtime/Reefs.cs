@@ -335,7 +335,7 @@ namespace Heliopause
             // stream used to place another stone.
             internal readonly List<(int block, uint seed, Quaternion turn)> copper = new();
 
-            internal static bool Chips(Matter ore) => ore is Matter.Quartz or Matter.Copper;
+            internal static bool Chips(Matter ore) => ore is Matter.Quartz or Matter.Copper or Matter.Iron;
 
             internal static void Loose(ShoreBuilder.Geometry mesh, ref uint seed, OreBlock piece, Quaternion turn, float flat, bool legacy = false, bool plain = false)
             {
@@ -344,6 +344,21 @@ namespace Heliopause
                 mesh.Shard(ref seed,piece.centre,turn*new Vector3(size*Range(ref seed,.8f,1.3f),0,0),
                     turn*new Vector3(0,flat*size*Range(ref seed,.45f,.75f),0),turn*new Vector3(0,0,size*Range(ref seed,.6f,1)),5,.42f,Range(ref seed,.8f,1),
                     piece.grade,(int)piece.ore,turn*Vector3.up,null,loose:!legacy,plain:plain);
+            }
+
+            // Replay only the visible stone. Its seat, contact mesh and yield
+            // still come from the original cut, even on older terrain.
+            internal static void IronSlab(ShoreBuilder.Geometry mesh, uint seed, OreBlock piece, Quaternion turn, bool near)
+            {
+                float size=piece.size;
+                float length=size*Mathf.Lerp(.98f,1.24f,Strata.Draw(ref seed));
+                float height=size*Mathf.Lerp(.32f,.43f,Strata.Draw(ref seed));
+                float width=size*Mathf.Lerp(.57f,.79f,Strata.Draw(ref seed));
+                // The split runs the length of the stone. The sloping face
+                // exposes successive beds from its thick back to its thin lip.
+                mesh.Shard(ref seed,piece.centre,turn*(Vector3.right*length),turn*(Vector3.up*height),
+                    turn*(Vector3.forward*width),near?5:2,.32f,Mathf.Lerp(.8f,1,Strata.Draw(ref seed)),
+                    piece.grade,(int)Matter.Iron,turn*Vector3.up,null,slab:true);
             }
 
             void Drop(float x,float z,float size,float grade)
@@ -362,7 +377,7 @@ namespace Heliopause
                 var centre=new Vector3(x,ground+flat*size*offset,z);
                 owner.OreSeat(centre,0,mineral,grade,size);
                 if(!taken && Chips(mineral)) copper.Add((owner.blocks.Count-1,state,turn));
-                // Quartz keeps its plain solid on every land. Only the eye sees the chips.
+                // Quartz and iron keep their original solids on every land.
                 Loose(owner.fractures,ref state,owner.blocks[^1],turn,flat,legacy:legacy,plain:mineral==Matter.Quartz);
                 if(size>.2f) owner.footprint.Add(new Vector3(x,size,z));
             }

@@ -158,7 +158,38 @@ namespace Heliopause
                 if(!Bare(x,z,out float floor)) continue;
                 Log($"{name} at {e:F1},{n:F1}, height {tree.tall:F1} m, view {way}");
                 yield return Still(label,Place(x,z,floor+1.7f),root+up*(tree.tall*.49f),up,48);
-                if(name!="Burrowbush" && name!="Knifefan" && name!="Rushbrush" && name!="Skirtleaf") yield return Still(name.ToLowerInvariant()+"-300m",root+inv*(way*288+Vector3.up*84),root+up*4,up,38);
+                if(name=="Sunroof")
+                {
+                    var approach=way*.96f+Vector3.up*.28f;
+                    var aim=root+up*4;
+                    field.CheckSunroof(e,n);
+                    yield return Still("sunroof-300m",aim+inv*(approach*300),aim,up,38);
+                    game.eyes.fieldOfView=38;
+                    using(var movie=File.Create(Path.Combine(Folder,"sunroof-approach.mjpeg")))
+                    {
+                        for(int frame=0;frame<96;frame++)
+                        {
+                            var eye=aim+inv*(approach*(410-2*frame));
+                            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye,up));
+                            yield return Frames(1);
+                            movie.Write(Jpeg());
+                        }
+                    }
+                    // Move the terrain and collision window off the tree as in flight.
+                    double farX=e+1000*approach.x,farZ=n+1000*approach.z;
+                    game.Local.ManualEntry(farX/OceanWorld.Radius,farZ/OceanWorld.Radius,y+284,Vector3.zero);
+                    for(int frame=0;frame<240;frame++)
+                    {
+                        game.weather.Simulate(game,1f/60);
+                        var target=Place(e,n,y+4);
+                        var eye=Place(farX,farZ,y+284);
+                        game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,Quaternion.Inverse(game.Rotation)*Vector3.up));
+                        yield return Frames(1);
+                    }
+                    field.CheckSunroof(e,n);
+                    yield return Still("sunroof-1000m",Place(farX,farZ,y+284),Place(e,n,y+4),Quaternion.Inverse(game.Rotation)*Vector3.up,38);
+                }
+                else if(name!="Burrowbush" && name!="Knifefan" && name!="Rushbrush" && name!="Skirtleaf") yield return Still(name.ToLowerInvariant()+"-300m",root+inv*(way*288+Vector3.up*84),root+up*4,up,38);
                 if(name=="Needlekeep")
                 {
                     // Retrace the 300 m sightline through the last mesh and the

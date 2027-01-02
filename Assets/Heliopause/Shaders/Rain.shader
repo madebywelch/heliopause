@@ -11,7 +11,11 @@ Shader "Heliopause/Rain"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #define _SURFACE_TYPE_TRANSPARENT 1
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../Shore/ShipVolume.hlsl"
             #include "../Shore/WaterContact.hlsl"
             #include "HomeCover.hlsl"
@@ -47,6 +51,16 @@ Shader "Heliopause/Rain"
                 float3 p = i.world;
                 clip(i.clearance);
                 half3 tint=lerp(half3(1,1,1),half3(1.28,1.10,.57),saturate(_OchreAcid));
+                // Weather sets the sky probe and already attenuates the main light
+                // for the local cloud column. Sample shadows at the drop, not the
+                // opaque surface behind it. Bound the response even in a flash.
+                half3 sky = tint*max(0,SampleSH(_WaterPlane.xyz));
+                Light sun = GetMainLight(TransformWorldToShadowCoord(p,false),p,half4(1,1,1,1),true,false);
+                half3 beam = tint*min(1,sun.color*sun.distanceAttenuation)*sun.shadowAttenuation;
+                float3 ray = SafeNormalize(p-_WorldSpaceCameraPos);
+                // A broad forward lobe for unresolved refracting drops.
+                float alignment = saturate(dot(ray,sun.direction));
+                float scatter = .16+.63*pow(alignment,8);
                 if (_Runoff > 1.5)
                 {
                     // Each impression starts at the measured impact point.
@@ -56,8 +70,10 @@ Shader "Heliopause/Rain"
                     float age = 1-i.alpha;
                     float rim = (1-smoothstep(.015,.14,abs(radius-age*27)))*(1-smoothstep(.01,.04,age));
                     float wet = 1-smoothstep(.49,.91,radius);
-                    float glint = (1-smoothstep(.01,.12,abs(radius-.64)))*pow(saturate(q.x-.41*q.y),2);
-                    return half4(half3(.01,.014,.018)+tint*half3(.51,.66,.82)*(.68*rim+.19*glint),
+                    // The deck film mirrors the light, broadened by the moving wave.
+                    float reflection = saturate(dot(reflect(ray,float3(0,1,0)),sun.direction));
+                    float glint = pow(reflection,16)*(1-smoothstep(.01,.12,abs(radius-.64)));
+                    return half4(sky*(.025+.18*rim)+beam*(scatter*rim+.42*glint),
                         (.42*wet+.21*rim)*i.alpha);
                 }
                 float2 f = 1-abs(i.uv*2-1);
@@ -71,12 +87,10 @@ Shader "Heliopause/Rain"
                     // Under two pixels wide, a bead shows its mean brightness.
                     // Its rim would come and go along a long drip.
                     f.y = lerp(f.y,.2,smoothstep(.45,.9,fwidth(i.uv.y)));
-                    // Thin specular rim over the darker core of a moving bead.
+                    // Only direct light can pick out the sides of the bead.
                     float rim = smoothstep(.04,.38,f.y)*(1-smoothstep(.38,.84,f.y));
-                    float glint = pow(saturate(1-i.uv.x),5);
-                    float intensity = .11+rim*.65+glint*.45;
                     float alpha = smoothstep(.01,.31,f.y)*smoothstep(0,.18,f.x)*(1-i.uv.x)*i.alpha*(1-smoothstep(5,21,range));
-                    return half4(tint*half3(.62,.81,1)*intensity,alpha*.65);
+                    return half4(sky*.30+beam*scatter*(.38+.62*rim),alpha*.65);
                 }
                 clip(min(HullDistance(p)-.02,HomeRain(p)));
                 clip(-Sheltered(p));
@@ -89,7 +103,7 @@ Shader "Heliopause/Rain"
                 float head = .42+.58*smoothstep(.05,.81,i.uv.x);
                 float streak = smoothstep(.0,.24,f.x)*f.y*f.y*head;
                 float fade = 1-smoothstep(6,19,range);
-                return half4(tint*half3(.59,.70,.82),.27*streak*coverage*fade*i.alpha);
+                return half4(sky*.86+beam*scatter,.27*streak*coverage*fade*i.alpha);
             }
             ENDHLSL
         }

@@ -674,6 +674,14 @@ namespace Heliopause
                     var piece = blocks[i];
                     if (!Chipped(piece)) continue;
                     int near = target.Corners;
+                    if (piece.ore == Matter.Iron)
+                    {
+                        Reefs.IronSlab(target, seed, piece, turn, true);
+                        int split = target.Corners;
+                        Reefs.IronSlab(target, seed, piece, turn, false);
+                        batch.Add(piece, near, split, target.Corners);
+                        continue;
+                    }
                     uint replay = seed;
                     Reefs.Loose(target, ref replay, piece, turn, 1);
                     int far = target.Corners;

@@ -1,4 +1,4 @@
-"""Studio only, except --count --offline. A fresh unpiloted server and one crowd per population."""
+"""Studio only, except --count or --dig-queue with --offline. A fresh unpiloted server and one crowd per population."""
 import argparse
 from collections import namedtuple
 import math
@@ -77,7 +77,35 @@ def stop(proc):
         proc.wait()
 
 
-def step(player, work, port, count, layout, seconds, shares_only=False, processes=1, counting=False, threshold=None):
+def server_workers(count):
+    # At 200 mixed pilots two workers leave all twelve GroundJudge slots full.
+    # Keep the original small runs comparable and the drivers at two each.
+    return 4 if count > 100 else 2
+
+
+def check_dig_queue():
+    import digline
+    assert server_workers(100) == 2 and server_workers(200) == 4
+    # Synthetic 20 ms of worker time per cut. Two workers can do 100/s
+    # against 67 miners asking twice a second. Keep the same twelve slots.
+    wishes = digline.asks(134, 6, 200)
+    waits = []
+    for jobs in (2, server_workers(200)):
+        answers, ground, paid, twice, _ = digline.play(wishes, digline.MOST, jobs, .009, .011, 0, 6)
+        assert len(answers) == len(paid) == len(wishes) and not twice
+        assert sum(paid.values()) == len(ground)
+        last = {}
+        for _, c in answers:
+            assert last.get(c['who'], -1) < c['n']
+            last[c['who']] = c['n']
+        waits.append(max(t - c['t'] for t, c in answers))
+    assert waits[0] > .5 >= waits[1], waits
+    print('OFFLINE PASS', len(wishes), 'model digs, worst waits with two and four workers', *waits)
+
+
+def step(player, work, port, count, layout, seconds, shares_only=False, processes=1, counting=False, threshold=None, workers=None):
+    if workers is None:
+        workers = server_workers(count)
     directory = work / (f'{layout}-{count}' + (f'-by-{processes}' if processes > 1 else ''))
     if threshold is not None:
         directory = directory.with_name(f'{directory.name}-crowd-{threshold}')
@@ -89,7 +117,7 @@ def step(player, work, port, count, layout, seconds, shares_only=False, processe
     memory = []
     try:
         server = run.launch(player, directory, directory, 'load', port, name='server',
-                            SWARM_TICKS=str(ticks), SWARM_CROWD=str(threshold or 175))
+                            SWARM_TICKS=str(ticks), SWARM_CROWD=str(threshold or 175), workers=workers)
         deadline = time.monotonic()+90
         while 'Crew server listening' not in read(log):
             if server.poll() is not None or time.monotonic()>deadline:
@@ -114,7 +142,7 @@ def step(player, work, port, count, layout, seconds, shares_only=False, processe
         botlogs = sorted(directory.glob('swarm*.log'))
         for path in [log, *botlogs]:
             for line in read(path).splitlines():
-                if line.startswith(('LOAD ', 'SWARM ', 'Crew join refused')) or 'Exception' in line:
+                if line.startswith(('LOAD ', 'DIG ', 'SWARM ', 'Crew join refused')) or 'Exception' in line:
                     print(line, flush=True)
     results = [list(map(float,line.split()[1:])) for path in botlogs for line in read(path).splitlines()
                if line.startswith('SWARM ') and 'lost' not in line]
@@ -141,7 +169,7 @@ def step(player, work, port, count, layout, seconds, shares_only=False, processe
         tickprofile.report(window, shares_only)
         if shares_only:
             return True
-    print(f'POSES {100*on_time:.2f}% on time across {len(bots)} processes', flush=True)
+    print(f'POSES {100*on_time:.2f}% on time across {len(bots)} processes, server workers={workers}', flush=True)
     values = sorted(row[1] for row in window)
     p99 = values[math.ceil(len(values)*.99)-1]
     lost = max(lost,count-min(row[2] for row in window))
@@ -150,7 +178,11 @@ def step(player, work, port, count, layout, seconds, shares_only=False, processe
     scale = 1000*elapsed*count
     # Swarm.Age splits by clearing. Other clearings are on Vesper, at least
     # 4 km apart, so allow CrewInterest.Ring.Far's period plus delivery time.
-    passed = p99<16.7 and not lost and near<=.5 and far<=5+.5
+    delays = [float(line.split()[1].split('=')[1]) for path in botlogs for line in read(path).splitlines()
+              if line.startswith('DIG max_s=')]
+    if len(delays) != len(bots):
+        raise RuntimeError('missing dig measurements')
+    passed = p99<16.7 and not lost and max(near,*delays)<=.5 and far<=5+.5 and asked==receipts
     print(f'RESULT {layout} {count} {len(values)/elapsed:.2f} {statistics.mean(values):.3f} {p99:.3f} '
           f'{values[-1]:.3f} {rss:.1f} {down/scale:.2f} {up/scale:.2f} {near:.4f} {far:.4f} '
           f'{asked:g} {receipts:g} {moved:g} {records:g} {lost:g} {gap:.4f} {passed}', flush=True)
@@ -291,40 +323,70 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--window-until', type=int, metavar='UNIX_SECONDS',
                       help='exclusive grouped and mixed profiles, then thread pairs if time remains')
+    mode.add_argument('--dig-queue', action='store_true',
+                      help='compare two and four server workers with 200 on one square, counts on a shared Studio')
     mode.add_argument('--smoke', action='store_true')
     mode.add_argument('--profile', action='store_true', help='profile only 25 mixed pilots per layout')
     mode.add_argument('--count', action='store_true',
                       help='count the work at 50, 100, 200 and 300 pilots per layout, also on a busy machine')
-    parser.add_argument('--offline', action='store_true', help='with --count: check the tables on generated numbers, no Studio')
-    parser.add_argument('--only', default='', metavar='square:100,spread:300', help='with --count: these crowds and no others')
+    parser.add_argument('--offline', action='store_true', help='check --count tables or --dig-queue worker sizing without a Studio')
+    parser.add_argument('--only', default='', metavar='square:100,spread:300', help='select crowds for --count or square sizes for --dig-queue')
     args = parser.parse_args()
-    if args.only and not args.count:
-        parser.error('--only goes with --count')
+    if args.only and not (args.count or args.dig_queue):
+        parser.error('--only goes with --count or --dig-queue')
     only = [(layout, int(size)) for layout, size in (crowd.split(':') for crowd in args.only.split(',') if crowd)]
     if any(layout not in LAYOUTS for layout, _ in only):
         parser.error('a crowd is square:N or spread:N')
+    if args.dig_queue and any(layout != 'square' or size <= 0 for layout, size in only):
+        parser.error('--dig-queue needs square:N with a positive size')
     if args.offline:
+        if args.dig_queue:
+            check_dig_queue()
+            return
         if not args.count:
-            parser.error('--offline goes with --count')
+            parser.error('--offline goes with --count or --dig-queue')
         offline()
         return
     shared = os.getenv('HELIOPAUSE_SHARED')!='0'
     shares_only = shared and args.profile
-    if shared and not (args.smoke or args.profile or args.count):
+    if shared and not (args.smoke or args.profile or args.count or args.dig_queue):
         parser.error('timing needs HELIOPAUSE_SHARED=0')
     if args.window_until is not None and args.window_until <= time.time():
         parser.error('timing window expired')
-    seconds = 5 if args.smoke else 30 if args.count else 120
+    seconds = 5 if args.smoke else 30 if args.count or args.dig_queue else 120
+    workers = '2 then 4 server workers, 2 per driver' if args.dig_queue else '2 server workers through 100 pilots then 4, 2 per driver'
     print(platform.node(),platform.platform(),subprocess.check_output(['sysctl','-n','machdep.cpu.brand_string']).decode().strip(),
-          'seed=151023, 60 Hz, 2 job workers each, loopback, 1:1:1, warmup 15s, sample', seconds, flush=True)
+          f'seed=151023, 60 Hz, {workers}, loopback, 1:1:1, warmup 15s, sample', seconds, flush=True)
     with run.verify.unity_slot(), tempfile.TemporaryDirectory(prefix='Load.', dir=run.TEMP) as scratch:
         work = Path(scratch)
         logs = Path(tempfile.mkdtemp(prefix='serverload-', dir=os.environ['OUT']))
         try:
-            player, _ = run.build(work, logs, lambda runtime: instrument(runtime, args.profile, args.count, args.window_until is not None))
+            player, _ = run.build(work, logs, lambda runtime: instrument(
+                runtime, args.profile or args.dig_queue, args.count or (shared and args.dig_queue), args.window_until is not None))
         except Exception:
             print('\n'.join(line for line in read(logs/'build.log').splitlines() if 'error CS' in line)[:3000])
             raise
+        if args.dig_queue:
+            summary = logs / 'dig-queue.txt'
+            if shared:
+                summary.write_text('pilots workers asked answered peak_queue peak_before_dispatch lost\n')
+            for layout, count in only or [('square', 200)]:
+                for jobs in (2, server_workers(200)):
+                    print('DIG server workers', jobs, flush=True)
+                    folder = logs / f'workers-{jobs}'
+                    folder.mkdir(exist_ok=True)
+                    result = step(player, folder, free_port(), count, layout, seconds,
+                                  processes=math.ceil(count/PER_PROCESS), counting=shared, workers=jobs)
+                    if shared:
+                        table(result, print)
+                        peaks = {counter[0]: most for counter, (_, _, most) in
+                                 zip(tickprofile.COUNTERS, tickprofile.tally(result.window, result.elapsed))}
+                        with summary.open('a') as file:
+                            print(count, jobs, int(result.asked), int(result.receipts),
+                                  int(peaks['digs waiting']), int(peaks['digs before dispatch']), int(result.lost), file=file)
+            if shared:
+                print(summary.read_text(), flush=True)
+            return
         if args.count:
             def measure(layout, count):
                 processes = math.ceil(count/PER_PROCESS)
