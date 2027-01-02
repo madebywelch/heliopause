@@ -323,6 +323,7 @@ namespace Heliopause
                     var own=new Ray(back*(local.origin-origin),back*local.direction);
                     var size=f.Kind switch { HomeKind.Lamp=>new Vector3(.36f,.22f,.14f), HomeKind.Heater or HomeKind.Cooler=>new(.84f,.62f,.22f), _=>new(.44f,.34f,.1f) };
                     var middle=new Vector3(0,0,size.z/2);
+                    if(f.PathLamp) (size,middle)=(new Vector3(.22f,HomeFitting.PostHeight,.28f),new Vector3(0,HomeFitting.PostHeight/2,.04f));
                     if(f.Kind==HomeKind.DrayOutline) (size,middle)=(new Vector3(.7f,.65f,.7f),Vector3.up*.325f);
                     if(f.Kind==HomeKind.Shelf) (size,middle)=(new Vector3(1.1f,.66f,.26f),new Vector3(0,.27f,.13f));
                     if(!new Bounds(middle,size).IntersectRay(own,out float d) || d<=0 || d>=best) continue;
@@ -730,7 +731,8 @@ namespace Heliopause
                 {
                     // Steps of a quarter metre never lead through a wall.
                     var middle=HomeShape.CellAt(p+Vector3.up*.2f,out var under)?HomeShape.Centre(under):p;
-                    p=new Vector3(Clamp(Snap(p.x),middle.x-1.45f,middle.x+1.45f),p.y,Clamp(Snap(p.z),middle.z-1.45f,middle.z+1.45f));
+                    if(option || Kind!=HomeKind.Lamp || !SnapPathLamp(home,under,ref p,ref yaw))
+                        p=new Vector3(Clamp(Snap(p.x),middle.x-1.45f,middle.x+1.45f),p.y,Clamp(Snap(p.z),middle.z-1.45f,middle.z+1.45f));
                 }
                 if(heavy && mount==HomeMount.Floor) p=Against(p,yaw);
                 if(HomeShape.Stands(Kind) && mount==HomeMount.Floor) p=Within(home,Kind,p,yaw,p+Vector3.up*.2f);
@@ -740,6 +742,20 @@ namespace Heliopause
             site=home;
             key=0;
             set=true;
+        }
+
+        internal static bool SnapPathLamp(HomeSite home,ushort cell,ref Vector3 p,ref float yaw)
+        {
+            if(!home.Parts.TryGetValue(cell,out var floor) || floor.Kind!=HomeKind.Deck) return false;
+            var centre=HomeShape.Centre(cell);
+            var d=p-centre;
+            if(Max(Abs(d.x),Abs(d.z))<1) return false;
+            int side=Abs(d.x)>Abs(d.z)?(d.x>0?1:3):(d.z>0?0:2);
+            if(home.Parts.ContainsKey(HomeShape.Edge(cell,side,HomeShape.Storey(cell))) ||
+                HomeShape.Next(cell,side,out var next) && home.Parts.ContainsKey(next)) return false;
+            yaw=(side+2)%4*90;
+            p=centre-Quaternion.Euler(0,yaw,0)*Vector3.forward*HomeFitting.PathOffset;
+            return true;
         }
 
         // A cabinet slides back until it meets the wall behind it.
@@ -1023,6 +1039,11 @@ namespace Heliopause
             if(HomeShape.Fitted(Kind))
             {
                 var pose=frame*Matrix4x4.TRS(spot.Position,HomeField.Turn(spot),HomeShape.FittingScale(Kind)*1.002f);
+                if(spot.PathLamp)
+                {
+                    Field.Preview(Part.Post,pose*Matrix4x4.Scale(HomeField.PathPost),no);
+                    pose*=Matrix4x4.TRS(HomeField.PathHead,HomeField.PathTurn,Vector3.one);
+                }
                 if(Kind==HomeKind.Greenhouse)
                 {
                     var deck=frame*site.DrayPose(spot);

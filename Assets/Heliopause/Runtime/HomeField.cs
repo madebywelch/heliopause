@@ -1464,6 +1464,12 @@ namespace Heliopause
                 float warm=Bounce(site,cell,dim>0);
                 // A furnace and a printer move and glow, and a closet opens and shows what hangs in it,
                 // so each is a thing of its own.
+                if(f.PathLamp)
+                {
+                    Add(Part.Post,at,turn,PathPost,room,0,f.Id);
+                    at+=turn*PathHead;
+                    turn*=PathTurn;
+                }
                 if(f.Kind==HomeKind.SolarArray) bounds.Encapsulate(new Bounds(at+Vector3.up*4,Vector3.one*16));
                 else if(f.Kind is not (HomeKind.Furnace or HomeKind.Printer or HomeKind.Closet)) Add(HomeParts.Of(f),at,turn,HomeShape.FittingScale(f.Kind),room,0,f.Id,false,warm,warm);
                 if(f.Kind==HomeKind.Cooler)
@@ -1492,8 +1498,13 @@ namespace Heliopause
             if(covered==v) covered=null;
         }
 
+        internal static readonly Vector3 PathPost=new(1,HomeFitting.PostHeight/HomeShape.Clear,1);
+        internal static readonly Vector3 PathHead=new(0,HomeFitting.PostHeight-.17f,.072f);
+        internal static readonly Quaternion PathTurn=Quaternion.Euler(0,0,90);
+
         internal static Quaternion Turn(in HomeFitting f) => f.Mount switch
         {
+            HomeMount.Floor when f.PathLamp=>f.Rotation,
             HomeMount.Ceiling when f.Kind==HomeKind.Lamp=>f.Rotation*Quaternion.Euler(90,0,0),
             HomeMount.Floor or HomeMount.Ground when f.Kind==HomeKind.Lamp=>f.Rotation*Quaternion.Euler(-90,0,0),
             _=>f.Rotation
@@ -2297,7 +2308,7 @@ namespace Heliopause
             internal Vector3 At, Way;
             internal bool Caged;
             internal bool Inside; // In the room the player is in
-            internal Color? Tint; // Shines all round, off a heater or a cooler
+            internal Color? Tint; // Defaults to the warm lamp colour
         }
 
         // One light of the pool and the bulb it stands for at the moment.
@@ -2320,15 +2331,24 @@ namespace Heliopause
             bool lens=piece.Part==Part.Lens;
             var b=new Bulb
             {
-                Caged=lens,
+                Caged=lens, Tint=lens?null:new Color(1,.96f,.89f),
                 Id=v.Site.Id<<18|(lens?piece.Fitting:1<<16|piece.Key)<<1, Distance=distance, Power=lens?24:6, Range=lens?11:8,
                 At=pose.MultiplyPoint3x4(lens?new Vector3(0,0,.11f):new Vector3(0,2.22f,.2f)),
                 Way=pose.MultiplyVector(lens?new Vector3(0,-.28f,1):new Vector3(0,-.55f,1)).normalized,
                 Inside=room>=0 && RoomAt(v.Site,piece.Pose.MultiplyPoint3x4(lens?new Vector3(0,0,.3f):new Vector3(0,1.2f,.6f)))==room
             };
+            if(lens && v.Site.Fittings.TryGetValue(piece.Fitting,out var lamp) && lamp.PathLamp)
+            {
+                b.Power=3;
+                b.Range=3.6f;
+                b.Tint=new Color(1,.92f,.81f);
+                b.Way=pose.MultiplyVector(new Vector3(-.45f,0,1)).normalized;
+                // Keep the other pairs lighting the deck through the existing fill pool.
+                b.Inside=true;
+            }
             Consider(b);
             if(lens) return;
-            b.Id|=1; b.Distance+=4; b.Power=12; b.Range=7; b.Inside=false;
+            b.Id|=1; b.Tint=null; b.Distance+=4; b.Power=12; b.Range=7; b.Inside=false;
             // HullSurface samples light 10 cm beyond the outer skin. At the lens
             // that leaves only the steep sides of the quilt facing the light.
             // Stand the porch beam clear of the folds and aim down at the step.

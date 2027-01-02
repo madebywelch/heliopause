@@ -459,7 +459,11 @@ namespace Heliopause
             // Groundwork uploads these same vertices to SeaBed. Interpolate
             // across the collision diagonal, including on the steep chute.
             if (!RiverArea(world, east, north)) return 0;
-            if (ReliefMap.SurfaceRevision == 4) return RiverTriangle(east, north).y;
+            if (ReliefMap.SurfaceRevision == 4)
+            {
+                float stage = RiverTriangle(east, north).y;
+                return ReliefMap.Cascade(east,north,out var falls) ? falls.Stage(east,north,stage) : stage;
+            }
             double x = east - RiverEast, z = north - RiverNorth;
             float i = (float)(Math.Floor(x / Spacing) * Spacing);
             float j = (float)(Math.Floor(z / Spacing) * Spacing);

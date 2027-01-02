@@ -44,9 +44,15 @@ namespace Heliopause
             return (grip,turn,scale);
         }
 
+        float rockPressure;
         internal void HoldClaw(float raised,float dt,float progress=1)
         {
-            var (grip,turn,scale)=InstrumentPose(raised,pull?.Kick??0);
+            // Load the grip steadily in hard ground. The ore kick remains a separate impulse.
+            var tool=game.Cutter;
+            float load=tool.Doing==GroundTool.Work.Take && !tool.ClawContact.Aimed && tool.Layers!=GroundTool.Profile.Today
+                ? tool.FaceLayer switch { GroundTool.Layer.Dense=>1f, GroundTool.Layer.Firm=>.5f, _=>0f } : 0;
+            rockPressure=MoveTowards(rockPressure,load,dt*5);
+            var (grip,turn,scale)=InstrumentPose(raised,Max(rockPressure,pull?.Kick??0));
             // Wider than the nose, for the ore that flies into it. Even 62% of
             // the normal reach puts the nose through a wall 30 cm away.
             float close=Retract(game.eyes.transform,grip,turn,new Vector3(.10f,.10f,.14f),new Vector3(0,-.122f,-.09f),scale,dt);
@@ -57,89 +63,102 @@ namespace Heliopause
             if(nose!=null && game.Feet.Spine) nose.Rig.Plumb(game.Feet.Spine);
         }
 
+        internal static float GlassLight(Expedition game) => Lerp(.55f,1,InverseLerp(-.1f,.3f,game.Sun.Direction.y));
+
         void ReadClaw(Panel p,ClawMode mode)
         {
             Reading=null;
-            if(mode==ClawMode.Dig) { Draw(p,game.Cutter); return; }
-            p.Bar(-47,14,94,.5f,Grid);
-            if(mode==ClawMode.Look)
+            // The physical pane is only half a millimetre behind the ink.
+            int rear=p.VertexCount;
+            float heat=mode==ClawMode.Dig?game.Cutter.HeatGlow:0;
+            var back=Color.Lerp(CabinLight.Hull,new Color(.48f,.055f,.006f),heat);
+            p.Circle(Vector2.zero,18,36,CabinLight.Alpha(back,.85f));
+            if(game.Settings.reflections)
+            {
+                var eye=p.Mount.InverseTransformPoint(game.eyes.transform.position).normalized;
+                p.Cap(Vector2.zero,36,new Vector2(-eye.x,1).normalized,20+eye.y*10,CabinLight.Alpha(White,.045f*GlassLight(game)));
+            }
+            p.Recess(rear,.00035f*p.Mount.lossyScale.z);
+            if(mode==ClawMode.Dig) Draw(p,game.Cutter);
+            else if(mode==ClawMode.Look)
             {
                 var eye=game.eyes.transform;
                 var sight=game.Lookout.Look(new Ray(eye.position,eye.forward),game.eyes.farClipPlane);
                 Reading=sight.Clear?"-- m":$"{sight.Distance:0.0} m";
-                p.Text(-47,20,"LOOK",11,White);
-                p.Text(28,20,$"{Inventory.Magnification} x",10,Cyan,true);
-                p.Text(-47,-3,Reading,15,White,false,94);
-                p.Bar(-47,-22,94,.8f,Grid);
-                for(int i=-5;i<=5;i++) p.Bar(9*i,-25,1,i==0?8:4,Cyan);
+                p.Text(0,12,"LOOK",8,CabinLight.Rain,true);
+                p.Text(0,-5,Reading,13,White,true,60,true);
+                p.Text(0,-20,$"{Inventory.Magnification} x",9,Cyan,true,40);
             }
-            else
-            {
-                var scan=game.Pack.Scanner;
-                var fix=scan.Focus>=0?scan[scan.Focus]:default;
-                Reading=scan.Notice??(scan.Aiming?scan.Name:fix.Name);
-                float distance=scan.Notice!=null?scan.Away:scan.Aiming?scan.Distance:fix.Range;
-                p.Text(-47,20,"SCAN",11,White);
-                p.Text(28,20,$"{HandheldScanner.Range:0} m",10,Cyan,true,38);
-                var c=new Vector2(-24,-9);
-                static Vector2 Axis(float angle) => new(Sin(angle*Deg2Rad),Cos(angle*Deg2Rad));
-                if(scan.Aiming && scan.Assay.HasValue && scan.Notice==null)
-                {
-                    DepositSigns.Plot(p,c,15,4,Amber,PlaceKind.Ore,Reading);
-                    p.Text(1,-2,DepositSigns.Label(Reading),10,Amber,false,46);
-                    p.Text(1,-18,scan.Where??$"{distance:0.0} m",10,White,false,46);
-                    p.Present();
-                    return;
-                }
-                p.Circle(c,19,.8f,Grid);
-                p.Circle(c,10,.6f,Grid);
-                p.Line(c,c+Axis(scan.Bearing)*19,.9f,Cyan);
-                for(int i=0;i<scan.Count;i++)
-                {
-                    var track=scan[i];
-                    var point=c+Axis(track.Bearing)*(19*track.Range/HandheldScanner.Range);
-                    p.Circle(point,1,2,i==scan.Focus?Amber:Cyan);
-                }
-                p.Text(1,-2,Reading??(scan.Aiming?"NO MATCH":"SEARCHING"),10,Reading==null?Cyan:Amber,false,46);
-                if(Reading!=null) p.Text(1,-18,$"{distance:0.0} m",10,White,false,46);
-            }
+            else ScanGlass(p,game.Pack.Scanner);
             p.Present();
         }
 
-        // On its screen while it digs: what a stroke does, how wide, and how much is loaded.
+        void ScanGlass(Panel p,HandheldScanner scan)
+        {
+            var fix=scan.Focus>=0?scan[scan.Focus]:default;
+            Reading=scan.Notice??(scan.Aiming?scan.Name:fix.Name);
+            float distance=scan.Notice!=null?scan.Away:scan.Aiming?scan.Distance:fix.Range;
+            if(scan.Aiming && scan.Assay is float grade && scan.Notice==null)
+            {
+                DepositSigns.Plot(p,new Vector2(0,22),6,1.7f,Amber,PlaceKind.Ore,Reading);
+                p.Text(0,2,DepositSigns.Label(Reading),12,White,true,58,true);
+                p.Text(0,-11,$"GRADE {grade*100:0}%",8,Cyan,true,54,true);
+                p.Text(0,-23,scan.Where??$"{distance:0.0} m",8,CabinLight.Rain,true,42,true);
+                return;
+            }
+            var c=new Vector2(0,14);
+            static Vector2 Axis(float angle) => new(Sin(angle*Deg2Rad),Cos(angle*Deg2Rad));
+            p.Circle(c,15,.8f,Grid);
+            p.Circle(c,7.5f,.6f,Grid);
+            p.Line(c,c+Axis(scan.Bearing)*15,.9f,Cyan);
+            for(int i=0;i<scan.Count;i++)
+            {
+                var track=scan[i];
+                var point=c+Axis(track.Bearing)*(15*Clamp01(track.Range/HandheldScanner.Range));
+                p.Circle(point,1,2,i==scan.Focus?Amber:Cyan);
+            }
+            p.Text(0,-13,Reading??(scan.Aiming?"NO MATCH":"SEARCHING"),9,Reading==null?Cyan:White,true,56,true);
+            p.Text(0,-24,Reading!=null?$"{distance:0.0} m":$"{HandheldScanner.Range:0} m",8,CabinLight.Rain,true,40);
+        }
+
+        void Arc(Panel p,float fraction,Color tint)
+        {
+            float degrees=360*Clamp01(fraction);
+            int rear=p.VertexCount;
+            p.Circle(Vector2.zero,30,2.4f,Grid);
+            if(game.Settings.reflections) p.Circle(Vector2.zero,30,7.2f,CabinLight.Alpha(tint,.13f*GlassLight(game)),degrees);
+            p.Circle(Vector2.zero,30,2.4f,CabinLight.Alpha(tint,GlassLight(game)),degrees);
+            p.Recess(rear,.0002f*p.Mount.lossyScale.z);
+            if(degrees>0 && degrees<360)
+                p.Circle(new Vector2(Sin(degrees*Deg2Rad),Cos(degrees*Deg2Rad))*30,1.1f,2.2f,White);
+        }
+
         void Draw(Panel p,GroundTool cutter)
         {
-            // From behind one hardly sees the hot lip. Warm the backlight too.
-            float heat=cutter.HeatGlow;
-            if(heat>0) p.Bar(-47,0,94,52,new Color(.48f,.055f,.006f)*heat);
             var ore=cutter.Mining;
             if(ore.Spent)
             {
-                p.Text(0,0,"No reachable ore",16,White,true,94,true);
-                p.Present();
+                p.Text(0,2,"No reachable",9,White,true,58);
+                p.Text(0,-10,"ore",9,White,true);
                 return;
             }
             bool tree=cutter.TreeProgress>0;
             if(tree || ore.Aimed && cutter.Doing!=GroundTool.Work.Give)
             {
                 float progress=tree?cutter.TreeProgress:ore.Progress;
-                p.Text(0,7,tree?"Tree":Crafting.Plain(ore.Ore),22,White,true,94,true);
-                p.Bar(-47,-17,94,10,Grid);
-                if(progress>0) p.Bar(-47,-17,94*progress,10,Amber);
-                p.Present();
+                Arc(p,progress,Cyan);
+                p.Text(0,0,tree?"Tree":Crafting.Sign(ore.Ore),16,White,true,44);
+                p.Text(0,-14,$"{FloorToInt(100*Clamp01(progress))}%",9,Cyan,true,36,true);
                 return;
             }
 
-            // Soil flows continuously. The gauge measures the canister, not a timed cut.
+            // The same ring measures the canister during a continuous stroke.
             bool full=cutter.Level>.995f;
-            p.Text(-47,20,cutter.Levels?"LEVEL":cutter.Doing==GroundTool.Work.Give?"POUR":cutter.Doing==GroundTool.Work.Take?"SOIL":"DIG",11,White,false,60);
-            p.Text(28,20,$"{2*cutter.Brush:0.0} m",10,Cyan,true,38);
-            p.Bar(-47,14,94,.5f,Grid);
-            p.Text(-47,-3,$"{GroundTool.Full*cutter.Level:0.0} m³",15,full?Amber:White,false,70);
-            if(full) p.Text(34,-3,"FULL",9,Amber,true,28);
-            p.Bar(-47,-22,94,5,Grid);
-            if(cutter.Level>.002f) p.Bar(-47,-22,94*cutter.Level,5,full?Amber:Cyan);
-            p.Present();
+            Arc(p,cutter.Level,full?Amber:Cyan);
+            string action=cutter.Levels?"LEVEL":cutter.Doing==GroundTool.Work.Give?"POUR":cutter.Doing==GroundTool.Work.Take?"SOIL":"DIG";
+            p.Text(0,10,action,8,CabinLight.Rain,true,36);
+            p.Text(0,-4,$"{GroundTool.Full*cutter.Level:0.0} m³",11,full?Amber:White,true,48,true);
+            p.Text(0,-17,full?"FULL":$"{2*cutter.Brush:0.0} m",8,full?Amber:Cyan,true,36);
         }
 
         internal sealed class ClawStock : System.IDisposable
@@ -186,7 +205,7 @@ namespace Heliopause
                 glaze.SetTexture("_BaseMap",Resources.Load<Texture2D>("MultiToolShell"));
                 var busy=finishes[Casting.Seam]=Own(new Material(common[Shine]),"Working light");
                 busy.SetColor("_BaseColor",new Color(.30f,.80f,1));
-                busy.SetColor("_EmissionColor",new Color(.10f,.62f,1)*4);
+                busy.SetColor("_EmissionColor",new Color(.12f,.75f,.92f)*2.6f);
                 // The same line at rest: clear blue plastic without light.
                 var idle=finishes[Casting.Resting]=Own(new Material(common[Blue]),"Working light at rest");
                 idle.SetColor("_BaseColor",new Color32(0x2c,0x66,0x7c,255));
@@ -293,8 +312,7 @@ namespace Heliopause
                 Mouth=new GameObject("Mouth").transform;
                 foreach(var place in new[]{Screen,Mouth}) place.SetParent(root,false);
                 Set(Screen,Casting.Letters);
-                // The readings were laid out for a wide screen. Their corners fit the round glass.
-                Screen.localScale=Vector3.one*.64f;
+                seams.sharedMaterial=stock.Idle;
                 Mouth.localPosition=Casting.Opening;
                 Rest(ClawMode.Dig);
                 Fill(0);
@@ -318,23 +336,34 @@ namespace Heliopause
             {
                 Mode=mode;
                 cutting=false;
-                Light();
             }
 
             // The lines in the shell light while the beam or the stream is at work.
             bool cutting;
             bool Working => cutting || pressure>0;
-            void Light()
+            readonly MaterialPropertyBlock lines=new();
+            float brightness;
+            void Light(bool working,float daylight,float dt)
             {
-                var wanted=Working?stock.Busy:stock.Idle;
-                if(seams.sharedMaterial!=wanted) seams.sharedMaterial=wanted;
+                if(!working && brightness==0) return;
+                brightness=MoveTowards(brightness,working?1:0,dt*(working?10:5));
+                if(brightness==0)
+                {
+                    seams.SetPropertyBlock(null);
+                    seams.sharedMaterial=stock.Idle;
+                    return;
+                }
+                if(seams.sharedMaterial!=stock.Busy) seams.sharedMaterial=stock.Busy;
+                float fade=SmoothStep(0,1,brightness);
+                lines.SetColor("_BaseColor",Color.Lerp(stock.Idle.GetColor("_BaseColor"),stock.Busy.GetColor("_BaseColor"),fade));
+                lines.SetColor("_EmissionColor",stock.Busy.GetColor("_EmissionColor")*(fade*daylight));
+                seams.SetPropertyBlock(lines);
             }
 
             // The beam runs until the next Rest. Gives the place on the lens where it starts.
             internal Vector3 Beam()
             {
                 cutting=true;
-                Light();
                 return Root.TransformPoint(Casting.LensTop);
             }
 
@@ -384,11 +413,11 @@ namespace Heliopause
             }
 
             // The stream is visual only. GroundTool owns the load, including pending strokes.
-            internal void Flow(GroundTool.Work work,float load,float dt)
+            internal void Flow(GroundTool.Work work,float load,float dt,bool beam,float daylight)
             {
                 int direction=work==GroundTool.Work.Take?1:work==GroundTool.Work.Give?-1:0;
                 pressure=MoveTowards(pressure,Abs(direction),dt*7);
-                Light();
+                Light(beam || direction!=0,daylight,dt);
                 Fill(Max(load,.85f*pressure));
                 if(direction==0 && pressure==0 && !pulsing) return;
                 travel=Repeat(travel+direction*dt*2,10);

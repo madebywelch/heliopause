@@ -9,6 +9,69 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        // One hole for all three finishes. Only change the wall after the
+        // pilot releases the trigger, so every joint stays in the same place.
+        [LookView("shaft-wall")]
+        static IEnumerator ShaftWall(Vector3 spot,Vector3 light)
+        {
+            deadline+=360;
+            yield return Home();
+            game.Pack.Reset();
+            Helmet(false);
+            game.GetComponent<Instruments>().enabled=false;
+            var (flat,yaw)=ClawLight();
+            var start=spot-flat*Vector3.forward*5;
+            Place(start,yaw);
+            yield return Frames(60);
+            yield return TakeMultiTool();
+            SetMode(HeldTools.ClawMode.Dig);
+            var tool=game.Cutter;
+            float prior=Time.captureDeltaTime;
+            Time.captureDeltaTime=1f/24;
+            try
+            {
+                Place(spot,yaw);
+                tool.FreshShaft(GroundTool.Profile.Deep);
+                yield return Frames(60);
+                Place(start,yaw);
+                Face(yaw,85);
+                yield return Frames(48);
+                var last=GroundTool.Layer.Soil;
+                int held=0;
+                for(int frame=0;frame<288;frame++)
+                {
+                    Face(yaw,85);
+                    Squeeze(MouseButton.Left);
+                    Press();
+                    yield return Frames(1);
+                    if(tool.FaceLayer!=last) { last=tool.FaceLayer; held=0; }
+                    if(last!=GroundTool.Layer.Soil && ++held==12)
+                    {
+                        Debug.Log($"LOOK shaft {last} frame {frame} work {tool.Doing}");
+                        Save("chips-"+last);
+                    }
+                    if(last==GroundTool.Layer.Dense && held>=60) break;
+                }
+                Squeeze(null);
+                Press();
+                Face(yaw,46);
+                yield return Frames(36);
+                foreach(var (label,profile) in new[]{("A1",GroundTool.Profile.Today),
+                    ("B1",GroundTool.Profile.Basalt),("C1",GroundTool.Profile.Deep)})
+                {
+                    tool.Layers=profile;
+                    yield return Frames(4);
+                    Save(label);
+                }
+            }
+            finally
+            {
+                Squeeze(null);
+                tool.Layers=GroundTool.Profile.Deep;
+                Time.captureDeltaTime=prior;
+            }
+        }
+
         [LookView("shaft-layers")]
         static IEnumerator ShaftLayers(Vector3 spot,Vector3 light)
         {

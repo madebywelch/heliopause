@@ -139,10 +139,11 @@ float3 FarGround(float3 p, float3 n, float3 view, float world, float see, float 
         float snowHold = 1;
         [branch] if (highland)
         {
-            // Coarse gradients average steep faces with the terraces below.
-            // Keep snow in gullies and expose the ribs in both snow layers.
-            float grade = length(upland.slope)+.08*upland.cut;
-            snowHold -= relief*smoothstep(.055,.18,grade);
+            // A map cell includes ledges as well as rock. Let snow cross
+            // moderate slopes so the sun can pick out the whole face.
+            // Scour exposed ribs first and keep more snow in gullies.
+            float grade = length(upland.slope)+.16*upland.cut;
+            snowHold -= relief*smoothstep(.16,.55,grade);
             rock = HighlandDisc(n,q,upland,see,snowHold);
         }
         else

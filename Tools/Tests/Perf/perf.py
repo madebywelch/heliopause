@@ -121,8 +121,11 @@ def build(source, cache, app, prepare=None):
     shutil.copy(HERE / "PerfBuilder.cs", cache / "Assets/Heliopause/Editor/")
     shutil.copy(HERE / "PerfRoute.cs", cache / "Assets/Heliopause/Runtime/")
     shutil.copy(HERE / "PerfCrew.cs", cache / "Assets/Heliopause/Runtime/")
-    for script in ("PlayerViews.cs", "PlayerHomes.cs"):
-        shutil.copy(HERE.parent / "Look" / script, cache / "Assets/Heliopause/Runtime/")
+    look = HERE.parent / "Look"
+    runtime = cache / "Assets/Heliopause/Runtime"
+    shutil.copy(look / "PlayerViews.cs", runtime)
+    # Unity compiles this copy in the editor too, without Look's HomeRoundViews.cs.
+    (runtime / "PlayerHomes.cs").write_text("#define HELIOPAUSE_PERF\n" + (look / "PlayerHomes.cs").read_text())
     if os.getenv("HELIOPAUSE_PAD_BUILD") == "1":
         for script in ("Pad/PadChecks.cs", "Crew/FoulAir.cs"):
             shutil.copy(HERE.parent / script, cache / "Assets/Heliopause/Runtime/")

@@ -141,7 +141,7 @@ namespace Heliopause
                                 game.eyes.fieldOfView=54;
                                 for(int j=0;j<70;j++) { field.Refresh(true); yield return Frames(1); }
                                 yield return Still($"wood-margin-{range}",inverse*from,inverse*aimAt,up,54);
-                                Log($"wood-margin {range} seed {seed} eye {from:F3} target {aimAt:F3} trees {field.Count(0)} shrubs {field.Count(1)} triangles {UnityStats.triangles} draws {UnityStats.drawCalls}");
+                                Log($"wood-margin {range} seed {seed} eye {from:F3} target {aimAt:F3} trees {field.Count(0)} shrubs {field.Count(1)} sedge {field.Count(3)} triangles {UnityStats.triangles} draws {UnityStats.drawCalls}");
                             }
                             yield break;
                         }

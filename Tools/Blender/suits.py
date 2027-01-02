@@ -79,8 +79,9 @@ class Suit:
         got[2].append(np.asarray(faces).reshape(-1, 3) + got[3])
         got[3] += len(got[0][-1])
 
-    def sheet(self, layer, f, nu, nv, u=(0, 1), v=(0, 1), outward=None):
-        """A surface f(u, v). Its normals come from the surface itself, so they have no facets."""
+    def sheet(self, layer, f, nu, nv, u=(0, 1), v=(0, 1), outward=None, inside=False, hole=None):
+        """A surface f(u, v). Its normals come from the surface itself, so they have no facets.
+        Seen from within when inside. A quad that reaches into the hole is left out."""
         uu, vv = np.meshgrid(np.linspace(*u, nu + 1), np.linspace(*v, nv + 1), indexing="ij")
         p = f(uu, vv)
         e = 2e-4
@@ -89,11 +90,14 @@ class Suit:
         n = np.cross(f(uu + e, w) - f(uu - e, w), f(uu, w + e) - f(uu, w - e))
         middle = p.mean(axis=0, keepdims=True) if outward is None else np.asarray(outward)
         turn = np.sum(n * (p - middle)) < 0
-        if turn:
+        if turn != inside:
             n = -n
         i, j = np.meshgrid(np.arange(nu), np.arange(nv), indexing="ij")
         a = (i * (nv + 1) + j).ravel()
         b, c, d = a + 1, a + nv + 1, a + nv + 2
+        if hole is not None:
+            cut = hole(uu, vv).ravel()
+            a, b, c, d = np.stack([a, b, c, d])[:, ~(cut[a] | cut[b] | cut[c] | cut[d])]
         faces = np.concatenate([np.stack([a, c, b], 1), np.stack([b, c, d], 1)])
         # Unity's front faces run clockwise, seen from outside.
         q = p.reshape(-1, 3)
@@ -386,22 +390,34 @@ def cabin():
             outward=np.stack([0.1205 * np.sin(2 * pi * mid), 1.4260 + 0.012 * (0.5 - 0.5 * np.cos(2 * pi * mid)), -0.006 + 0.1235 * np.cos(2 * pi * mid)], -1)[:, None])
 
     s.on("SuitHelmet")
-    # The hood blown up: soft cloth with a seam over the crown and a wide clear pane that is dark from outside.
+    # The hood blown up: soft cloth with a seam over the crown and a wide window for the whole face.
+    # The head of the man has to fit, hair and nose too, see Face in ManModel.cs.
     def bubble(u, v, grow=0.0):
         t = pi * (0.985 - 0.985 * v) * 0.80
         c, r = np.cos(t), np.sin(t)
         x, z = np.sin(2 * pi * u), np.cos(2 * pi * u)
-        y = 1.560 + 0.150 * c
+        y = 1.568 + 0.170 * c
         neck = smooth(y, 1.475, 1.425)
-        wide = 0.1345 * r * (1 - 0.10 * neck) + 0.0
-        deep = 0.150 * r * (1 - 0.12 * neck)
+        wide = 0.1420 * r * (1 - 0.13 * neck)
+        deep = 0.1600 * r * (1 - 0.15 * neck)
         puff = 0.0022 * np.cos(2 * pi * u * 8) * r + grow
-        return np.stack([x * (wide + puff), y + grow * c, -0.002 + z * (deep + puff)], -1)
+        return np.stack([x * (wide + puff), y + grow * c, 0.004 + z * (deep + puff)], -1)
 
-    s.sheet("SuitShell", bubble, 96, 64)
-    pane = lambda grow: (lambda u, v: bubble((u - 0.5) * 0.46 * (1 - 0.28 * (2 * v - 1) ** 6), 0.40 + 0.36 * v, grow))
-    s.sheet("Rubber", lambda u, v: bubble((u - 0.5) * 0.50 * (1 - 0.24 * (2 * v - 1) ** 6), 0.375 + 0.41 * v, 0.0022), 64, 40, outward=[0, 1.56, 0])
-    s.sheet("Shield", pane(0.0044), 64, 40, outward=[0, 1.56, 0])
+    # The window is a soft rectangle, 1 at its edge. Cloth and lining leave it open.
+    wide, low, tall = 0.23, 0.435, 0.285
+
+    def pane(around, out, grow):
+        x, y = ring(around, 5)
+        return bubble(wide * x * out, low + tall * y * out, grow)
+
+    def window(u, v):
+        return (np.abs(((u + 0.5) % 1 - 0.5) / wide) ** 5 + np.abs((v - low) / tall) ** 5) < 1
+
+    middle = [0, 1.568, 0]
+    s.sheet("SuitShell", bubble, 128, 88, hole=window)
+    s.sheet("SuitFlex", lambda u, v: bubble(u, v, -0.0025), 128, 88, inside=True, hole=window)
+    s.sheet("Rubber", lambda u, v: pane(u, 0.97 + 0.15 * v, 0.0008 + 0.0046 * np.sqrt(np.maximum(0, np.sin(pi * v)))), 128, 10, outward=middle)
+    s.sheet("Shield", lambda u, v: pane(u, v, 0.0020), 96, 28, outward=middle)
     s.sheet("SuitFlex", lambda u, v: bubble(0.5 + (u - 0.5) * 0.045, 0.06 + 0.92 * v, 0.0016), 6, 60, outward=[0, 1.56, 0])
 
     # Limbs, the right ones first.

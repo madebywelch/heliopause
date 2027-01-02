@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0552";
+        public const string BuildNumber="0553";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -433,7 +433,7 @@ namespace Heliopause
         internal static bool ValidAim(string label) => label.Length<=AimLimit &&
             !label.Contains('\n') && !label.Contains("    ") && label.IndexOf('·')==label.LastIndexOf('·');
 
-        void AimLine(string label,float w,float top,int size,Color ink,bool wheel=false,bool doorHint=false)
+        void AimLine(string label,float w,float top,int size,Color ink,bool wheel=false,bool doorHint=false,float walkingHeight=0)
         {
 #if UNITY_EDITOR
             if(!ValidAim(label) && UnityEditor.SessionState.GetBool(FlightSettings.FlightChecksSession,false))
@@ -451,8 +451,16 @@ namespace Heliopause
                 width+=12+PadSigns.Measure(HoldHint,game.Hands.Sony,face);
             }
             float scale=Mathf.Min(1,(w-2*VisorInset(w))/width);
+            float left=(w-width*scale)*.5f;
+            if(walkingHeight>0)
+            {
+                var glass=FurnaceGlass(w,walkingHeight);
+                float height=(size+12)*scale;
+                if(glass.Overlaps(new Rect(left,top,width*scale,height)))
+                    top=glass.yMax+height<=walkingHeight?glass.yMax:Mathf.Max(0,glass.yMin-height-6);
+            }
             var matrix=GUI.matrix;
-            GUI.matrix=matrix*Matrix4x4.TRS(new Vector3((w-width*scale)*.5f,top),Quaternion.identity,new Vector3(scale,scale,1));
+            GUI.matrix=matrix*Matrix4x4.TRS(new Vector3(left,top),Quaternion.identity,new Vector3(scale,scale,1));
             VisorStrip(new Rect(0,2,width,size+10));
             if(wheel)
             {
@@ -466,7 +474,28 @@ namespace Heliopause
             GUI.matrix=matrix;
         }
 
-        void WalkingAction(string prompt,float w,float y)
+        // Keep the prompt below the tilted glass even when the aim rests on the count.
+        Rect FurnaceGlass(float w,float h)
+        {
+            if(!game.AtFurnace(out var view,out var fitting) ||
+                !view.Stoves.TryGetValue(fitting.Id,out var stove) ||
+                stove.model is not MakerFurnace furnace || !furnace.PoweredGlass) return default;
+            var glass=furnace.PoweredGlass;
+            if(glass.InverseTransformPoint(game.eyes.transform.position).z>=0) return default;
+            Vector2 min=Vector2.positiveInfinity,max=Vector2.negativeInfinity;
+            for(int x=-1;x<=1;x+=2)
+            for(int y=-1;y<=1;y+=2)
+            {
+                var point=game.eyes.WorldToViewportPoint(glass.TransformPoint(.340f*x,.112f*y,0));
+                if(point.z<=0) return default;
+                Vector2 corner=new(point.x*w,(1-point.y)*h);
+                min=Vector2.Min(min,corner);
+                max=Vector2.Max(max,corner);
+            }
+            return Rect.MinMaxRect(min.x,min.y,max.x,max.y+6);
+        }
+
+        void WalkingAction(string prompt,float w,float h)
         {
             bool choices=game.ActionChoices;
             bool door=game.DoorChoices;
@@ -476,7 +505,7 @@ namespace Heliopause
             bool doorHint=door && label.EndsWith(Options,System.StringComparison.Ordinal);
             if(doorHint) label=label[..^Options.Length];
             bool wheel=choices && !door && label.StartsWith("E   ");
-            AimLine(game.Hands.Prompt(label),w,y,17,Ivory,wheel,doorHint);
+            AimLine(game.Hands.Prompt(label),w,h*.5f+14,17,Ivory,wheel,doorHint,h);
         }
 
         void WalkingAim(float w,float h)
@@ -488,7 +517,7 @@ namespace Heliopause
                 Plate(new Rect(w*.5f-2,h*.5f-2,4,4),Ivory,2);
             }
             if(game.CallingShip) Banner(prompt,h-147,w);
-            else if(prompt.Length>0) WalkingAction(prompt,w,h*.5f+14);
+            else if(prompt.Length>0) WalkingAction(prompt,w,h);
             if(game.FounderLabel() is string tags) FounderStrip(tags,h-186,w);
         }
 

@@ -419,13 +419,17 @@ namespace Heliopause
         }
 
         [LookView("ferndiver-walker")]
-        static IEnumerator DiverWalker(Vector3 spot,Vector3 light)=>WalkerFilm(spot,light,false);
+        static IEnumerator DiverWalker(Vector3 spot,Vector3 light)=>WalkerFilm(spot,light,FaunaKinds.Ferndiver);
 
         [LookView("reedhart-walker")]
-        static IEnumerator HartWalker(Vector3 spot,Vector3 light)=>WalkerFilm(spot,light,true);
+        static IEnumerator HartWalker(Vector3 spot,Vector3 light)=>WalkerFilm(spot,light,FaunaKinds.Reedhart);
 
-        static IEnumerator WalkerFilm(Vector3 spot,Vector3 light,bool hart)
+        [LookView("riftstalker-walker")]
+        static IEnumerator StalkerWalker(Vector3 spot,Vector3 light)=>WalkerFilm(spot,light,FaunaKinds.Riftstalker);
+
+        static IEnumerator WalkerFilm(Vector3 spot,Vector3 light,int species)
         {
+            bool still=species!=FaunaKinds.Ferndiver;
             deadline+=400;
             game.enabled=false;
             Time.timeScale=1;
@@ -437,7 +441,7 @@ namespace Heliopause
             var way=Vector3.ProjectOnPlane(light,up).normalized;
             var side=Vector3.Cross(up,way);
             var at=plants.DiverSite(way,spot);
-            if(hart) field.StartHart(at,way+side*.7f);
+            if(still) field.StartWatcher(at,way+side*.7f,species);
             else field.StartDiver(at,side);
             using var models=new Disposer(new FaunaModels());
             using var film=File.Create(Path.Combine(Folder,"walk.txt"));
@@ -453,7 +457,7 @@ namespace Heliopause
             for(int k=0;k<312;k++)
             {
                 BinarySystem.Advance(dt);
-                var foot=at+way*(hart?23:Mathf.Max(15,26-1.65f*k*dt));
+                var foot=at+way*(still?23:Mathf.Max(15,26-1.65f*k*dt));
                 var w=game.Rotation*foot;
                 double x=game.Latitude*OceanWorld.Radius+w.x,z=game.SurfaceAngle*OceanWorld.Radius+w.z;
                 OceanWorld.TryFloor(x,z,out var ground);
@@ -472,7 +476,7 @@ namespace Heliopause
                 game.transform.position=foot;
                 var eye=foot+up*1.65f;
                 game.eyes.fieldOfView=game.Settings.viewFoot;
-                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(at+up*(hart?1.25f:.65f)-eye,up));
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(at+up*(still?1.25f:.65f)-eye,up));
                 game.weather.Simulate(game,dt);
                 plants.Refresh(false);
                 var p=field.WalkerStep(foot,dt);

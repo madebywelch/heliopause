@@ -82,7 +82,7 @@ namespace Heliopause
             double3 up = math.normalize(target);
             for (int i = 0; i < 32; i++)
             {
-                var delta = target - Relief.ChannelPoint(up, Radius);
+                var delta = target - Relief.ChannelPoint(up, Radius, ReliefMap.SurfaceRevision);
                 delta -= up * math.dot(delta, up);
                 if (math.length(delta) < .25)
                 {

@@ -26,7 +26,7 @@ namespace Heliopause
         const float Apart=.15f;
         // The order of GroundTool.Stuff. Sand pours in a thin fast stream, clay comes
         // off in clumps, rock in flat chips.
-        const int Loam=0, Sand=1, Clay=2, Rock=3, Kinds=4, Jasper=4, Hematite=5, Batches=6;
+        const int Loam=0, Sand=1, Clay=2, Rock=3, Kinds=4, Jasper=4, Hematite=5, Weathered=6, Basalt=7, Dense=8, Batches=9;
         static readonly float4 Rates=new(1650,3600,130,620);     // Grains in a second
         static readonly float4 Dusts=new(18,24,2,12);
 
@@ -125,6 +125,10 @@ namespace Heliopause
             // The red and grey bands in Lodes.hlsl, lit on both sides as the chips turn.
             stuffs[Jasper].SetVector("_Tint",new Vector4(.222f,.056f,.034f,1)*1.8f);
             stuffs[Hematite].SetVector("_Tint",new Vector4(.24f,.235f,.25f,1)*1.4f);
+            // Separate batches keep the colour of a chip all the way to the nozzle.
+            stuffs[Weathered].SetVector("_Tint",new Vector4(.35f,.23f,.14f,1));
+            stuffs[Basalt].SetVector("_Tint",new Vector4(.13f,.16f,.19f,1));
+            stuffs[Dense].SetVector("_Tint",new Vector4(.045f,.056f,.078f,1));
             powder=new Material(Resources.Load<Shader>("JetDust"));
             ember=new Material(Resources.Load<Shader>("Spark"));
             clod=Clod();
@@ -249,12 +253,14 @@ namespace Heliopause
             if(!busy && !runs && count==0 && clouds==0 && work<=0 && !next.set && !now.set) { Still(); return; }
             Ready();
             work=Mathf.MoveTowards(work,busy?1:0,dt*(busy?4:3));
-            if(busy) Feed(hose,dt);
+            var layer=own==null && hose.Doing==GroundTool.Work.Take && !hose.IronFace &&
+                tool.Layers!=GroundTool.Profile.Today ? tool.FaceLayer : GroundTool.Layer.Soil;
+            if(busy) Feed(hose,layer,dt);
             else { due=0; dusty=fly=gulp=handful=0; plop=false; }
             if(runs) Run(tool,dt);
             Fly(hose.Mouth,hose.Way,dt);
             Drift(dt);
-            Sound(hose,tool,dt);
+            Sound(hose,layer,dt);
             Draw(own==null?game.eyes.transform.position:hose.Mouth);
         }
 
@@ -380,7 +386,7 @@ namespace Heliopause
             }
         }
 
-        void Feed(in Source hose,float dt)
+        void Feed(in Source hose,GroundTool.Layer layer,float dt)
         {
             var (doing,mouth)=(hose.Doing,hose.Mouth);
             bool give=doing==GroundTool.Work.Give;
@@ -401,14 +407,25 @@ namespace Heliopause
             var over=Vector3.Cross(side,normal);
             float range=(mouth-at).magnitude;
             float lift=Mathf.Min(range*.28f,.26f+.18f*wide);
-            var rates=Rates*mix*(.62f+.45f*wide);
+            // A steep face can be bare even where the soil lattice has cover.
+            // Change only the spray. The canister keeps its original mixture.
+            var (chipBatch,flux)=layer switch
+            {
+                GroundTool.Layer.Broken => (Weathered,1f),
+                GroundTool.Layer.Firm => (Basalt,.62f),
+                GroundTool.Layer.Dense => (Dense,.24f),
+                _ => (Rock,1f)
+            };
+            var spray=chipBatch==Rock?mix:new float4(0,0,0,flux);
+            var rates=Rates*spray*(.62f+.45f*wide);
             // At six metres keep the interval below a chip length even in
             // the fast middle of the curve, within the thousand grain budget.
             if(iron) rates.w=1200;
             bool take=doing==GroundTool.Work.Take && !iron;
             if(take)
             {
-                Scoop(at,normal,side,over,wide,range,dt);
+                if(chipBatch==Rock) Scoop(at,normal,side,over,wide,range,dt);
+                else handful=0;
                 rates.xyz=due.xyz=float3.zero;
             }
             else handful=0;
@@ -431,6 +448,8 @@ namespace Heliopause
                     Sand=>(.40f,.62f,.007f+.007f*seed),
                     Clay=>(1.1f,1.45f,.045f+.065f*seed),
                     Rock when iron=>(.38f,.95f,.023f+.034f*cube),
+                    Rock when chipBatch==Dense=>(.48f,1.48f,.018f+.032f*cube),
+                    Rock when chipBatch==Basalt=>(.92f,1.17f,.024f+.048f*cube),
                     Rock=>(1.7f,.95f,.022f+.055f*cube),
                     _=>(1f,1f,.015f+.043f*cube+.013f*Random.value)
                 };
@@ -441,14 +460,14 @@ namespace Heliopause
                 // Equal flight times preserve the spacing at emission. Keep most
                 // fragments close to the centreline right into the mouth.
                 if(iron) ground=at+offset*(.24f*seed);
-                int batch=iron?(Random.value<.42f?Jasper:Hematite):stuff;
+                int batch=iron?(Random.value<.42f?Jasper:Hematite):stuff==Rock?chipBatch:stuff;
                 // A few stones lie in any earth.
                 grains[count++]=new Grain { position=give?mouth:at, ground=ground, bend=bend, seed=seed, stuff=stuff==Loam && Random.value<.10f?Rock:batch, back=give,
                     age=(stuff==Clay?.05f*Random.value:(due[stuff]-1)/rates[stuff])-dt, life=(.14f+.062f*range)*slow*(iron?1:Random.Range(.85f,1.15f)),
                     size=size*(.83f+.19f*wide), swirl=Random.Range(-1f,1f)*Mathf.Min(1.6f,loose) };
             }
             // Keep powder on the surface. A spray throws it outward.
-            if(OceanWorld.HasAir(OceanWorld.World)) dusty+=dt*math.dot(mix,Dusts);
+            if(OceanWorld.HasAir(OceanWorld.World)) dusty+=dt*math.dot(spray,Dusts);
             for(;dusty>=1;dusty--)
             {
                 if(clouds==Puffs) { dusty=0; break; }
@@ -457,6 +476,7 @@ namespace Heliopause
                     v=give?drift*1.3f+normal*.32f:out_*1.2f-drift*.32f, life=Random.Range(.22f,.52f),
                     size=Random.Range(.25f,.57f)*(.6f+.4f*wide), seed=Random.value, load=Random.Range(.25f,.58f) };
             }
+            if(chipBatch!=Rock) hard=1;
             if(hard<.3f) return;
             var collision=sparks.collision;
             collision.enabled=!OceanWorld.HasAir(OceanWorld.World);
@@ -576,7 +596,7 @@ namespace Heliopause
                 }
                 float size=g.size*Mathf.Lerp(1,.55f,t*t);
                 // Chips are flat and tumble fast.
-                float spin=g.stuff>=Rock?2.2f:1;
+                float spin=g.stuff switch { Dense=>.85f, Basalt=>1.45f, >=Rock=>2.2f, _=>1 };
                 var shape=g.stuff>=Rock?new Vector3(1.35f,.34f,.75f+.5f*g.seed):new Vector3(1.2f-.4f*g.seed,.8f+.4f*g.seed,1);
                 Pose(g.stuff,Matrix4x4.TRS(p,Quaternion.Euler(g.seed*900+g.age*700*spin,g.seed*521,g.age*430*g.swirl*spin),shape*size));
             }
@@ -635,7 +655,7 @@ namespace Heliopause
             vent.Play();
         }
 
-        void Sound(in Source hose,GroundTool tool,float dt)
+        void Sound(in Source hose,GroundTool.Layer layer,float dt)
         {
             var doing=hose.Doing;
             // The tool runs on and on, so it steps back for a piece like every steady voice.
@@ -651,9 +671,6 @@ namespace Heliopause
             // Only the local beam knows the layer at its cutting face. Loose gravel
             // chatters. In solid rock fewer, longer fractures carry over a lower
             // beam tone. Keep the same quiet chip gains and the 150 ms spacing.
-            bool layered=own==null && doing==GroundTool.Work.Take && !hose.IronFace &&
-                tool.Layers!=GroundTool.Profile.Today;
-            var layer=layered?tool.FaceLayer:GroundTool.Layer.Soil;
             var (tone,tumble,chip,rate)=layer switch
             {
                 GroundTool.Layer.Broken => (1f,1.08f,1.12f,14f),

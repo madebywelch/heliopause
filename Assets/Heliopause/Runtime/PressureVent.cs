@@ -100,8 +100,10 @@ namespace Heliopause
             float more = Mathf.Max(0,up.magnitude-hole.Gash.Wide);
             if (up.sqrMagnitude < 1e-8f) up = Mathf.Abs(axis.y) > .93f ? Vector3.forward : Vector3.up;
             var pose = Matrix4x4.TRS(point,Quaternion.LookRotation(axis,up),new Vector3(.23f,.23f+more,length));
-            // The hole itself is cut in the metal, here it only holds back frost and soil.
-            float gap = hole.Pane != HullDamage.Pane.None ? 0 : hole.Gash.Wide/.23f;
+            // A negative radius marks glass, which leaves no opaque depth.
+            float gap=hole.Gash.Wide/.23f;
+            if(hole.Pane!=HullDamage.Pane.None)
+                gap=hole.Gash.Any ? -gap : -(.03f+.095f*hole.Size)/.23f;
             draw.matProps.SetVector(Vent,new Vector4(strength,flow,gap,choke));
             draw.matProps.SetFloat(Frost,rime);
             draw.matProps.SetFloat(Long,more/(.23f+more));

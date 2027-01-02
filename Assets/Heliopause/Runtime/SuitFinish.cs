@@ -41,7 +41,19 @@ namespace Heliopause
         }
 
         // The same cloth and metal in the colours of another suit.
-        internal Material Coat(Outfit outfit,string name) => Layer(name,Pose,outfit);
+        internal Material Coat(Outfit outfit,string name,string part=null)
+        {
+            // The cabin suit shares shell cloth across the body, sleeves and glove backs.
+            if(outfit==Outfit.Cabin)
+                name=(part,name) switch
+                {
+                    ("LeftArm" or "RightArm" or "LeftForearm" or "RightForearm","SuitShell")=>"CabinSleeve",
+                    ("LeftForearm" or "RightForearm","Black")=>"Orange", // 6 mm wrist seal
+                    ("LeftGlove" or "RightGlove","SuitShell")=>"SuitFlex",
+                    _=>name
+                };
+            return Layer(name,Pose,outfit);
+        }
 
         static Color? Dye(Outfit outfit,string name) => (outfit,name) switch
         {
@@ -53,7 +65,7 @@ namespace Heliopause
             (Outfit.Cabin,"SuitShell")=>new Color32(74,88,96,255),
             (Outfit.Cabin,"SuitFlex")=>new Color32(34,38,43,255),
             (Outfit.Cabin,"Bone")=>new Color32(58,56,52,255),
-            (Outfit.Cabin,"GlovePad")=>new Color32(70,68,64,255),
+            (Outfit.Cabin,"GlovePad")=>new Color32(58,63,70,255),
             // Rust red is found in snow and in the dark.
             (Outfit.Cold,"SuitShell")=>new Color32(150,72,30,255),
             (Outfit.Cold,"SuitFlex")=>new Color32(46,48,50,255),
@@ -67,7 +79,7 @@ namespace Heliopause
             string key=dye.HasValue?name+(int)outfit:name;
             if(layers.TryGetValue(key,out var layer) || Look(name) is not var (kind,color,smooth,metal)) return layer;
             color=dye??color;
-            layers[key]=layer=new Material(shader) {name=name,hideFlags=HideFlags.HideAndDontSave};
+            layers[key]=layer=new Material(name=="Shield"?Resources.Load<Shader>("HoodGlass"):shader) {name=name,hideFlags=HideFlags.HideAndDontSave};
             layer.SetFloat(KindId,(int)kind);
             layer.SetColor(ColorId,color);
             layer.SetFloat(SmoothId,smooth);
@@ -79,6 +91,7 @@ namespace Heliopause
         static (Kind,Color,float,float)? Look(string name) => name switch
         {
             "SuitShell"=>(Kind.Cloth,new Color32(124,119,107,255),.16f,0),
+            "CabinSleeve"=>(Kind.Cloth,new Color32(162,158,146,255),.16f,0),
             "SuitFlex"=>(Kind.Cloth,new Color32(52,56,61,255),.14f,0),
             "Wool"=>(Kind.Cloth,new Color32(196,104,42,255),.12f,0),
             "Rubber"=>(Kind.Rubber,new Color32(38,38,40,255),.34f,0),
@@ -100,8 +113,8 @@ namespace Heliopause
             "Leather"=>(Kind.Rubber,new Color32(84,54,35,255),.36f,0),
             // Turned titanium keeps some of its own grey under any sky.
             "SuitAlloy"=>(Kind.Alloy,new Color32(158,155,149,255),.56f,.55f),
-            // Polycarbonate with a breath of gold on it, against the glare.
-            "Shield"=>(Kind.Enamel,new Color32(150,104,48,255),.95f,.9f),
+            // Smoked blue polycarbonate. HoodGlass lets the face through, far off it is plain dark.
+            "Shield"=>(Kind.Enamel,new Color32(33,82,117,255),.95f,0),
             "SuitLampOff"=>(Kind.Metal,new Color32(214,212,204,255),.86f,0),
             "SuitLamp"=>(Kind.Lamp,new Color32(214,212,204,255),.86f,0),
             _=>null
@@ -166,7 +179,7 @@ namespace Heliopause
             var suit=Worn();
             if(value==cloth && pane==glass && suit==style) return;
             (cloth,glass,style)=(value,pane,suit);
-            // Nobody can look into a closed dome, so nothing is drawn in there.
+            // Nobody can look into a closed mirror dome, so nothing is drawn in there.
             foreach(var dome in domes) if(dome) dome.Open(((pane>>16) & 255u)/255f);
             // Only the chest swells and carries the collar under the neck ring.
             // The other parts move with the rig. No snow lies on a face.

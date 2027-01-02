@@ -709,6 +709,7 @@ namespace Heliopause
             }
             Stand();
             if (!active) return;
+            FollowFalls(east,north,x,z,viewer);
             // Suppress regional triangles only where the physical ring has
             // actually published the replacement. A leading grid can leave
             // less than three tiles behind the observer even when full.
@@ -1498,6 +1499,7 @@ namespace Heliopause
             dunes.Dispose();
             crests.Dispose();
             rocks.Dispose();
+            DisposeFalls();
             Crags.Dispose();
             skin.Dispose();
             dug.Dispose();

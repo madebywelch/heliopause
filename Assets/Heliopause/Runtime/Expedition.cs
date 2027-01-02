@@ -939,7 +939,11 @@ namespace Heliopause
                     else Feet.Walk(k,dt,!Exterior);
                     if(!Exterior) StepOut(k);
                 }
-                if(Seat!=Station.Berth) eyes.transform.localRotation=Feet.Gaze(pitch);
+                if(Seat!=Station.Berth)
+                {
+                    eyes.transform.localRotation=HeadTilt*Feet.Gaze(pitch);
+                    FeelLeak(dt);
+                }
                 Walk.Depart(Seat==Station.Walking && !ChangingSeat && k.Down(Act.Jump));
                 Fall.Depart();
             }
@@ -1105,6 +1109,7 @@ namespace Heliopause
             Joints?.Tick(this,dt);
             if(!Crew.Visiting) Skylight?.Tick(dt);
             UpdateView(dt);
+            TiltHead(dt);
             if(!Outfits.Suited(outfit) && !Breathless)
             {
                 var wearer=Seat==Station.Walking?suitSkin:Seat==Station.Window?deskSkin:pilotSkin;
@@ -1121,7 +1126,7 @@ namespace Heliopause
                 var end=transform.TransformPoint(new Vector3(0,Height,.11f));
                 var eye=Vector3.Lerp(seatedEye,end,t)+transform.up*(.39f*Mathf.Sin(Mathf.PI*t));
                 var gaze=swiftRise
-                    ? Quaternion.Euler(pitch-riseTurn.y*(1-t),yaw-riseTurn.x*(1-t),0)
+                    ? Quaternion.Euler(0,0,headTilt*(1-t))*Quaternion.Euler(pitch-riseTurn.y*(1-t),yaw-riseTurn.x*(1-t),0)
                     : Quaternion.Slerp(seatedLook,transform.rotation*Quaternion.Euler(pitch,0,0),t);
                 eyes.transform.SetPositionAndRotation(eye,gaze);
                 if(!ChangingSeat && suit) suit.gameObject.SetActive(true);

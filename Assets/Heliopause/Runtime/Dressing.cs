@@ -105,6 +105,48 @@ namespace Heliopause
             if(Breath<=0) Faint(sea ? "Out of air in water." : "No air.");
         }
 
+        // A full-size tear can draw the boots at 1 m/s. Stretch its reach to
+        // three metres, but leave the pump’s last 6 kPa to the hiss alone.
+        internal Vector3 LeakPull(Vector3 at)
+        {
+            if(damage.LeakCount==0 || !damage.LocalHull) return default;
+            var layout=ObservedHull.Air;
+            int rooms=ShipAir.Reached(layout.At(at),layout,Bay.Door.Aperture,Bay.CargoDoor?.Aperture??0,joinery.WetAperture);
+            Vector3 flow=default;
+            for(int i=0;i<damage.LeakCount;i++)
+            {
+                var hole=damage.Leaks[i];
+                var to=hole.Point-at;
+                if(to.sqrMagnitude>=9 || (rooms & (1<<(int)layout.At(hole.Point)))==0) continue;
+                damage.VentFlow(hole,out float delta);
+                float pressure=InverseLerp(7,(float)ShipAir.Standard,delta);
+                if(pressure<=0) continue;
+                float size=hole.Hatch ? .12f : Lerp(.06f,1,hole.Size);
+                float open=1-(damage.MouthOf(hole)?.Choke??0);
+                float reach=SmoothStep(1,0,InverseLerp(.35f,3,to.magnitude));
+                flow+=to.normalized*(size*open*pressure*reach);
+            }
+            return Vector3.ClampMagnitude(flow,1);
+        }
+
+        Vector2 leakLean;
+        void FeelLeak(float dt)
+        {
+            if(Outside || Exterior || Settings.Motion<=0 || ChangingSeat || damage.LeakCount==0)
+            {
+                leakLean=default;
+                return;
+            }
+            var eye=eyes.transform;
+            var pull=eye.InverseTransformDirection(LeakPull(eye.position));
+            float tremble=.11f*pull.magnitude;
+            var toward=Vector2.ClampMagnitude(new Vector2(-pull.y,pull.x)*2,pull.magnitude);
+            leakLean=Vector2.Lerp(leakLean,toward,1-Exp(-10*dt));
+            float give=Settings.Motion*(Seat==Station.Walking ? 2 : .6f);
+            eye.localRotation*=Quaternion.Euler(give*(3*leakLean.x+tremble*Sin(39*Time.time)),
+                give*(3*leakLean.y+tremble*Sin(51*Time.time)),0);
+        }
+
         void Shiver()
         {
             if(Exterior || Seat==Station.Riding || Settings.Motion<=0) return;

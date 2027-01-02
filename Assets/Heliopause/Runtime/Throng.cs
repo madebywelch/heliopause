@@ -88,7 +88,7 @@ namespace Heliopause
         NativeArray<int> starts;
         NativeArray<float> tight;
         readonly GraphicsBuffer people, joints, shown, mirrored;
-        readonly Material near, loose, far, glass, looseGlass, card, glove;
+        readonly Material near, loose, far, glass, looseGlass, hood, looseHood, card, glove;
         readonly Mesh quad;
         readonly MaterialPropertyBlock[] blocks=new MaterialPropertyBlock[Buckets*2+Figures];
         readonly Plane[] planes=new Plane[6];
@@ -183,6 +183,8 @@ namespace Heliopause
             far=Make("SuitSurface","_CROWD_FAR");
             glass=Make("BubbleGlass","_CROWD");
             looseGlass=Make("BubbleGlass","_CROWD_LOOSE");
+            hood=Make("HoodGlass","_CROWD");
+            looseHood=Make("HoodGlass","_CROWD_LOOSE");
             card=Make("CrowdCard",null);
             for(int i=0;i<blocks.Length;i++) blocks[i]=new MaterialPropertyBlock();
             quad=new Mesh{name="Crowd card",hideFlags=HideFlags.HideAndDontSave};
@@ -191,9 +193,8 @@ namespace Heliopause
             sky=new DomeSky();
         }
 
-        // Parts that change with the wearer: the crew colour, a soft hood that is
-        // gone once it is down, and the face that only shows when it is not shut.
-        const float Tab=1, Panel=2, Hood=-1, Behind=-2;
+        // Crew colours, suit panels and a hood that disappears when lowered.
+        const float Tab=1, Panel=2, Hood=-1;
         byte Paint(Material m,float part=0,bool face=false)
         {
             if(!m) return Paint(new(.2f,.2f,.2f,2),Vector4.zero);
@@ -297,6 +298,7 @@ namespace Heliopause
                 try
                 {
                     var source=new List<(Mesh,Matrix4x4,byte,byte[],bool)>();
+                    (int bone,int slot) window=(-1,-1);
                     foreach(var (part,mesh,coat,pose) in game.Suits.Rack(outfit))
                     {
                         int bone=Bone(part);
@@ -306,7 +308,8 @@ namespace Heliopause
                         source.Add((face?SuitFace(pose):mesh,pose,(byte)bone,Array.ConvertAll(coat,m=>dome?(byte)0:Paint(m,
                             m && (m.name=="Wool" && bone/2==SuitPose.Arm/2 || m.name=="Orange" && part==BubbleHelmet.Ring)?Tab:
                             m && soft && m.name=="SuitShell" && (bone==SuitPose.Chest || bone/2==SuitPose.Arm/2)?Panel:
-                            soft && helmet?Hood:soft && face?Behind:0,face)),dome));
+                            soft && helmet?Hood:0,face)),dome));
+                        if(soft && helmet) window=(bone,Array.FindIndex(coat,m=>m && m.name=="Shield"));
                     }
                     if(outfit==Outfit.Clothes)
                         foreach(var (mesh,bone,coat) in PilotBody.Pieces(true))
@@ -314,7 +317,7 @@ namespace Heliopause
                             source.Add((mesh,Matrix4x4.identity,(byte)bone,Array.ConvertAll(coat,m=>Paint(m,face:bone==SuitPose.Helmet)),false));
                             handsAndHead.Add(mesh);
                         }
-                    figures[figure]=new ThrongFigure("Crowd "+Outfits.Of(outfit).Name,new(){FaceBone=outfit==Outfit.Clothes?SuitPose.Helmet:SuitPose.Face,Whole=true,Targets=new[]{36000,7000,2200,900}},source);
+                    figures[figure]=new ThrongFigure("Crowd "+Outfits.Of(outfit).Name,new(){FaceBone=outfit==Outfit.Clothes?SuitPose.Helmet:SuitPose.Face,Pane=window,Whole=true,Targets=new[]{36000,7000,2200,900}},source);
                     Bind();
                 }
                 catch(Exception error) { Debug.LogError($"Friends in the {Outfits.Of(outfit).Name} keep their complete figures. {error}"); }
@@ -1114,7 +1117,9 @@ namespace Heliopause
                     Submitted++;
                     Triangles+=(long)n*(flat?2:level.Triangles);
                     if(flat || mesh.subMeshCount<2) continue;
-                    render.material=kind==1?looseGlass:glass;
+                    // Sun falls through the window of a hood.
+                    if(f==Cabin && kind==2) continue;
+                    render.material=f==Cabin?kind==1?looseHood:hood:kind==1?looseGlass:glass;
                     Graphics.RenderMeshPrimitives(render,mesh,1,n);
                     Submitted++;
                 }
@@ -1216,7 +1221,7 @@ namespace Heliopause
             if(crowdFace) Object.Destroy(crowdFace);
             foreach(var mesh in handsAndHead) Object.Destroy(mesh);
             foreach(var group in hands) group?.Dispose();
-            foreach(var m in new[]{near,loose,far,glove,glass,looseGlass,card}) Object.Destroy(m);
+            foreach(var m in new[]{near,loose,far,glove,glass,looseGlass,hood,looseHood,card}) Object.Destroy(m);
             Object.Destroy(quad);
             foreach(var b in new[]{people,joints,shown,mirrored}) b.Dispose();
             bodies.Dispose(); ladders.Dispose(); bones.Dispose(); rows.Dispose(); draws.Dispose(); starts.Dispose(); frustum.Dispose(); tight.Dispose(); prominent.Dispose();

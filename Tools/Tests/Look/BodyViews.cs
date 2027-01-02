@@ -378,6 +378,76 @@ namespace Heliopause
 
         // Play a working crewmate at a fixed spot so each lens sees the same
         // gesture. CrewDisplay chooses the suit, arms and grip as it does live.
+        // A friend in the cabin suit outside, hood shut, as the crew and the crowd draw him.
+        static IEnumerator Hood(Vector3 at,float yaw)
+        {
+            game.Wear(Outfit.Cabin);
+            yield return Frames(32);
+            var gear=game.Pack.CaptureGear(game);
+            gear.Outfit=Outfit.Cabin;
+            gear.VisorNeeded=true;
+            using var display=new CrewDisplay(game);
+            using var channel=new CrewGear(game.Crew,game);
+            var channels=typeof(CrewSession).GetField("channels",Instance);
+            var saved=channels.GetValue(game.Crew);
+            ((IDictionary)typeof(CrewGear).GetField("active",Instance).GetValue(channel))[3]=gear;
+            var pilots=new[]{new CrewPilot{Peer=0,Heard=true},new CrewPilot{Peer=3,Heard=true}};
+            foreach(var pilot in pilots) pilot.Ship=game.Hull.Id;
+            channels.SetValue(game.Crew,new CrewReplica[]{channel});
+            var local=game.eyes.transform.Find("Hand instruments").gameObject;
+            try
+            {
+                var heading=Quaternion.Euler(0,yaw,0);
+                var face=at+Vector3.up*1.57f;
+                foreach(var (name,eye,fov) in new[]{("front",new Vector3(.25f,.03f,1.05f),34f),("side",new Vector3(.95f,.06f,.45f),34f),("whole",new Vector3(.9f,.05f,2.6f),42f),("crowd",new Vector3(3,.3f,26),3.2f),("away",new Vector3(3,.3f,26),24f)})
+                {
+                    pilots[0].Frame=game.CaptureShip();
+                    var from=pilots[0].Frame;
+                    (from.Feet,from.Facing,from.Walking,from.Seated,from.Grounded,from.Outside,from.Pitch)=(at,heading,Vector3.zero,false,false,true,0);
+                    pilots[1].Frame=from;
+                    game.enabled=false;
+                    game.eyes.transform.SetPositionAndRotation(face+heading*eye,Quaternion.LookRotation(-(heading*eye)));
+                    for(int i=0;i<90;i++)
+                    {
+                        display.Tick(pilots,pilots[0],1f/30);
+                        display.Crowd(1f/30);
+                        yield return Frames(1);
+                    }
+                    if(name=="front" && GameObject.Find("Crew 3")?.GetComponentInChildren<BubbleHelmet>()?.Head.enabled!=true)
+                        throw new InvalidOperationException("No face in the hood.");
+                    if(name=="crowd" && GameObject.Find("Crew 3")) throw new InvalidOperationException("The crowd does not draw him.");
+                    local.SetActive(false);
+                    game.suit.gameObject.SetActive(false);
+                    if(name is "crowd" or "away")
+                    {
+                        // The crowd is only there in a frame that draws it.
+                        game.eyes.transform.rotation=Quaternion.LookRotation(face-Vector3.up*(name=="away"?.5f:0)-game.eyes.transform.position);
+                        game.eyes.fieldOfView=fov;
+                        for(int i=0;i<60 || ShaderUtil.anythingCompiling;i++)
+                        {
+                            display.Tick(pilots,pilots[0],1f/30);
+                            display.Crowd(1f/30);
+                            yield return Frames(1);
+                        }
+                        Save("body-hood-"+name);
+                        game.suit.gameObject.SetActive(true);
+                        continue;
+                    }
+                    yield return Still("body-hood-"+name,face+heading*eye,name=="whole"?face-Vector3.up*.35f:face,Vector3.up,fov);
+                }
+            }
+            finally
+            {
+                local.SetActive(true);
+                game.suit.gameObject.SetActive(true);
+                game.enabled=true;
+                channels.SetValue(game.Crew,saved);
+            }
+            // The own figure, which keeps its single parts.
+            var me=game.transform.position+Vector3.up*1.57f;
+            yield return Photograph("body-hood-own",me+game.transform.forward*1.1f+game.transform.right*.3f,me,34,true);
+        }
+
         static IEnumerator CrewLook(Vector3 at,float yaw)
         {
             game.Wear(Outfit.Field);
@@ -524,6 +594,81 @@ namespace Heliopause
                 friend.Show(stand,facing,0,Vector3.zero,false,false,1f/30,default,false,greeting,true,1);
                 yield return Still("body-wave",stand+facing*new Vector3(.38f,1.60f,3.1f),
                     stand+facing*new Vector3(.12f,1.06f,0),Vector3.up,45);
+                yield break;
+            }
+            if(Only=="body-uphill")
+            {
+                // Pick a continuous stretch of hillside with room alongside for a friend.
+                float best=float.NegativeInfinity;
+                Vector3 foot=start, way=Vector3.forward;
+                bool Land(Vector3 at,out RaycastHit hit) =>
+                    Physics.Raycast(at+Vector3.up*35,Vector3.down,out hit,80,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                    && GroundBed.Terrain(hit.collider);
+                for(int x=-60;x<=60;x+=2)
+                for(int z=-60;z<=60;z+=2)
+                {
+                    var at=new Vector3(x,0,z);
+                    if(at.sqrMagnitude<225 || !Land(at,out var floor) || floor.normal.y is <.78f or >.96f) continue;
+                    var along=Vector3.ProjectOnPlane(-floor.normal,Vector3.up).normalized;
+                    var right=Vector3.Cross(Vector3.up,along);
+                    float score=0;
+                    for(int j=0;j<10;j++)
+                    {
+                        if(!Land(at+along*j,out var next) || next.normal.y<.74f ||
+                            Physics.Linecast(next.point+Vector3.up,next.point+Vector3.up*1.5f+right*3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) break;
+                        float grade=-Vector3.Dot(next.normal,along)/next.normal.y;
+                        if(grade<.18f) break;
+                        score+=Mathf.Min(.56f,grade);
+                    }
+                    if(score>best) (best,foot,way)=(score,at,along);
+                }
+                game.Pack.Reset();
+                game.Wear(Outfit.Field);
+                Place(foot,Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg);
+                yield return Frames(40);
+                using var film=File.Create(Path.Combine(Folder,"uphill.mjpeg.txt"));
+                using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"uphill.pcm.txt")));
+                float volume=AudioListener.volume, step=Time.captureDeltaTime;
+                Time.captureDeltaTime=1f/30;
+                bool recording=AudioRenderer.Start();
+                AudioListener.volume=game.Settings.volume;
+                Debug.Log($"LOOK uphill audio {AudioSettings.outputSampleRate} score {best} start {foot} way {way}");
+                Press(Key.W);
+                try
+                {
+                    bool saved=false;
+                    for(int i=0;i<90;i++)
+                    {
+                        yield return null;
+                        Helmet(true);
+                        var middle=body.position+Vector3.up*.94f;
+                        var offset=body.right*3.1f+body.forward*.72f+Vector3.up*.55f;
+                        game.eyes.transform.SetPositionAndRotation(middle+offset,Quaternion.LookRotation(-offset));
+                        game.eyes.fieldOfView=39;
+                        view.Repaint();
+                        yield return new WaitForEndOfFrame();
+                        if(recording)
+                        {
+                            int n=AudioRenderer.GetSampleCountForCaptureFrame();
+                            using var buffer=new NativeArray<float>(2*n,Allocator.Temp);
+                            if(n>0 && AudioRenderer.Render(buffer))
+                                foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                        }
+                        film.Write(Jpeg());
+                        if(!saved && i>12 && (Mathf.Cos(game.Feet.StridePhase*Mathf.PI)>.94f || i==65))
+                        {
+                            Save("body-uphill");
+                            saved=true;
+                        }
+                    }
+                }
+                finally
+                {
+                    Press();
+                    if(recording) AudioRenderer.Stop();
+                    AudioListener.volume=volume;
+                    Time.captureDeltaTime=step;
+                }
                 yield break;
             }
             if(Only=="body-draw")
@@ -695,6 +840,29 @@ namespace Heliopause
             if(Only=="body-grip")
             {
                 yield return BuilderGrip(sunward+38);
+                yield break;
+            }
+            if(Only=="body-hood")
+            {
+                yield return Hood(Ground(start+body.forward*4-body.right*2),sunward+38);
+                yield break;
+            }
+            if(Only=="body-landing")
+            {
+                Place(start,sunward+200);
+                yield return Frames(24);
+                var spot=Ground(start+body.forward*3);
+                var turn=Quaternion.Euler(0,sunward-24,0);
+                using var friend=new CrewSuit(game,3);
+                // Drop from a low ledge, then catch the deepest frame of the dip.
+                for(int i=0;i<=9;i++)
+                {
+                    float t=i*.04f;
+                    friend.Show(spot+Vector3.up*Mathf.Max(0,.5f-4.9f*t*t),turn,0,
+                        t<.32f ? Vector3.down*(9.8f*t) : Vector3.zero,false,false,.04f,outside:true);
+                }
+                yield return Photograph("body-landing",spot+turn*new Vector3(2.55f,1.45f,1.55f),
+                    spot+Vector3.up*.79f,36);
                 yield break;
             }
             if(Only=="body-crewlook")

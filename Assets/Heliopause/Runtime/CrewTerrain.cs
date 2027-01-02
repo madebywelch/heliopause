@@ -129,9 +129,10 @@ namespace Heliopause
     {
         const int Batch=96, Head=6, Receipt=24, Words=80, StrikeBytes=54, WishBytes=GroundStroke.Bytes+6;
         const int BalanceBytes=9, SavedBytes=5;
-        // Wire packets can be large. Replay a bounded prefix even on a busy frame.
-        const int ReplayLimit=16, ReplayFloor=2;
-        const double ReplayMs=.5;
+        // Two cuts per frame cover normal traffic at 60 Hz. Allow a full
+        // packet when behind, leaving 0.2 ms of the 2 ms for finishing up.
+        const int ReplayLimit=96, ReplayFloor=2;
+        const double ReplayMs=1.8;
         readonly System.Diagnostics.Stopwatch replay=new();
         // One tool makes two strokes a second. The rest is a margin for lag.
         const float Rate=4, Burst=12;
@@ -413,10 +414,13 @@ namespace Heliopause
             replay.Restart();
             List<GroundChange> held=null;
             int planet=-1;
-            bool ordinary=true;
+            int limit=Math.Min(arrived.Count,ReplayLimit);
+            double budget=limit<=ReplayFloor ? .5 : ReplayMs;
+            double previous=0, longest=0;
+            int heavy=0;
             try
             {
-                for(int i=0;i<ReplayLimit && arrived.Count>0;i++)
+                for(int i=0;i<limit;i++)
                 {
                     var record=arrived.Peek();
                     if(rebuilding!=null)
@@ -434,10 +438,10 @@ namespace Heliopause
                         continue;
                     }
                     bool volume=!record.Crash && !record.Ice && !record.Change.Block;
-                    // Two ordinary cuts keep up with 100/s at 60 updates.
-                    // Never force a second expensive hull or ice operation.
-                    ordinary&=volume;
-                    if(i>0 && (!ordinary || i>=ReplayFloor) && replay.Elapsed.TotalMilliseconds>=ReplayMs) break;
+                    // Take one for progress. Reserve the slowest stroke so far
+                    // before starting another indivisible ground operation.
+                    if(i>0 && previous+longest>=budget) break;
+                    if(!volume && ++heavy>16) break;
                     if(held!=null)
                     {
                         if(!volume || record.World!=planet) break;
@@ -454,6 +458,9 @@ namespace Heliopause
                     arrived.Dequeue();
                     GroundLog.Take(record,old);
                     if(record.Crash && !old && listening>3) game.weather.Crash.Echo(game,record.World,record.Stroke);
+                    double elapsed=replay.Elapsed.TotalMilliseconds;
+                    longest=Math.Max(longest,elapsed-previous);
+                    previous=elapsed;
                 }
             }
             finally

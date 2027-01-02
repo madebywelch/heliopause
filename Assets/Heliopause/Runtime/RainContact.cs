@@ -40,6 +40,7 @@ namespace Heliopause
         RainShelter shelter;
         static readonly int Path=Shader.PropertyToID("_RainDown");
         bool kestrel;
+        float paneRadius; // Maximum visible radius in atlas tiles, zero when dry in Glass.shader.
         // One optical sample per 10 cm tile, with the centre encoded at
         // sub-millimetre precision. Only real strikes on glazing seed beads.
         const int Columns=320,Rows=32;
@@ -98,6 +99,7 @@ namespace Heliopause
             if(!model) model=game.Model;
             damage = game.damage;
             kestrel = model;
+            paneRadius = model && model.Type==ShipType.Swift ? .17f : .04f;
             rain = GetComponent<ParticleSystem>();
             surfaces = new GameObject("Rain catchment").transform;
             // Fast crosswind can pass through a hairline panel gap. The
@@ -651,7 +653,7 @@ namespace Heliopause
             glass.SetPixelData(map,0);
             glass.Apply(false,false);
             Shader.SetGlobalTexture(GlassMap,glass);
-            Shader.SetGlobalFloat("_PaneWet",beadCount>0 ? 1 : 0);
+            Shader.SetGlobalFloat("_PaneRadius",beadCount>0 ? paneRadius : 0);
         }
 
         void WetGlass(float dt)
@@ -692,7 +694,8 @@ namespace Heliopause
                 float size=paneWater*b.radius*Mathf.Clamp01(b.life*2)/.004f;
                 // Duplicate the centre across an edge when the tail spans
                 // two cells, so motion never clips to the atlas grid.
-                float margin=track>0 ? .20f : .05f;
+                float margin=paneRadius>.04f ? paneRadius*size*(track>0 ? 1.5f : 1)+.01f
+                    : track>0 ? .20f : .05f;
                 for(int y=(int)(tile.y-margin);y<=(int)(tile.y+margin);y++)
                 for(int x=(int)(tile.x-margin);x<=(int)(tile.x+margin);x++)
                 {

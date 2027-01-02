@@ -46,10 +46,10 @@ export default {
       // Runtime/GroundJudge.cs, HomeLedger.cs (Undercuts), GroundTool.cs (Hint).
       heading: "Aim the cut",
       keywords: ["Something stands here", "Dig farther away"],
-      body: `The side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. “Something stands here. Dig farther away” means the hose stopped before it could pull soil from under a floor, a power post or another machine in the yard. Aim farther from it and try again.\nTo climb out of a pit up to 2 m deep, walk into the wall and tap Space or Cross. On a high ledge, both hands catch the rim. Wait until you’re up to use the tool again. If you can’t reach the rim, step back and dig a ramp. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}When the claw reads SOIL, check the volume in m³ and the fill bar below it. On a separate hose, watch the lamps at the nozzle. When the canister fills, hold the right mouse button to pour. Digging with a full canister wastes the extra soil. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
+      body: `The side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. “Something stands here. Dig farther away” means the hose stopped before it could pull soil from under a floor, a power post or another machine in the yard. Aim farther from it and try again.\nTo climb out of a pit up to 2 m deep, walk into the wall and tap Space or Cross. On a high ledge, both hands catch the rim. Wait until you’re up to use the tool again. If you can’t reach the rim, step back and dig a ramp. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}When the multi-tool reads SOIL, the ring around the volume in m³ shows how full the canister is. On a separate hose, watch the lamps at the nozzle. When the canister fills, hold the right mouse button to pour. Digging with a full canister wastes the extra soil. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
       picture: {
-        src: "/dig-pit.webp",
-        alt: "Grass lines the rim of a round pit. Rock chips fly from the aiming ring at the bottom toward the multi-tool.",
+        src: "/pit-aim.webp",
+        alt: "Rock chips fly from the aiming circle at the bottom of a steep pit.",
       },
     },
     {
@@ -68,18 +68,18 @@ export default {
       keywords: ["combine three tools", "missing button", "old save", "pack full"],
       body: "Carry a soil hose, life detector and field monocular. Step away from storage, press Tab and select the hose. Check the two slots marked Free, then click “Combine three tools”. The new tool starts in Dig where the hose was. You keep your soil and Level setting. The three tools weigh 9.7 kg either way.",
       picture: {
-        src: "/claw-hand-dig.webp",
-        alt: "The claw draws earth from a shallow pit. Its screen shows 2.9 m³ of soil.",
+        src: "/soil-stream.webp",
+        alt: "Clumps of soil stream out of a shallow pit from the centre of the aiming circle.",
       },
     },
     {
       // Peak in each 5 ms of Audio/Resources/Suit/Claw{Dig,Scan,Look}.wav, scaled per clip.
       heading: "Listen for the click",
-      keywords: ["claw mode", "click"],
+      keywords: ["multi-tool mode", "click"],
       body: "Each multi-tool mode has its own click. Scan makes the shortest sound. Look lasts the longest.",
       picture: {
-        src: "/tool-ring.webp",
-        alt: "Dig, Scan and Look surround Cancel on the multi-tool ring.",
+        src: "/mode-menu.webp",
+        alt: "A shovel marks Dig above Cancel, an eye marks Look on the left and three arcs mark Scan on the right.",
       },
     },
     {

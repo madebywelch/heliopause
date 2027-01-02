@@ -179,6 +179,14 @@ namespace Heliopause
             Matter.Gold=>"Gold", Matter.Nickel=>"Nickel",
             Matter.Tin=>"Tin", Matter.Lithium=>"Lithium", Matter.Silver=>"Silver and cobalt", _=>Ore.Of(ore).Name
         };
+        // What fits on the small round glass of the multi-tool: the element one mines it for.
+        internal static string Sign(Matter ore) => ore switch
+        {
+            Matter.Quartz=>"Si", Matter.Copper=>"Cu", Matter.Iron=>"Fe", Matter.Gold=>"Au", Matter.Aluminium=>"Al",
+            Matter.Titanium=>"Ti", Matter.Graphite or Matter.Diamond=>"C", Matter.Zinc=>"Zn", Matter.Nickel=>"Ni",
+            Matter.Tin=>"Sn", Matter.Lithium=>"Li", Matter.Silver=>"Ag", Matter.Uranium=>"U", Matter.Chromite=>"Cr",
+            Matter.Meteorite=>"Fe", Matter.RareEarth=>"REE", Matter.Platinum=>"Pt", _=>Plain(ore)
+        };
         static string List(List<string> names)
         {
             var text=new StringBuilder();

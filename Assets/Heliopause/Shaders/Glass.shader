@@ -31,7 +31,8 @@ Shader "Heliopause/Pressure glass"
             float _Flight, _Mist;
             TEXTURE2D(_PaneRain); SAMPLER(sampler_PaneRain);
             float4 _Faults[12];
-            float _FaultCount, _PaneWet, _Crown;
+            float _FaultCount, _Crown;
+            float _PaneRadius; // Maximum optical radius in atlas tiles
             // From the brow of the nose up over the pilot's head. The side windows end at 2.66 m.
             float Crown(float3 p,float3 n) { return p.z>2.72 ? smoothstep(.22,.62,normalize(n).y) : 0; }
             float4 _SnowCoat; // w: flakes melting on the pane
@@ -76,17 +77,23 @@ Shader "Heliopause/Pressure glass"
                 float aa=max(.001,.46*length(fwidth(p)));
                 float2 uv=(floor(p)+.5)/float2(320,32);
                 float4 bead=SAMPLE_TEXTURE2D_LOD(_PaneRain,sampler_PaneRain,uv,0);
-                if(bead.z<.002 || _PaneWet<.5) return 0;
+                if(bead.z<.002 || _PaneRadius<=0) return 0;
                 float2 d=frac(p)-.5-(bead.xy-.5)*2;
-                float r=.04*bead.z;
+                float r=_PaneRadius*bead.z;
                 float2 q=d;
                 if(bead.w>.005)
                 {
                     float a=((bead.w-.01)/.98-.5)*6.283185;
                     float2 axis=float2(cos(a),sin(a));
-                    float wake=saturate(-dot(d,axis)/(4*r));
-                    q+=axis*(3.8*r*wake);
-                    r*=1-.84*smoothstep(0,.9,wake);
+                    // On Swift keep the round head and stretch only its trailing half.
+                    if(_PaneRadius>.04)
+                        q+=axis*max(0,-dot(d,axis))/3;
+                    else
+                    {
+                        float wake=saturate(-dot(d,axis)/(4*r));
+                        q+=axis*(3.8*r*wake);
+                        r*=1-.84*smoothstep(0,.9,wake);
+                    }
                 }
                 float edge=1-smoothstep(r-aa,r+aa,length(q));
                 float coverage=edge*saturate(r*r/(aa*aa));
@@ -145,6 +152,16 @@ Shader "Heliopause/Pressure glass"
                 float glint = exp2(-lerp(31,5,cloud)*dot(spot,spot));
                 half3 shine = half3(.72,.87,1)*light*(lerp(.64,1.45,cloud)*glint+.085*rim);
                 float shade = .24*rim + cloud*.38*saturate(.5-lens.y);
+                [branch] if(_PaneRadius>.04 && n.z>0)
+                {
+                    // A water lens inverts the bright sky into its lower lip.
+                    // Keep the upper half dark against bright cloud.
+                    float2 focus=lens-float2(-.18,-.61)+.15*float2(lerp(ray.x,ray.z,side),ray.y);
+                    float lip=exp2(-10*dot(focus,focus));
+                    float daylight=saturate(dot(max(_MarineFog.rgb,max(sky,specular)),float3(1.4,4,.6)));
+                    shine=half3(.78,.89,1)*daylight*(1.18*lip+.23*rim+.18*glint);
+                    shade=.45*saturate(.55+lens.y)+.15*rim;
+                }
                 half3 glass = lerp(half3(.09,.15,.22),sky*(.89-shade)+shine,saturate(n.z));
                 half3 mist = lerp(half3(.32,.43,.56),half3(.65,.74,.82),saturate(ray.y+.43));
                 // Irregular laminated crazing follows the actual perforations.

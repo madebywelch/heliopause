@@ -171,7 +171,7 @@ namespace Heliopause
                 // Clock barely advances the arrival fade. Hold the final pose until
                 // all six rings show this hour, then draw both scales from it.
                 int waited=0;
-                while(!game.weather.Snow.SettleMaps())
+                while(!game.weather.Snow.SettleMaps(waited))
                 {
                     if(++waited>1800) throw new TimeoutException("Valley snow maps still pending");
                     yield return Frames(1);

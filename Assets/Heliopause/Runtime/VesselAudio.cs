@@ -211,6 +211,8 @@ namespace Heliopause
             lockerClose=new Takes("Ship/LockerClose",3);
             stow=new Takes("Ship/CargoSet",3);
             clamp=new Takes("Ship/CargoLatch",3);
+            pointLock=Resources.Load<AudioClip>("Ship/RigLock");
+            pointRing=Resources.Load<AudioClip>("Ship/FurnaceBar");
             questDone=Resources.Load<AudioClip>("Ship/QuestDone");
             locks=new Takes("Ship/RampLock",3);
             latches=new Takes("Ship/GearLatch",3);
@@ -380,8 +382,54 @@ namespace Heliopause
             packContact=Time.unscaledTime;
             pack.Strike(packHit,.43f*game.Settings.cues*Others);
         }
-        // Two rising clicks, the second a quarter second after the first.
-        internal void QuestTap() => Handle(questDone,.32f*Answer);
+        // Suppressed receipts still belong to the run. Only a break in earning
+        // brings back the first tick's full level.
+        internal struct ExperienceRun
+        {
+            float next, last, gain;
+
+            internal float Tick(float now,bool level)
+            {
+                if(now-last>=9) gain=0;
+                last=now;
+                if(!level && now<next) return 0;
+                next=now+3;
+                if(level) return 0;
+                gain=gain==0 ? .22f : gain*.66f;
+                return gain;
+            }
+        }
+
+        ExperienceRun awards;
+        AudioClip pointLock,pointRing;
+        int pointFrame=-1;
+        float pendingTick;
+
+        internal void ExperienceEarned(bool gainedLevel)
+        {
+            if(!Listening || game.AtTitle) return;
+            float tick=awards.Tick(Time.unscaledTime,gainedLevel);
+            if(!gainedLevel)
+            {
+                // Let a quest earned by this same piece of ore take priority.
+                if(tick>0) pendingTick=tick;
+                return;
+            }
+            pendingTick=0;
+            if(pointFrame==Time.frameCount) return;
+            pointFrame=Time.frameCount;
+            // One latch with a short steel tail. Personal feedback stays dry
+            // even in vacuum, independent of the pressure outside the suit.
+            float gain=game.Settings.steps*Feedback;
+            if(pointLock) handling.Strike(pointLock,.27f*gain);
+            if(pointRing) handling.Strike(pointRing,.11f*gain);
+        }
+
+        internal void QuestTap()
+        {
+            pendingTick=0;
+            if(pointFrame!=Time.frameCount) Handle(questDone,.32f*Answer);
+        }
         internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next());
 
         internal void TripodHinge(Pose site,bool opening) =>
@@ -863,6 +911,12 @@ namespace Heliopause
 
         void LateUpdate()
         {
+            if(pendingTick>0)
+            {
+                if(Listening && !game.AtTitle && pressed.Next() is {} tap)
+                    handling.Strike(tap,pendingTick*game.Settings.steps*Feedback);
+                pendingTick=0;
+            }
             if(game.AtTitle) Prepare();
             if(game.AtTitle || game.Halted || AudioListener.pause)
             {
@@ -1020,6 +1074,8 @@ namespace Heliopause
 
         void OnDisable()
         {
+            pendingTick=0;
+            awards=default;
             lastKit=default;
             if(pack) pack.outputAudioMixerGroup.audioMixer.ClearFloat("WorkshopGain");
             workshopDb=clearing=0;

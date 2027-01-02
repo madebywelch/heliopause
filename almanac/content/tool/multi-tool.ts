@@ -7,7 +7,7 @@ export default {
   keywords: [
     "multitool",
     "tool ring",
-    "claw",
+    "dig",
     "Upgrade multi-tool",
     "Hand lamp",
     "Soil hose",
@@ -25,12 +25,12 @@ export default {
   // Runtime/HandsTools.cs (Function), Items.cs.
   changed: "0547",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
-  summary: "The claw digs, scans and magnifies. The Builder sits beside it on your belt.",
+  summary: "The multi-tool digs, scans and magnifies. The Builder sits beside it on your belt.",
   action:
     "On foot, hold the backtick key (`) just left of 1 on a US keyboard and point with the mouse, or hold D-pad down and point with the right stick. Release when the centre reads Dig, Scan or Look. Release on Cancel to keep your last mode.",
   hero: {
-    src: "/claw-mate-scan.webp",
-    alt: "A pilot holds the multi-tool in Scan mode. The claw opens around a turquoise ring.",
+    src: "/cut-iron.webp",
+    alt: "A blue ring wraps partway around Fe on the multi-tool’s round screen.",
   },
   facts: [
     ["Up", "Dig", "Soil hose"],
@@ -39,21 +39,21 @@ export default {
   ],
   sections: [
     {
-      // Runtime/ClawCasting.cs, ClawRig.cs (ReadClaw). ClawViews.cs shows ClawMode order.
+      // Runtime/ClawRig.cs (ReadClaw, Draw), ShellCasting.cs (SidePlate).
       heading: "Three modes, one grip",
-      body: "The claw opens to scoop soil in Dig, spreads around a turquoise light in Scan and frames an orange lens in Look. For sealing foam, draw the separate foam gun from your belt.",
+      body: "Check the round screen. Dig shows how much soil you carry or a ring around the ore you’re cutting. Scan shows nearby targets as dots. Look shows the distance to the spot you’re aiming at. For sealing foam, draw the separate foam gun from your belt.",
       picture: {
-        src: "/claw-mate-scan.webp",
-        alt: "The claw spreads around a turquoise light in Scan mode.",
+        src: "/mode-menu.webp",
+        alt: "A shovel marks Dig above Cancel, an eye marks Look on the left and three arcs mark Scan on the right.",
       },
     },
     {
-      // Runtime/JourneyNext.cs (Ponder, FacingOre), JourneyRecord.cs (clues).
-      heading: "First ore and first shelter",
-      body: "In a solo New journey with hints on, face exposed ore before collecting any. If you need to switch to Dig, hold the backtick key (`) just left of 1 on a US keyboard, move up and release. The hint clears when you switch. At an ore mark with Dig ready, the hint tells you to dig down.",
+      // Runtime/QuestText.cs (SelectDig), QuestWindow.cs (ToolRing).
+      heading: "Switch to Dig",
+      body: "When the quest says “Choose Dig”, hold the backtick key (`) just left of 1 on a US keyboard, move up and release. Aim at the same rock. At “Hold”, hold the left mouse button or R2.",
       picture: {
-        src: "/tool-ring.webp",
-        alt: "The ring shows Dig above Cancel, Look on the left and Scan on the right.",
+        src: "/choose-dig.webp",
+        alt: "Dig is highlighted at the top of the tool ring. The Find graphite quest still says “Choose Dig”.",
       },
     },
     {
@@ -62,47 +62,47 @@ export default {
       heading: "Find and cut iron",
       keywords: ["earth canister full", "loose ore"],
       // Runtime/Latch.cs (ScanPress).
-      body: "Use Look for a closer view or Scan to read the ore name and grade. Hold the right mouse button or L2 for either. In Scan you can also hold the left mouse button or R2 on bare rock. Read the distance from the spot you’re aiming at. “Down” means the ore lies below it. “In” means dig into the face. Switch to Dig and hold the left mouse button or R2 on the same spot. Scan again after a cut to check how much ground is left. At “Too close. Step back to dig”, back away until the beam catches the rock. At “Something stands here”, aim farther from the floor or machine. Read the ore name on the claw. The gold bar fills for each lump. After the first tenth of a second, you can release for up to a quarter of a second and resume on the same spot. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
+      body: "Use Look for a closer view or Scan to read the ore name and grade. Hold the right mouse button or L2 for either. In Scan you can also hold the left mouse button or R2 on bare rock. Read the distance from the spot you’re aiming at. “Down” means the ore lies below it. “In” means dig into the face. Switch to Dig and hold the left mouse button or R2 on the same spot. Scan again after a cut to check how much ground is left. At “Too close. Step back to dig”, back away until the beam catches the rock. At “Something stands here”, aim farther from the floor or machine. Read the ore’s symbol on the round screen, such as Fe for iron or Cu for copper. The ring around it closes once per lump. After the first tenth of a second, you can release for up to a quarter of a second and resume on the same spot. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
       picture: {
-        src: "/0533-iron.webp",
-        alt: "A blue beam catches a red rock. The claw reads Iron above a partly filled gold bar.",
+        src: "/iron-beam.webp",
+        alt: "A blue beam splits into strands where it hits the red iron ore.",
       },
     },
     {
       // Runtime/ClawRig.cs (ReadClaw), GroundHand.cs.
-      heading: "What does the bar measure?",
-      body: "An ore name or “Tree” means the gold bar tracks the cut. Keep holding until the lump breaks free or the tree falls. When the screen reads SOIL, the bar shows how full the canister is. Read the volume in cubic metres above it.",
+      heading: "What does the ring measure?",
+      body: "The ring around an ore symbol or “Tree” tracks the cut. Keep holding until it closes and the lump breaks free or the tree falls. When you dig soil, the ring shows how full the canister is. Read the volume in m³ at the centre.",
       picture: {
-        src: "/claw-hand-dig.webp",
-        alt: "Soil streams into the claw. Its screen reads SOIL and 2.9 m³ above a short blue bar.",
+        src: "/soil-stream.webp",
+        alt: "Clumps of soil stream out of a shallow pit from the centre of the aiming circle.",
       },
     },
     {
       // Runtime/Items.cs (ItemStack.Of), GroundOre.cs (Beat), GroundHand.cs (CutSpeed, Opening).
       heading: "Basic multi-tool",
-      body: "In a new journey, look for six dark blades close together. Hold Dig on exposed ore and the gold bar fills in 0.57 seconds per lump. Keep digging into soft soil and the claw cuts at up to 2.60 m/s.\nA tool saved before build 0531 already cuts ore in 0.40 seconds. You can still upgrade it to dig faster.",
+      body: "In a new journey, hold Dig on exposed ore and the ring closes in 0.57 seconds per lump. Keep digging into soft soil and the multi-tool cuts at up to 2.60 m/s.\nA tool saved before build 0531 already cuts ore in 0.40 seconds. You can still upgrade it to dig faster.",
       picture: {
-        src: "/0533-basic.webp",
-        alt: "Soil streams between the closely spaced dark blades of the basic multi-tool.",
+        src: "/cut-iron.webp",
+        alt: "A blue ring wraps partway around Fe on the multi-tool’s round screen.",
       },
     },
     {
       // Runtime/Crafting.cs (Knows, UpgradeSlot, Hand), Substance.cs (Print.Table), MakerDisplay.cs, Inventory.cs (UpgradedTool), OreAudio.cs.
       heading: "Upgrade multi-tool",
-      body: "Finish “A light to carry”. Bring your multi-tool and one steel bar to Swift’s printer. Select “Upgrade multi-tool” and press Print. When the print finishes, press “Upgrade multi-tool” to fit the new blades. The tool stays in its slot. You can upgrade it once. Look for a + on your belt and “Upgraded multi-tool” in your pack.\nIn Dig, the amber blades spread wider and the hum drops in pitch. The gold bar fills in 0.40 seconds per lump. The claw cuts through ground 25% faster, up to 3.25 m/s in soft soil.",
+      body: "Finish “A light to carry”. Bring your multi-tool and one steel bar to Swift’s printer. Select “Upgrade multi-tool” and press Print. When the print finishes, press “Upgrade multi-tool”. The tool stays in its slot. You can upgrade it once. Look for a + on your belt and “Upgraded multi-tool” in your pack.\nLook for amber fins beside the screen. In Dig, the hum drops in pitch. The ring closes in 0.40 seconds per lump. The multi-tool cuts through ground 25% faster, up to 3.25 m/s in soft soil.",
       picture: {
-        src: "/0533-upgrade.webp",
-        alt: "Amber blades spread wide around a stream of soil. A bright ring circles the upgraded claw.",
+        src: "/cut-tree.webp",
+        alt: "Amber fins sit beside the round screen. A blue ring closes around “Tree”.",
       },
     },
     {
       // Runtime/CrewReplica.cs (Hose), CrewHose.cs (Receive, Show), CrewSuit.cs (Mine).
       heading: "Watch a friend mine",
       keywords: ["mining beam", "crew", "multiplayer"],
-      body: "Near a wall, a crewmate tucks the claw against their suit. Stand within 80 m of a crewmate cutting ore. Follow the blue beam from the rock to their claw. As each piece breaks free, you can see it travel back along the beam.",
+      body: "Near a wall, a crewmate tucks the multi-tool against their suit. Stand within 80 m of a crewmate cutting ore. Follow the blue beam from the rock to their multi-tool. As each piece breaks free, you can see it travel back along the beam.",
       picture: {
-        src: "/0390-mining.webp",
-        alt: "A reddish lump of ore hangs midway along the blue beam between a bright cut in the grass and a pilot’s claw.",
+        src: "/ore-in-flight.webp",
+        alt: "A lump of ore travels along a curved blue beam above the grass.",
       },
     },
     {
@@ -123,7 +123,7 @@ export default {
       body: "Loose tools still work separately. To combine all three, open your pack away from storage, select the soil hose and choose “Combine three tools”. The new grip takes the hose’s place. Put it on your belt to choose modes on foot.",
       picture: {
         src: "/dig-hero.webp",
-        alt: "The loose soil hose provides the digging head for the claw.",
+        alt: "The separate soil hose has two grips and a clear canister.",
       },
     },
   ],

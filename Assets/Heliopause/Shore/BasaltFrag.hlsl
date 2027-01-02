@@ -31,6 +31,7 @@
             #include "Strata.hlsl"
             #include "Outcrop.hlsl"
             // Same repeat, anisotropy and filtering as _BaseMap. Share its sampler to stay within 16.
+            float _RiverTreeOn;
             TEXTURE2D(_Height);
             #ifdef GROUND_KEPT
             // It has samplers to spare, and Metal refuses one whose texture is not read.
@@ -67,6 +68,7 @@
                 float4 weather : TEXCOORD2;
                 half4 cover : TEXCOORD3;
                 half4 cuttings : TEXCOORD7;
+                float2 cutColumn : TEXCOORD8;
                 float4 ground : TEXCOORD4;
                 nointerpolation float4 ore : TEXCOORD5;   // Grade, ore and the folded normal of its bands
                 nointerpolation uint near : TEXCOORD6;    // Bodies of ore that can reach this ground
@@ -181,6 +183,7 @@
                 o.cuttings = poured ? cover : 0;
                 o.cover = poured ? half4(0,0,0,1) : cover;
                 o.ground = ground;
+                o.cutColumn = broken.xy;
                 // Dug ground has no ore channel and would get another one in its place.
                 o.ore = Dug(ground) || ore.x < -1 ? 0 : ore;
                 o.near = 0;
@@ -1018,7 +1021,7 @@
                     // The maps of the open ground lie flat and run down a wall
                     // in streaks. Its relief comes from the cut alone.
                     n = normalize(lerp(n,cutFace,cutShare*(1-smoothstep(.60,.85,cutFace.y))));
-                    CutGround cut = FindCut(stroke,local,i.ground,n,texel,dist,i.cuttings);
+                    CutGround cut = FindCut(stroke,local,i.ground,n,texel,dist,i.cuttings,i.cutColumn);
                     n = normalize(n+cut.bump*looseShare);
                     albedo = lerp(albedo,cut.albedo*litter.tone,looseShare);
                     gloss = lerp(gloss,cut.gloss,looseShare);
@@ -1282,6 +1285,7 @@
                 float fresnel = F_Schlick(f0,saturate(dot(n,v)))*(1-sunk);
                 // Upright sedges and rough gravel hide the sky reflected by the flat bed.
                 fresnel *= 1-.78*meadow*(1-max(glaze,snow));
+                float3 worldNormal = TransformObjectToWorldNormal(n);
                 float3 daylight = GroundLight();
                 float3 skyColor = lerp(daylight*float3(.017,.026,.043), StormReflection(reflection,1-gloss), sky);
                 // Sheltering under the fuselage removes most of the reflected skylight.
@@ -1299,7 +1303,15 @@
                 if (_WorldVariant==0 && cutShare<1 && under<=0)
                 {
                     float clearDay = smoothstep(.04,.36,_LocalSun.x)*_LocalSun.z*(1-_LocalSun.w);
-                    float shadow = (1-sun.shadowAttenuation)*(1-covered)*ground;
+                    float shadow = (1-sun.shadowAttenuation)*ground;
+                    // A stack has no soil cover. Its far face can see the sky even
+                    // when the shadow map sees no blocker between it and the sun.
+                    if (rock && ground==0 && !Dug(i.ground))
+                    {
+                        float facing = saturate(dot(worldNormal,sun.direction));
+                        shadow = (1-sun.shadowAttenuation*facing)*(.5+.5*n.y);
+                    }
+                    shadow *= 1-covered;
                     float indirect = dot(color,float3(.2126,.7152,.0722))/.035;
                     // Limit the gain on very dark materials even in full shadow.
                     float fillGain = min(1.6,2.9/(1+indirect*indirect));
@@ -1326,7 +1338,6 @@
                         + albedo*daylight*float3(.14,.19,.26)*bounce*(1-open));
                 }
                 #endif
-                float3 worldNormal = TransformObjectToWorldNormal(n);
                 float smoothness = lerp(.18,.70,film);
                 DielectricSurface surface = Dielectric(worldNormal,view,smoothness,f0*(1-sunk));
                 color *= ao.indirectAmbientOcclusion*tread.sky;
@@ -1398,6 +1409,8 @@
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,dist*.71,unity_FogColor.rgb);
                 float seaFog = dist*_MarineFog.w;
                 float fog = 1-exp(-min(36,seaFog*seaFog*lerp(.5041,1,blend)));
+                float dry = 0;
+                float3 horizon = 0;
                 if (blend > 0)
                 {
                     float3 slope = float3(i.normal.x,abs(i.normal.y),i.normal.z);
@@ -1411,7 +1424,6 @@
                     slope = ground>.5 ? slope : float3(1,0,0);
                     [branch] if (Highland(_WorldVariant))
                     {
-                        float dry;
                         float eye = max(.03,_SeaDistance+AirTangent(_WorldSpaceCameraPos).y);
                         regionalFog = HighlandFog(eye,local.y,seaFog,dry);
                         upland.height = local.y;
@@ -1441,7 +1453,8 @@
                     regional = Highland(_WorldVariant) ? HighlandLight(regional,facing,CloudBeam(p)*grove,upland)
                         : RegionalLighting(regional,facing,p);
                     regional *= lerp(1,open,cutShare);
-                    regional = lerp(regional,HazeRadiance(PlanetVector(-v)),regionalFog);
+                    horizon = HazeRadiance(PlanetVector(-v));
+                    regional = lerp(regional,horizon,regionalFog);
                     lit = lerp(lit,regional,blend);
                 }
                 [branch] if (under>0)
@@ -1453,6 +1466,8 @@
                     lit *= exp(-loss*under-(loss-min(loss.r,min(loss.g,loss.b)))*path);
                 }
                 lit = ExteriorAir(lit,p,dist,fog,blend);
+                [branch] if (dist>400 && dry>0)
+                    lit = HighlandDryAir(lit,horizon,dist,dry,_RiverTreeOn);
                 return half4(DigLight(lerp(lit,sandColor,island*dune.share),p,dist),1);
                 #endif
             }

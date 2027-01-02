@@ -1,3 +1,22 @@
+0553
+- Round rain beads stand out on Swift's windscreen
+- See faces through blue visors and track cuts on the tool's ring
+- Lamp off in a pit? The wall stays lit without glare on your hand
+- The Open prompt stays clear of the ready count on the furnace
+- The multi-tool card explains what to look for in Dig, Scan and Look
+- Nearby ground updates sooner when a crowd digs
+- Soil shows between sedge clumps at the edges of Vesper's damp woods
+- The shelter has soft white light and a thermometer that dims
+- The scan prompt now sits below the handheld detector's name
+- Room lamps snap to low posts along open deck edges
+- Some steep rivers on Vesper tumble over three basalt ledges
+- Wild Riftstalkers watch you and back away when you stand still
+- Hear your heels strike rock more clearly in summit wind
+- The foam gun has a clear orange nozzle where the foam comes out
+- XP taps fade as you mine. A short click marks each new level
+- Burrowbushes on Vesper now grow as one joined dome of leaves
+- Foam at Vesper's river mouths no longer cuts off in a straight line
+
 0552
 - New trees, fruit and white flowers grow across Vesper
 - Swift fills more of the menu. Her map and scanner sit under glass

@@ -69,6 +69,7 @@ Shader "Heliopause/Flora"
         float4x4 _FloraToTrike;
         float4 _FloraPrints[8], _FloraSupports[8], _FloraRampAxis;
         float4 _FloraFlights[4];
+        float4 _PilePatch, _PileSpan, _PileFeet[32];
         float4 _OilSeep;
 
         float OilDamage(float3 root, float hue)
@@ -453,6 +454,15 @@ Shader "Heliopause/Flora"
                     float4 mark = _FloraPrints[i];
                     float stamp = SolePressure(foot-mark.xyz,up,_FloraAxes[i].xyz);
                     crush = max(crush,stamp*mark.w*soft);
+                }
+            }
+            // Include blades rooted beside the stack that lean across it.
+            [branch] if(soft>0 && _PilePatch.w>0 && all(abs(root-_PilePatch.xyz)<_PileSpan.xyz))
+            {
+                [loop] for(int j=0;j<(int)_PilePatch.w;j++)
+                {
+                    float3 offset=root-_PileFeet[j].xyz;
+                    crush=max(crush,1-smoothstep(.18,.36,dot(offset,offset)));
                 }
             }
             float3 stem = p-root;

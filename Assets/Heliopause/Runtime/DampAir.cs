@@ -19,7 +19,7 @@ namespace Heliopause
 
         struct Site
         {
-            internal bool Known,Marsh;
+            internal bool Known,Marsh,River;
             internal int X,Z;
             internal float Wood,Pool,Still,Floor,Shown,Spray;
         }
@@ -127,6 +127,16 @@ namespace Heliopause
             const float level=-OpenOcean.Draft;
             if(!OceanWorld.TryLand(east,north,out float deck,out var up))
             {
+                // TryLand rejected submerged ground. Inland the cold air
+                // starts at the local water surface, even on a high reach.
+                float river=OceanWorld.Waterline(east,north);
+                if(river>0)
+                {
+                    site.Floor=river-OpenOcean.Draft;
+                    site.River=true;
+                    site.Still=1;
+                    return site;
+                }
                 float bed=OceanWorld.IntactHeight(east,north);
                 site.Floor=Mathf.Max(level,bed);
                 // Deep water is open water, where the wind keeps the air mixed.
@@ -230,6 +240,9 @@ namespace Heliopause
                     float dz=(float)((site.Z*Step-north)*scale)-eye.z;
                     still*=1-frozen*(1-SnowReading.Rise(24,72,Mathf.Sqrt(dx*dx+dz*dz)));
                 }
+                // A negative water channel marks river wisps. Filtering
+                // across a spray or marsh boundary tapers both to zero.
+                if(site.River) still=-still;
                 texels[i]=new(new float4(site.Wood*site.Shown,still*site.Shown,site.Floor-height,site.Wood*Mathf.Lerp(site.Pool,1,damp)*site.Shown));
             }
             map.Apply(false);

@@ -322,7 +322,7 @@ namespace Heliopause
             }
             if(seen && hose.miner?.Rig is { } claw)
             {
-                claw.Flow(doing,said.Level,dt);
+                claw.Flow(doing,said.Level,dt,digging && said.Beam,HeldTools.GlassLight(game));
                 if(digging && said.Mining)
                 {
                     var ore=new OreContact { Aimed=said.Beam,Active=said.Beam,Ore=said.Ore,Progress=said.Progress,

@@ -161,7 +161,7 @@ namespace Heliopause
                 Knurl(Alloy,default,Vertical,16,26,1.6f,new(-3,163),new(0,164,.8f),new(0,170,.8f),new(-2,171));
 
                 // One casting from the cup to the valve. It carries the push of the nozzle.
-                Loft(Alloy,default,Side,Round(outline,true,new Vector3[]{new(28,64,2),new(46,64,8),new(56,78,14),new(56,160,14),new(48,175,4),new(30,175,2),new(30,170,2),new(46,154,14),new(46,82,12),new(38,72,6),new(28,72,2)}),true,
+                Loft(Alloy,default,Side,Round(outline,true,new Vector3[]{new(28,64,2),new(46,64,8),new(56,78,14),new(56,160,14),new(48,172,4),new(30,172,2),new(30,168,2),new(46,154,14),new(46,82,12),new(38,72,6),new(28,72,2)}),true,
                     new(-1.6f,-8),new(0,-8,1.6f),new(0,8,1.6f),new(-1.6f,8));
                 for(int s=-1;s<=1;s+=2)
                 {
@@ -171,62 +171,61 @@ namespace Heliopause
                 }
 
                 // The valve in its two shells.
-                Shells(new Vector3[]{new(-28,169,11),new(48,169,11),new(48,194,10),new(36,204,10),new(-28,204,14)},18,5);
-                for(int s=-1;s<=1;s+=2) foreach(var (z,y) in new[]{(-17f,193f),(37f,194f),(37f,179f)}) Sunk(new(s*17.8f,y,z),Quaternion.Euler(0,s*90,0));
+                Shells(new Vector3[]{new(-28,169,11),new(32,169,8),new(32,194,8),new(23,204,8),new(-28,204,14)},18,5);
+                for(int s=-1;s<=1;s+=2) foreach(var (z,y) in new[]{(-17f,193f),(22f,193f),(22f,179f)}) Sunk(new(s*17.8f,y,z),Quaternion.Euler(0,s*90,0));
 
                 // How much runs, set by a screw at the back.
                 Turned(Steel,new(0,188,0),Back,new(5,26),new(5,33));
                 Knurl(Rubber,new(0,188,0),Back,10,10.6f,1.5f,new(-2.5f,31),new(0,32.4f,1),new(0,42,1.4f),new(-2.5f,43.4f));
-                Turned(AmberSeal,new(0,188,0),Back,new(6,43),new(6,44.2f,.5f),new(0,44.2f));
+                Turned(Alloy,new(0,188,0),Back,new(6,43),new(6,44.2f,.5f),new(0,44.2f));
 
-                // The gas on top presses the foam from the bottom of the can up this line.
-                var low=new Vector3(-43,74,-10); var high=new Vector3(-17,184,-4);
-                var left=Quaternion.Euler(0,-90,0);
-                Bent(Rubber,4.6f,20,low,low+Vector3.right*-9,new(-52,124,-14),new(-50,184,-6),high+Vector3.right*-6);
-                foreach(var at in new[]{low,high})
+                // The gas on top presses the foam from the bottom of the can up this line. It
+                // runs in front on the far side, so nothing stands between the owner's eye and the nozzle.
+                var low=new Vector3(30.5f,74,30.5f); var high=new Vector3(17,184,4);
+                var corner=Quaternion.Euler(0,45,0); var right=Quaternion.Euler(0,90,0);
+                Bent(Rubber,4.6f,14,low,new(37,74,37),new(35,160,37),new(32,184,6),high+Vector3.right*6);
+                foreach(var (at,q) in new[]{(low,corner),(high,right)})
                 {
-                    Loft(Steel,at,left,Circle(6),false,new(7.4f,-1),new(7.4f,4,.8f),new(5,4));
-                    Turned(Steel,at,left,new(5,3),new(6.2f,4,.5f),new(6.2f,8.6f,.6f),new(4,8.6f));
+                    Loft(Steel,at,q,Circle(6),false,new(7.4f,-1),new(7.4f,4,.8f),new(5,4));
+                    Turned(Steel,at,q,new(5,3),new(6.2f,4,.5f),new(6.2f,8.6f,.6f),new(4,8.6f));
                 }
 
                 // The barrel leaves by a gland nut. Its sleeve is for the second hand.
                 var axis=new Vector3(0,184,0);
-                Turned(Alloy,axis,Ahead,new(15,46),new(15,49.4f,1),new(11,50));
-                Loft(Steel,axis,Ahead,Circle(6),false,new(12,49),new(14.6f,49,.6f),new(14.6f,57,1.4f),new(9,58.4f));
-                Turned(Steel,axis,Ahead,new(9.4f,56),new(9.4f,112));
-                var sleeve=new System.Collections.Generic.List<Vector3>{new(9,63),new(14,63.4f,1.2f)};
-                for(int i=0;i<6;i++) { float z=67+i*5.6f; sleeve.AddRange(new Vector3[]{new(14,z,.8f),new(12.4f,z+.8f,.6f),new(12.4f,z+2.2f,.6f),new(14,z+3,.8f)}); }
-                sleeve.AddRange(new Vector3[]{new(14,103,1.6f),new(9,103.6f)});
+                Turned(Alloy,axis,Ahead,new(15,30),new(15,33.4f,1),new(11,34));
+                Loft(Steel,axis,Ahead,Circle(6),false,new(12,33),new(14.6f,33,.6f),new(14.6f,41,1.4f),new(9,42.4f));
+                Turned(Steel,axis,Ahead,new(9.4f,40),new(9.4f,96));
+                var sleeve=new System.Collections.Generic.List<Vector3>{new(9,46),new(14,46.4f,1.2f)};
+                for(int i=0;i<6;i++) { float z=50+i*5.6f; sleeve.AddRange(new Vector3[]{new(14,z,.8f),new(12.4f,z+.8f,.6f),new(12.4f,z+2.2f,.6f),new(14,z+3,.8f)}); }
+                sleeve.AddRange(new Vector3[]{new(14,86,1.6f),new(9,86.6f)});
                 Turned(Rubber,axis,Ahead,sleeve.ToArray());
 
-                // The nozzle: a collar that locks it, a cone, and a soft tip with a real mouth.
-                Knurl(AmberSeal,axis,Ahead,12,14.4f,1.4f,new(-3,107),new(0,108,.8f),new(0,115,.8f),new(-3,116));
-                Turned(Alloy,axis,Ahead,new(12.4f,114),new(12.4f,120,1),new(8.6f,134,3),new(8.6f,152));
-                Turned(Steel,axis,Ahead,new(8.4f,141),new(10,141.4f,.6f),new(10,145,.6f),new(8.4f,145.4f));
+                // The nozzle is the one large thing in orange, so the eye finds the end that
+                // works: a collar that locks it, a long cone, and a soft tip with a real mouth.
+                Knurl(AmberSeal,axis,Ahead,14,18,1.6f,new(-3,89),new(0,90,.8f),new(0,100,.8f),new(-3,101));
+                Turned(AmberSeal,axis,Ahead,new(15.4f,99),new(15.4f,106,2),new(9.4f,146,3),new(9.4f,152));
+                Turned(Steel,axis,Ahead,new(9,146),new(11,146.4f,.6f),new(11,150,.6f),new(9,150.4f));
                 Turned(Rubber,axis,Ahead,new(8,150),new(10.6f,150.6f,1.2f),new(10.6f,159,2),new(9,174,2.4f),new(7.6f,176,1),new(6,176,.8f),new(4.6f,170,1),new(4.6f,156),new(0,156));
 
-                // The window that shows how full it is.
-                static Vector3[] Plan(float w,float h,float r) => new Vector3[]{new(-w,-h,r),new(w,-h,r),new(w,h,r),new(-w,h,r)};
-                var level=new Vector3(0,118,0);
-                Loft(Alloy,level,Back,Round(outline,true,Plan(12,33,4)),true,new(0,38),new(0,45,1.4f),new(-2,45));
-                Loft(Alloy,level,Back,Round(outline,true,Plan(6.2f,25.4f,3)),true,new(3,44),new(3,48,1.2f),new(2,49.8f,.6f),new(1,49.8f,.5f),new(0,47.4f));
-                Loft(Glass,level,Back,Round(outline,true,Plan(6.2f,25.4f,3)),true,new(.4f,46),new(.4f,48.2f));
-                for(int s=-1;s<=1;s+=2) for(int h=-1;h<=1;h+=2) Screw(level+new Vector3(s*8.2f,h*29.6f,-45),Back,3.8f);
-                // One mark for each hole that is still in it, the last in orange.
-                for(int i=1;i<6;i++) Body(i==1?AmberSeal:Pale,level+new Vector3(4.6f,8*i-24,-48.4f),1.8f,.8f,.6f,.2f,.1f);
+                // The ceramic seat wraps down onto the curved can. Its lip and the
+                // dark retaining ring mask the corners of both moving strips.
+                var level=new Vector3(0,116,0);
+                Turned(Pale,level,Back,new(32,27),new(32,45,2),new(30,47,1),new(24,47),new(24,46));
+                Turned(Alloy,level,Back,new(25,46),new(25,48,.8f),new(22,48,.5f),new(21,46));
+                Ring(Glass,level,Back,24,43,44.5f,.4f);
             }
 
-            // The foam behind that window, full. Origin at its foot.
+            // Both strips extend a millimetre under the rim on each side.
             internal Mesh Column(Material[] finishes,out Material[] used)
             {
-                Body(FoamBlue,new(-1.2f,24,0),7.6f,48,1.2f,.5f,.3f);
+                Body(FoamBlue,new(0,21,0),44,42,.5f,.5f,.1f);
                 return Finish("Foam left",finishes,out used);
             }
 
             // The float that rides on it.
             internal Mesh Float(Material[] finishes,out Material[] used)
             {
-                Body(AmberSeal,new(-1.2f,0,0),8.4f,2,1.6f,.6f,.3f);
+                Body(AmberSeal,new(0,0,-.6f),44,2.6f,.5f,.6f,.1f);
                 return Finish("Foam float",finishes,out used);
             }
         }

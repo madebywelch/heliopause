@@ -55,7 +55,7 @@ namespace Heliopause
             Row(Tool.Canister,"Oil canister","Aim at the wet centre of an oil seep and hold left click to fill. Keep oil for the tripod drill, or pour it into an Oil tank at home to free the canister.","20 L   /   Light oil",1,3);
             Row(Tool.OilPump,"Oil pump","Place on level ground near oil. Aim at a wet seep or a drilled hole to lay the hose. The ship powers the pump. Oil goes into the pillow tank.","5 L/s   /   Needs 2 kW",1,10);
             Row(Tool.Tripod,"Tripod drill","E on ground to unfold. Fit rods at the head. Stand an ore box under the chute. Aim at the base to fold.","40 × 1 m rods   /   Needs 31 kW and oil",1,18);
-            Row(Tool.Grip,"Multi-tool","Change modes to dig, scan or look into the distance.","Three modes",1,
+            Row(Tool.Grip,"Multi-tool","In Dig, a ring fills as the blue beam cuts ore. Scan shows dots or ore grade. Look shows distance and zoom.","Three modes",1,
                 Items.Of(Tool.Mover).Kg+Items.Of(Tool.Detector).Kg+Items.Of(Tool.Monocular).Kg);
             Row(Tool.Strap,"Cargo strap","In the Dray, aim at a case or a parked vehicle on the floor and press L. The strap holds it in a crash, and comes back when you undo it.","One for each case or vehicle",10,1.9f);
             Row(Tool.HullPlate,"Hull plate","A replacement steel panel for a torn ship hull.","Reinforced steel",1,4);

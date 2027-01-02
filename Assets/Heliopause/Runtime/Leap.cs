@@ -2,6 +2,27 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    // Nearby friends have foot velocity but no jump button or impact event.
+    // Count the descent so ordinary steps and the top of a jump stay quiet.
+    internal struct LandingPose
+    {
+        float drop, remaining;
+
+        internal float Tick(bool grounded,float rise,float dt)
+        {
+            if(!grounded)
+            {
+                drop=rise<0 ? drop-rise*dt : 0;
+                remaining=0;
+                return 0;
+            }
+            if(drop>.16f) remaining=.31f;
+            drop=0;
+            remaining=Mathf.Max(0,remaining-dt);
+            return Mathf.SmoothStep(0,1,Mathf.Min((.31f-remaining)/.08f,remaining/.23f));
+        }
+    }
+
     // A jump as a body does it: the knees bend, the legs push, the arms go along,
     // and the boots land in bent knees. An edge that a jump reaches is caught and
     // climbed in the same motion.
@@ -23,6 +44,7 @@ namespace Heliopause
         const float Tap=1.28f, Push=1.42f, More=.38f, Rising=.2f, Highest=2.4f;
         const float Reachable=1.32f, Lowest=.38f, Nod=.26f;
         float asked, wound=-1, thrust, left, dip, thrown;
+        LandingPose landingPose;
         bool leapt, tapped;
         Vector3 takeoff;
         // An edge under way, from where, for how long and how far on.
@@ -47,6 +69,7 @@ namespace Heliopause
             asked=thrust=left=dip=thrown=stoop=leaning=0;
             wound=haul=-1;
             leapt=tapped=false;
+            landingPose=default;
             if(clasp>0) rig?.Bare();
             clasp=0;
             soil?.Forget();

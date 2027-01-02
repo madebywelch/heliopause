@@ -283,7 +283,8 @@ namespace Heliopause
             float windPath=Mathf.Max(Exposure,hull);
             float heardWind=Mathf.Max(windPath*steady,Exposure*rush);
             // Reuse the wind voice. Rain and blowing grains still take its place.
-            float peak=Exposure*summit*Rise(3,12,Settled*Lee)*(1-Drift)*(1-downpour)*Mathf.Lerp(.158f,.5f,daylight);
+            // Keep the steady wash below the softest rock heel even at full exposure.
+            float peak=Exposure*summit*Rise(3,12,Settled*Lee)*(1-Drift)*(1-downpour)*Mathf.Lerp(.0316f,.1f,daylight);
             float peakShare=peak>0 ? Rise(0,peak,peak-heardWind) : 0;
             heardWind=Mathf.Max(heardWind,peak);
             Level(Wind,bed*(.55f*heardWind+.24f*hum)*WeatherGain);

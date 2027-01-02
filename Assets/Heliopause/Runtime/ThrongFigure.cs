@@ -21,7 +21,7 @@ namespace Heliopause
             internal float Slack; // how far its surface strays, in metres
         }
 
-        struct Part { internal Mesh Source; internal Matrix4x4 Place; internal byte Bone; internal byte[] Paints; internal bool Glass; }
+        struct Part { internal Mesh Source; internal Matrix4x4 Place; internal byte Bone; internal byte[] Paints; internal bool Glass; internal int Pane; internal bool Clear(int slot) => Glass || slot==Pane; }
         sealed class Raw { internal Vector3[] points,normals,marks;  internal int[][] corners; }
         struct Pack
         {
@@ -56,6 +56,7 @@ namespace Heliopause
         {
             internal int FaceBone=-1;
             internal bool SeparateSuit;
+            internal (int bone,int slot) Pane=(-1,-1); // one clear layer of a part that is otherwise cloth
             internal bool Whole;          // level 0 keeps every triangle
             internal float Cell;          // cluster first, in metres, for very large models
             internal int[] Targets;
@@ -71,7 +72,7 @@ namespace Heliopause
             foreach(var (mesh,place,bone,paints,glass) in source)
             {
                 int slot=parts.Count;
-                parts.Add(new Part{Source=mesh,Place=place,Bone=bone,Paints=paints,Glass=glass});
+                parts.Add(new Part{Source=mesh,Place=place,Bone=bone,Paints=paints,Glass=glass,Pane=bone==plan.Pane.bone?plan.Pane.slot:-1});
                 raw[slot]=new Raw{corners=new int[mesh.subMeshCount][]};
                 Read(mesh,raw[slot],glass || bone==plan.FaceBone);
             }
@@ -231,14 +232,14 @@ namespace Heliopause
                 var from=raw[k];
                 for(int i=0;i<from.points.Length;i++) from.points[i]=part.Place.MultiplyPoint3x4(from.points[i]);
                 for(int s=0;s<from.corners.Length;s++)
-                    (part.Glass?glass:body).Add(from.points,from.corners[s],part.Bone,part.Paints[Math.Min(s,part.Paints.Length-1)]);
+                    (part.Clear(s)?glass:body).Add(from.points,from.corners[s],part.Bone,part.Paints[Math.Min(s,part.Paints.Length-1)]);
                 if(!plan.Whole) continue;
                 // Keep the authored normals. A corner shared by two finishes splits.
                 for(int s=0;s<from.corners.Length;s++)
                 {
                     var place=new Dictionary<int,int>();
                     byte paint=part.Paints[Math.Min(s,part.Paints.Length-1)];
-                    var list=part.Glass?whole.glass:whole.body;
+                    var list=part.Clear(s)?whole.glass:whole.body;
                     foreach(int v in from.corners[s])
                     {
                         if(!place.TryGetValue(v,out int at))

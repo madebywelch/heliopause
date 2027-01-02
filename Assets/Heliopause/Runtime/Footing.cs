@@ -716,6 +716,18 @@ namespace Heliopause
             // Keep velocity in deck axes. Turning the camera must not turn a
             // jump, and releasing a key in flight supplies no braking impulse.
             var desired = travelDirection * speed;
+            // Feed the pull through the legs and their normal wall sweep. Even
+            // backing away with a short stick throw keeps at least 35% of it.
+            if(!outside && supported && !Climbing && game.damage.LeakCount>0)
+            {
+                var draw=Vector3.ProjectOnPlane(game.LeakPull(body.position+up*(motor.height*.72f)),up);
+                if(draw.sqrMagnitude>0)
+                {
+                    Causes|=Motion.Draught;
+                    float drift=Vector3.Dot(desired,draw)<0 ? Mathf.Min(1,.65f*desired.magnitude) : 1;
+                    desired+=draw*drift;
+                }
+            }
             // Under water a swimmer goes where they look.
             float dive = Swimming && Water>StandingHeight ? input.z*Vector3.Dot(game.eyes.transform.forward,up) : 0;
             if (Swimming) desired *= Mathf.Sqrt(1-dive*dive);
@@ -975,6 +987,8 @@ namespace Heliopause
             // Never for a jump, a fall or a lift out of the ground.
             knees.Tick(!old && supported && Grounded && Mathf.Abs(climbed)<=stepOffset ? climbed : 0,dt);
             Lag(carried,dt);
+            if(old || Swimming || Climbing || Hoisting) landingPose=default;
+            float tuck=landingPose.Tick(Grounded,VerticalSpeed,dt);
             if (!Grounded) airTime += dt;
             else
             {
@@ -1049,7 +1063,8 @@ namespace Heliopause
                 standingTime:Grounded && !sliding && !Swimming && weight==0 ? dt : 0,
                 walking:!old && Grounded && !sliding && !Swimming && actual>.3f,
                 brace:Grounded ? body.InverseTransformDirection(wind)+(old ? Vector3.zero : 2.5f*Heave)+
-                    (soft ? body.InverseTransformDirection(Vector3.ClampMagnitude(soil.Grade,.8f))*-6 : Vector3.zero)+Vector3.back*(6*bent) : Vector3.zero, breath:game.Visor.Lungs.Swell, arms:28*Dip-34*thrown);
+                    (soft ? body.InverseTransformDirection(Vector3.ClampMagnitude(soil.Grade,.8f))*-6 : Vector3.zero)+Vector3.back*(6*bent) : Vector3.zero, breath:game.Visor.Lungs.Swell, arms:28*Dip-34*thrown, tuck:tuck*(1-Dip),
+                handsFree:!sliding && !Swimming && !Clinging && game.Tools?.HandsFree==true && game.Home?.Carried==null);
             if (impact > 0)
             {
                 bool leftFoot = phase < 1;
@@ -1284,7 +1299,7 @@ namespace Heliopause
 
         Limb swinging;
         bool follow;
-        float pivot;
+        float pivot, uphillPump;
 
         // Open the stance on the side of the turn, then bring the other boot
         // round even if the player has already stopped moving the mouse.
@@ -1308,7 +1323,7 @@ namespace Heliopause
         }
 
         public void Pose(float phase, Vector3 direction, float stride, float weight, float sway, float stance,
-            float airborne, bool grounded, float lift, float pitch=0, Vector3 brace=default, float breath=0, float arms=0, bool walking=false, float lean=0, float standingTime=0, Vector3 bow=default, float turn=0)
+            float airborne, bool grounded, float lift, float pitch=0, Vector3 brace=default, float breath=0, float arms=0, bool walking=false, float lean=0, float standingTime=0, Vector3 bow=default, float turn=0, float tuck=0, bool handsFree=false)
         {
             float crouch = Mathf.SmoothStep(0, 1, stance);
             float wave = Mathf.Cos(phase * Mathf.PI);
@@ -1322,6 +1337,15 @@ namespace Heliopause
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? width - .16f - hit.distance : 0;
             float shift = Mathf.Clamp(Room(-body.right) - Room(body.right), -.1f, .1f);
             Vector3 origin = rest + Vector3.right * shift;
+            // Let the boots keep their stride. The existing impact and crouch
+            // already lower the hips, so only take up the missing depth.
+            tuck*=1-crouch;
+            if(tuck>0)
+            {
+                lift=Mathf.Min(lift,-.24f*tuck);
+                bow.z-=.105f*tuck;
+                lean+=23*tuck;
+            }
             var hips = origin + new Vector3(sway,lift-.405f*crouch-.007f*weight,-.095f*crouch) + bow;
             Pivot(origin,standingTime);
             Left.Place(body,origin,phase,direction,stride,weight,airborne,grounded,walking,standingTime>0,swinging==Left ? pivot : 0);
@@ -1347,9 +1371,16 @@ namespace Heliopause
             }
             // The suit was modelled reaching forward. The bare arms already hang
             // straight. Ease back to the braced pose when crouching or jumping.
-            float hang = PilotBody.IsBare(suit) ? 0 : (1-crouch)*(1-airborne);
-            Left.Pose(body, origin, wave, forward, side, weight, airborne, crouch, breath, arms, hang);
-            Right.Pose(body, origin, -wave, forward, side, weight, airborne, crouch, breath, arms, hang);
+            bool bare=PilotBody.IsBare(suit);
+            float hang = bare ? 0 : (1-crouch)*(1-airborne);
+            // Average the two boot probes so a single triangle cannot jerk a hand up.
+            var normal = Left.Floor.normal + Right.Floor.normal;
+            float rise = -Vector3.Dot(normal,body.TransformDirection(direction))/Mathf.Max(.1f,Vector3.Dot(normal,body.up));
+            float uphill = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.22f,.55f,rise));
+            uphillPump = handsFree && grounded ? Mathf.Lerp(uphillPump,uphill,1-Mathf.Exp(-12*Time.deltaTime)) : 0;
+            float pump = uphillPump*Mathf.Max(0,forward)*(1-crouch)*(1-airborne);
+            Left.Pose(body, origin, wave, forward, side, weight, airborne, crouch, breath, arms, hang, tuck, bare, pump);
+            Right.Pose(body, origin, -wave, forward, side, weight, airborne, crouch, breath, arms, hang, tuck, bare, pump);
         }
 
         public sealed class Limb
@@ -1856,7 +1887,7 @@ namespace Heliopause
             }
 
             public void Pose(Transform body, Vector3 rest, float wave, float forward, float lateral,
-                float weight, float airborne, float crouch, float breath, float arms, float hang)
+                float weight, float airborne, float crouch, float breath, float arms, float hang, float tuck, bool bare, float pump)
             {
                 var facing = body.rotation;
                 // Each breath lifts the shoulder from its bind point and eases
@@ -1869,9 +1900,23 @@ namespace Heliopause
                 float swing = wave*(18*forward+4*Mathf.Abs(lateral)) - 6*airborne + 9*crouch + arms;
                 // The upper arm starts 10 degrees forward and the forearm 51.
                 // Keep the elbow just behind the ribs and the glove clear of the thigh.
-                arm.rotation = facing * Quaternion.Euler(16*hang+Mathf.Max(swing,swing*free)-.6f*breath,
+                // The hand opposite the leading boot rises to chest height.
+                // Bare forearms start nearly straight, sleeves already bent by 41 degrees.
+                pump *= free;
+                float upperPitch = Mathf.Lerp(16*hang+Mathf.Max(swing,swing*free), 3+16*hang+29*wave, pump);
+                float bend = Mathf.Lerp(19*hang+(-11*weight - 19*airborne - 30*crouch)*free,
+                    -54+25*hang+19*wave, pump);
+                arm.rotation = facing * Quaternion.Euler(upperPitch-.6f*breath,
                     5*lateral,side*(3*hang+3*weight+7*airborne+.9f*breath) - 4*lateral*wave);
-                elbow.localRotation = Quaternion.Euler(19*hang+(-11*weight - 19*airborne - 30*crouch)*free,0,0);
+                elbow.localRotation = Quaternion.Euler(bend,0,0);
+                if(tuck>0)
+                {
+                    // Bare arms hang straight in bind pose, sleeves reach forward.
+                    var close=facing*Quaternion.Euler(bare ? 12 : 28,0,side*4);
+                    arm.rotation=Quaternion.Slerp(arm.rotation,close,tuck);
+                    elbow.localRotation=Quaternion.Slerp(elbow.localRotation,
+                        Quaternion.Euler(bare ? -104 : -78,0,0),tuck*free);
+                }
                 Wrist.localRotation = Quaternion.identity;
                 Stand(body, OnStair ? .21f : .55f - .37f * crouch - Mathf.Max(0,raised-.08f), boot*Vector3.forward);
             }

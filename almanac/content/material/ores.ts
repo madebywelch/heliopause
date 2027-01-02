@@ -109,7 +109,7 @@ export default {
       // Journey.cs (Start), Strata.cs (StandingSchist), ReliefMap.cs (DefaultTerrain).
       // QuestText.cs (Mine, SelectDig, Equip), GroundTool.cs (Range), GroundOre.cs (OrePin, QuestEdge).
       heading: "Fly to the graphite",
-      body: "With Find graphite pinned, watch the top left of the windscreen. Start the engines with I and hold Space to lift off. Steer towards the arrow and press W to fly. Release thrust at “Get ready to brake”. If “Coast” shows a countdown, wait. When asked to tap the brake, press X or Circle once. Wait for Swift to slow down. Follow the descent cues over flat ground. Press L or D-pad up only when asked to lower the landing gear. At “Hold”, hold only C or L2 until touchdown.\nOlder journeys can put graphite farther away. On foot, walk towards the marker and watch the distance shrink. On solo journeys started in Vesper’s western bay from build 0500, look for dark, shiny ridges sticking out of the soil. Within 6 m of the Graphite mark, Find graphite prompts you to equip the multi-tool or switch to Dig. The mark can shift to exposed rock within reach of the claw. Aim there. In older saves the graphite can lie underfoot. Dig at the marker if it shows a depth.",
+      body: "With Find graphite pinned, watch the top left of the windscreen. Start the engines with I and hold Space to lift off. Steer towards the arrow and press W to fly. Release thrust at “Get ready to brake”. If “Coast” shows a countdown, wait. When asked to tap the brake, press X or Circle once. Wait for Swift to slow down. Follow the descent cues over flat ground. Press L or D-pad up only when asked to lower the landing gear. At “Hold”, hold only C or L2 until touchdown.\nOlder journeys can put graphite farther away. On foot, walk towards the marker and watch the distance shrink. On solo journeys started in Vesper’s western bay from build 0500, look for dark, shiny ridges sticking out of the soil. Within 6 m of the Graphite mark, Find graphite prompts you to equip the multi-tool or switch to Dig. The mark can shift to exposed rock within reach of the multi-tool. Aim there. In older saves the graphite can lie underfoot. Dig at the marker if it shows a depth.",
       picture: {
         src: "/0500-graphite.webp",
         alt: "Silver streaks catch the light on two dark ridges of graphite above the soil on Vesper.",
@@ -177,7 +177,7 @@ export default {
       heading: "Switch from Scan to Dig",
       body: "When Scan finds the ore your quest asks for, release the scan button and stay by the rock. “Choose Dig” stays on your visor while you open the tool ring. Hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, point up to Dig and release. Aim at the same spot. At “Hold”, hold the left mouse button or R2.",
       picture: {
-        src: "/0512-dig.webp",
+        src: "/choose-dig.webp",
         alt: "Dig is highlighted at the top of the tool ring. The Find graphite quest still says “Choose Dig”.",
       },
     },
@@ -195,7 +195,7 @@ export default {
     {
       // GroundOre.cs (TargetEdge, FollowOre), GroundHand.cs (heldDig), Groundwork.cs (LooseOre).
       heading: "Out of the rock",
-      body: "In Dig, hold the left mouse button or R2 on exposed ore. If the scanner reads “Copper” through soil, keep digging at the same spot. Keep holding as the hole opens. The beam tries the rock you aim at first. At Swift’s quest marks it can then catch exposed ore along the rim. If you dig under a loose stone, it falls to the floor of the pit. Aim at the stone to collect it. At the edge of a scanned graphite deposit, aim at the exposed dark rock. If the tool says “Too close”, step back. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge into the claw. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
+      body: "In Dig, hold the left mouse button or R2 on exposed ore. If the scanner reads “Copper” through soil, keep digging at the same spot. Keep holding as the hole opens. The beam tries the rock you aim at first. At Swift’s quest marks it can then catch exposed ore along the rim. If you dig under a loose stone, it falls to the floor of the pit. Aim at the stone to collect it. At the edge of a scanned graphite deposit, aim at the exposed dark rock. If the tool says “Too close”, step back. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge towards your multi-tool. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
       picture: {
         src: "/hose-iron.webp",
         alt: "Red and grey chips fly from the bands of an iron deposit into the soil hose.",

@@ -131,7 +131,8 @@ namespace Heliopause
             internal DroppedPile Data;
             internal int Id,Deck;
             internal Transform Model;
-            internal Vector3 Foot;
+            internal bool Distant;
+            internal int Pieces => Math.Min(3,Data.Count);
             internal void Hide()
             {
                 if(Model) UnityEngine.Object.Destroy(Model.gameObject);
@@ -251,7 +252,9 @@ namespace Heliopause
                 }
                 if(!Pack.LiftToGround(this,slot,count,out var stack,out reason)) return false;
                 if(merge==null) piles.Add(merge=new LoosePile { Data=place });
+                int before=merge.Model?merge.Pieces:0;
                 merge.Data.Append(stack);
+                if(merge.Model && before!=merge.Pieces) merge.Hide();
                 Feet?.boots.Drop(stack.Item,floor);
                 Pack.Recount();
                 reason=null;
@@ -260,8 +263,92 @@ namespace Heliopause
             return false;
         }
 
+        // Use the same parts as the inventory portraits. The solar panel and
+        // turbine fold down to the moving face rather than the bare support.
+        (Mesh mesh,Material[] finish) PileGoods(ItemStack stack)
+        {
+            if(stack.Item!=Tool.Fitting) return Tools.Real(stack);
+            HomeParts.Load();
+            var part=stack.Fitting switch
+            {
+                HomeKind.Solar=>HomeParts.Part.SolarFace,
+                HomeKind.Turbine=>HomeParts.Part.Rotor,
+                _=>HomeParts.Of(stack.Fitting)
+            };
+            if(part is HomeParts.Part.Furnace or HomeParts.Part.Printer) return HomeParts.Drawing(part);
+            return (HomeParts.Of(part,1),new[]{HomeParts.Solid});
+        }
+
+        void ShowPile(LoosePile pile,bool distant)
+        {
+            var stack=pile.Data.First;
+            var (mesh,finish)=PileGoods(stack);
+            var root=new GameObject("Dropped "+(stack.Item==Tool.Fitting?stack.Fitting.ToString():stack.Item.ToString())).transform;
+            pile.Model=root;
+            pile.Distant=distant;
+
+            // Lay tools on their side and wall fittings on their backs. Quarter
+            // turns keep the mesh bounds exact even for an off-centre grip.
+            var turn=stack.Item switch
+            {
+                Tool.Grip or Tool.Builder or Tool.Monocular or Tool.Detector or Tool.Mover or Tool.Foam or Tool.Tripod
+                    =>Quaternion.Euler(0,0,90),
+                Tool.HullPlate=>Quaternion.Euler(90,0,0),
+                Tool.Fitting when stack.Fitting is HomeKind.Panel or HomeKind.Thermometer or HomeKind.Heater
+                    or HomeKind.Cooler or HomeKind.AirUnit or HomeKind.Solar or HomeKind.Turbine
+                    =>Quaternion.Euler(-90,0,0),
+                Tool.Fitting=>Quaternion.Euler(0,180,0),
+                _=>Quaternion.identity
+            };
+            var bounds=mesh.bounds;
+            var size=turn*bounds.size;
+            size=new Vector3(Mathf.Abs(size.x),Mathf.Abs(size.y),Mathf.Abs(size.z));
+            int count=pile.Pieces;
+            if(count>1 && size.x>size.z)
+            {
+                turn=Quaternion.Euler(0,90,0)*turn;
+                size=new Vector3(size.z,size.y,size.x);
+            }
+            // Keep every copy within the same floor clearance and pickup box.
+            int rows=count==3?2:1;
+            float scale=Mathf.Min(.28f/size.y,Mathf.Min((count==1?.36f:.175f)/size.x,(rows==1?.36f:.175f)/size.z));
+            size*=scale;
+            if(distant)
+            {
+                // One twelve-triangle silhouette, no shadow pass or colliders.
+                var shape=new GameObject("Distant");
+                shape.transform.SetParent(root,false);
+                shape.transform.localPosition=Vector3.up*(size.y*.5f);
+                shape.transform.localScale=new Vector3(count==1?size.x:2*size.x+.01f,size.y,rows==1?size.z:2*size.z+.01f);
+                shape.AddComponent<MeshFilter>().sharedMesh=Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                var renderer=shape.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial=finish[0];
+                renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                return;
+            }
+            for(int i=0;i<count;i++)
+            {
+                var piece=new GameObject("Piece");
+                piece.transform.SetParent(root,false);
+                float x=count==1 || i==2?0:(i-.5f)*(size.x+.01f);
+                float z=rows==1?0:(i==2?.5f:-.5f)*(size.z+.01f);
+                piece.transform.localRotation=turn;
+                piece.transform.localScale=Vector3.one*scale;
+                piece.transform.localPosition=new Vector3(x,size.y*.5f,z)-turn*bounds.center*scale;
+                piece.AddComponent<MeshFilter>().sharedMesh=mesh;
+                piece.AddComponent<MeshRenderer>().sharedMaterials=finish;
+            }
+        }
+
+        // Press grass only while the weight is there. The shader skips the
+        // entire loop outside the patch containing nearby outdoor piles.
+        readonly Vector4[] pileFeet=new Vector4[DroppedPile.Nearby];
+        bool pressedGrass;
+
         void DrawPiles()
         {
+            int feet=0;
+            var patch=new Bounds();
             foreach(var p in piles)
             {
                 if(!CanUsePiles || !Here(p) || !LocatePile(p.Data,out var at) || (at.position-transform.position).sqrMagnitude>60*60)
@@ -269,21 +356,26 @@ namespace Heliopause
                     p.Hide();
                     continue;
                 }
-                if(!p.Model)
+                float distance=(at.position-eyes.transform.position).sqrMagnitude;
+                bool distant=distance>=100 || p.Model && p.Distant && distance>81;
+                if(!distant && p.Data.Home==0 && p.Data.Ship==0 && feet<pileFeet.Length)
                 {
-                    var (mesh,finish)=Tools.Real(p.Data.First);
-                    if(!mesh) (mesh,finish)=Tools.Real(Inventory.Tool.CabinSuit);
-                    var obj=new GameObject("Dropped "+p.Data.First.Item);
-                    obj.AddComponent<MeshFilter>().sharedMesh=mesh;
-                    obj.AddComponent<MeshRenderer>().sharedMaterials=finish;
-                    p.Model=obj.transform;
-                    var bounds=mesh.bounds;
-                    var size=bounds.size;
-                    p.Model.localScale=Vector3.one*Mathf.Min(.36f/Mathf.Max(size.x,size.z),.28f/size.y);
-                    p.Foot=new Vector3(bounds.center.x,bounds.min.y,bounds.center.z)*p.Model.localScale.x;
+                    if(feet==0) patch.center=at.position;
+                    else patch.Encapsulate(at.position);
+                    pileFeet[feet++]=at.position;
                 }
-                p.Model.SetPositionAndRotation(at.position-at.rotation*p.Foot,at.rotation);
+                if(p.Model && p.Distant!=distant) p.Hide();
+                if(!p.Model) ShowPile(p,distant);
+                p.Model.SetPositionAndRotation(at.position,at.rotation);
             }
+            if(feet>0)
+            {
+                Shader.SetGlobalVectorArray("_PileFeet",pileFeet);
+                Shader.SetGlobalVector("_PileSpan",patch.extents+Vector3.one*.62f);
+            }
+            if(feet>0 || pressedGrass)
+                Shader.SetGlobalVector("_PilePatch",new Vector4(patch.center.x,patch.center.y,patch.center.z,feet));
+            pressedGrass=feet>0;
         }
 
         static string PileName(ItemStack stack) =>
@@ -343,6 +435,7 @@ namespace Heliopause
             var first=aimedPile.Data.First;
             // A new attempt retires the old warning even if success goes to the pickup feed.
             if(first.Item==Tool.Kit && Answer==CrateRefusal) remaining=0;
+            int pieces=aimedPile.Pieces;
             if(Crew.Active)
             {
                 Crew.Get<CrewPiles>().Take(aimedPile.Id,first);
@@ -357,7 +450,7 @@ namespace Heliopause
                 aimedPile.Hide();
                 piles.Remove(aimedPile);
             }
-            else if(first.Item==Inventory.Tool.Grip) aimedPile.Hide();
+            else if(first.Item==Inventory.Tool.Grip || pieces!=aimedPile.Pieces) aimedPile.Hide();
             Feet?.boots.PickUp();
             ShowPickup(first,taken);
             aimedPile=null;

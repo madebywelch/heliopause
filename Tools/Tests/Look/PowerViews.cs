@@ -311,7 +311,7 @@ namespace Heliopause
             yield return frames(20);
             if(only is "power-look-down" or "power-socket-aim") { yield return PlugIn(); yield break; }
             if(only=="power-pump") { yield return PumpCable(); yield break; }
-            if(only=="power-shelter-dusk" || only.StartsWith("power-floor-")) { yield return ShelterCell(); yield break; }
+            if(only!="power" && (Wanted("power-shelter-dusk") || only=="power-shelter-lamp" || only.StartsWith("power-floor-"))) { yield return ShelterCell(); yield break; }
             if(only is "power-shelter-cable" or "power-shelter-stow") { yield return ShelterCable(); yield break; }
             // It ends in the air, so it runs alone.
             if(only=="power-furnace-cable") { yield return FurnaceCable(); yield break; }
@@ -533,7 +533,8 @@ namespace Heliopause
         {
             Clear();
             game.Cells.Ledger.Orphan(_=>false);
-            BinarySystem.Reset(only=="power-shelter-dusk"?dusk():0);
+            bool atDusk=only!="power" && Wanted("power-shelter-dusk");
+            BinarySystem.Reset(only=="power-shelter-lamp"?Dark():atDusk?dusk():0);
             var anchor=Find(1,1,1.2f,0,25);
             Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out var tent)==HomeRefusal.None,"a shelter");
             place(World(tent,new Vector3(0,0,-5.5f)),25);
@@ -557,7 +558,13 @@ namespace Heliopause
             Require(game.Cells.Ledger.Take(cell.Id,cell.Revision,0) && game.Cells.Ledger.Held(0) is FuelCell held && game.Cells.Ledger.Fit(held.Id,held.Revision,0,CellPlace.Home,-1,slot),"its door takes a cell");
             yield return Settle(90);
             Require(tent.Power.Cells.Count==1 && tent.Power.Capacity>=FuelCell.Capacity,"and runs on it");
-            if(only.StartsWith("power-floor-"))
+            if(atDusk)
+            {
+                Require(!tent.Power.Dark,"the shelter lamps are on");
+                yield return View("power-shelter-dusk",tent,new Vector3(-2.4f,0,-6),new Vector3(0,1.32f,-1),47);
+                if(!Wanted("power-floor-lamp")) yield break;
+            }
+            if(only!="power" && Wanted("power-floor-lamp"))
             {
                 BinarySystem.Reset(Dark());
                 yield return Settle(90);
@@ -565,10 +572,10 @@ namespace Heliopause
                 yield return View("power-floor-lamp",tent,eye,floor,62,false);
                 yield break;
             }
-            if(only=="power-shelter-dusk")
+            if(only=="power-shelter-lamp")
             {
                 Require(!tent.Power.Dark,"the shelter lamps are on");
-                yield return View(only,tent,new Vector3(-2.4f,0,-6),new Vector3(0,1.32f,-1),47);
+                yield return View(only,tent,new Vector3(-1,1.62f,1.1f),new Vector3(.7f,1.2f,-1.3f),70,false);
                 yield break;
             }
             yield return View("power-shelter-cell",tent,new Vector3(.2f,1.5f,.9f),new Vector3(.8f,.9f,-1.3f),56,false);

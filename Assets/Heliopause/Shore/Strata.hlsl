@@ -4,6 +4,7 @@
 // The ground below the surface, as Strata.cs defines it. Bodies of ore in a cut
 // wall come from Outcrop.hlsl, at the place that they occupy in the planet.
 float _Placer;
+float _CutProfile; // GroundTool.Profile: Today, Basalt, Deep
 #include "TubeRoof.hlsl"
 
 // Integrate the lit part of the sight line in the damp air below the vault.
@@ -78,7 +79,7 @@ float4 CutGrain(float3 p, float cell, float footprint)
 }
 
 // Soil by depth, then the rock with its beds and joints, then what is wet.
-CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, float dist, half4 cuttings)
+CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, float dist, half4 cuttings, float2 column)
 {
     CutGround o;
     o.bump = 0;
@@ -95,7 +96,11 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
         return o;
     }
     float biome = Biome(_WorldVariant);
-    float depth = ground.x, loose = ground.y;
+    // Keep ground.xy intact for the ore and contact passes. Only the
+    // wall measures from the old surface, as GroundLedger.LayerAt does.
+    bool layered = _CutProfile>.5 && Dug(ground) && ground.w<1;
+    float depth = layered ? ground.x-column.y : ground.x;
+    float loose = layered ? column.x : ground.y;
     float level = depth+.30*(broad.r-.5)+.14*(middle.g-.5);
 
     // The same loam that the turf grows in, then paler and stonier earth.
@@ -144,6 +149,13 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     float root = (1-smoothstep(.010,.035,abs(broad.a+.35*middle.r-.67)))*(1-smoothstep(.15,.65,depth));
     soil = lerp(soil,float3(.105,.074,.043)*tone,.55*root);
 
+    // Match LayerBelow. Break the contacts over a few centimetres with
+    // the same grain that cuts across the beds, without moving the mesh.
+    float weathering = saturate(loose*.5);
+    float belowCover = depth-loose+.12*(middle.g-.5)+.06*(grain.g-.5);
+    float firm = layered ? smoothstep(.94,1.06,belowCover-weathering) : 0;
+    float dense = layered && _CutProfile>1.5 ? smoothstep(3.94,4.06,belowCover-2*weathering) : 0;
+    float weathered = layered ? 1-firm : 0;
     CutBeds beds = (CutBeds)0;
     beds.sheet = .5;
     beds.tone = 1;
@@ -153,7 +165,9 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
         // More would tear every edge into scraps.
         const float3x3 dip = float3x3(.71,-.09,.69, .125,.98,-.075, -.66,.16,.73);
         float3 along = mul(dip,local)+.10*(broad.gbr-.5)+.03*(middle.rgb-.5)+.010*(grain.rgb-.5);
-        beds = FindCutBeds(along,smoothstep(.35,.65,middle.b),footprint);
+        float joints = smoothstep(.35,.65,middle.b);
+        joints = lerp(joints,1,.65*weathered)*(1-.92*dense);
+        beds = FindCutBeds(along,joints,footprint);
         beds.lean = mul(beds.lean+.30*RockFacets(along*float3(1,1.6,1),.27,footprint),dip);
     }
     float bright = .2+.35*beds.sheet+.45*broad.r;
@@ -164,9 +178,14 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     float rotten = 1-smoothstep(.1,1.5,level-loose);
     rock = lerp(rock,rock*float3(1.45,1.08,.72)+.02,rotten*(.35+.5*middle.g));
 
-    rock *= 1-.72*beds.crack;
+    // Oxidised, pitted faces give way to clean blue-grey facets. The
+    // lowest beds have tight joints and a fine, dark fracture surface.
+    rock *= 1+weathered*float3(.36,.04,-.22);
+    rock *= lerp(1,float3(.56,.66,.78),firm)*lerp(1,float3(.38,.40,.45),dense);
+    rock *= 1-(.72-.32*dense)*beds.crack;
+    beds.lean *= 1+.32*weathered-.38*dense;
     o.albedo = lerp(soil,rock,solid);
-    o.gloss = lerp(.02,.16,solid);
+    o.gloss = lerp(.02,.16+.07*firm+.09*dense,solid);
     o.bump = .75*rubble.lift*(1-solid)+.85*beds.lean*solid;
 
     [branch] if (detail>0)
@@ -183,9 +202,10 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
         float interstitial = 1-rubble.stone*(1-solid);
         // Stones are pitted by the same grit, at half its depth.
         float pitted = 1-.5*rubble.stone*(1-solid);
-        float3 slope = mul(.34*crumbs.xyz+.23*fine*grit.yzx,turn)*pitted;
+        float coarse = 1+solid*(.65*weathered-.38*firm-.45*dense);
+        float3 slope = mul(.34*coarse*crumbs.xyz+.23*fine*grit.yzx,turn)*pitted;
         float2 speck = float2(crumbs.w,grit.w)-.5;
-        float shade = 1+pitted*(.76*lerp(1,.3,solid)*speck.x+.56*lerp(1,.6,solid)*fine*speck.y);
+        float shade = 1+pitted*(.76*lerp(1,.3,solid)*coarse*speck.x+.56*lerp(1,.6,solid)*fine*speck.y);
         // Fine exposed roots trail down through the dark cap.
         if (abs(n.y)<.62 && depth<.55)
         {

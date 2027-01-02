@@ -1032,11 +1032,11 @@ namespace Heliopause
                 Do(ledger,hill,site,HomeKind.Wall,K(1,1,2,HomeShape.West))==HomeRefusal.None,"split the room with a window");
             HomeRefusal MovePlate(HomeFitting plate) => ledger.Commit(new HomeEdit { Action=HomeAction.Move, Site=site.Id,
                 Revision=site.Revision, Fitting=wall.Id, Kind=wall.Kind, Spot=plate },hill,out _);
-            var jamb=wall;
-            jamb.Set(new Vector3(1.45f,1.5f,1.1f),270);
-            Check(MovePlate(jamb)==HomeRefusal.Loose,"the plate cannot overlap the glass");
-            jamb.Set(new Vector3(1.45f,1.5f,1.25f),270);
-            Check(MovePlate(jamb)==HomeRefusal.None && site.Facing(site.Fittings[3])==site.Air.Of(K(0,0)),"a jamb starts on the display side");
+            var meter=wall;
+            meter.Set(new Vector3(1.45f,1.5f,1.1f),270);
+            Check(MovePlate(meter)==HomeRefusal.Loose,"the plate cannot overlap the glass");
+            meter.Set(new Vector3(1.45f,.3f,0),270);
+            Check(MovePlate(meter)==HomeRefusal.None && site.Facing(site.Fittings[3])==site.Air.Of(K(0,0)),"a thermometer below the window reads the display side first");
             Check(!site.Power.PanelsPowered && Select(1)==HomeRefusal.Changed && site.Fittings[3].State==0 &&
                 site.Facing(site.Fittings[3])==site.Air.Of(K(0,0)),"without power the thermometer stays on the display side");
             var load=HomePower.Idle(site);

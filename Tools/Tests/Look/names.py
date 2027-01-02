@@ -80,7 +80,7 @@ def main():
     views = asked.split(",")
     # HomeViews.Run selects these PrinterOrder scenarios by the entire request.
     # home-order itself uses Wanted and can still be combined with other views.
-    separate = {"home-furnace", "home-workshop-mark", "home-quests", "home-quest-keys",
+    separate = {"home-furnace", "home-furnace-ready", "home-workshop-mark", "home-quests", "home-quest-keys",
                 "home-attributes", "home-oil-plan", "home-copper-plan"}
     if len(views) > 1 and separate.intersection(views):
         print(f"LOOK FAIL run each view separately with HELIOPAUSE_LOOK_VIEWS set to one name: {asked}")

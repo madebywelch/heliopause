@@ -151,7 +151,8 @@ namespace Heliopause
         {
             MeshRenderer Head() => GameObject.Find("Crew "+guest)?.GetComponentInChildren<BubbleHelmet>()?.Head;
             var gear=crew.Get<CrewGear>();
-            if(IsHost) yield return Wait("captain sees the guest's shut visor",()=>gear.Sealed(guest) && Head() && !Head().enabled);
+            // A shut dome is a mirror. The window of the cabin suit still shows the face.
+            if(IsHost) yield return Wait("captain sees the guest's shut visor",()=>gear.Sealed(guest) && Head() && Head().enabled==(gear.Worn(guest)==Outfit.Cabin));
             yield return Sync("visor-shut");
             // Rain can keep the glass down even while the guest breathes outside air.
             var panel=game.weather.DebugPanel;
@@ -167,7 +168,7 @@ namespace Heliopause
             yield return Sync("visor-up");
             FoulAir.Set(game,true);
             if(!IsHost) yield return Wait("the guest's visor is shut",()=>game.OnSuit && game.Visor.Worn==1);
-            else yield return Wait("captain sees it shut",()=>gear.Sealed(guest) && Head() && !Head().enabled);
+            else yield return Wait("captain sees it shut",()=>gear.Sealed(guest) && Head() && Head().enabled==(gear.Worn(guest)==Outfit.Cabin));
             yield return Sync("visor-down");
             if(IsHost) Verify(panel.Set(game,WeatherPreset.Live),"host restores procedural weather");
             yield return Wait("live weather at the ramp",()=>panel.Selected==WeatherPreset.Live);

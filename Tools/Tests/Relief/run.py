@@ -23,7 +23,7 @@ def run():
         check = "WetChecks"
     if sys.argv[1:] == ["--hoarbroom"]:
         check = "HoarbroomChecks"
-    if sys.argv[1:] in (["--landings"], ["--check-landings"]):
+    if sys.argv[1:] in (["--landings"], ["--check-landings"], ["--verify-landings"], ["--repair-landings"]):
         check = "LandingBake"
         files[Path("Assets/Heliopause/Runtime/FirstRoom.cs")] = (HERE.parent / "Home/FirstRoom.cs").read_bytes()
         files[Path("Assets/Heliopause/Runtime/LandingReach.cs")] = (HERE.parent / "Ores/LandingReach.cs").read_bytes()
@@ -85,6 +85,8 @@ def run():
         # log thin views for review even when a fresh bake would reject them.
         if sys.argv[1:] in (["--check-landings"], ["--cliffs"]):
             env["VESPER_CHECK_LIST"] = "1"
+        if sys.argv[1:] in (["--verify-landings"], ["--repair-landings"]):
+            env["VESPER_LIST_MODE"] = "repair" if sys.argv[1] == "--repair-landings" else "verify"
         if check in ("LandingBake", "LandingReach", "StartLife", "TreelineSurvey", "CliffChecks"):
             env["HELIOPAUSE_SHIP"] = "Swift"
         if check == "TreelineSurvey":

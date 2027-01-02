@@ -63,6 +63,20 @@ Shader "Heliopause/Pressure vent"
                     float away = length(beside + .12*(grit.rg-.5))-_Vent.z;
                     deposit = .32 * _VentFrost * saturate(4*_Vent.x) * smoothstep(-.03,.03,away) * saturate(1-away*5.5) * (.36+.56*grit.a);
                 }
+                // Transparent glass. Intersect the pane once, on the near
+                // mouth only, and keep the fine ice just outside the tear.
+                if (_Vent.z < 0 && _VentFrost > 0 && eye.z > 0 && dir.z < -.001)
+                {
+                    float pane = -eye.z*inv.z;
+                    float3 edge = eye+dir*pane;
+                    if (pane < exitDist && all(abs(edge.xy)<1))
+                    {
+                        float4 ice = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,edge*7,0);
+                        float band = length(FromTear(edge.xy))+_Vent.z;
+                        deposit = .65*_VentFrost*saturate(4*_Vent.x)*smoothstep(0,.02,band)
+                            * (1-smoothstep(.02,.04+.12*ice.r,band))*(.35+.65*ice.a);
+                    }
+                }
                 // Buried, a hole in the metal is stopped with the soil outside.
                 float plug = (-.03-eye.z)*inv.z;
                 float2 across = eye.xy+dir.xy*plug;

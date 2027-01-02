@@ -67,6 +67,71 @@ namespace Heliopause
         [LookView("puncture-day")]
         static IEnumerator PunctureDay(Vector3 spot,Vector3 light) => Pierced("day");
 
+        [LookView("leak-pull")]
+        static IEnumerator LeakPullFilm(Vector3 spot,Vector3 light)
+        {
+            deadline+=1800;
+            float prior=Time.captureDeltaTime;
+            Time.captureDeltaTime=1f/30;
+            game.Settings.music=0;
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            var inward=new Vector3(0,-.9f,-.6f).normalized;
+            var damage=game.damage;
+            Ajar(false,false);
+            foreach(var (where,speed) in new[]{("vesper",45f),("small",14f),("large",45f)})
+            {
+                if(where=="small") Aloft(300000,Vector3.zero,Quaternion.identity);
+                foreach(string pose in new[]{"helm","stand","back"})
+                {
+                    Press();
+                    damage.Service();
+                    game.Atmosphere.Reset(101.3f,100);
+                    Call(game,"SetStation",Expedition.Station.Helm);
+                    yield return Frames(30);
+                    // One metre behind the low glass puts the boots against the
+                    // footwell. Aim higher so there is room to slide down the aisle.
+                    if(!damage.skin.Plating.Glazed(new Vector3(.16f,2,3.55f),inward,out var at))
+                        throw new InvalidOperationException("No windscreen to pierce");
+                    if(pose!="helm")
+                    {
+                        Call(game,"SetStation",Expedition.Station.Walking);
+                        yield return Frames(18);
+                        Board(new Vector3(-.05f,.04f,at.z-1),0,-16);
+                        yield return Frames(15);
+                    }
+                    else Face(20,-18);
+                    yield return Frames(8);
+                    string name="pull-"+where+"-"+pose;
+                    using var film=System.IO.File.Create(System.IO.Path.Combine(Folder,name+".txt"));
+                    yield return Minute(name,6,t=>
+                    {
+                        if(t==.5f)
+                        {
+                            // A glancing strike tears a long opening. As in
+                            // Gashes, replay the slide without moving the ship.
+                            var hit=new HullDamage.StrikeRecord { Point=at,Normal=inward,Speed=speed,
+                                Slide=Vector3.right*(speed>20 ? 140 : 0),Direct=true,Torn=true };
+                            typeof(HullDamage).GetMethod("Strike",Instance).Invoke(damage,new object[]{hit,true,false});
+                            Expect(damage.LeakCount==1,"one opening in "+name);
+                            var hole=damage.StrongestLeak;
+                            Debug.Log($"LOOK {name} size {hole.Size:F2} rate {hole.Rate:F2} at {hole.Point:F2}");
+                            foreach(float d in new[]{.3f,1,2,2.5f,3})
+                                Debug.Log($"LOOK {name} {d:F1} m draw {game.LeakPull(hole.Point-Vector3.forward*d).z:F3} m/s");
+                        }
+                        if(pose=="back" && t>=1 && game.transform.position.z>1.65f)
+                            Press(UnityEngine.InputSystem.Key.S);
+                        else Press();
+                        if(t%1==0) Debug.Log($"LOOK {name} {t:F0}s {game.transform.position:F2} {game.Atmosphere.Pressure(game.AirRoom):F1} kPa");
+                        Grab(image);
+                        var frame=image.EncodeToJPG(88);
+                        film.Write(frame,0,frame.Length);
+                    });
+                }
+            }
+            Time.captureDeltaTime=prior;
+            UnityEngine.Object.Destroy(image);
+        }
+
         [LookView("puncture-orbit")]
         static IEnumerator PunctureOrbit(Vector3 spot,Vector3 light)
         {

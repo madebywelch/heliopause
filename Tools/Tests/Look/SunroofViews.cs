@@ -86,7 +86,7 @@ namespace Heliopause
                 var wood=field.Portraits(0,Vector3.zero,270,facing);
                 Log($"Vesper terrain {ReliefMap.Revision}, mature trees {wood.Count}, {name}s {wood.Count(t=>t.name==name)}");
                 var tree=wood.Where(t=>t.name==name)
-                    .OrderByDescending(t=>t.tall-wood.Count(w=>(w.at-t.at).sqrMagnitude<clearance*clearance))
+                    .OrderByDescending(t=>(name=="Burrowbush" ? -6*Mathf.Abs(t.tall-2.6f) : t.tall)-wood.Count(w=>(w.at-t.at).sqrMagnitude<clearance*clearance))
                     .FirstOrDefault();
                 if(tree.tall<=0) continue;
                 double e=game.Latitude*OceanWorld.Radius+tree.at.x;

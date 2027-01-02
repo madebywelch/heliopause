@@ -42,7 +42,7 @@ namespace Heliopause
         static readonly ShaderTagId Tag = new("RangeDepth");
         readonly ComputeShader fill;
         readonly int kernel, shade;
-        readonly GraphicsBuffer nodes, apron, columns;
+        readonly GraphicsBuffer nodes, apron, columns, falls;
         readonly RenderTexture heights, covers, shades, globe;
         readonly Level[] levels = new Level[Levels];
         readonly Vector4[] phase = new Vector4[Levels], rect = new Vector4[Levels];
@@ -89,6 +89,8 @@ namespace Heliopause
             fill.SetFloat("ReliefCell", (float)(ReliefMap.Radius * Math.PI / (2 * Relief.N)));
             nodes = new(GraphicsBuffer.Target.Structured, ReliefMap.Nodes.Length, 28);
             nodes.SetData(ReliefMap.Nodes);
+            falls = new(GraphicsBuffer.Target.Structured, ReliefMap.Falls.Length, 32);
+            falls.SetData(ReliefMap.Falls);
             apron = new(GraphicsBuffer.Target.Structured, ReliefMap.Apron.Length, 4);
             apron.SetData(ReliefMap.Apron);
             columns = new(GraphicsBuffer.Target.Structured, ReliefMap.Columns.Length, 8);
@@ -123,6 +125,7 @@ namespace Heliopause
         void Bind(int k)
         {
             fill.SetBuffer(k, "_ReliefNodes", nodes);
+            if (beds) fill.SetBuffer(k, "_RiverFalls", falls);
             fill.SetBuffer(k, "_ReliefApron", apron);
             fill.SetBuffer(k, "_ReliefColumns", columns);
         }
@@ -368,6 +371,7 @@ namespace Heliopause
             Shader.SetGlobalVector(Datum, Vector4.zero);
             Forget();
             nodes.Dispose();
+            falls.Dispose();
             apron.Dispose();
             columns.Dispose();
             foreach (var map in new[] { heights, covers, shades, globe }) Object.Destroy(map);

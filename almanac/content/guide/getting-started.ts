@@ -8,7 +8,7 @@ import { linuxStart, windowsAndLinux } from "../../lib/platforms.mjs";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0547",
+  changed: "0550",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -88,7 +88,7 @@ export default {
         src: "/0472-iron.webp",
         alt: "Three gold stripes mark a dark rock above “Iron 8 m”.",
       },
-      body: "Select the multi-tool with 1 or the button shown on your visor. Hold the backtick key (`) just left of 1 on a US keyboard or D-pad down. Move the mouse or right stick up to Dig and release.\nWalk to the three diagonal stripes marked “Iron”. Within 40 m the mark can shift to exposed rock. Follow it to the new spot. If you see rust on a slope, look uphill for chipped ridges with red bands. Aim at a band. If the visor says “Switch from Level to Dig”, press R or R3. When the quest says “Hold”, hold the left mouse button or R2. At “Too far away”, move closer and aim lower. If you see “Too close”, step back and aim at the band again. Look for “Iron” on the claw. The gold bar fills once per lump. If the screen reads SOIL, aim at an exposed red band. If your finger slips, keep aiming at the same spot and press again right away. Listen for a knock as each lump arrives. In a pit up to 2 m deep, keep walking into the wall and tap Space or Cross to catch the rim. If it’s out of reach, step back and dig a ramp.",
+      body: "Select the multi-tool with 1 or the button shown on your visor. Hold the backtick key (`) just left of 1 on a US keyboard or D-pad down. Move the mouse or right stick up to Dig and release.\nWalk to the three diagonal stripes marked “Iron”. Within 40 m the mark can shift to exposed rock. Follow it to the new spot. If you see rust on a slope, look uphill for chipped ridges with red bands. Aim at a band. If the visor says “Switch from Level to Dig”, press R or R3. When the quest says “Hold”, hold the left mouse button or R2. At “Too far away”, move closer and aim lower. If you see “Too close”, step back and aim at the band again. Look for “Fe”, the symbol for iron, on the tool’s round screen. The ring around it closes once per lump. If the screen reads SOIL, aim at an exposed red band. If your finger slips, keep aiming at the same spot and press again right away. Listen for a knock as each lump arrives. In a pit up to 2 m deep, keep walking into the wall and tap Space or Cross to catch the rim. If it’s out of reach, step back and dig a ramp.",
     },
     {
       // JourneyQuests.cs (AdvanceQuestPin), QuestWindow.cs (QuestVisible), QuestText.cs and KeyMap.cs.
@@ -181,7 +181,7 @@ export default {
         alt: "Blue and green crust runs along the cracks between brown copper rocks.",
       },
       // QuestWindow.cs (PrinterApproach).
-      body: "If the quest sends you back aboard after mining quartz, check Swift’s right screen. Look for COPPER. If you picked Quartz on the screen yourself, it can still point to Quartz. Follow the quest’s Copper mark for wire. You can fly straight there without another pulse. On foot, walk to the mark and select Dig. At “Step closer”, move toward the mark. Aim down at it. At “Hold”, hold the left mouse button or R2. Keep aiming there as the soil clears. Look for green crust in the cracks of broken brown rock. Keep digging until the quest sends you home. One lump of poor Copper can fall short of one Wire. The quest counts what you’ve packed and what’s melting at home.\nOnce you have both ores, follow Home or your shelter’s name. If Swift is still plugged in, walk back. Otherwise fly back, land within cable reach and reconnect Swift. Check the power before loading the furnace. Melt Quartz for glass and Copper for wire. If “Next Wire” shows a percentage and there’s no Wire in “Bars out”, add another lump of Copper. Take the glass and wire from the furnace’s “Bars out” rows. Bring both and the steel bar to Swift. Follow “Around Swift” to “Side door” and walk inside. The printer faces the side door across the cabin. Step within 2 m and aim at it. At “Open the printer”, tap E or Square. With “A light to carry” pinned, Hand lamp comes first. Choose Print, then Take to finish the quest. Equip the lamp and aim at a nearby wall. The beam dims up close. At night the light on the back of the lamp fades to amber.\nWant to mine and dig faster? Bring your multi-tool and one more steel bar to Swift’s printer. Select “Upgrade multi-tool” and press Print. When it finishes, press “Upgrade multi-tool”. In Dig, look for wide amber blades in place of the dark ones.",
+      body: "If the quest sends you back aboard after mining quartz, check Swift’s right screen. Look for COPPER. If you picked Quartz on the screen yourself, it can still point to Quartz. Follow the quest’s Copper mark for wire. You can fly straight there without another pulse. On foot, walk to the mark and select Dig. At “Step closer”, move toward the mark. Aim down at it. At “Hold”, hold the left mouse button or R2. Keep aiming there as the soil clears. Look for green crust in the cracks of broken brown rock. Keep digging until the quest sends you home. One lump of poor Copper can fall short of one Wire. The quest counts what you’ve packed and what’s melting at home.\nOnce you have both ores, follow Home or your shelter’s name. If Swift is still plugged in, walk back. Otherwise fly back, land within cable reach and reconnect Swift. Check the power before loading the furnace. Melt Quartz for glass and Copper for wire. If “Next Wire” shows a percentage and there’s no Wire in “Bars out”, add another lump of Copper. Take the glass and wire from the furnace’s “Bars out” rows. Bring both and the steel bar to Swift. Follow “Around Swift” to “Side door” and walk inside. The printer faces the side door across the cabin. Step within 2 m and aim at it. At “Open the printer”, tap E or Square. With “A light to carry” pinned, Hand lamp comes first. Choose Print, then Take to finish the quest. Equip the lamp and aim at a nearby wall. The beam dims up close. At night the light on the back of the lamp fades to amber.\nWant to mine and dig faster? Bring your multi-tool and one more steel bar to Swift’s printer. Select “Upgrade multi-tool” and press Print. When it finishes, press “Upgrade multi-tool”. Look for amber fins beside the round screen and a + on the belt icon.",
     },
     {
       // Runtime/JourneyQuests.cs, QuestText.cs (Copper), Substance.cs (Print.Table),
@@ -266,6 +266,15 @@ export default {
         alt: "Vesper’s blue horizon curves across Swift’s windscreen. Flight reads ORBIT and the quest says “Switch off the engines.”",
       },
       body: "Pin this trip after making the Hand lamp. Close the door and climb above Vesper’s air. If Flight calls for brakes, brake and hold to lose your upward speed. Point along the horizon and fly forward. Flight shows which way to turn and how much sideways speed to add. At ORBIT, let go of thrust. Press I or hold D-pad left to switch off the engines. The tick comes when the engines stop.",
+    },
+    {
+      // QuestText.cs (NosePlan), JourneyQuests.cs (sawSwift), LineDisplay.cs and Hands.cs (Reel).
+      heading: "Over the nose",
+      picture: {
+        src: "/0339-latch.webp",
+        alt: "A gloved hand grips one case. The tether leads back to Swift, where another case hangs in orange straps.",
+      },
+      body: "In daylight above Vesper, leave the helm of your own Swift. Put on a suit and let it fill. Shut the helm and cabin doors. Open the side door and step out on the tether. Drift up past Swift’s nose and look back at the ship. Hold F or L2 to haul yourself back to the door. Step inside and close it. The tick appears when your suit starts refilling or is already full.",
     },
     {
       heading: "A second horizon",

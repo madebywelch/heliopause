@@ -20,7 +20,7 @@ namespace Heliopause
         // Standing is the water of a river here, zero where only the sea can stand.
         // It counts like OceanWorld.Waterline, so the surface lies Draft below it.
         internal struct Terrain { public float height, floor, flow, cut, standing; }
-        struct River { public float level, keep, sum, edge, depth, floodplain, cutBank; }
+        struct River { public float level, keep, sum, edge, depth, floodplain, cutBank; public int cascade; }
         struct Chart { public float height, local, moist; public float3 slope; }
 
         internal const int N = 512, G = 6, M = N + 2 * G;
@@ -32,6 +32,7 @@ namespace Heliopause
         const uint X = 1597334677u, Y = 3812015801u, Z = 2798796415u;
 
         [ReadOnly] internal NativeArray<ReliefNode> nodes;
+        [ReadOnly] internal NativeArray<RiverFalls> falls;
         [ReadOnly] internal NativeArray<uint> apron;
         [ReadOnly] internal NativeArray<float2> columns;
         [ReadOnly] internal NativeArray<double2> points; // east and north arc metres
@@ -413,12 +414,12 @@ namespace Heliopause
         }
 
         // Invert the same two displacements when locating a baked channel on foot.
-        internal static double3 ChannelPoint(double3 up, double radius)
+        internal static double3 ChannelPoint(double3 up, double radius, int revision)
         {
             double3 q = up * radius, whole = floor(q / 1024);
             Place p = new Place { cell = int3(whole), f = float3(q - whole * 1024) };
             p = Channel(Move(p, Coastline(p, OceanWorld.Spacing)), float3(up), OceanWorld.Spacing,
-                (float)(radius * PI_DBL / (2 * N)), ReliefMap.SurfaceRevision, out _);
+                (float)(radius * PI_DBL / (2 * N)), revision, out _);
             return double3(p.cell) * 1024 + p.f;
         }
 
@@ -661,6 +662,8 @@ namespace Heliopause
                     }
                     RiverMargin(e, wander, d, W, level, z, px, ref rim, ref inlet, ref clear);
                     Join(ref river, d, W, fraction, z, px, cutBank);
+                    if (px < 48 && d < 240 && t == RiverFalls.Edge(t >> 5))
+                        river.cascade = (int)(t >> 5) + 1;
                 }
                 float r = max(0, d - level) / side, rq = sqrt(r * r + .012f), x = max(0, rq - .10954451f), dx = r / rq;
                 away = min(away, r);
@@ -894,6 +897,32 @@ namespace Heliopause
                 float coast = Ease(0, .5f, land);
                 h = Carve(river, h, land, coast);
                 if (river.edge < 24) s.standing = coast * max(0, river.level / river.sum - Drowned + OpenOcean.Draft);
+            }
+            if (river.cascade != 0)
+            {
+                var site = falls[river.cascade-1];
+                // Pack the existing grade into three drops. Sink the coarse
+                // triangles under the projecting stone and scour the landing.
+                float3 delta = (float3(p.cell)*1024 - site.centre.xyz) + p.f;
+                float scale = site.centre.w;
+                if (scale > 0 && dot(delta,delta) < 25600)
+                {
+                    float3 vertical = normalize(site.centre.xyz);
+                    float3 north = normalize(float3(0,-vertical.z,vertical.y));
+                    delta += north * (dot(delta,north) * (1/length(vertical.yz)-1));
+                    float x = abs(dot(delta,cross(vertical,site.upstream.xyz)))/scale;
+                    float z = dot(delta,site.upstream.xyz)/scale;
+                    float blend = Ease(42,18,x)*Ease(76,20,abs(z))*Ease(48,12,px);
+                    float pool = site.upstream.w + Drowned;
+                    float stage = pool + 7*scale*Ease(-3,4,z);
+                    float bowl = Ease(15,5,x)*Ease(14,3,abs(z+12));
+                    float throat = 4 + 7*Ease(1,-10,z) + 4*Ease(3,20,z);
+                    float bankRise = Ease(throat-2,throat+4,x);
+                    float depth = 1 + 2.6f*bowl + 2*Ease(6,1,abs(z));
+                    float bed = stage + scale*lerp(-depth,3 + .6f*sin(x+z),bankRise);
+                    h = lerp(h,bed,blend);
+                    s.standing = lerp(s.standing,stage-Drowned+OpenOcean.Draft,blend);
+                }
             }
             s.height = h - Drowned;
             s.floor = max(0, s.floor - Drowned);

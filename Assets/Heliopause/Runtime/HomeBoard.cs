@@ -47,7 +47,7 @@ namespace Heliopause
             internal HomeAir.Gas Room;
             internal double Sample;
             internal float Since;
-            internal int Readings;
+            internal int Readings, Brightness;
             internal string Trend, Reading;
             internal bool Celsius;
         }
@@ -90,7 +90,7 @@ namespace Heliopause
         static readonly Color Warmth=new(1,.80f,.52f), Cold=new(.60f,.84f,1);
 
         // Seven bars a digit. Reads from the next room, through the glass.
-        static void Digits(Panel panel,float x,float y,string text,float tall,float width,Color tint)
+        static void Digits(Panel panel,float x,float y,string text,float tall,float width,Color tint,float reflection=0)
         {
             const string known="0123456789-°CFOPEN";
             ReadOnlySpan<byte> bars=new byte[]{ 0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f,0x40,0x63,0x39,0x71,0x3f,0x73,0x79,0x37 };
@@ -106,6 +106,25 @@ namespace Heliopause
                 void Post(int bit,float side,float low) { if((lit>>bit&1)!=0) panel.Line(new(x+side*half,y+low+gap),new(x+side*half,y+low+tall/2-gap),thick,tint); }
                 Level(0,tall/2); Level(6,0); Level(3,-tall/2);
                 Post(1,1,0); Post(5,-1,0); Post(2,1,-tall/2); Post(4,-1,-tall/2);
+                if(reflection>0)
+                {
+                    Reflect(1,0,5,1);
+                    Reflect(-1,3,4,2);
+                }
+                // The glass in HomeSteel ends at +/-66 mm. Catch only the bars
+                // nearest each lip, with a softer wash trailing in across the glass.
+                void Reflect(int side,int level,int left,int right)
+                {
+                    void Spill(float centre,float span,float strength)
+                    {
+                        float a=reflection*strength;
+                        panel.Bar(centre-span/2-6,side*59,span+12,9,CabinLight.Alpha(tint,.13f*a));
+                        panel.Bar(centre-span/2-3,side*63,span+6,3,CabinLight.Alpha(tint,.48f*a));
+                    }
+                    if((lit>>level&1)!=0) Spill(x,2*(half-gap),1);
+                    if((lit>>left&1)!=0) Spill(x-half,thick,.55f);
+                    if((lit>>right&1)!=0) Spill(x+half,thick,.55f);
+                }
                 x+=step;
             }
         }
@@ -127,7 +146,10 @@ namespace Heliopause
             Place(display,view,plate);
             var room=view.Site.Facing(plate);
             bool fresh=room!=null && room.Readings!=meter.Readings && Time.time-meter.Since>=1;
-            if(room==meter.Room && !fresh && meter.Reading!=null && meter.Celsius==game.Settings.celsius) return;
+            // The lighting circuit can also run directly without a bank.
+            var power=view.Site.Power;
+            int brightness=power.Capacity>0?Min(15,power.Percent):15;
+            if(brightness==meter.Brightness && room==meter.Room && !fresh && meter.Reading!=null && meter.Celsius==game.Settings.celsius) return;
             meter.Celsius=game.Settings.celsius;
             // A new plan replaces the gas. Never compare temperatures across rooms.
             if(room!=meter.Room || fresh)
@@ -142,10 +164,13 @@ namespace Heliopause
             }
             string reading=room==null?"OPEN":Heat(room.Celsius);
             string key=reading+meter.Trend+(room?.Cooling==true?"C":"");
-            if(key==meter.Reading) return;
+            if(key==meter.Reading && brightness==meter.Brightness) return;
+            meter.Brightness=brightness;
             meter.Reading=key;
             var tint=room==null?Warn:room.Cooling?Cold:Warmth;
-            Digits(display,-12,0,reading,68,196,tint);
+            float supply=brightness/15f;
+            tint=Color.Lerp(Soft,tint,supply);
+            Digits(display,-12,0,reading,68,196,tint,Lerp(.4f,1,supply));
             // An arrow while it rises or falls, nothing while it holds.
             int way=meter.Trend=="RISING"?1:meter.Trend=="FALLING"?-1:0;
             if(way!=0) foreach(int side in new[]{-1,1}) display.Line(new(108+side*11,-7*way),new(108,7*way),5,tint);

@@ -126,6 +126,7 @@ namespace Heliopause
         }
 
         internal bool Close => near;
+        internal Transform PoweredGlass => powered?screen?.Mount:null;
 
         // What the screen says belongs to HomeField. Only somebody near can read it.
         internal void Tell(HomeSite site,ushort id,float dt)

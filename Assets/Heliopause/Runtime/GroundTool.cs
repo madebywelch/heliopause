@@ -75,6 +75,7 @@ namespace Heliopause
         {
             this.game=game;
             GroundJudge.Veto=Veto;
+            Layers=Profile.Deep;
             stream=new GroundStream(game);
             can=new CanSound(game);
             landing=new StoneLanding(game);

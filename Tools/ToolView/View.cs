@@ -58,5 +58,7 @@ static partial class View {
     // The pose of HeldTools.InstrumentPose at 60 degrees, seen from the eye.
     var turn=Quaternion.Euler(-8,-27,0);var held=new Geo{t=g.t,uv=g.uv};foreach(var v in g.v)held.v.Add(new Vector3(.225f,-.237f,.42f)+turn*(v*.92f));foreach(var v in g.n)held.n.Add(turn*v);
     Shoot($"{o}/{nm}-eye.png",held,default,new(.61f,-.35f,1),27);mid=new(0,.11f,.03f);R=.36f;}
+   // The pose of HeldTools.Tick at 60 degrees, seen from the eye.
+   if(nm=="foam"){var c=new Vector3(.1976f,-.070f,.385f);var turn=Quaternion.LookRotation(c)*Quaternion.Euler(-2,-27,2);var held=new Geo{t=g.t,uv=g.uv};foreach(var v in g.v)held.v.Add(c+turn*((v-new Vector3(0,.125f,0))*1.1f));foreach(var v in g.n)held.n.Add(turn*v);Shoot($"{o}/foam-eye.png",held,default,new(.1976f,-.09f,.385f),40);}
    Parallel.ForEach(views,x=>Shoot($"{o}/{nm}-{x.n}.png",g,mid+x.w.normalized*R,mid,42)); }
  } }

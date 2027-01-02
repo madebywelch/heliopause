@@ -11,6 +11,7 @@ namespace Heliopause
         public float look=.26f, steering=1, volume=.86f, engine=.8f;
         public float music=.65f;
         // What the view does by itself on foot: sway, landings and the load in the hands.
+        // The tilt of the head at the helm follows the same slider, see TiltHead.
         internal float Motion => .005f*bob;
         public bool steer=true, inverted;
         // The controller has its own speeds and its own sense of up.

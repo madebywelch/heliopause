@@ -1234,11 +1234,15 @@ namespace Heliopause
                 if(game.Pickups.Count>0 && glass.xMax>w-inset-300 && glass.yMax>pickupBottom-175)
                     pickupBottom=Mathf.Min(pickupBottom,glass.yMin-6);
                 if(toolKeys!=null && Time.unscaledTime<toolUntil && game.Settings.hints)
-                    Text(r.x,r.y-30,toolKeys,14,Ivory,r.width,true);
+                {
+                    // The handheld detector rim runs just above the card while aiming.
+                    if(held==Inventory.Tool.Detector) mode=toolKeys;
+                    else Text(r.x,r.y-30,toolKeys,14,Ivory,r.width,true);
+                }
                 VisorCard(r,true,true,SteelText,Graphite);
                 KitImage(slot>=0?kit.At(slot):ItemStack.Of(held),new Rect(r.x+6,r.y+5,54,54));
                 Text(r.x+66,r.y+(mode.Length>0?4:17),name,16,Ivory,192);
-                if(mode.Length>0) Text(r.x+66,r.y+31,mode,15,Brass,150);
+                if(mode.Length>0) Text(r.x+66,r.y+31,mode,15,Brass,held==Inventory.Tool.Detector?192:150);
             }
             DrawPickups(w-inset,pickupBottom);
             if(game.FreePoints==0 && Time.unscaledTime>=beltUntil && !(questCard.width>0 && visorPlan.Stage==QuestStage.Select)) return;

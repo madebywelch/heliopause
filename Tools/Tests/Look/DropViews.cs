@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Collections.Generic;
+using UnityEditor;
 using UnityEngine;
 using Tool=Heliopause.Inventory.Tool;
 using Key=UnityEngine.InputSystem.Key;
@@ -38,6 +40,93 @@ namespace Heliopause
             yield return Frames(5);
             Expect(game.Answer==Expedition.CrateRefusal && game.SavePiles()[0].Count==1,"full pack leaves the crate");
             Save("crate-refusal");
+        }
+
+        [LookView("ground-goods")]
+        static IEnumerator GroundGoods(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Helmet(false);
+            game.Pack.Reset();
+            game.Pack.Store.Clear();
+            var day=WorldClimate.DayAt(OceanWorld.World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,BinarySystem.Time);
+            BinarySystem.Reset(BinarySystem.Time+day.Sunset-day.Length*.015);
+            yield return Frames(60);
+            var (flat,yaw)=ClawLight();
+            var forward=flat*Vector3.forward;
+            var right=flat*Vector3.right;
+            var centre=Ground(spot-forward);
+            var goods=new List<ItemStack>();
+            foreach(var kind in HomeRecipe.Choices) goods.Add(ItemStack.Case(kind));
+            foreach(var row in Print.Table) if(row.Fitting!=HomeKind.None) goods.Add(ItemStack.Case(row.Fitting));
+            Debug.Log($"GROUND {goods.Count} fittings");
+            foreach(var t in new[]{Tool.Kit,Tool.Grip,Tool.Lamp,Tool.Canister,Tool.Box,Tool.Foam,Tool.Cartridge,Tool.OilPump})
+                goods.Add(ItemStack.Of(t));
+            for(int id=1;id<Stuff.Range;id++)
+            {
+                var t=(Tool)id;
+                if(!Items.Known(t) || t is Tool.Fitting or Tool.Satellite || goods.Exists(s=>s.Item==t)) continue;
+                goods.Add(ItemStack.Of(t,Items.Of(t).Limit>1?3:1));
+            }
+            goods.Add(ItemStack.Of(Tool.Kit,2));
+            Debug.Log($"GROUND {goods.Count} samples");
+
+            DroppedPile At(float x,float z,ItemStack stack)
+            {
+                var p=Ground(centre+right*x+forward*z);
+                var up=Physics.Raycast(p+Vector3.up*.3f,Vector3.down,out var hit,.6f,Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore)?hit.normal:Vector3.up;
+                return new DroppedPile { Spot=Perch.Capture(game,p,Quaternion.FromToRotation(Vector3.up,up)*flat),Stacks=new[]{stack} };
+            }
+
+            for(int start=0;start<goods.Count;start+=8)
+            {
+                var group=goods.GetRange(start,Math.Min(8,goods.Count-start));
+                var samples=new DroppedPile[group.Count];
+                for(int i=0;i<samples.Length;i++)
+                    samples[i]=At((i%4-1.5f)*.49f,(i/4-.5f)*.5f,group[i]);
+                game.LoadPiles(samples);
+                Debug.Log($"GROUND {start/8+1} "+string.Join(", ",group.ConvertAll(s=>s.Item==Tool.Fitting?
+                    HomeShape.Name(s.Fitting):Items.Of(s.Item).Name+" x"+s.Count)));
+                foreach(int metres in new[]{1,5})
+                {
+                    Place(centre-forward*metres,yaw);
+                    Face(yaw,metres==1?56:17);
+                    yield return Frames(36);
+                    Save($"grass-{start/8+1:D2}-{metres}m");
+                }
+            }
+
+            // Same camera and frozen scene with and without the fifty piles.
+            var fifty=new DroppedPile[50];
+            for(int i=0;i<fifty.Length;i++) fifty[i]=At((i%10-4.5f)*.5f,(i/10-2)*.55f,goods[i]);
+            game.LoadPiles(fifty);
+            foreach(int metres in new[]{5,13})
+            {
+                Place(centre-forward*metres,yaw);
+                Face(yaw,metres==5?17:7);
+                yield return Frames(45);
+                game.enabled=false;
+                yield return Frames(8);
+                Save($"grass-fifty-{metres}m");
+                var pieces=new List<MeshRenderer>();
+                long triangles=0;
+                foreach(var filter in UnityEngine.Object.FindObjectsByType<MeshFilter>())
+                {
+                    var parent=filter.transform.parent;
+                    if(!parent || !parent.name.StartsWith("Dropped ")) continue;
+                    pieces.Add(filter.GetComponent<MeshRenderer>());
+                    var mesh=filter.sharedMesh;
+                    for(int i=0;i<mesh.subMeshCount;i++) triangles+=mesh.GetIndexCount(i)/3;
+                }
+                int draws=UnityStats.drawCalls;
+                long total=UnityStats.triangles;
+                foreach(var r in pieces) r.enabled=false;
+                yield return Frames(8);
+                Debug.Log($"GROUND fifty {metres}m {pieces.Count} renderers {triangles} mesh triangles, frame delta {draws-UnityStats.drawCalls} draws {total-UnityStats.triangles} triangles");
+                foreach(var r in pieces) r.enabled=true;
+                game.enabled=true;
+            }
         }
 
         [LookView("dropped-items")]

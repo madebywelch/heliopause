@@ -4,6 +4,7 @@
 // hp-gvk7s removed seven after checking the rivers and graphite berths.
 // hp-5t5pm removed one that failed the first scan in build 0535.
 // hp-7r7ri removed two failed powered starts, a wet seep and a wet guest berth.
+// hp-l6ovtm replaced two starts beyond seep reach and one failed powered start.
 namespace Heliopause
 {
     public readonly partial struct LandingSite
@@ -50,7 +51,7 @@ namespace Heliopause
             (-71404, 34196),
             (-73308, 43320),
             (-72368, 34088),
-            (6612, -96572),
+            (12596, -64680),
             (-73128, 33644),
             (12888, -74524),
             (-69192, 38720),
@@ -60,7 +61,7 @@ namespace Heliopause
             (-97716, 1108),
             (13364, -69600),
             (-95784, -8244),
-            (-89260, 76564),
+            (-71240, 62020),
             (-94424, -9656),
             (-84324, 92244),
             (-38296, 11100),
@@ -75,7 +76,7 @@ namespace Heliopause
             (-73536, 67672),
             (-97576, -27336),
             (-69840, 64660),
-            (-98136, -27468),
+            (-49344, 27340),
             (-25524, 23492),
             (-114204, -5944),
             (-54864, -40892),

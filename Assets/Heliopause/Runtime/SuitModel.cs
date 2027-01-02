@@ -111,13 +111,13 @@ namespace Heliopause
                     continue;
                 }
                 var rack=new Dictionary<string,(Mesh,Material[])>(StringComparer.Ordinal);
-                foreach(var cut in cuts) rack[cut.Part]=Sew(Outfits.Of(outfit).Name,cut,back,layer=>finish.Coat(outfit,layer));
+                foreach(var cut in cuts) rack[cut.Part]=Sew(Outfits.Of(outfit).Name,cut,back,layer=>finish.Coat(outfit,layer,cut.Part));
                 // One hand, one dome and one face serve all of them.
                 foreach(var name in Limbs)
                 {
                     if(rack.ContainsKey(name) || !field.TryGetValue(name,out var same)) continue;
                     var coat=same.coat;
-                    if(name.EndsWith("Glove",StringComparison.Ordinal)) coat=Array.ConvertAll(coat,m=>m?finish.Coat(outfit,m.name)??m:m);
+                    if(name.EndsWith("Glove",StringComparison.Ordinal)) coat=Array.ConvertAll(coat,m=>m?finish.Coat(outfit,m.name,name)??m:m);
                     // Hands, neck and head in everyday clothes are the man's own, see PilotBody.
                     rack[name]=(outfit==Outfit.Clothes?null:same.mesh,coat);
                 }

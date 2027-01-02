@@ -19,7 +19,7 @@ namespace Heliopause
 
         struct Hunter
         {
-            public bool ready,posted,dragged;
+            public bool ready,posted,dragged,walker;
             public float age,cooldown,look,cover,blind,bearing,scan,fear,empty;
             public double x,z,postEast,postNorth;
             public Vector2 lead,escape,tow,watch; // The last is the way she looks from her post
@@ -260,6 +260,26 @@ namespace Heliopause
             Phase(ref a,HuntPhase.Retreating);
         }
 
+        static bool WildStalker(in Animal a) =>
+            a.pose.Predator && a.pose.Maturity>=1 && !a.placed && a.pose.Trust<=0;
+
+        // Let the head lead, then yield ground in short steps. Notice points to
+        // the last perceived position while suspicion drains after loss of sight.
+        void WatchWalker(ref Animal a)
+        {
+            ref var p=ref a.pose;
+            ref var m=ref a.member;
+            m.Watching=true;
+            m.Running=false;
+            m.Goal=default;
+            m.Pace=0;
+            p.Focus=p.Notice;
+            m.Facing=p.Focus.normalized;
+            float room=FaunaTemper.Of(p.Species).Leave;
+            if(p.Focus.sqrMagnitude<room*room && p.Act==FaunaAct.Watch && a.shownAge>1.2f &&
+                Aligned(in p,m.Facing,.9f)) BackAway(ref a,p.Scale);
+        }
+
         void Hunt(int index,float dt)
         {
             ref var a=ref animals[index];
@@ -282,6 +302,8 @@ namespace Heliopause
                 h.fear=2.6f;
                 BreakOff(ref a,40);
             }
+            bool watching=false;
+            bool wary=h.walker && p.Notice!=Vector2.zero && WildStalker(in a);
             if(p.Maturity<1 && h.fear<=0 && Cub(index,ref a,dt)) {}
             else if(h.fear>0)
             {
@@ -291,16 +313,31 @@ namespace Heliopause
             }
             else if(p.Hunt==HuntPhase.Feeding) Feed(ref a,dt);
             else if(p.Hunt==HuntPhase.Dragging) Drag(ref a);
+            else if(wary && p.Quarry==0)
+            {
+                // Rise from cover. Keep the post so she can return to it.
+                if(p.Hunt is HuntPhase.Resting or HuntPhase.Waiting) Phase(ref a,HuntPhase.Patrolling);
+                watching=true;
+            }
             else
             {
                 if(p.Quarry!=0 && (home.sqrMagnitude>(Roam+80)*(Roam+80) || p.Stamina<.10f)) BreakOff(ref a,45);
                 if(p.Quarry==0 && p.Hunger>=.55f && p.Stamina>.7f && h.cooldown<=0) Seek(ref a,dt);
                 else if(p.Quarry==0) h.posted=false;
-                if(p.Quarry!=0) Pursue(ref a,dt);
+                if(p.Quarry!=0)
+                {
+                    Pursue(ref a,dt);
+                    // Keep checking the quarry and its escape clock, but do
+                    // not chase it through the visitor. Finish a committed leap.
+                    float room=.6f*FaunaTemper.Of(p.Species).Look;
+                    watching=wary && (p.Hunt is HuntPhase.Stalking or HuntPhase.Pursuing) &&
+                        p.Notice.sqrMagnitude<room*room && Vector2.Dot(m.Goal,p.Notice)>=0;
+                }
                 else if(h.posted) Wait(ref a,dt);
                 else Wander(ref a,home);
             }
 
+            if(watching) WatchWalker(ref a);
             bool low=p.Hunt is HuntPhase.Resting or HuntPhase.Waiting && h.fear<=0 && m.Pace==0;
             if(Herd.Settle(ref m,low && p.Speed<.01f && Abs(m.Turn)<.01f,m.Running,dt)>0)
             {
@@ -308,7 +345,7 @@ namespace Heliopause
                 m.Pace=0;
             }
             m.Pace*=p.PaceFactor/p.Scale;
-            a.shown=p.Hunt switch {
+            a.shown=watching?FaunaAct.Watch:p.Hunt switch {
                 HuntPhase.Stalking=>FaunaAct.Stalk, HuntPhase.Waiting=>FaunaAct.Ambush, HuntPhase.Dragging=>FaunaAct.Drag,
                 HuntPhase.Resting=>FaunaAct.Lie, HuntPhase.Patrolling or HuntPhase.Retreating=>FaunaAct.Walk, _=>FaunaAct.Free };
             if(p.Act!=a.shown) a.shownAge=0;
@@ -755,7 +792,8 @@ namespace Heliopause
             p.Plant=p.Feeding?a.member.Facing*(1.23f*p.Scale):default;
             p.Graze=MoveTowards(p.Graze,p.Feeding?1:0,dt*1.65f);
             p.Alarm=MoveTowards(p.Alarm,p.Running?1:0,dt*4);
-            p.Vigilance=MoveTowards(p.Vigilance,p.Hunt is HuntPhase.Stalking or HuntPhase.Waiting?1:0,dt*2.5f);
+            bool intent=p.Act==FaunaAct.Watch || p.Hunt is HuntPhase.Stalking or HuntPhase.Waiting;
+            p.Vigilance=MoveTowards(p.Vigilance,intent?1:0,dt*2.5f);
             p.Pounce=p.Hunt==HuntPhase.Pouncing?Sin(PI*Clamp01(a.hunt.age/.58f)):MoveTowards(p.Pounce,0,dt*3);
             var aim=p.Alert!=Vector2.zero?-p.Alert:p.Notice!=Vector2.zero?p.Notice.normalized:a.member.Facing;
             // From her post she looks to both sides.

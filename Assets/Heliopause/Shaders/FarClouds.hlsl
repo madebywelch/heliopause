@@ -70,33 +70,56 @@ struct FarHeap
 
 // One column. See is the width of the pixel on the shell and coarse that of a
 // sample of the march, which decides how heaps run together.
-FarHeap FarForm(FarAir a, float3 air, float see, float coarse)
+FarHeap FarForm(FarAir a, float3 air, float see, float coarse, float rise, float3 slant)
 {
     static const float3 Mix = float3(.56,.29,.15);
     FarHeap h;
     // Swells of ten kilometres with a little of the heads on them, and whole decks
     // the farther out one is.
-    float4 broad = CloudShape(air.yzx,41300,see);
+    // Horizon meets the weather at 2400 m. Estimate the bank height before
+    // sampling its outline, using CloudField's mean heave and tower profile.
+    float moist = saturate((a.wet-.345)*2.9);
+    float heap = (860+(710+970*a.humidity)*a.storm)*(.10+1.15*moist);
+    float depthGuess = lerp(heap,10900*.61,rise);
+    float3 foot = air+slant*(a.base+FarSlice.x*depthGuess-2400);
+    float3 head = air+slant*(a.base+FarSlice.w*depthGuess-2400);
+    float4 broad = CloudShape(foot.yzx,41300,see);
+    float4 upper = broad;
+    [branch] if (any(slant!=0)) upper = CloudShape(head.yzx,41300,see);
     // Let broad fronts mix the two scales. Switching on individual round
     // cells and bending the second tile around them outlined each cell in shade.
     float4 wide = CloudShape(air.zxy,163000,see);
     float other = smoothstep(330,700,coarse)*smoothstep(.28,.72,wide.b);
-    [branch] if (other>0) broad = lerp(broad,CloudShape(air,67000,see),other);
+    [branch] if (other>0)
+    {
+        float4 bank = CloudShape(air,67000,see);
+        broad = lerp(broad,bank,other);
+        upper = lerp(upper,bank,other);
+    }
     // Break up the round heads with smaller, irregular tufts. The blue
     // channel holds gradient noise without the creases between lobes.
     float4 tuft = CloudShape(air,11800,see);
-    float4 shape = lerp(tuft,broad,lerp(.85,.65,smoothstep(330,560,coarse)));
-    shape.g = lerp(shape.g,tuft.b,.55*smoothstep(330,560,coarse));
-    shape = lerp(shape,wide,.75*smoothstep(700,3200,coarse));
-    // A whole world is seen in its weather. Heaps only leave a grain on that.
-    shape = lerp(shape,.5,.6*smoothstep(1200,6000,coarse));
-    float moist = saturate((a.wet-.345)*2.9);
+    float detail = smoothstep(330,560,coarse);
+    float swell = lerp(.85,.65,detail);
+    float blend = .75*smoothstep(700,3200,coarse);
+    float grain = .6*smoothstep(1200,6000,coarse);
+    float4 shape = lerp(tuft,broad,swell);
+    shape.g = lerp(shape.g,tuft.b,.55*detail);
+    shape = lerp(lerp(shape,wide,blend),.5,grain);
+    // Carry the broad outline through the four slices. The fine tufts and
+    // distant fronts are shared. The sun column stays vertical.
+    float3 delta = (upper.rga-broad.rga)*swell*(1-blend)*(1-grain);
+    delta.y *= 1-.55*detail;
+    float4 along = (FarSlice-FarSlice.x)/(FarSlice.w-FarSlice.x);
     float sheet = smoothstep(.55,.88,a.cover)*smoothstep(.16,.40,a.storm)*.6;
     float heave = saturate((broad.r-.22)*1.9);
-    float depth = (860+(710+970*a.humidity)*a.storm)*(.10+1.15*moist)*(.72+.5*heave);
+    float depth = lerp(heap*(.72+.5*heave),10900*(.30+.62*heave),rise);
     float full = lerp(.82,.97,sheet);
     float4 crown = smoothstep(.45,1,FarSlice);
-    float4 lumps = saturate((lerp(dot(shape.rga,Mix),dot(shape.rga,float3(.74,.18,.08)),crown)-.20)/.58);
+    float3 cap = float3(.74,.18,.08);
+    float4 field = dot(shape.rga,Mix)+along*dot(delta,Mix);
+    float4 crestField = dot(shape.rga,cap)+along*dot(delta,cap);
+    float4 lumps = saturate((lerp(field,crestField,crown)-.20)/.58);
     lumps = lerp(lumps,.40+.60*lumps,sheet);
     lumps = lerp(lumps,.42+.58*lumps,smoothstep(.55,.72,a.cover)*smoothstep(.18,.40,a.storm)*(1-smoothstep(.35,.8,FarSlice)));
     float4 heads = 1-.84*smoothstep(.15,1.10,FarSlice)-.42*smoothstep(.95,1.17,FarSlice);
@@ -105,7 +128,7 @@ FarHeap FarForm(FarAir a, float3 air, float see, float coarse)
     // The march meets a deck from the side as well, which closes most of its gaps.
     lumps += .13*smoothstep(.45,.85,a.cover);
     // A lobe only stands where the broad mass below it does.
-    float4 mass = min(lumps-(1-fill),lerp((saturate((shape.r-.20)/.58)-(1-fill))*2.2+.16,1,sheet));
+    float4 mass = min(lumps-(1-fill),lerp((saturate((shape.r+along*delta.x-.20)/.58)-(1-fill))*2.2+.16,1,sheet));
     // The skin of the march as it is met from so far away.
     float blur = .22+.20*smoothstep(1,4,log2(coarse/92));
     float4 body = pow(saturate((saturate((mass+.05+blur)*1.9/(1+6*blur))-.30)/.70)+1e-5,lerp(.5,1.15,smoothstep(300,560,coarse)));
@@ -116,7 +139,7 @@ FarHeap FarForm(FarAir a, float3 air, float see, float coarse)
     h.open = lerp(.42,1,smoothstep(0,.85,FarSlice))*lerp(1,.62,saturate(mass*3.2));
     float4 met = 1-exp(-2*h.thick);
     h.top = h.tall.x+.27*depth*dot(met.yzw,float3(1,1,1));
-    h.tip = dot(shape.rga,Mix)-.492;
+    h.tip = field.z-.492;
     // A fixed offset stamps the same silhouette twice in grazing light.
     // Vary the distance smoothly across a bank, keeping the sun direction
     // and the same path length for slope, beam height and ground shade.
@@ -129,9 +152,9 @@ FarHeap FarForm(FarAir a, float3 air, float see, float coarse)
         // Shift the small repeating crests with the bank. The gradient
         // channel breaks the creases where round heads meet.
         float3 bend = float3(broad.b,wide.b,wide.r)-.5;
-        float4 peak = CloudShape(air.zxy+bend*4100,9700,see);
+        float4 peak = CloudShape(head.zxy+bend*4100,9700,see);
         float crest = dot(peak.rgb,float3(.52,.12,.36));
-        float inside = saturate(lerp(dot(shape.rga,Mix),crest,.45)/.58-.345)+.92*saturate(1+(broad.g-.5)*.30)-1;
+        float inside = saturate(lerp(field.w,crest,.45)/.58-.345)+.92*saturate(1+(broad.g-.5)*.30)-1;
         h.tower = smoothstep(.05,.36,a.vigour)*smoothstep(-.22,.34,inside)*lerp(1,.25,smoothstep(320,1300,coarse));
         h.tip = lerp(h.tip,.85*(crest-.492),h.tower);
         h.top = lerp(h.top,h.tall.x+9000*(.30+.62*heave)*saturate(1.6*inside+.25),h.tower);
@@ -170,9 +193,14 @@ float4 FarClouds(float3 n, float3 surface, float3 direction, float world, float 
     float3 toward = (sun-n*up)/level, place = layer+drift;
     // The column and the one that stands before it towards the sun, whose shade
     // falls on the ground below as well.
-    FarHeap here = FarForm(air,place,see,coarse);
+    // Fade to the original column as whole weather systems merge. Bound
+    // the tangent-plane approximation near the limb.
+    float resolved = world==0 ? 1-smoothstep(450,1100,coarse) : 0;
+    float rise = resolved*smoothstep(.05,.80,air.vigour);
+    float3 slant = (n*dot(n,direction)-direction)*(resolved/max(.28,down));
+    FarHeap here = FarForm(air,place,see,coarse,rise,slant);
     float reach = here.reach;
-    FarHeap lee = FarForm(air,place+toward*reach,see,coarse);
+    FarHeap lee = FarForm(air,place+toward*reach,see,coarse,rise,0);
 
     float lit = saturate(Insolation(n,world)), cosine = dot(direction,sun);
     float3 lobes = float3(CloudPhase(cosine,1),.5*CloudPhase(cosine,.5),.25*CloudPhase(cosine,.25));

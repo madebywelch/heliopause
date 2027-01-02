@@ -116,17 +116,19 @@ namespace Heliopause
         static IEnumerator ClawScreens(Vector3 spot,Vector3 light)
         {
             yield return Home();
-            Resize(1920,1080);
+            Resize(2560,1440);
             game.Pack.Reset();
             Helmet(false);
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
             typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
-            var (flat,yaw)=ClawLight();
-            Place(spot-flat*Vector3.forward*5,yaw);
-            yield return Frames(60);
-            yield return TakeMultiTool();
-            yield return Screens("day",yaw);
+            var prior=Time.captureDeltaTime;
+            Time.captureDeltaTime=1f/30;
+            float yaw=0,pitch=0;
+            yield return AimClawAtIron(spot,hud,(y,p)=>{ yaw=y; pitch=p; });
+            var feet=game.transform.position;
+            var face=game.Cutter.Mining.Point;
+            yield return Screens("day");
 
             for(int t=0;t<400000;t+=120)
                 if(SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+t).Direction.y<-.28f)
@@ -135,9 +137,9 @@ namespace Heliopause
                     break;
                 }
             yield return Frames(90);
-            yield return Screens("night",yaw+45);
+            yield return Screens("night");
 
-            // Cut an open shaft and stand on its floor, as in the mining run.
+            // Open a shallow pit beside the same unbroken iron face.
             for(int t=0;t<400000;t+=120)
                 if(SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+t).Direction.y>.3f)
                 {
@@ -145,33 +147,49 @@ namespace Heliopause
                     break;
                 }
             GroundWrecks.game=game;
-            double x=game.Latitude*OceanWorld.Radius+38,z=game.SurfaceAngle*OceanWorld.Radius-30;
-            float turf=OceanWorld.IntactHeight(x,z);
-            for(int i=0;i<5;i++) GroundWrecks.Dig(x,turf-i,z,2f);
+            var (x,z)=Under(feet);
+            GroundWrecks.Dig(x,HeightOf(feet),z,1.75f);
             for(int i=0;i<900;i++) { yield return null; if(i>30 && DugGround.Idle) break; }
-            Stand(Quaternion.Inverse(game.Rotation)*new Vector3((float)(x-game.Latitude*OceanWorld.Radius),
-                (float)(turf-5-game.Local.Position.y),(float)(z-game.SurfaceAngle*OceanWorld.Radius)),0,0);
+            Stand(feet,yaw,pitch);
             yield return Frames(90);
-            yield return Screens("pit",0);
+            yield return Screens("pit");
+            Time.captureDeltaTime=prior;
 
-            IEnumerator Screens(string scene,float heading)
+            IEnumerator Screens(string scene)
             {
                 foreach(var mode in new[]{Mode.Scan,Mode.Look,Mode.Dig})
                 {
                     SetMode(mode);
-                    Face(heading,mode==Mode.Dig?35:12);
-                    yield return Frames(60);
+                    Look(face);
+                    yield return Frames(45);
+                    if(mode==Mode.Scan)
+                    {
+                        Squeeze(MouseButton.Right);
+                        Press();
+                        yield return Frames(45);
+                    }
                     if(mode==Mode.Dig)
                     {
                         Squeeze(MouseButton.Left);
                         Press();
-                        yield return Frames(24);
+                        for(int i=0;i<24 && game.Cutter.Mining.Progress<.55f;i++) yield return Frames(1);
                     }
-                    Save("claw-"+scene+"-"+mode.ToString().ToLowerInvariant());
+                    Debug.Log($"LOOK {scene} {mode} {game.Tools.Reading} grade {game.Pack.Scanner.Assay} ore {game.Cutter.Mining.Ore} progress {game.Cutter.Mining.Progress}");
+                    Save("claw-"+scene+"-"+(mode==Mode.Dig?"iron":mode.ToString().ToLowerInvariant()));
                     Squeeze(null);
                     Press();
-                    yield return Frames(10);
+                    yield return Frames(15);
                 }
+                Face(yaw+(scene=="night"?115:-115),38);
+                yield return Frames(35);
+                Squeeze(MouseButton.Left);
+                Press();
+                yield return Frames(13);
+                Debug.Log($"LOOK {scene} soil {game.Cutter.Doing} level {game.Cutter.Level}");
+                Save("claw-"+scene+"-soil");
+                Squeeze(null);
+                Press();
+                yield return Frames(15);
             }
         }
 
@@ -324,7 +342,7 @@ namespace Heliopause
                 remote=mode;
                 Pose(32*Mathf.Clamp01((i-90)/20f),false);
                 watch.Start();
-                rig.Flow(flow.Doing,flow.Level,dt);
+                rig.Flow(flow.Doing,flow.Level,dt,false,HeldTools.GlassLight(game));
                 rig.Plumb(parts.Spine);
                 watch.Stop();
                 flow.Mouth=rig.Mouth.position;

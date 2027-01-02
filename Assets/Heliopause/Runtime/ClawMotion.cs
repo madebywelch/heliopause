@@ -13,7 +13,8 @@ namespace Heliopause
             if(game.Paused) dt=0;
             var cut=game.Cutter;
             nose.Tick(wanted,dt,wanted==ClawMode.Dig?cut.HeatGlow:0);
-            nose.Rig.Flow(nose.Digging?cut.Flow:GroundTool.Work.None,cut.Level,dt);
+            nose.Rig.Flow(nose.Digging?cut.Flow:GroundTool.Work.None,cut.Level,dt,
+                nose.Digging && cut.Mining.Active,GlassLight(game));
             return nose.Rig;
         }
 

@@ -115,7 +115,8 @@ namespace Heliopause
             new(VertexAttribute.Position), new(VertexAttribute.Normal),
             new(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4),
             new(VertexAttribute.TexCoord1,VertexAttributeFormat.Float32,4),
-            new(VertexAttribute.TexCoord2,VertexAttributeFormat.Float32,4)
+            new(VertexAttribute.TexCoord2,VertexAttributeFormat.Float32,4),
+            new(VertexAttribute.TexCoord3,VertexAttributeFormat.Float32,2)
         };
 
         readonly Transform root;
@@ -365,6 +366,19 @@ namespace Heliopause
             else foreach(var key in dirty) yield return key;
         }
 
+        // A slide or fill can depend on every earlier stroke. Prioritize
+        // the resulting dirty chunks only, after the ordered replay.
+        internal static int Priority(int level,bool visible,bool guest,double dx,double dz)
+        {
+            if(level==0) return 0;
+            if(guest)
+            {
+                double x=Math.Max(0,Math.Abs(dx)-Chunk*.5), z=Math.Max(0,Math.Abs(dz)-Chunk*.5);
+                if(x*x+z*z<=50*50) return 1;
+            }
+            return visible?2:3;
+        }
+
         IEnumerator<int> Build(double x,double z,bool travel)
         {
             for(int i=GroundLedger.Retired.Count-1;i>=0;i--)
@@ -397,7 +411,7 @@ namespace Heliopause
                     bool visible=camera && GeometryUtility.TestPlanesAABB(planes,new Bounds(middle,Vector3.one*Chunk));
                     float distance=math.distancesq((float3)key,(float3)batchCentre);
                     unpinned.Add(key);
-                    queue.Add((level==0?0:visible?1:2,distance,key));
+                    queue.Add((Priority(level,visible,GroundLog.Guest,dx,dz),distance,key));
                 }
                 yield return 0;
                 // Doubt always wakes the column. Travel revisits distant ones.

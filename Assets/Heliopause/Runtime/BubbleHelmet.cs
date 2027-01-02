@@ -57,7 +57,8 @@ namespace Heliopause
         {
             Up=up;
             bool bare=Style==Outfit.None, soft=Style==Outfit.Cabin, suited=Outfits.Suited(Style);
-            if(Head) Head.enabled=bare || suited && up>0;
+            // The window of the hood shows the face, a mirrored dome hides it.
+            if(Head) Head.enabled=bare || suited && (soft || up>0);
             bool shown=suited && !(soft && up>=1);
             if(Dome.enabled!=shown) Dome.enabled=shown;
             if(Collar.enabled!=suited) Collar.enabled=suited;

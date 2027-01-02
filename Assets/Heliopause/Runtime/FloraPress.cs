@@ -260,6 +260,7 @@ namespace Heliopause
         {
             CrewTracks.Clear();
             Shader.SetGlobalVector("_FloraSpoil",Vector4.zero);
+            Shader.SetGlobalVector("_PilePatch",Vector4.zero);
             count=next=0;
             ClearLegs();
             Shader.SetGlobalVector("_FloraWalker",Vector4.zero);

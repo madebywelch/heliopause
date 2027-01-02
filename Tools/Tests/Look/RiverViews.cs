@@ -77,7 +77,10 @@ namespace Heliopause
         [LookView("river-flight-cost")]
         static IEnumerator RiverFlightCost(Vector3 spot,Vector3 light) => ChannelView(true,true);
 
-        static IEnumerator ChannelView(bool flight,bool timing,bool mouth=false,bool plates=false)
+        [LookView("river-mist")]
+        static IEnumerator RiverMist(Vector3 spot,Vector3 light) => ChannelView(false,false,morning:true);
+
+        static IEnumerator ChannelView(bool flight,bool timing,bool mouth=false,bool plates=false,bool morning=false)
         {
             if(plates) { HideShip(true); deadline+=1800; }
             if(flight)
@@ -192,12 +195,45 @@ namespace Heliopause
             float remote=-chart.Elevation(e,n,4);
             game.Local.ManualEntry(e/OceanWorld.Radius,n/OceanWorld.Radius,level+(flight?118:46),Vector3.zero);
             game.StopTurn(Quaternion.identity);
+            if(morning)
+            {
+                var day=WorldClimate.DayAt(0,game.Latitude,game.SurfaceAngle,level,0);
+                BinarySystem.Reset(day.Sunrise+.045*day.Length);
+                Set("Sun",SolarSystem.Observe(game));
+            }
             game.weather.DebugPanel.Set(game,WeatherPreset.Live);
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             for(int i=0;i<180;i++)
             {
                 game.weather.Simulate(game,1f/60);
                 yield return Frames(1);
+            }
+            if(morning)
+            {
+                // Walk out to the first dry contact on the near bank.
+                double x=e,z=n;
+                float ground=level;
+                for(int m=1;m<=32;m++)
+                {
+                    x=e-ahead.y*m;
+                    z=n+ahead.x*m;
+                    ground=OceanWorld.RiverTriangle(x,z).x;
+                    if(ground>=OceanWorld.Waterline(x,z)) break;
+                }
+                var bank=Place(x,z,Mathf.Max(level,ground)+1.65f);
+                var bend=Place(e+ahead.x*36,n+ahead.y*36,level+1);
+                game.eyes.transform.SetPositionAndRotation(bank,Quaternion.LookRotation(bend-bank,Vector3.up));
+                game.eyes.fieldOfView=55;
+                var plants=game.weather.GetComponent<FloraField>();
+                for(int i=0;i<240 || ShaderUtil.anythingCompiling;i++)
+                {
+                    game.weather.Simulate(game,1f/60);
+                    plants.Refresh(false);
+                    yield return Frames(1);
+                }
+                Debug.Log($"LOOK river mist {x},{z} level {level} light {game.weather.daylight.intensity} mist {game.weather.Damp.Mist}");
+                Save("river-mist");
+                yield break;
             }
             bool streamed=OceanWorld.TryFloor(e,n,out float floor);
             var sea=new SeaState();

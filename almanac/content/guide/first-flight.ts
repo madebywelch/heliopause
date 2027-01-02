@@ -360,8 +360,8 @@ export default {
       keywords: ["tool wheel", "ring", "cancel"],
       body: "New journey puts the multi-tool on 1, the Builder on 2, the building crate on 3 and spare air on 4. Creative puts the multi-tool on 7 and the Builder on 8. Step outside Swift to build. With the Builder in hand, hold Q or L1 for parts. On foot, hold the backtick key (`) just left of 1 on a US keyboard and move the mouse up for Dig, right for Scan or left for Look. Release to switch or press Esc to cancel. If the ring won’t open, check “Hold to choose a multi-tool mode” in Controls.",
       picture: {
-        src: "/tool-ring.webp",
-        alt: "The ring shows Dig above Cancel, Look on the left and Scan on the right.",
+        src: "/mode-menu.webp",
+        alt: "A shovel marks Dig above Cancel, an eye marks Look on the left and three arcs mark Scan on the right.",
       },
     },
     {
@@ -369,8 +369,8 @@ export default {
       heading: "Keep a mode handy",
       body: "Press the multi-tool’s number to stow it. Press again to draw it in the same mode. To use it from the pilot’s chair, choose Look or Scan before sitting down. Your flight saves the mode and the Level setting for Dig.",
       picture: {
-        src: "/claw-mate-scan.webp",
-        alt: "A pilot holds the claw open in Scan mode.",
+        src: "/cut-iron.webp",
+        alt: "A blue ring wraps partway around Fe on the multi-tool’s round screen.",
       },
     },
     {

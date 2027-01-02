@@ -815,7 +815,16 @@ namespace Heliopause
 
         internal enum Profile { Today, Basalt, Deep }
         internal enum Layer { Soil, Broken, Firm, Dense }
-        internal Profile Layers { get; set; }=Profile.Deep;
+        Profile layers;
+        internal Profile Layers
+        {
+            get => layers;
+            set
+            {
+                layers=value;
+                Shader.SetGlobalFloat("_CutProfile",(float)value);
+            }
+        }
         internal Layer FaceLayer { get; private set; }
 
         // Measured from the intact surface. Thicker cover shelters a deeper
@@ -1348,14 +1357,14 @@ namespace Heliopause
                 bounce.range=9;
                 bounce.color=new Color(1,.88f,.72f);
                 bounce.transform.SetParent(spot.transform,false);
-                bounce.transform.localPosition=new Vector3(-.25f,.35f,-.45f);
             }
             if(spot.enabled!=rest>0) spot.enabled=bounce.enabled=rest>0;
             if(!spot.enabled) return;
             var eye=game.eyes.transform;
             var nozzle=free || game.Tools?.Current==Inventory.Tool.Grip?game.Tools.Nozzle:null;
             // Keep the walking beam behind the near face even when pressed against it.
-            var walking=eye.TransformPoint(0,.08f,-.35f);
+            const float setback=.35f;
+            var walking=eye.TransformPoint(0,.08f,-setback);
             var source=nozzle?nozzle.position+eye.forward*.05f+eye.up*.05f:walking;
             // Scan and Look have no digging target. Measure the wall just for
             // the lamp so changing modes keeps the same falloff on a close face.
@@ -1385,12 +1394,32 @@ namespace Heliopause
                 source=Vector3.Lerp(walking,source,Mathf.InverseLerp(.5f,1.5f,face.distance));
                 power*=Mathf.Clamp(face.distance*face.distance/2.25f,1,4);
             }
-            // The walking spot shines straight onto the back of the hand lamp.
-            // Let its own beam light the bank and keep a soft fill on the grip.
-            if(!inTube && game.Tools.Current==Inventory.Tool.Lamp && game.Pack.LampOn)
-                power=1.5f;
+            float fade=rest*Mathf.Lerp(.08f,1,near*near);
+            float target=power*fade;
+            float intensity=Mathf.Lerp(spot.intensity,target,1-Mathf.Exp(-9*Time.deltaTime));
+            var bounceOffset=new Vector3(-.25f,.35f,-.45f);
+            if(!inTube && game.Tools.Current==Inventory.Tool.Lamp)
+            {
+                // Never carry the full walking intensity back onto the grip,
+                // even for the first frame after switching the hand lamp on.
+                if(game.Pack.LampOn)
+                    intensity=1.5f*fade;
+                else
+                {
+                    // Start the walking cone beyond the fingers. At a close
+                    // bank pull it back and match the old inverse-square falloff
+                    // at the aim point. Keep the reflected light behind the hand.
+                    float range=ToolRay(eye.position,eye.forward,spot.range,out var bank)?bank.distance:spot.range;
+                    float advance=Mathf.Min(.6f,.65f*range);
+                    bounceOffset+=new Vector3(0,.08f,-setback-advance);
+                    source=eye.position+eye.forward*advance;
+                    float ratio=(range-advance)/(range+setback);
+                    intensity=target*ratio*ratio;
+                }
+            }
             spot.transform.SetPositionAndRotation(source,eye.rotation);
-            spot.intensity=Mathf.Lerp(spot.intensity,power*rest*Mathf.Lerp(.08f,1,near*near),1-Mathf.Exp(-9*Time.deltaTime));
+            spot.intensity=intensity;
+            bounce.transform.localPosition=bounceOffset;
             bounce.intensity=(.9f+2*adapted)*rest;
         }
     }

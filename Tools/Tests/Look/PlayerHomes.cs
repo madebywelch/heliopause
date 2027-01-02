@@ -201,6 +201,7 @@ namespace Heliopause
             Fill(site,powered?9:0);
             Stand(World(site,new Vector3(0,.05f,0)));
             yield return Settle(90);
+#if UNITY_EDITOR && !HELIOPAUSE_PERF
             if(only=="home-thermometer-round")
             {
                 foreach(string time in new[]{"day","night"})
@@ -211,6 +212,7 @@ namespace Heliopause
                 Clear();
                 yield break;
             }
+#endif
             Require(site.Power.PanelsPowered==powered,"thermometer follows the lighting circuit");
             game.enabled=false;
             site.Air.Of(K(0,0)).Celsius=20;
@@ -328,7 +330,7 @@ namespace Heliopause
             Room(ref site,Find(3,3,2.2f),0,2,0,1,new Dictionary<ushort,HomeKind> { [K(0,0,0,2)]=HomeKind.Door, [K(0,1,0,1)]=HomeKind.Window });
             Fit(site,HomeKind.Lamp,new Vector3(1.5f,2.75f,1.5f),0,HomeMount.Ceiling);
             Fit(site,HomeKind.Lamp,new Vector3(4.5f,2.75f,1.5f),0,HomeMount.Ceiling);
-            Fit(site,HomeKind.Printer,new Vector3(3,0,3.9f),180,HomeMount.Floor);
+            if(only!="home-furnace-ready") Fit(site,HomeKind.Printer,new Vector3(3,0,3.9f),180,HomeMount.Floor);
             Fit(site,HomeKind.Furnace,new Vector3(4.7f,0,3.95f),180,HomeMount.Floor);
             Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
             Fill(site,9);
@@ -524,13 +526,29 @@ namespace Heliopause
                 Clear();
                 yield break;
             }
-            if(only=="home-furnace")
+            if(only is "home-furnace" or "home-furnace-ready")
             {
                 game.GetComponent<Instruments>().enabled=true;
                 var door=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Furnace);
                 var oven=Furnaces.Of(site,door.Id);
                 Stand(World(site,door.Position+new Vector3(.12f,.05f,-1.35f)));
                 yield return Settle(25);
+                if(only=="home-furnace-ready")
+                {
+                    var store=site.Lockers[door.Id];
+                    store.Slots[Furnace.Half]=ItemStack.Of(Tool.Carbon,2);
+                    store.Revision++;
+                    Stand(World(site,door.Position+new Vector3(-.22f,.05f,-.87f)));
+                    yield return Settle(45);
+                    yield return Aim(World(site,door.Position+new Vector3(-.29f,1.37f,-.205f)));
+                    Require(game.AtFurnace(out _,out _) && store.Holds(Tool.Carbon)==2,"aim at ready Carbon");
+                    keepsake(only);
+                    yield return Tap(Key.E);
+                    Require(game.Pack.Oven==oven,"E opens the ready furnace");
+                    game.Pack.Close(game);
+                    Clear();
+                    yield break;
+                }
                 site.Lockers[door.Id].Put(Stuff.Item(Matter.Quartz),12,0);
                 for(int i=0;i<800 && !oven.State.Running;i++) yield return frames(1);
                 yield return Settle(35);

@@ -188,12 +188,76 @@ namespace Heliopause
             }
         }
 
+        // XP_AUDIO=1 with home-audio. Exercise a minute of receipts without
+        // recording a minute of silence once a seam stops paying.
+        static IEnumerator ExperienceMix()
+        {
+            VesselAudio.ExperienceRun run=default;
+            var miner=new PilotProgress { Format=1 };
+            int ticks=0, paid=0;
+            float last=-3, previous=1;
+            for(int i=0;i<600;i++)
+            {
+                float now=i*.1f;
+                float gain=run.Tick(now,false);
+                if(gain>0)
+                {
+                    Require(now-last>=3 && gain<previous,"XP taps spaced and fading");
+                    ticks++;
+                    last=now;
+                    previous=gain;
+                }
+                if(miner.Award(Experience.Ore,(int)Matter.Iron)) paid++;
+            }
+            Require(ticks==20 && paid==3 && run.Tick(70,false)==.22f,"XP cooldown and recovery");
+            Debug.Log($"XP 60 s: {paid} iron awards from 600 attempts, {ticks} fading taps even if every attempt paid");
+
+            // Preserve setup quest receipts. Clearing Paid lets AnnounceQuests
+            // repay them after each ore award and drown out the taps.
+            var progress=new PilotProgress { Format=1,XP=25,Paid=game.Attributes.Paid };
+            game.ConfirmAttributes(progress,Experience.Ore,false);
+            var bed=new GameObject("XP mix");
+            var beam=new OreAudio(game,bed.transform);
+            var score=bed.AddComponent<AudioSource>();
+            score.clip=Resources.Load<AudioClip>(MusicDirector.Recording(MusicDirector.Mood.Landfall));
+            // Home views mute music. Play this one track at default settings.
+            score.volume=.9f*new FlightSettings().music;
+            score.Play();
+            float start=Time.unscaledTime;
+            int step=0;
+            float[] at={1.8f,2.2f,5.1f,6.1f};
+            while(Time.unscaledTime-start<8)
+            {
+                float t=Time.unscaledTime-start;
+                beam.Tick(t<7,true,false,.5f,0,default,0,Matter.Iron);
+                if(t>=.5f && step==0) { game.sounds.QuestTap(); step++; }
+                if(step>0 && step<=at.Length && t>=at[step-1])
+                {
+                    Require(game.Attributes.XP==progress.XP,"no unrelated XP during capture");
+                    Require(progress.Award(Experience.Ore,(int)(step==4?Matter.Copper:Matter.Iron)),"ore XP");
+                    game.ConfirmAttributes(progress,Experience.Ore,true);
+                    Debug.Log($"XP capture {ears.Count/2} samples: {progress.XP} XP level {progress.Level}");
+                    step++;
+                }
+                yield return null;
+            }
+            Require(score.isPlaying && score.time>0,"Landfall playing during XP capture");
+            UnityEngine.Object.Destroy(bed);
+            Require(progress.Level==1,"ore crossed first level");
+        }
+
         // QUEST_AUDIO=1 with home-audio, Swift, site seed 987735 and a fresh save root.
         // Follow the existing short journey through the first powered furnace.
-        static IEnumerator QuestMix()
+        static IEnumerator QuestMix(bool experience=false)
         {
+            if(experience)
+            {
+                // Let setup rewards and their nine-second fade expire off tape.
+                float ready=Time.unscaledTime+10;
+                while(Time.unscaledTime<ready) yield return null;
+            }
             var route=new Stack<IEnumerator>();
-            route.Push(Power());
+            route.Push(experience?ExperienceMix():Power());
             var previous=only;
             float master=AudioListener.volume;
             using var log=new StreamWriter(Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK"),"quest.tsv"));
@@ -201,7 +265,7 @@ namespace Heliopause
             if(!AudioRenderer.Start()) throw new InvalidOperationException("Missing quest mix");
             try
             {
-                only="power-journey-cable";
+                if(!experience) only="power-journey-cable";
                 while(route.Count>0)
                 {
                     var step=route.Peek();
@@ -239,9 +303,10 @@ namespace Heliopause
 
         static IEnumerator Listening()
         {
-            if(Environment.GetEnvironmentVariable("QUEST_AUDIO")=="1")
+            bool experience=Environment.GetEnvironmentVariable("XP_AUDIO")=="1";
+            if(experience || Environment.GetEnvironmentVariable("QUEST_AUDIO")=="1")
             {
-                yield return QuestMix();
+                yield return QuestMix(experience);
                 yield break;
             }
             if(Environment.GetEnvironmentVariable("CELLARER_AUDIO")=="1")

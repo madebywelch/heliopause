@@ -189,10 +189,10 @@ Shader "Heliopause/Suit"
                 Stand at=Pose(v.tag,v.id);
                 float4 turn=at.turn;
                 crowdWorn=at.worn;
-                // A hood that is down lies in its collar. One that is shut hides the face.
+                // A hood that is down lies in its collar.
                 float part=_CrowdGloss[at.paint].w;
                 uint up=(at.worn>>16)&255;
-                if(part<-1.5?up==0:part<-.5 && up==255) at.size=0;
+                if(part<-.5 && up==255) at.size=0;
                 o.turn=turn;
                 o.who=uint2(at.worn,at.paint);
                 o.tab=at.tab;

@@ -171,13 +171,18 @@ Suds SurfFoam(Surge w, float2 p, float thickness, float rise)
     away *= rsqrt(max(.04,dot(away,away)));
     // A flat beach carries the same rise much farther than a steep one.
     float slope = clamp((SeaBed(p-3*away).x-SeaBed(p+3*away).x)/6,.045,.30);
-    float2 fresh = Fresh(w.last);
-    o.laceAt = away*(min(4,w.swash/slope)+w.sway)+fresh;
+    // The floating lace survives a passing front. Keep its cells on the
+    // moving water when the wave number changes beneath them.
+    o.laceAt = away*(min(4,w.swash/slope)+w.sway);
     o.rollerAt = -away*w.front+Fresh(w.last+step(.5,w.since));
     o.rimAt = away*min(4,w.crest/slope)+Fresh(w.left);
 
-    float since = w.since+.075*(Grain(place+o.rollerAt,1327,.5,.02).g-.5)+.05*(Grain(place+o.rollerAt,331,.2,.02).g-.5)
+    float jitter = .075*(Grain(place+o.rollerAt,1327,.5,.02).g-.5)+.05*(Grain(place+o.rollerAt,331,.2,.02).g-.5)
         +.016*(Grain(place+o.rollerAt,6007,.8,.004).g-.5);
+    // Measure from the nearest front on both sides of the phase wrap.
+    // Its texture switches halfway between fronts, out of sight.
+    float age = w.since-step(.5,w.since);
+    float since = w.since+jitter*(1-smoothstep(.2,.5,abs(age)));
     // A single pair of samples just moves a steep cut along the wave.
     // Spread the loss over several spans before the foam tears into cells.
     [branch] if (max(w.breaking,w.next)>.005 && rise<0)
@@ -190,15 +195,20 @@ Suds SurfFoam(Surge w, float2 p, float thickness, float rise)
         w.breaking *= support;
         w.next *= support;
     }
-    float roller = w.next*smoothstep(.93,.985,since)+w.breaking*(1-smoothstep(.01,.10,since));
-    float trail = w.breaking*(.66*exp(-3.6*max(0,since))+.12), born = smoothstep(.03,.11,w.reach);
+    float front = age+jitter;
+    float roller = (age<0 ? w.next : w.breaking)*smoothstep(-.07,-.015,front)*(1-smoothstep(.01,.10,front));
+    // Bring in the new trail under the roller. At the wrap its strength
+    // and decay match the start of the next period, even on a ragged lip.
+    float incoming = smoothstep(.90,1,w.since);
+    float elapsed = lerp(max(0,since),max(0,since-1),incoming);
+    float trail = lerp(w.breaking,w.next,incoming)*(.66*exp(-3.6*elapsed)+.12), born = smoothstep(.03,.11,w.reach);
     // The lip of the sheet carries a rim of bubbles up the sand and drops it
     // at the highest point.
     float size = saturate(w.reach*9-.25), running = 1-smoothstep(.26,.48,w.beat);
     float lip = (1-smoothstep(.008,.05,thickness))*running*smoothstep(.02,.10,w.beat);
     // Freezing spray thickens the edge of quiet water into slush.
     float slush = _WorldVariant>2.5 ? .55*(1-smoothstep(.02,.22,thickness))*smoothstep(.40,.72,Grain(place+o.laceAt,113,.61,.02).g) : 0;
-    float sheet = .50*exp(-3*max(0,since))*(1-smoothstep(.02,.3,abs(rise)));
+    float sheet = .50*exp(-3*elapsed)*(1-smoothstep(.02,.3,abs(rise)));
     o.roller = saturate(roller*born);
     o.lace = saturate(max(max(trail*born,max(.62*lip,sheet)*size),slush));
     return o;

@@ -615,6 +615,7 @@ namespace Heliopause
             if(only=="home-level") { yield return LevelViews(); yield break; }
             if(only=="home-first-iron") { yield return FirstIronViews(); yield break; }
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
+            if(only is "home-robot-frame" or "home-robots") Ledger.Creative=false; // Keep the cargo but charge for construction.
             if(only=="home-suit-supply") { yield return SuitSupplyCards(); yield break; }
             if(only=="home-ridge") { yield return Ridge(); yield break; }
             if(only=="home-round") { yield return HomeRound(); yield break; }
@@ -663,7 +664,7 @@ namespace Heliopause
             if(only.Contains("home-daylight-")) yield return SteelDaylight();
             if(Wanted("home-steel") || only.Contains("home-steel-")) yield return SteelPictures();
             if(Wanted("home-slopes")) yield return Slopes();
-            if(Wanted("home-ghost") || Wanted("home-refused")) yield return Ghosts();
+            if(Wanted("home-ghost") || Wanted("home-refused") || Wanted("home-builder-sign")) yield return Ghosts();
             if(only is "home-grip" or "home-thread") { yield return GripPack(); yield break; }
             if(Wanted("home-pack")) yield return Pack();
             // Take the bank picture before Evening or Shelter wets the visor.
@@ -673,10 +674,11 @@ namespace Heliopause
             if(only.StartsWith("home-dray") || only=="home-leak" || Wanted("home-shelter-socket") || Wanted("home-shelter") || Wanted("home-shelter-open") || Wanted("home-shelter-inside") || Wanted("home-shelter-night") || Wanted("home-shelter-storm")) yield return Shelter();
             if(Wanted("home-cost")) yield return Cost();
             if(Wanted("home-keep")) yield return Keeping();
+            if(only=="home-path-lamps") yield return PathLamps();
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
-            if(Wanted("home-order") || only is "home-furnace" or "home-workshop-mark" or "home-quests" or "home-oil-plan" or "home-copper-plan") yield return PrinterOrder();
+            if(Wanted("home-order") || only is "home-furnace" or "home-furnace-ready" or "home-workshop-mark" or "home-quests" or "home-oil-plan" or "home-copper-plan") yield return PrinterOrder();
             if(Wanted("home-lived") || only is "home-chair" or "home-tool-rack") yield return Lived();
             if(Wanted("home-printer") || only is "home-printer-door" or "home-printer-dead") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
@@ -1587,6 +1589,33 @@ namespace Heliopause
             throw new InvalidOperationException("No night over this site.");
         }
 
+        static IEnumerator PathLamps()
+        {
+            Clear();
+            BinarySystem.Reset(Dark());
+            HomeSite site=null;
+            var anchor=Find(3,7,2.5f);
+            Room(ref site,anchor,0,2,0,1,new Dictionary<ushort,HomeKind> {
+                [K(0,2,0,2)]=HomeKind.Window, [K(1,2,0,2)]=HomeKind.Door, [K(2,2,0,2)]=HomeKind.Window });
+            Fit(site,HomeKind.Battery,new Vector3(3,0,0),0,HomeMount.Floor);
+            for(int x=0;x<=6;x+=6) Fit(site,HomeKind.Lamp,new Vector3(x,2.75f,3),0,HomeMount.Ceiling);
+            for(int z=2;z<=6;z++) Must(ref site,anchor,HomeKind.Deck,K(1,z));
+            for(int z=2;z<=5;z++)
+                foreach(int side in new[]{-1,1})
+                {
+                    var cell=K(1,z);
+                    var at=HomeShape.Centre(cell)+Vector3.right*(side*1.2f);
+                    float yaw=0;
+                    Require(HomeBuild.SnapPathLamp(site,cell,ref at,ref yaw),"lamp faces across the path");
+                    Fit(site,HomeKind.Lamp,at,yaw,HomeMount.Floor);
+                }
+            Fill(site,9);
+            Stand(World(site,new Vector3(3,.05f,18)));
+            yield return Settle(90);
+            yield return View("home-path-lamps",site,new Vector3(3,1.62f,18),new Vector3(3,.45f,10),52,false);
+            Clear();
+        }
+
         static IEnumerator Glasshouse()
         {
             Clear();
@@ -2291,6 +2320,31 @@ namespace Heliopause
                 yield return hold("home-ghost-kit");
                 yield return Tap(Key.Digit5);
                 yield return Tap(Key.Digit8);
+            }
+            if(Wanted("home-builder-sign"))
+            {
+                // A whole wall and a window that fit, and a wall without steel.
+                // Free flight charges nothing, and then there is no cost to show.
+                bool creative=Ledger.Creative;
+                Ledger.Creative=false;
+                SupplyFrames(200);
+                only+=",home-builder-check,home-builder-window,home-builder-cross";
+                foreach(var (part,picture) in new[]{(1,"home-builder-check"),(2,"home-builder-window")})
+                {
+                    yield return Choose(part,Key.E);
+                    yield return Aim(World(site,new Vector3(3,1,1.5f)));
+                    yield return frames(8);
+                    Require(game.Build.Ready && game.Build.Price.Blocks>0 && game.Build.Price.Steel>0,$"{Shelf[part]} fits for {game.Build.Price.Words}, aimed {game.Build.Aimed}, {game.Build.Why} {game.Build.Note}");
+                    yield return hold(picture);
+                }
+                SupplyFrames(0);
+                yield return Choose(1,Key.E);
+                yield return Aim(World(site,new Vector3(3,1,1.5f)));
+                yield return frames(30);
+                Require(game.Build.Aimed && game.Build.Why==HomeRefusal.Steel,$"a wall without steel is refused, {game.Build.Why}");
+                yield return hold("home-builder-cross");
+                press(Array.Empty<Key>());
+                Ledger.Creative=creative;
             }
             if(Wanted("home-refused"))
             {

@@ -322,26 +322,7 @@ Shader "Heliopause/Highland"
                     rock = lerp(rock,water,smoothstep(-bank,bank,i.column));
                 }
                 rock = ExteriorAir(lerp(rock,horizon,fog),i.world,dist,fog,1);
-
-                if (_RiverTreeOn>.5)
-                {
-                    // Replace the grey dry-air term only. Integrate to this
-                    // ridge using the mean density of the 9.6 km column.
-                    // Blue scatters out sooner and the same share of the
-                    // sun-facing sky scatters in. Rain and mist stay separate.
-                    float column = dry*max(0,dist-400);
-                    float3 depth = column*float3(.000018,.000033,.000056);
-                    rock = lerp(rock,horizon,1-exp(-depth));
-                }
-                else
-                {
-                    // Short paths scatter mostly blue skylight. Multiple scattering
-                    // in deep air tends back to the weather's own horizon colour.
-                    float air = 1-exp(-dry*max(0,dist-400)/58000);
-                    float daylight = smoothstep(-.08,.22,_LocalSun.x)*(1-saturate(_CloudLayer.z));
-                    float3 sky = horizon*lerp(1,float3(.10,.38,1),daylight*(1-air));
-                    rock = lerp(rock,sky,air);
-                }
+                rock = HighlandDryAir(rock,horizon,dist,dry,_RiverTreeOn);
                 #if _CLOUD_MARCH
                     // The sky marched this ray through the whole deck. Take the
                     // part of it that lies on this side of the ground.

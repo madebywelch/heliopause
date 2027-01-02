@@ -11,7 +11,12 @@ namespace Heliopause
     public static partial class LookViews
     {
         [LookView("claw-pit")]
-        static IEnumerator ClawPit(Vector3 spot,Vector3 light)
+        static IEnumerator ClawPit(Vector3 spot,Vector3 light) => OpenPit(spot,false);
+
+        [LookView("lamp-pit")]
+        static IEnumerator LampPit(Vector3 spot,Vector3 light) => OpenPit(spot,true);
+
+        static IEnumerator OpenPit(Vector3 spot,bool lamp)
         {
             yield return Home();
             Resize(1920,1080);
@@ -23,7 +28,13 @@ namespace Heliopause
             var (flat,yaw)=ClawLight();
             Place(spot-flat*Vector3.forward*5,yaw);
             yield return Frames(60);
-            yield return TakeMultiTool();
+            if(lamp)
+            {
+                game.Pack.Store.Slots[0]=ItemStack.Of(Inventory.Tool.Lamp);
+                game.Pack.Store.Revision++;
+                yield return Grip(Inventory.Tool.Lamp);
+            }
+            else yield return TakeMultiTool();
 
             // Cut an open shaft and stand on its floor, as in the mining run.
             for(int t=0;t<400000;t+=120)
@@ -39,6 +50,21 @@ namespace Heliopause
             for(int i=0;i<900;i++) { yield return null; if(i>30 && DugGround.Idle) break; }
             Stand(GroundWrecks.Here(x,turf-5,z),0,0);
             yield return Frames(90);
+
+            if(lamp)
+            {
+                Face(0,12);
+                yield return Frames(60);
+                if(!game.Pack.LampOn || !game.Cutter.Lit) throw new InvalidOperationException("Expected both lights in the pit");
+                // Exercise the same switch as E without depending on editor input timing.
+                if(!game.CanSwitchLamp) throw new InvalidOperationException("No switch prompt in the pit");
+                game.Pack.SwitchLamp(game);
+                yield return Frames(60);
+                if(game.Pack.LampOn || game.Tools.Current!=Inventory.Tool.Lamp || !game.Cutter.Lit)
+                    throw new InvalidOperationException("Expected the work light alone with the lamp in hand");
+                Save("lamp-pit-off");
+                yield break;
+            }
 
             foreach(var mode in new[]{Mode.Scan,Mode.Look,Mode.Dig})
             {

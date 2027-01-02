@@ -167,6 +167,7 @@ namespace Heliopause
             Grid=CabinLight.Rule,Amber=CabinLight.Cabin;
         public Tool Current {get;private set;}
         public bool Visible => Current!=Tool.None;
+        internal bool HandsFree => !Visible && !Carrying && !hauling && !wipe.Active && !Touch.Active;
         internal bool Burdened => cells.Carrying;
         internal Material[] Finishes => finishes;
         public Transform Screen => display.Mount;
@@ -972,13 +973,13 @@ namespace Heliopause
         }
 
         // A window in the can. The foam stands behind it and a float rides on top, no light in it.
-        static readonly Vector3 SightFoot=new(0,.094f,-.0485f);
+        static readonly Vector3 SightFoot=new(0,.095f,-.045f);
         readonly Mesh column,cork;
         readonly Transform fill,buoy;
         void Sight(float level)
         {
             fill.localScale=new(1,Max(.001f,level),1);
-            buoy.localPosition=SightFoot+Vector3.up*Clamp(.048f*level,.001f,.047f);
+            buoy.localPosition=SightFoot+Vector3.up*Clamp(.042f*level,.0013f,.0407f);
         }
 
         // Old foam that nobody wipes off.
@@ -986,8 +987,8 @@ namespace Heliopause
         {
             var clump=new FoamClump { At=new Vector3(1,2,3), Scale=.3f };
             void Lump(float x,float y,float z,float r) => clump.Add(new Vector3(x,y,z)*.001f,r*.001f);
-            // A crust behind the mouth, and one run down the can. Hose, screws and collar stay clear.
-            Lump(6,192,163,5); Lump(-7,178,166,6); Lump(8,178,158,5); Lump(-8,188,155,5); Lump(-2,173,160,6); Lump(1,167,157,4);
+            // A little crust under the soft tip, and one run down the can. The orange nozzle stays clean.
+            Lump(5,177,166,4); Lump(-3,175,164,4); Lump(1,174,159,4);
             Lump(-27,160,30,6); Lump(-31,151,30,6); Lump(-33,141,29,5); Lump(-34,132,28,4);
             clump.Rest();
             var mesh=clump.Detach();
@@ -1043,18 +1044,22 @@ namespace Heliopause
             mover.Tick(game.Cutter.Doing,game.Cutter.Level,game.Cutter.Tint,dt,game.Cutter.DigProgress,game.Cutter.HeatGlow);
         }
 
-        // The builder's own small screen: the part, its weight and the stock.
+        // The builder's own small screen: a check or a cross for the place, and beside it
+        // the part with what it takes.
         void Draw(Panel p,HomeBuild build)
         {
             bool no=build.Aimed && build.Why!=HomeRefusal.None;
-            var tint=no?Amber:Cyan;
             bool room=build.Kind==HomeWheel.Room, sized=room && build.Aimed && !no;
             Reading=build.DrawingSurvey?build.SurveySize:HomeWheel.Name(build.Kind);
-            p.Text(-47,20,sized?$"ROOM  {build.Size.w} x {build.Size.d}":Reading.ToUpperInvariant(),10,White,false,94);
-            p.Bar(-47,14,94,.5f,Grid);
+            void Title()
+            {
+                p.Text(-47,20,Reading.ToUpperInvariant(),10,White,false,94);
+                p.Bar(-47,14,94,.5f,Grid);
+            }
             if(build.Active && (build.RemovalProgress>0 || build.Shutting))
             {
                 bool removing=build.RemovalProgress>0;
+                Title();
                 p.Text(-47,-1,removing?"REMOVING":$"{build.FramesLeft} LEFT",11,White);
                 if(removing)
                 {
@@ -1064,24 +1069,68 @@ namespace Heliopause
                 p.Present();
                 return;
             }
-            if(!game.Outside || game.InOrbit) p.Text(-47,-1,game.InOrbit?"LAND FIRST":"STEP OUTSIDE TO BUILD",9,Cyan,false,94);
-            else if(build.DrawingSurvey) p.Text(-47,-1,game.Creative?"FREE":$"{build.SurveyKg:N0} kg",9,tint);
+            if(!game.Outside || game.InOrbit || build.DrawingSurvey)
+            {
+                Title();
+                if(game.InOrbit || !game.Outside) p.Text(-47,-1,game.InOrbit?"LAND FIRST":"STEP OUTSIDE TO BUILD",9,Cyan,false,94);
+                else p.Text(-47,-1,game.Creative?"FREE":$"{build.SurveyKg:N0} kg",9,Cyan);
+                if(game.Creative) { p.Text(-47,-17,"CREATIVE",8,Cyan); p.Present(); return; }
+                p.Text(-47,-17,"BLOCKS",6.4f,Cyan);
+                if(!game.Settings.hud || !build.Active) p.Text(-14,-18,$"{build.Stock:0}",9,White);
+                p.Bar(-47,-25,94,2,Grid);
+                p.Bar(-47,-25,94*Clamp01(build.Stock/(float)HomeLedger.Issued),2,Cyan);
+                p.Present();
+                return;
+            }
+            Mark(p,new(-25.5f,0),build.Aimed,no);
+            var cost=sized?build.Whole:room?default:build.Aimed?build.Price:HomeCost.Of(build.Kind);
+            string plain=game.Creative?"FREE":build.Kind==HomeKind.Pad?$"{PadWork.Plates} crates{build.Minutes}":
+                HomeShape.Fitted(build.Kind)?$"{HomeShape.Kg(build.Kind)} kg":room && !sized?"":cost.Kg==0?"0 blocks":null;
+            int lines=plain!=null?plain.Length>0?1:0:
+                (cost.Blocks>0?1:0)+(cost.Steel>0?1:0)+(cost.Glass>0?1:0);
+            const float middle=23, wide=46, row=13;
+            float y=lines*row*.5f-3.5f;
+            p.Text(middle,y+1.5f,sized?$"ROOM {build.Size.w} x {build.Size.d}":Reading.ToUpperInvariant(),11,White,true,wide);
+            // What there is too little of stands out in the list.
+            void Line(string text,bool scarce)
+            {
+                y-=row;
+                p.Text(middle,y,text,9.5f,scarce?Amber:White,true,wide);
+            }
+            if(plain!=null) { if(lines>0) Line(plain,false); }
             else
             {
-                p.Text(-47,-1,game.Creative?"FREE":sized?build.Whole.Brief:room?"":build.Kind==HomeKind.Pad?$"{PadWork.Plates} crates{build.Minutes}":HomeShape.Fitted(build.Kind)?$"{HomeShape.Kg(build.Kind)} kg":(build.Aimed?build.Price:HomeCost.Of(build.Kind)).Brief,9,sized && build.Scarce?Amber:tint);
-                p.Text(33,-1,build.Kind==HomeKind.Pad?no?"NO":"":build.Aimed?no?"NO":"FITS":"AIM",9,tint,true,28);
+                var lacks=build.Aimed?cost.Beyond(new HomeCost(build.Stock)+build.Bars):default;
+                if(cost.Blocks>0) Line($"{cost.Blocks:N0} blocks",lacks.Blocks>0);
+                if(cost.Steel>0) Line($"{cost.Steel:N0} steel",lacks.Steel>0);
+                if(cost.Glass>0) Line($"{cost.Glass:N0} glass",lacks.Glass>0);
             }
-            if(game.Creative) { p.Text(-47,-17,"CREATIVE",8,Cyan); p.Present(); return; }
-            p.Text(-47,-17,"BLOCKS",6.4f,Cyan);
-            if(!game.Settings.hud || !build.Active)
-                p.Text(-14,-18,$"{build.Stock:0}",9,build.Aimed && build.Cost>build.Stock?Amber:White);
-            p.Bar(-47,-25,94,2,Grid);
-            p.Bar(-47,-25,94*Clamp01(build.Stock/(float)HomeLedger.Issued),2,tint);
             p.Present();
         }
 
         static readonly string SweepRange=$"{HandheldScanner.Range:0} m";
         static readonly string SweepLabel="SWEEP "+SweepRange;
+        // Shape tells it as well as colour: a check, a cross, or a faint ring without a place.
+        static void Mark(Panel p,Vector2 at,bool aimed,bool no)
+        {
+            const float radius=20, stroke=3.6f;
+            var tint=!aimed?Grid:no?Amber:Cyan;
+            p.Circle(at,radius,1.6f,tint);
+            if(!aimed) p.Text(at.x,at.y-3.5f,"AIM",10,Cyan,true,30);
+            else if(no)
+            {
+                const float arm=8.5f;
+                p.Line(at+new Vector2(-arm,-arm),at+new Vector2(arm,arm),stroke,tint);
+                p.Line(at+new Vector2(-arm,arm),at+new Vector2(arm,-arm),stroke,tint);
+            }
+            else
+            {
+                Vector2 left=at+new Vector2(-12,0), foot=at+new Vector2(-4,-8), tip=at+new Vector2(13,9);
+                // The short stroke runs on by half a width and fills the corner.
+                p.Line(left,foot+(foot-left).normalized*(stroke*.5f),stroke,tint);
+                p.Line(foot,tip,stroke,tint);
+            }
+        }
 
         void Draw(HandheldScanner scan)
         {

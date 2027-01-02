@@ -239,7 +239,7 @@ namespace Heliopause
                 // still needs room. Keep the slow walk's sight range even after
                 // the sound of the boots has faded. Crouching still conceals a
                 // stranger until noticed, and cover still breaks the sightline.
-                if(WildHart(in a) && cues[c].Kind==FaunaCueKind.Person && eye>.1f &&
+                if((WildHart(in a) || WildStalker(in a)) && cues[c].Kind==FaunaCueKind.Person && eye>.1f &&
                     (!bearers[c].low || level>=Stare || mind.known>0))
                 {
                     var temper=FaunaTemper.Of(p.Species);
@@ -258,6 +258,12 @@ namespace Heliopause
             {
                 ref var cue=ref cues[about];
                 (mind.fromEast,mind.fromNorth)=(cue.East,cue.North);
+                if(WildStalker(in a))
+                {
+                    a.hunt.walker=cue.Kind==FaunaCueKind.Person;
+                    // Even a glimpse that sends her running merits a look back.
+                    if(a.hunt.walker && strongest>=1) mind.suspicion=1;
+                }
                 if(cue.Kind is FaunaCueKind.Person or FaunaCueKind.Trike) bands[a.band].visited=Max(bands[a.band].visited,.6f);
             }
             var from=new Vector2((float)(mind.fromEast-p.East),(float)(mind.fromNorth-p.North));

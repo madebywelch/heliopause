@@ -176,7 +176,7 @@ namespace Heliopause
             Choice(Camera,"viewSeat","View at the helm","A narrower view makes the screens easier to read.",Free,
                 Array.ConvertAll(SeatViews,v=>v==0?"Automatic":$"{v:0}°"),s=>Array.IndexOf(SeatViews,s.viewSeat),(s,v)=>s.viewSeat=SeatViews[v]).With(o=>
                     o.Show=(s,v)=>s.viewSeat==0?"Automatic":$"{Across(s.viewSeat):0}°"),
-            Slider(Camera,"bob","Head movement","How much the view gives with steps, landings and loads. Zero keeps it still.",Free,0,100,10,s=>s.bob,(s,v)=>s.bob=v),
+            Slider(Camera,"bob","Head movement","How much the view gives with steps, landings, loads and turns at the helm. Zero keeps it still.",Free,0,100,10,s=>s.bob,(s,v)=>s.bob=v),
             Slider(Camera,"ride","Vehicle movement","Controls lean and bounce.",Free,0,100,10,s=>s.ride,(s,v)=>s.ride=v),
             Choice(Camera,"behind","View in a vehicle","V or a push on the right stick switches it while you drive.",Free,new[]{"From the seat","From behind"},s=>s.behind?1:0,(s,v)=>s.behind=v==1),
             Choice(Camera,"visor","Visor effects","Breath fog and raindrops on your helmet glass.",Small,new[]{"Off","Light","Full"},s=>s.visor,(s,v)=>s.visor=v),

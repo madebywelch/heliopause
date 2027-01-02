@@ -35,7 +35,11 @@ static const float HillHeight = 340;
 
 struct Place { int3 cell; float3 f; };
 struct Terrain { float height, floor, flow, cut, standing; };
-struct River { float level, keep, sum, edge, depth, floodplain, cutBank; };
+struct River { float level, keep, sum, edge, depth, floodplain, cutBank; int cascade; };
+#ifdef RIVER_FALLS
+struct RiverFalls { float4 centre, upstream; };
+StructuredBuffer<RiverFalls> _RiverFalls;
+#endif
 
 float Ease(float a, float b, float x) { x = saturate((x-a)/(b-a)); return x*x*(3-2*x); }
 float Keep(float px, float wave) { return 1-Ease(.22,.55,px/wave); }
@@ -458,6 +462,10 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
             }
             RiverMargin(e, wander, d, W, level, z, px, rim, inlet, clear);
             Join(river, d, W, fraction, z, px, cutBank);
+            #ifdef RIVER_FALLS
+                if (px < 48 && d < 240 && (t & 31u) == (((t >> 5) * 2654435769u) >> 27))
+                    river.cascade = int(t >> 5) + 1;
+            #endif
         #endif
         float r = max(0,d-level)/side, rq = sqrt(r*r+.012), x = max(0,rq-.10954451), dx = r/rq;
         away = min(away,r);
@@ -720,6 +728,34 @@ Terrain Survey(Place p, float3 n, float px)
             h = Carve(river,h,land,coast);
             if (river.edge<24) s.standing = coast * max(0,river.level/river.sum-Drowned+Draft);
         }
+    #endif
+    #ifdef RIVER_FALLS
+    if (river.cascade != 0)
+    {
+        RiverFalls site = _RiverFalls[river.cascade-1];
+        // Pack the existing grade into three drops. Sink the coarse
+        // triangles under the projecting stone and scour the landing.
+        float3 delta = (float3(p.cell)*1024 - site.centre.xyz) + p.f;
+        float scale = site.centre.w;
+        if (scale > 0 && dot(delta,delta) < 25600)
+        {
+            float3 vertical = normalize(site.centre.xyz);
+            float3 north = normalize(float3(0,-vertical.z,vertical.y));
+            delta += north * (dot(delta,north) * (1/length(vertical.yz)-1));
+            float x = abs(dot(delta,cross(vertical,site.upstream.xyz)))/scale;
+            float z = dot(delta,site.upstream.xyz)/scale;
+            float blend = Ease(42,18,x)*Ease(76,20,abs(z))*Ease(48,12,px);
+            float pool = site.upstream.w + Drowned;
+            float stage = pool + 7*scale*Ease(-3,4,z);
+            float bowl = Ease(15,5,x)*Ease(14,3,abs(z+12));
+            float throat = 4 + 7*Ease(1,-10,z) + 4*Ease(3,20,z);
+            float bankRise = Ease(throat-2,throat+4,x);
+            float depth = 1 + 2.6f*bowl + 2*Ease(6,1,abs(z));
+            float bed = stage + scale*lerp(-depth,3 + .6f*sin(x+z),bankRise);
+            h = lerp(h,bed,blend);
+            s.standing = lerp(s.standing,stage-Drowned+Draft,blend);
+        }
+    }
     #endif
     s.height = h-Drowned;
     s.floor = max(0,s.floor-Drowned);

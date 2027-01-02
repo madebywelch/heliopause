@@ -1015,23 +1015,30 @@ namespace Heliopause
             // Sedge spreads through damp pockets. A few short tillers
             // precede the closed stand. Both scales follow the sphere
             // across patch seams and survive every camera or origin shift.
-            float pocket=.54f*Noise(RotateBand(point)*.27f)+.46f*Noise(point*.93f)
+            float band=Noise(RotateBand(point)*.27f);
+            float pocket=.54f*band+.46f*Noise(point*.93f)
                 +.18f*(habitat.Grass-.8f)+.20f*(habitat.Moisture-.64f);
             // Damp hollows and the sheltered fringe keep short runners alive
             // between clumps. Leave the flowering cores on their original sites.
             float runners=0;
+            bool crowded=false;
             if(meadow && ReliefMap.Revision>=2)
             {
                 float canopy=habitat.StandingCanopy;
                 float shelter=Mathf.Max(habitat.Fringe,4*canopy*(1-canopy));
                 float damp=Mathf.InverseLerp(.48f,.65f,habitat.Moisture+.08f*shelter);
                 runners=.24f*damp*Mathf.InverseLerp(.65f,.28f,habitat.Rock);
+                // Tree roots crowd out sedge in the troughs of the broader
+                // band. Use potential cover so streaming never moves a gap.
+                float competition=damp*Mathf.Max(shelter,canopy)*Mathf.InverseLerp(.54f,.36f,band);
+                crowded=competition>Mathf.InverseLerp(.28f,.61f,pocket);
             }
             // Only the denser fingers reach past the turf. Keep flowers
             // inside the stand and taper the blades as soil runs out.
             if(meadow && !habitat.Suitable(3))
             {
                 if(OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.43f-runners,.56f,pocket)) return false;
+                if(crowded) return false;
                 scale*=Mathf.Lerp(.32f,.58f,Mathf.InverseLerp(.80f,.48f,habitat.Rock));
                 return true;
             }
@@ -1050,7 +1057,11 @@ namespace Heliopause
                 habitat.Zone.Celsius,habitat.Soil,habitat.Abundance(0),pocket,lineageSite);
             if(!bloom && flowers && meadow) bloom=Knotbloom.TableSite(habitat,point,lineageSite);
             if(bloom) scale=.84f+.32f*Hash01(state);
-            else if(meadow) scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket));
+            else if(meadow)
+            {
+                if(crowded) return false;
+                scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket));
+            }
             return true;
         }
 

@@ -30,6 +30,26 @@ float HighlandFog(float eye, float height, float extinction, out float dry)
     return 1-exp(-min(36,extinction*extinction/(1+.6*extinction))*mean.x);
 }
 
+// Cool the first few kilometres of clear daylight between overlapping ridges.
+// Bound the extra optical depth so the far peaks keep their contrast and
+// long paths still converge on the weather's horizon colour.
+float3 HighlandDryAir(float3 color, float3 horizon, float dist, float dry, float riverTree)
+{
+    float path = max(0,dist-400);
+    // The river terrain uses wavelength-dependent extinction. Keep its
+    // existing scattering on both sides of the contact tile boundary.
+    if (riverTree>.5)
+    {
+        float3 spectralDepth = dry*path*float3(.000018,.000033,.000056);
+        return lerp(color,horizon,1-exp(-spectralDepth));
+    }
+    float daylight = smoothstep(-.08,.22,_LocalSun.x)*(1-saturate(_CloudLayer.z));
+    float depth = path/58000 + .20*daylight*path/(3000+path);
+    float air = 1-exp(-dry*depth);
+    float3 sky = horizon*lerp(1,float3(.10,.38,1),daylight*(1-air));
+    return lerp(color,sky,air);
+}
+
 // Integrate the lower atmosphere only to the first exterior surface. The
 // cloud deck has its own longer march. Here the moist layer below it and
 // illuminated wisps at its base provide parallax on short sightlines.

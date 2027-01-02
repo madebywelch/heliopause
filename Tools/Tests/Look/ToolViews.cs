@@ -291,6 +291,9 @@ namespace Heliopause
         [LookView("tool-scanner")]
         static IEnumerator ToolScanner(Vector3 spot,Vector3 light) => ToolSheet("tool-scanner",Tool.Detector,spot);
 
+        [LookView("foam-porthole")]
+        static IEnumerator FoamPorthole(Vector3 spot,Vector3 light) => ToolSheet("foam-porthole",Tool.Foam,spot);
+
         [LookView("tool-foam")]
         static IEnumerator ToolFoam(Vector3 spot,Vector3 light) => ToolSheet("tool-foam",Tool.Foam,spot);
 
@@ -504,6 +507,15 @@ namespace Heliopause
             else yield return Grip(tool);
             Face(yaw,8);
             yield return Frames(60);
+            if(label=="foam-porthole")
+            {
+                game.Pack.Store.Slots[game.BeltTool(tool)].Charge=Items.Can*.5;
+                hud.enabled=false;
+                yield return Frames(10);
+                Save(label);
+                hud.enabled=true;
+                yield break;
+            }
             Save(label+"-rest");
             Face(yaw,30);
             yield return Frames(30);

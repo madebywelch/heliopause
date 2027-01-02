@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using Unity.Burst;
@@ -25,6 +26,11 @@ namespace Heliopause
 
         static NativeArray<ReliefNode> nodes;
         static NativeArray<uint> apron;
+        internal static NativeArray<RiverFalls> Falls { get; private set; }
+        static readonly Dictionary<int2,RiverFalls> cascades = new();
+        internal static bool Cascade(double east,double north,out RiverFalls falls) =>
+            cascades.TryGetValue(int2(floor(double2(east,RiverFalls.Wrap(north,Radius))/IslandStream.Side)),out falls);
+
         static NativeArray<float2> columns;
         // Revision zero is the ground of every journey before schema 14.
         // Keep generation seeds independent of this choice. They determine
@@ -119,7 +125,7 @@ namespace Heliopause
                 reach = Freshwater.Origin + double3(0,0,Turn * Radius),
 #endif
                 domain = SurfaceRevision == 4 ? (float4)OceanWorld.Domain(0) : default, mean = Mean,
-                revision = SurfaceRevision, nodes = nodes, apron = apron, columns = columns, points = points, ground = ground,
+                revision = SurfaceRevision, falls = Falls, nodes = nodes, apron = apron, columns = columns, points = points, ground = ground,
                 radius = (float)Radius, cell = (float)(Radius * PI_DBL / (2 * Relief.N)), width = max(width, OceanWorld.Spacing) };
         }
 
@@ -169,6 +175,21 @@ namespace Heliopause
             new Border { apron = apron }.Schedule(apron.Length, 4096).Complete();
             using var source = new NativeArray<byte>(planes, Allocator.TempJob);
             new Expand { apron = apron, planes = source, nodes = nodes, radius = Radius }.Schedule(cells, 4096).Complete();
+            // Both river surfaces index this buffer by drainage edge. Leave
+            // the entries empty for revision 4 to preserve its original beds.
+            Falls = new(revision is 4 or Crags ? cells/32 : 1, Allocator.Persistent);
+            if (revision == Crags)
+            {
+                new RiverFalls.Locate { nodes=nodes, sites=Falls, radius=Radius }.Schedule(Falls.Length,64).Complete();
+                foreach(var site in Falls)
+                {
+                    if(site.centre.w==0) continue;
+                    var origin=site.Origin;
+                    int2 lo=int2(floor((origin-40)/IslandStream.Side)), hi=int2(floor((origin+40)/IslandStream.Side));
+                    for(int x=lo.x;x<=hi.x;x++)
+                    for(int z=lo.y;z<=hi.y;z++) cascades[int2(x,z)]=site;
+                }
+            }
 #if UNITY_EDITOR
             // A batch survey in Edit Mode never enters the player's quit path.
             UnityEditor.EditorApplication.quitting += Release;
@@ -186,6 +207,8 @@ namespace Heliopause
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= Release;
 #endif
             Revision = 0;
+            cascades.Clear();
+            Falls.Dispose();
             nodes.Dispose();
             apron.Dispose();
             columns.Dispose();

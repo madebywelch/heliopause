@@ -77,7 +77,7 @@ namespace Heliopause
 
         // Check the actual list, without SurveyHome silently choosing the
         // next slot or the bake writing replacement files into the project.
-        internal static void CheckListedStarts()
+        internal static void CheckListedStarts(HashSet<int> repair = null)
         {
             var room = new FirstRoom();
             // The quick runner stops on the first error log. Finish the
@@ -88,7 +88,9 @@ namespace Heliopause
                 var (x,z) = places[i];
                 void Require(bool ok,string what)
                 {
-                    if (!ok) failures.Add($"Landing {i+1} at {x},{z} fails {what}");
+                    if (ok) return;
+                    repair?.Add(i);
+                    failures.Add($"Landing {i+1} at {x},{z} fails {what}");
                 }
                 Reserve(null);
                 if (!Fits(x,z,out var site))
@@ -108,13 +110,41 @@ namespace Heliopause
             {
                 string report = $"{failures.Count} faults in {places.Length} Swift landings on terrain {ReliefMap.Revision}\n" +
                     string.Join("\n",failures);
+                if (repair != null && repair.Count > 0)
+                {
+                    Debug.Log("RELIEF " + report);
+                    return;
+                }
                 Debug.LogError(report);
                 throw new InvalidOperationException(report);
             }
             Debug.Log($"PASS {places.Length} Swift landings, shelter, crew, ore and oil");
         }
 
-        internal static IEnumerable<(LandingSite site, (float score,string row) rating)> Candidates()
+        // In the disposable survey project only. Preserve passing slots and
+        // their crew seeds. Write substitutions for review, never edit source.
+        internal static void RepairStarts()
+        {
+            var missing = new HashSet<int>();
+            CheckListedStarts(missing);
+            if (missing.Count == 0) return;
+            using var output = File.CreateText(Path.Combine(Environment.GetEnvironmentVariable("OUT") ?? ".", "replacements.csv"));
+            output.AutoFlush = true;
+            foreach (var candidate in Candidates(missing))
+            {
+                var site = candidate.site;
+                int slot = missing.OrderBy(i => i).Where(i => FitsCrew(site,(uint)i+1)).DefaultIfEmpty(-1).First();
+                if (slot < 0) continue;
+                var (x,z) = places[slot];
+                places[slot] = ((int)site.East,(int)site.North);
+                output.WriteLine($"{slot+1},{x},{z},{places[slot].x},{places[slot].z}");
+                missing.Remove(slot);
+                if (missing.Count == 0) break;
+            }
+            CheckListedStarts();
+        }
+
+        internal static IEnumerable<(LandingSite site, (float score,string row) rating)> Candidates(HashSet<int> replace = null)
         {
             // A previous survey can supply coordinates, never cached verdicts.
             // Read before opening the output so it can be the same file.
@@ -124,6 +154,9 @@ namespace Heliopause
             progress.AutoFlush = true;
             var room = new FirstRoom();
             var used = new HashSet<(int,int)>();
+            if (replace != null)
+                for (int i=0; i<places.Length; i++)
+                    if (!replace.Contains(i)) used.Add((places[i].x >> 8, places[i].z >> 8));
             var tiles = new Dictionary<(int,int),List<Crag>>();
             const int side = 77, draws = 512;
             const int edge = SurveyEdge;
@@ -202,6 +235,7 @@ namespace Heliopause
             }
             Debug.Log($"RELIEF retained {used.Count} of {previous.Length}");
             if (Environment.GetEnvironmentVariable("VESPER_LANDING_RERANK")=="1") yield break;
+            if (replace != null) prior.AddRange(replace.Select(i => places[i]));
             // Try nearby clearings first. A shift of a few metres can bring a
             // grove into view or put the ramp on the other side of a bank.
             foreach (var (x,z) in prior)
@@ -448,6 +482,14 @@ namespace Heliopause
                 Fleet.Select(ShipType.Swift);
                 ReliefMap.Use(LandingSite.PreviewTerrain);
                 CragRule.Trial = (0,0,200000);
+                string mode = Environment.GetEnvironmentVariable("VESPER_LIST_MODE");
+                if (mode == "verify" || mode == "repair")
+                {
+                    if (mode == "repair") LandingSite.RepairStarts();
+                    else LandingSite.CheckListedStarts();
+                    Debug.Log("PASS completed");
+                    return;
+                }
                 int Count = !CheckList && Environment.GetEnvironmentVariable("VESPER_RAMP_PREVIEW")=="1"
                     ? 24 : LandingSite.Clearings.Length;
                 var watch = System.Diagnostics.Stopwatch.StartNew();

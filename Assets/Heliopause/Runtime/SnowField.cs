@@ -207,16 +207,18 @@ namespace Heliopause
                 if(stop) return;
                 var s=job;
                 if(s==null) continue;
-                try
-                {
-                    int row;
-                    while(!stop && (row=Interlocked.Increment(ref s.Row)-1)<s.Down)
-                    {
-                        Fill(s,row);
-                        Interlocked.Increment(ref s.Done);
-                    }
-                }
+                try { FillRows(s); }
                 catch(Exception e) { fault=e; }
+            }
+        }
+
+        void FillRows(Sheet s)
+        {
+            int row;
+            while(!stop && (row=Interlocked.Increment(ref s.Row)-1)<s.Down)
+            {
+                Fill(s,row);
+                Interlocked.Increment(ref s.Done);
             }
         }
 
@@ -351,11 +353,23 @@ namespace Heliopause
         // A still after a clock jump needs the new maps. Ready also accepts the
         // previous epoch while the workers catch up. Tick publishes completed
         // sheets and chooses the next job without advancing the weather clock.
-        internal bool Settle(double latitude,double longitude)
+        internal bool Settle(double latitude,double longitude,int waited)
         {
             Tick(latitude,longitude,seconds,.05f);
             if(fault!=null) throw new InvalidOperationException("Snow worker failed",fault);
-            if(job!=null || !Ready || shown[World]<1) return false;
+            // A held view can spend its frame on the same queue as the low
+            // priority workers. Tick still publishes only after every row returns.
+            if(job is { } pending)
+            {
+                if(waited<0) return false;
+                if(waited%120==0)
+                    Debug.Log($"LOOK snow world={pending.NewWorld} globe={pending.Globe} level={pending.Level} slot={pending.NewSlot} rows={Volatile.Read(ref pending.Done)}/{pending.Down}");
+                FillRows(pending);
+                return false;
+            }
+            if(waited>0 && waited%120==0)
+                Debug.Log($"LOOK snow idle world={World} ready={Ready} globe={shown[World]} arrival={string.Join(",",arrival)}");
+            if(!Ready || shown[World]<1) return false;
             foreach(float weight in arrival) if(weight<1) return false;
             return true;
         }

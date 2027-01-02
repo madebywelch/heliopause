@@ -205,6 +205,7 @@ namespace Heliopause
             // Keep the starting level across overlapping awards, including multi-level jumps.
             if(ExperienceLeft<=0 || !LevelUp) LevelBeforeNotice=before.Level;
             LevelUp=progress.Level>LevelBeforeNotice;
+            if(sounds) sounds.ExperienceEarned(progress.Level>before.Level);
             string reason=source switch
             {
                 Experience.Ore=>"Mining", Experience.Build=>"Building", Experience.Smelt=>"Smelting",

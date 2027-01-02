@@ -69,6 +69,18 @@ namespace Heliopause
         internal int OilGrams;
         internal static int OilLimit => 50*Pool.Density(Pool.Oil);
         internal readonly Vector3 Inlet => Position+Rotation*new Vector3(0,.96f,.16f);
+        // A pair uses two ordinary lamps, each facing in from its edge midpoint.
+        // The position and facing survive moving, saving and crew replication.
+        internal const float PathOffset=1.35f, PostHeight=.6f;
+        internal readonly bool PathLamp
+        {
+            get
+            {
+                if(Kind!=HomeKind.Lamp || Mount!=HomeMount.Floor || !HomeShape.Host(this,out var cell)) return false;
+                var offset=Position+Rotation*Vector3.forward*PathOffset-HomeShape.Centre(cell);
+                return offset.x*offset.x+offset.z*offset.z<.0001f;
+            }
+        }
         internal readonly bool Solo => Kind==HomeKind.Charger && State==OneBay;
         internal ushort Id;
         internal HomeKind Kind;
@@ -462,6 +474,7 @@ namespace Heliopause
 
         internal static Vector3 Bulk(in HomeFitting f)
         {
+            if(f.PathLamp) return new(.1f,HomeFitting.PostHeight,.17f);
             if(f.Kind!=HomeKind.Pad) return Bulk(f.Kind);
             var half=PadWork.Span(f.State);
             return new Vector3(half.x,.2f,half.y);
@@ -590,8 +603,6 @@ namespace Heliopause
             Math.Max(0,Aluminium-have.Aluminium),Math.Max(0,Wire-have.Wire),Math.Max(0,Cells-have.Cells),
             Math.Max(0,Carbon-have.Carbon),Math.Max(0,Alloy-have.Alloy));
 
-        // For the small screen in the hand.
-        internal string Brief => Steel>0?$"{Blocks} + {Steel} steel":Glass>0?$"{Blocks} + {Glass} glass":$"{Blocks} blocks";
         internal string Words
         {
             get

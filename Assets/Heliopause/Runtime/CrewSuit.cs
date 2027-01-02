@@ -133,6 +133,7 @@ namespace Heliopause
         readonly BubbleHelmet walkingHead, seatedHead;
         readonly SuitSkin skin;
         Respiration lungs;
+        LandingPose landingPose;
         SuitGait gait=new(){Phase=.5f};
         Tideline soaked;
         bool ported;
@@ -364,7 +365,7 @@ namespace Heliopause
             // The crowd has one plain colour for skin. Keep the painted face as long
             // as somebody can see its eyes, which is about 14 m without a scope.
             bool own=worn==Outfit.Clothes;
-            if(!kept) faced=wanted && figure>=0 && (own || sealing<1) &&
+            if(!kept) faced=wanted && figure>=0 && (own || worn==Outfit.Cabin || sealing<1) &&
                 Throng.Focus(game.eyes)>(body.position+body.up*1.5f-eye.position).magnitude*60*(faced?Throng.Retain:Throng.EnterFine);
             if(faced) away|=1u<<(own?SuitPose.Helmet:SuitPose.Face);
             bool taken=wanted && figure>=0 && (kept || System.Array.TrueForAll(joints[figure],j=>j)) &&
@@ -544,6 +545,7 @@ namespace Heliopause
             if(!Outfits.Suited(worn) && water<crown)
                 skin.Exhale(game,lungs,velocity,outside,step);
             working=tie.Hauling || tie.Gripping;
+            if(snap || seated || tie.Floating || tie.Rungs!=null || water>.9f) landingPose=default;
             if(tie.Floating && !seated)
             {
                 if(snap) (lastPace,drift)=(velocity,Vector3.zero);
@@ -591,7 +593,7 @@ namespace Heliopause
                 return;
             }
             if(!walking) return;
-            Vector3 direction=gait.Direction, bow=default, palm=default, fingers=default;
+            Vector3 direction=gait.Direction, bow=default, touchPalm=default, fingers=default;
             float weight=SmoothStep(0,1,gait.Weight);
             // Each change of feet in the shallows throws up its own water.
             bool stepped=grounded && gait.Weight>0 && (gait.Phase<1)!=ported;
@@ -606,9 +608,11 @@ namespace Heliopause
             rig.Left.RemoteTurn=gait.Boot(-1);
             rig.Right.RemoteTurn=gait.Boot(1);
             float turn=0, stance=gait.Stance;
-            float reach=tie.Rungs==null ? Bow(touch,grounded ? 1-weight : 0,out bow,ref lean,ref stance,out turn,out palm,out fingers) : 0;
+            float reach=tie.Rungs==null ? Bow(touch,grounded ? 1-weight : 0,out bow,ref lean,ref stance,out turn,out touchPalm,out fingers) : 0;
+            float tuck=landingPose.Tick(grounded,travel.y,step);
             rig.Pose(gait.Phase,direction,gait.Length,weight,SuitRig.Sway(gait.Phase,direction,weight),stance,gait.Airborne,
-                grounded,0,nod,breath:lungs.Swell,lean:lean,bow:bow,turn:turn);
+                grounded,0,nod,breath:lungs.Swell,lean:lean,bow:bow,turn:turn,tuck:tuck,
+                handsFree:tie.WaveAge<=0 && !working && tie.Rungs==null && touch.Raised==0 && held==Tool.None && palm && palm.enabled);
             Tether(step,tie);
             // The wearer's 120 ms catch can arrive in just two samples.
             // Keep the lip fixed through release and lift the fingers clear
@@ -628,7 +632,7 @@ namespace Heliopause
                 return;
             }
             if(tie.WaveAge>0) Wave(tie.WaveAge);
-            else if(reach>0) rig.Press(touch.Left,palm,touch.Outward,fingers,reach);
+            else if(reach>0) rig.Press(touch.Left,touchPalm,touch.Outward,fingers,reach);
             if(tie.Rungs is not { } rungs) return;
             // Their boots tell how far up they are, and with that where every limb is.
             float up=rungs.Find((Quaternion.Inverse(tie.Turn)*(feet-tie.Deck)).y);

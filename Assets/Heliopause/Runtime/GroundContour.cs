@@ -18,6 +18,7 @@ namespace Heliopause
         // Metres below the untouched surface, thickness of the loose layer,
         // the mark plus the hidden share of the sky, and one for spoil.
         public float4 ground;
+        public float2 strata; // Slope-adjusted cover and hull displacement for the cut shader.
 
         internal struct Color32 { public byte r, g, b, a; }
     }
@@ -297,7 +298,7 @@ namespace Heliopause
                 double ex=ox+o.x, ez=oz+o.z;
                 var c=field.At(ex,ez);
                 field.Paint(ex,ez,out var up,out var paint,out float rock);
-                Add(o+float3((float)(ox-x),oy-y,(float)(oz-z)),up,paint,float4(0,c.height-c.head,Mark,0),c.height,c.moved,rock);
+                Add(o+float3((float)(ox-x),oy-y,(float)(oz-z)),up,paint,float4(0,c.height-c.head,Mark,0),c.height,c.moved,c.steep,rock);
                 return;
             }
             float3 p;
@@ -352,7 +353,7 @@ namespace Heliopause
             float sky=Light(local+normal*.3f)*(.72f+.28f*normal.y);
             // Negative loose thickness marks the ice face for Strata.hlsl.
             bool ice=field.pit.active && (normal.y<.3f || ey>field.pit.low+RimePit.Landing+.2f) && !inside.spoil && abs(field.pit.Cut(ex,ey,ez,c.height))<.12f;
-            Add(local,normal,cover,float4(depth,ice?-1:c.height-c.head,Mark+1-sky,inside.spoil?1:0),ey,c.moved,rock,
+            Add(local,normal,cover,float4(depth,ice?-1:c.height-c.head,Mark+1-sky,inside.spoil?1:0),ey,c.moved,c.steep,rock,
                 !inside.spoil && !ice && normal.y>.6f && abs(depth)<.04f?saturate(s.rim):0);
         }
 
@@ -387,13 +388,14 @@ namespace Heliopause
             return saturate(sum/total);
         }
 
-        void Add(float3 local,float3 normal,float4 cover,float4 ground,float height,float moved,float rock,float rim=0)
+        void Add(float3 local,float3 normal,float4 cover,float4 ground,float height,float moved,float steep,float rock,float rim=0)
         {
             // Height counts from the datum, as in the tiles. The shader paints by it.
             local.y+=y;
             vertices.Add(new GroundVertex
             {
                 position=local, normal=normal, cover=cover, ground=ground,
+                strata=float2(ground.y*smoothstep(.55f,.75f,steep),moved),
                 weather=new GroundVertex.Color32 { r=(byte)(255*saturate(.57f+normal.y*.35f)),
                     // Tiles keep here how wet the ground lies. The shader knows that from the height.
                     g=(byte)(255*saturate(rock)),
@@ -425,7 +427,7 @@ namespace Heliopause
             else if(pz==cz) pz=Follow(px,oy,oz,size,false);
             var c=field.At(px,pz);
             field.Paint(px,pz,out var up,out var cover,out float rock);
-            Add(float3((float)(px-x),c.height-y,(float)(pz-z)),up,cover,float4(0,c.height-c.head,Mark,0),c.height,c.moved,rock);
+            Add(float3((float)(px-x),c.height-y,(float)(pz-z)),up,cover,float4(0,c.height-c.head,Mark,0),c.height,c.moved,c.steep,rock);
         }
 
         double Follow(double ox,float oy,double oz,float size,bool alongX)

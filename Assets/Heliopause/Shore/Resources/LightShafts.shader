@@ -35,7 +35,7 @@ Shader "Heliopause/LightShafts"
             #pragma multi_compile_fragment _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             float4 _ShaftAir; // scattering per metre, reach
             // From DampAir.cs.
-            TEXTURE2D(_DampMap); // crowns, still water, floor over the origin, damp air under the crowns
+            TEXTURE2D(_DampMap); // crowns, water (negative for river), floor over the origin, damp air under the crowns
             float4 _DampAir;     // extinction per metre of both, metres of cabin air
             float4 _DampGrid;    // place of the scenery's origin in the map, map turns a metre
             float4 _DampLie;     // height of the origin, seconds
@@ -43,11 +43,27 @@ Shader "Heliopause/LightShafts"
             // Extinction under crowns and over still water. The map ends out of sight.
             float2 Damp(float3 q,float t,out float wood)
             {
-                float4 s=SAMPLE_TEXTURE2D_LOD(_DampMap,sampler_WeatherVolume,_DampGrid.xy+q.xz*_DampGrid.zw,0);
+                float2 uv=_DampGrid.xy+q.xz*_DampGrid.zw;
+                float4 s=SAMPLE_TEXTURE2D_LOD(_DampMap,sampler_WeatherVolume,uv,0);
                 float h=max(0,q.y-s.z);
                 wood=s.x;
-                float2 air=s.wy*_DampAir.xy*exp(-h/float2(8,2.2))*(1-smoothstep(170,225,t))*step(_DampAir.z,t);
-                [branch] if(air.y>.0004)
+                // River cores rise higher than spray and marsh mist.
+                float waterHeight=s.y<0 ? 3.4 : 2.2;
+                float2 air=s.wy*_DampAir.xy*exp(-h/float2(8,waterHeight))*(1-smoothstep(170,225,t))*step(_DampAir.z,t);
+                [branch] if(air.y<0)
+                {
+                    if(air.y>-.0004) return float2(air.x,0);
+                    // Eight cellular seeds per 64 metres. Stretch the cores
+                    // upright and let finer detail rise through them. Both
+                    // textures wrap with the 512 m ground map.
+                    float3 column=float3(uv.x*8,h/240,uv.y*8);
+                    float core=SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,column,0).g;
+                    float3 drift=float3(uv.x*16,(h-.24*_DampLie.y)/72,uv.y*16);
+                    float curl=SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,drift,log2(max(1,t/55))).r;
+                    // Keep gaps between cores even when looking along the river.
+                    air.y*=-3.5*smoothstep(.71,.89,core+.24*(curl-.5));
+                }
+                else if(air.y>.0004)
                 {
                     // Wisps fixed to the ground, slowly turning over.
                     float3 p=_SphereOrigin.xyz+PlanetVector(q+float3(0,_DampLie.x+.12*_DampLie.y,0));

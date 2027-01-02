@@ -296,12 +296,15 @@ namespace Heliopause
             return mask;
         }
 
+        internal static int Reached(Room room,Layout layout,float engineering,float cargo,float wet) =>
+            Connected(Bit(room),layout.Doors,stackalloc float[] {0,0,engineering,cargo,wet});
+
         // The oxygen a room comes to rest at with the rooms its open inner doors
         // reach. Someone in a doorway breathes this within a second, whichever
         // side of the sill they stand on.
         public float Settled(Room room,Layout layout,float engineering=0,float cargo=0,float wet=0)
         {
-            int joined=Connected(Bit(room),layout.Doors,stackalloc float[] {0,0,engineering,cargo,wet});
+            int joined=Reached(room,layout,engineering,cargo,wet);
             double oxygen=0,volume=0;
             for(int i=0;i<gas.Length;i++)
             {

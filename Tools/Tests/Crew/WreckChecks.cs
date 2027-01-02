@@ -34,6 +34,27 @@ namespace Heliopause
             yield return Wait("passenger inside Swift",()=>Find(guest).Aboard==host &&
                 game.ObservedHull==ShipType.Swift && !game.Outside);
             yield return Sync("aboard");
+            if(Environment.GetEnvironmentVariable("CREW_LEAK")=="1")
+            {
+                // On the pad give the captain a known excess over the outside.
+                // The guest gets both the hole and the falling pressure by wire.
+                if(IsHost)
+                {
+                    var inward=new Vector3(0,-.45f,-.9f).normalized;
+                    Verify(game.damage.skin.Plating.Touch(new Vector3(.45f,1.45f,3.75f),inward,1.2f,out var at),"Swift glass");
+                    game.Atmosphere.Reset(200,100);
+                    game.damage.Contact(at,inward,45,0);
+                }
+                yield return Wait("shared pressure and tear",()=>game.damage.LeakCount==1 &&
+                    game.Atmosphere.Pressure(ShipAir.Room.Cabin)>game.AmbientPressure+15);
+                var hole=game.damage.LeakPoint;
+                var near=game.LeakPull(hole-Vector3.forward);
+                Verify(near.z>0 && game.LeakPull(hole-Vector3.forward*4)==Vector3.zero,"pull near glass only");
+                yield return Sync("pull");
+                yield return Wait("flow subsides on both decks",()=>game.LeakPull(hole-Vector3.forward)==Vector3.zero);
+                yield return Sync("complete");
+                yield break;
+            }
             double prior=game.Local.Position.y;
             if(IsHost)
             {

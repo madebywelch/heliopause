@@ -1,0 +1,85 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace Heliopause
+{
+    sealed class ReplayCheck
+    {
+        static int spent, cost;
+        internal void Restart() => spent=0;
+        internal TimeSpan Elapsed => TimeSpan.FromTicks(spent*10);
+        internal static void Apply(GroundRecord record) => spent+=cost;
+
+        static void Check(bool ok)
+        {
+            if(!ok) throw new Exception("Terrain replay failed");
+        }
+
+        static void Run(int frames,int micros,bool spread)
+        {
+            cost=micros;
+            GroundLog.Order.Clear();
+            var guest=new CrewTerrain(null,null);
+            var host=new List<GroundChange>();
+            var ticks=new List<int>();
+            int tick=0,peak=0,most=0;
+            double delay=0;
+            var marks=new int[OceanWorld.WorldCount];
+            for(int frame=1;frame<=frames || guest.arrived.Count>0;frame++)
+            {
+                Check(frame<=frames+10);
+                double now=72.0*frame/frames;
+                while(tick<1080 && tick*frames<frame*1080)
+                {
+                    using var bytes=new MemoryStream();
+                    using var w=new BinaryWriter(bytes);
+                    for(int i=2;i<=400;i+=3)
+                    {
+                        if(((tick/45+i)&1)==0 || (tick+i/3)%8!=0) continue;
+                        w.Write((byte)0);
+                        w.Write((byte)GroundKind.Dig);
+                        w.Write(spread && i%2==0 ? 10000+i : i*10);
+                        w.Write(tick);
+                        w.Write(-20);
+                        w.Write((short)0);
+                        w.Write((short)0);
+                        w.Write((short)0);
+                        w.Write((ushort)55);
+                        w.Write((byte)Matter.Air);
+                        w.Write((uint)(tick/15));
+                        ticks.Add(tick);
+                    }
+                    bytes.Position=0;
+                    using var r=new BinaryReader(bytes);
+                    while(bytes.Position<bytes.Length)
+                    {
+                        Check(GroundRecord.Read(r,marks,out var record));
+                        host.Add(record.Change);
+                        guest.arrived.Enqueue(record);
+                    }
+                    tick++;
+                }
+                int before=GroundLog.Order.Count;
+                guest.Replay();
+                peak=Math.Max(peak,spent);
+                most=Math.Max(most,GroundLog.Order.Count-before);
+                for(int i=before;i<GroundLog.Order.Count;i++)
+                    if(host[i].X<=50) delay=Math.Max(delay,now-ticks[i]/15.0+spent/1e6);
+            }
+            Console.WriteLine($"{frames} frames, spread={spread}, {micros} us/cut, {host.Count} cuts, max {most}/frame, {peak} us, {delay:F4} s");
+            Check(host.Count==8778 && peak<=2000 && delay<=.5);
+            Check(host.SequenceEqual(GroundLog.Order.Select(r=>r.Change)));
+        }
+
+        static void Main()
+        {
+            Check(DugGround.Priority(2,false,true,54,0)<DugGround.Priority(2,true,true,54.1,0));
+            Check(DugGround.Priority(2,false,false,54,0)>DugGround.Priority(2,true,false,54.1,0));
+            Run(278,50,false);
+            Run(278,50,true);
+            Run(4320,200,true);
+        }
+    }
+}
