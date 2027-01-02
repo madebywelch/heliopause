@@ -144,36 +144,29 @@ namespace Heliopause
                 string digest=string.Concat(hash.ComputeHash(mail.Bodies[0]).Select(x=>x.ToString("x2")));
                 return new HttpResponseMessage((HttpStatusCode)201){ Content=new StringContent("{\"receipt\":\""+digest+"\"}") };
             }
-            foreach(var (label,reply,message) in new (string,Func<HttpResponseMessage>,string)[]
+            foreach(var (label,reply) in new (string,Func<HttpResponseMessage>)[]
             {
-                ("no-host",()=>throw new HttpRequestException("No host",new WebException("DNS",WebExceptionStatus.NameResolutionFailure)),"No connection"),
-                ("closed",()=>new HttpResponseMessage((HttpStatusCode)503),"Reports are closed"),
-                ("limit",Limited,"Too many reports. Try again in 5 min."),
-                ("timeout",null,"No reply after a minute"),
-                ("arrived",Receipt,"It arrived")
+                ("no-host",()=>throw new HttpRequestException("No host",new WebException("DNS",WebExceptionStatus.NameResolutionFailure))),
+                ("closed",()=>new HttpResponseMessage((HttpStatusCode)503)),
+                ("limit",Limited),
+                ("timeout",null),
+                ("arrived",Receipt)
             })
             {
                 mail.Next=reply;
-                if(!shots.Send()) throw new InvalidOperationException("Cannot send "+label+" "+shots.Said);
+                if(shots.Queued) typeof(Snapshots).GetField("retryAt",Instance).SetValue(shots,DateTime.MinValue);
+                else if(!shots.Send()) throw new InvalidOperationException("Cannot send "+label+" "+shots.Said);
                 yield return Frames(6);
                 if(reply==null) typeof(Snapshots).GetField("giveUp",Instance).SetValue(shots,0d);
                 for(int i=0;i<300 && shots.Sending;i++) yield return null;
                 yield return Frames(4);
-                if(mail.Fault!="" || !shots.Said.StartsWith(message) || shots.Pending==shots.Arrived ||
+                if(mail.Fault!="" || shots.Pending || (label=="arrived" ? !shots.Arrived : !shots.Queued || shots.Said!=ShotDelivery.Queued) ||
                     !mail.Bodies[^1].SequenceEqual(mail.Bodies[0])) throw new InvalidOperationException(label+" "+shots.Said+" "+mail.Fault);
                 if(!File.ReadAllBytes(note).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(words)))
                     throw new InvalidOperationException(label+" changed the local note");
+                if(label=="limit" && File.GetLastWriteTimeUtc(Directory.GetFiles(Path.Combine(profile,"ReportOutbox"),"*.report").Single())<DateTime.UtcNow.AddMinutes(4))
+                    throw new InvalidOperationException("Retry-After was not saved");
                 Save("report-"+label);
-                if(label=="no-host")
-                {
-                    typeof(Instruments).GetMethod("CloseReview",Instance).Invoke(ui,new object[]{false});
-                    yield return Frames(4);
-                    File.Delete(note); // Simulate a pending report from before local notes.
-                    ui.OpenReport();
-                    yield return Frames(4);
-                    if(!shots.CanSend || !shots.Frozen || shots.Note!=words)
-                        throw new InvalidOperationException("Report did not reopen");
-                }
             }
             shots.Client=null;
             Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",root);
@@ -358,7 +351,7 @@ namespace Heliopause
             Require(shots.Reviewing && mail.Bodies.Count==0,"R1 reads everything and sends nothing");
             Save("shot-everything");
 
-            // Every failure keeps the same bytes, and only a press sends them again.
+            // Stopping requires another press. Temporary failures retry the same bytes automatically.
             void Cross(float value)
             {
                 using(StateEvent.From(pad,out var ev))
@@ -391,26 +384,32 @@ namespace Heliopause
             yield return Frames(2);
             Require(shots.Reviewing && !shots.Sending && shots.Said==ShotDelivery.Unconfirmed,"stopping says that it may have arrived");
             int sent=1;
-            foreach(var (what,next,said) in new (string,Func<HttpResponseMessage>,string)[]
+            IEnumerator Retry()
             {
-                ("a broken line",()=>throw new HttpRequestException("lost"),ShotDelivery.Unconfirmed),
-                ("a receipt for something else",()=>Say(201,"{\"receipt\":\""+new string('0',64)+"\"}"),ShotDelivery.Unconfirmed),
-                ("no receipt",()=>Say(201,"thanks"),ShotDelivery.Unconfirmed),
-                ("a redirect",()=>Say(302),ShotDelivery.Unconfirmed),
-                ("a closed service",()=>Say(503),"Reports are closed for now. Try again later."),
-                ("a limit",()=>Say(429),"Too many reports. Try again in 1 min.")
+                type.GetField("retryAt",Instance).SetValue(shots,DateTime.MinValue);
+                yield return Frames(2);
+            }
+            foreach(var (what,next) in new (string,Func<HttpResponseMessage>)[]
+            {
+                ("a broken line",()=>throw new HttpRequestException("lost")),
+                ("a receipt for something else",()=>Say(201,"{\"receipt\":\""+new string('0',64)+"\"}")),
+                ("no receipt",()=>Say(201,"thanks")),
+                ("a redirect",()=>Say(302)),
+                ("a closed service",()=>Say(503)),
+                ("a limit",()=>Say(429))
             })
             {
                 mail.Next=next;
-                yield return Tapped();
+                if(shots.Queued) yield return Retry();
+                else yield return Tapped();
                 yield return Answered();
                 yield return Settle(.2f);
-                Require(shots.Reviewing && !shots.Arrived && !shots.Refused && shots.Said==said && mail.Bodies.Count==++sent &&
-                    mail.Bodies[^1].AsSpan().SequenceEqual(mail.Bodies[0]),what+" keeps the same bytes and waits for a press");
+                Require(shots.Reviewing && shots.Queued && !shots.CanSend && shots.Said==ShotDelivery.Queued && mail.Bodies.Count==++sent &&
+                    mail.Bodies[^1].AsSpan().SequenceEqual(mail.Bodies[0]),what+" queues the same bytes");
             }
             Save("shot-again");
             mail.Next=()=>Say(201,"{\"receipt\":\""+Digest(mail.Bodies[^1])+"\"}");
-            yield return Tapped();
+            yield return Retry();
             yield return Answered();
             yield return Frames(2);
             Require(shots.Arrived && !shots.Send() && mail.Bodies.Count==sent+1 && mail.Bodies[^1].AsSpan().SequenceEqual(mail.Bodies[0]) && mail.Fault=="",
@@ -425,7 +424,7 @@ namespace Heliopause
             {
                 var lost=Task.Run(()=>ShotDelivery.Send(ShotDelivery.Service,mail.Bodies[0],new CancellationTokenSource(20000).Token,nowhere));
                 while(!lost.IsCompleted) yield return null;
-                Require(lost.Result==(ShotDelivery.Outcome.Again,"No connection to the report service."),nowhere+" says that nothing was sent, "+lost.Result);
+                Require(lost.Result==(ShotDelivery.Outcome.Again,"No connection to the report service.",TimeSpan.FromMinutes(1)),nowhere+" says that nothing was sent, "+lost.Result);
             }
 
             // From the pause menu without a shot: the game takes one without the menu.

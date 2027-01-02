@@ -27,6 +27,7 @@ namespace Heliopause
         }
 
         float remaining;
+        string[] noticeLines;
         int lastPaint=-1;
         Tool pickup;
         string destination;
@@ -39,12 +40,13 @@ namespace Heliopause
         // Legacy wall-clock durations still map to three visible seconds.
         void Notify(string text,float duration=3) => NotifyVisible(text,3);
 
-        internal void NotifyVisible(string text,float seconds)
+        internal void NotifyVisible(string text,float seconds,string[] lines=null)
         {
             cabinOnly=false;
             notice=text??"";
             if(advice?.Text==notice) advice=null;
             remaining=seconds;
+            noticeLines=lines;
             pickup=Tool.None;
             AnswerAt=ScreenNow;
             if(AnswerAt!=Surface.World) AnswerPoint=Hands.Point;
@@ -113,8 +115,10 @@ namespace Heliopause
             lastPaint=Time.frameCount;
             if(remaining>0 && AnswerAt==here)
             {
+                // Only the painted row advances. Answer keeps the whole result for the Builder.
+                string line=noticeLines==null?notice:noticeLines[remaining>6?0:remaining>3?1:2];
                 remaining-=elapsed;
-                return notice;
+                return line;
             }
             if(!allowAdvice || advice==null || powerQuest && advice.Furnace) return null;
             var offer=advice;

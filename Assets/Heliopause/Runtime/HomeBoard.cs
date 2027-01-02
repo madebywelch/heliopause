@@ -429,7 +429,7 @@ namespace Heliopause
                     {
                         NextButton=>"Next",
                         Name=>"Name",
-                        Mend=>$"Mend the ship   {game.RepairKg} kg",
+                        Mend=>$"Mend the ship   {game.RepairKg} blocks",
                         _=>Titles[i]
                     };
                     Instruments.KitButton(face,buttons[i],label,i==hot,i==Page);
@@ -602,7 +602,7 @@ namespace Heliopause
             Row(0,"Cable    "+Cable(),Watts(Math.Abs(kw)));
             Row(1,"Ship battery",own?$"{game.Power.Percent:0}%":"-");
             Row(2,"Reactor",own?game.Power.Reactor?.Enabled==true?"On":"Off":"-");
-            Note(own?$"Hull {game.damage.Integrity:0}%     Building stock   {site.Stock:N0} kg":
+            Note(own?$"Hull {game.damage.Integrity:0}%     {site.Stock:N0} blocks":
                 site.CableOutlet(out var outlet) && outlet.Kind==HomeKind.FieldDoor?
                     cable.Plugged?"Connected to shelter":"Take the cable beside the shelter door":
                 cable.Plugged?"The lever is on the power post":"Bring the cable from the power post",
@@ -738,12 +738,15 @@ namespace Heliopause
             if(!Home.Ledger.Provisioned(FreightPeer)) Home.Ledger.Provision(FreightPeer);
         }
 
-        static bool InDoorGap(HomeField.View view,HomeField.Doorway door,Ray ray,float reach)
+        // The door key also covers the wall beside it and the porch steps.
+        // Once open, keep only the sliding leaves and a hand-width of frame.
+        static bool DoorContact(HomeField.View view,HomePart part,RaycastHit hit)
         {
-            if(door.Aperture<=0) return false;
-            var back=door.Pose.inverse*Matrix4x4.TRS(view.Root.position,view.Root.rotation,Vector3.one).inverse;
-            var local=new Ray(back.MultiplyPoint3x4(ray.origin),back.MultiplyVector(ray.direction));
-            return new Bounds(new Vector3(0,1.05f,0),new Vector3(1,2.1f,.12f)).IntersectRay(local,out float gap) && gap>0 && gap<reach;
+            if(!HomeShape.Doorway(part.Kind) || part.Framed) return false;
+            if(!part.Is(HomePart.Open)) return true;
+            var point=view.Root.InverseTransformPoint(hit.point)-HomeShape.Centre(part.Key);
+            var local=Quaternion.Euler(0,-HomeShape.Yaw(part),0)*point;
+            return Mathf.Abs(local.x)<=.68f && local.y is >=0 and <=2.25f && Mathf.Abs(local.z)<=.16f;
         }
 
         // The sight line ends on a door, a locker, a lamp or the panel.
@@ -836,22 +839,12 @@ namespace Heliopause
                     view=null;
                 }
             }
-            // An open doorway has nothing to touch. Meet its opening instead.
-            if(fitting==0 && !(view!=null && view.Site.Parts.TryGetValue(key,out var struck) && HomeShape.Doorway(struck.Kind)))
-                foreach(var v in Home.Near)
-                {
-                    if(!v.Awake || !v.Root || v.Distance>70) break;
-                    foreach(var d in v.Doors)
-                    {
-                        if(InDoorGap(v,d,ray,reach)) { view=v; key=d.Key; fitting=d.Fitting; }
-                    }
-                }
             if(view==null) return false;
             string prompt=null;
             if(fitting!=0 && view.Site.Fittings.TryGetValue(fitting,out var thing))
                 prompt=thing.Kind switch
                 {
-                    HomeKind.Greenhouse when thing.State==Greenhouse.Frame=>view.Site.Crews.Count==0?"Place a builder at this home":"Greenhouse frame    Keep clear for the builder",
+                    HomeKind.Greenhouse when thing.State==Greenhouse.Frame=>view.Site.Crews.Count==0?"Place a robot at this home":"Greenhouse frame    Keep clear for the robot",
                     HomeKind.Greenhouse=>thing.State==Greenhouse.Open?"E   Close greenhouse door":"E   Open greenhouse door",
                     HomeKind.Charger when thing.Solo && view.Site.Crews.TryGetValue(fitting,out var builders) && builders.Pad==0=>
                         $"E   Add second robot and dock    {(Creative?"Free":HomeCost.Of(thing).Words)}    {Home.About(view,thing)}",
@@ -859,7 +852,7 @@ namespace Heliopause
                     HomeKind.Heater or HomeKind.Cooler when !view.Site.Power.PanelsPowered=>"Needs power. "+HomeField.PowerTip(view.Site,Creative),
                     HomeKind.Heater or HomeKind.Cooler when view.Site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id=>"Use the first thermostat",
                     HomeKind.Cooler when view.Site.Facing(thing) is { Blocked:true } blocked=>
-                        (blocked.Target==0?"Outlet blocked. ":"")+"Clear the grille or move to an outside wall.",
+                        (blocked.Target==0?"Outlet blocked. ":"")+"Clear grille or use an outside wall",
                     // The room face already shows the setting. The exhaust and an open room do not.
                     HomeKind.Heater or HomeKind.Cooler when view.Site.Facing(thing)!=null && !HomeBoard.AtOutlet(view,thing,eyes.transform.position)=>
                         Thermostat(thing),
@@ -883,7 +876,7 @@ namespace Heliopause
                     HomeKind.PowerPost=>PostPrompt(view,thing,hit),
                     _=>null
                 };
-            else if(view.Site.Parts.TryGetValue(key,out var part) && HomeShape.Doorway(part.Kind) && !part.Framed)
+            else if(view.Site.Parts.TryGetValue(key,out var part) && DoorContact(view,part,hit))
             {
                 prompt=part.Is(HomePart.Open)?"E   Close door":"E   Open door";
                 if(part.Is(HomePart.Open) && part.Is(HomePart.AutoClose) && !view.Site.Power.Live) prompt+="    Auto-close needs power";
@@ -972,7 +965,7 @@ namespace Heliopause
                 case HomeKind.Solar: kw=HomeSources.Solar(view.Sky,f,out why); break;
                 case HomeKind.Turbine: kw=HomeSources.Wind(view.Sky,hidden,ref stopped,out why,power.Room(f.Id)); break;
                 case HomeKind.Press:
-                    return $"{(power.Now.Press>.005?$"{HomePower.Pressing*power.Now.Press:0} kg an hour":view.Site.Stock>=HomeLedger.Heap?"Yard is full":"Waits for spare sun or wind")}    {view.Site.Stock:N0} kg of stock here";
+                    return $"{(power.Now.Press>.005?$"{HomePower.Pressing*power.Now.Press:0} blocks an hour":view.Site.Stock>=HomeLedger.Heap?"Yard is full":"Waits for spare sun or wind")}    {view.Site.Stock:N0} blocks here";
                 default: return null;
             }
             return $"{HomeBoard.KW(kw)} kW    {HomeSources.Explain(why,view.Sky.Speed*(hidden && f.Kind==HomeKind.Turbine?HomeSources.Lee:1))}".TrimEnd();
@@ -1041,7 +1034,7 @@ namespace Heliopause
         internal void Mended()
         {
             damage.Service();
-            Notify("Ship mended from the stock of the home",3);
+            Notify("Ship mended with blocks from home",3);
             SwitchSound(true);
             Home.Touch();
         }

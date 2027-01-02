@@ -12,6 +12,13 @@ namespace Heliopause
     {
         static IEnumerator Sea(double calm,double gale)
         {
+            // Only Swift dives.
+            if(game.Hull==ShipType.Swift)
+            {
+                HoldIntoWater(calm,"C",on => Press(on ? new[]{Key.C} : Array.Empty<Key>()));
+                HoldIntoWater(calm,"L2",on => Put(game.Hands,"left2",on ? 1f : 0f));
+                yield break;
+            }
             var pad=LandingSite.Current;
             Reset(pad.Pose,pad.East,pad.North,pad.Deck,Vector3.zero);
             game.Local.Park(pad);
@@ -164,6 +171,33 @@ namespace Heliopause
             Check(game.Hovering && !game.Afloat && game.Local.Velocity.y>0 &&
                 (water?release<1 && clearance is >.5f and <8:release<.15f && clearance is >1 and <7),
                 $"open limit lift clears {(water?"swell":"ground")} by {release:F2} m at 0.25 s and {clearance:F2} m at 1.75 s");
+        }
+
+        // The press that lands her must not dive her. The next one does.
+        static void HoldIntoWater(double calm,string key,Action<bool> hold)
+        {
+            float Depth() => game.Local.WaveHeight-game.Local.Position.y;
+            Reset(Quaternion.identity,East,North,20,Vector3.zero);
+            Sky(calm);
+            hold(true);
+            Check(game.Hands.Climb<0,$"{key} asks for down");
+            for(int i=0;i<60/Dt && !game.Afloat;i++) Step();
+            bool touched=game.Afloat,dived=false;
+            float deepest=0;
+            for(int i=0;i<3/Dt;i++)
+            {
+                Step();
+                dived|=game.Local.Diving;
+                deepest=Mathf.Max(deepest,Depth());
+            }
+            Check(touched && game.Afloat && !dived && deepest<1.5f,
+                $"{key} held 3 s past the touch leaves her afloat, touched {touched}, dived {dived}, deepest {deepest:F2} m");
+            hold(false);
+            Step();
+            hold(true);
+            for(int i=0;i<3/Dt;i++) Step();
+            Check(game.Local.Diving && Depth()>2,$"{key} pressed again dives to {Depth():F2} m in 3 s");
+            hold(false);
         }
 
         static IEnumerator DryWash(Expedition e)

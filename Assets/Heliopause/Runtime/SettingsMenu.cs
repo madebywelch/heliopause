@@ -43,7 +43,7 @@ namespace Heliopause
             ("Toggle full screen",FlightSettings.Windows?"Alt + Enter":"Ctrl + Cmd + F"),
             ("Back to a window","Shift + Esc"),
             ("Chat","Enter"),
-            ("Use a hotbar item or put it away","1 to 8"),
+            ("Use a belt item or put it away","1 to 8"),
             ("Cycle tools on foot","Mouse wheel"),
             ("Cycle while building or digging","Shift + wheel"),
             ("Use what you look at","Left click"),

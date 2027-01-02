@@ -312,7 +312,7 @@ namespace Heliopause
             if(only=="power-look-down") { yield return PlugIn(); yield break; }
             if(only=="power-pump") { yield return PumpCable(); yield break; }
             if(only=="power-shelter-dusk") { yield return ShelterCell(); yield break; }
-            if(only=="power-shelter-cable") { yield return ShelterCable(); yield break; }
+            if(only is "power-shelter-cable" or "power-shelter-stow") { yield return ShelterCable(); yield break; }
             // It ends in the air, so it runs alone.
             if(only=="power-furnace-cable") { yield return FurnaceCable(); yield break; }
             if(only=="power-cooler") { yield return Cooler(); yield break; }
@@ -479,7 +479,8 @@ namespace Heliopause
             Clear();
             HomeAnchor anchor=default;
             float best=float.PositiveInfinity;
-            var wish=new Vector3(2.6f,0,9.9f);
+            bool stow=only=="power-shelter-stow";
+            var wish=new Vector3(2.6f,0,stow?38:9.9f);
             float heading=0;
             for(int h=0;h<360;h+=5)
             {
@@ -488,7 +489,7 @@ namespace Heliopause
                 if(face>best || best==float.PositiveInfinity) (best,heading)=(face,h);
             }
             best=float.PositiveInfinity;
-            for(float x=0;x<=6;x+=.5f) for(float z=8;z<=15;z+=.5f)
+            for(float x=0;x<=6;x+=.5f) for(float z=stow?35:8;z<=(stow?44:15);z+=.5f)
             {
                 var p=new Vector3(x,0,z);
                 float away=(p-wish).magnitude;
@@ -503,6 +504,20 @@ namespace Heliopause
             }
             Require(anchor.Level!=0,"ground for a shelter beside Swift");
             Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out var tent)==HomeRefusal.None,"a shelter beside Swift");
+            if(stow)
+            {
+                StartQuestViews();
+                game.QuestPin=Quest.Room;
+                int world=OceanWorld.World;
+                game.Map.Follow(game,world,game.Map.AddPlace(world,game.Latitude,game.SurfaceAngle,"Swift",PlaceKind.Ship));
+                place(World(tent,new Vector3(-1.2f,0,-5)),0);
+                yield return Settle(120);
+                tent.Cable=new HomeCable { Carrier=0, Ship=-1 };
+                yield return Aim(World(tent,new Vector3(0,1.1f,-1.5f)));
+                yield return frames(20);
+                keepsake(only);
+                yield break;
+            }
             tent.Cable=new HomeCable { Carrier=-1, Ship=0, Lever=HomeLever.FromShip, Count=1 };
             game.Home.Of(tent).Stale=true;
             place(World(tent,new Vector3(-1.5f,0,-5)),0);

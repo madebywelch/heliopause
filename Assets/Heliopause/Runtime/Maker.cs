@@ -108,11 +108,14 @@ namespace Heliopause
         // away on its own. Nobody does while the home is alone.
         const float Pause=4;
         int seen=-1;
-        float since=-Pause;
+        // A dedicated server may run many historical steps in one Unity frame.
+        internal double? ServerTime;
+        double since=double.NegativeInfinity;
         bool Calm(ItemStore store)
         {
-            if(seen!=store.Revision) { since=seen<0?-Pause:Time.time; seen=store.Revision; }
-            return Time.time-since>=Pause;
+            double now=ServerTime??Time.time;
+            if(seen!=store.Revision) { since=seen<0?double.NegativeInfinity:now; seen=store.Revision; }
+            return now-since>=Pause;
         }
 
         internal bool Busy(ItemStore store,bool live) => State.Recipe!=0?State.Done<1 || Fits(store):(!live || Calm(store)) && Next(store)!=0;
@@ -175,7 +178,16 @@ namespace Heliopause
             (seen,since)=(store.Revision,Time.time);
         }
 
-        int Ready => (int)(bath[(int)Row(State).Makes]+Row(State).Output(grade)+1e-4f);
+        static int WholeBars(float rest,in Smelt row,float grade) => (int)(rest+row.Output(grade)+1e-4f);
+        int Ready => WholeBars(bath[(int)Row(State).Makes],Row(State),grade);
+
+        // Even the poorest Copper yields 0.75 Wire, so a second lump always finishes one.
+        internal static int CopperForWire(Furnace oven,float grade)
+        {
+            ref readonly var row=ref Smelt.Table[Smelt.Row(Matter.Copper)-1];
+            return WholeBars(oven?.bath[(int)Substance.Wire]??0,row,grade)>0?1:2;
+        }
+
         // Round down so a nearly full bath never promises a finished Wire.
         internal int WirePercent => Math.Clamp((int)(bath[(int)Substance.Wire]*100),0,99);
         internal int Pending(Substance bar) => State.Recipe!=0 && Row(State).Makes==bar?Ready:0;

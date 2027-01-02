@@ -1117,6 +1117,46 @@ namespace Heliopause
             return scale;
         }
 
+        // Ground probes touch streamed triangles and stones on the main thread.
+        // Once gathered, each wild site can read the same lodes and climate
+        // independently. Join before publishing any plants, in original site order.
+        struct WildRoot
+        {
+            public double east,north;
+            public float y,poison;
+            public Vector3 normal;
+            public uint state;
+            public Habitat habitat;
+            public int variant;
+            public bool accepted;
+        }
+
+        readonly WildRoot[] wildRoots=new WildRoot[GrassRows*GrassRows];
+        static readonly System.Threading.Tasks.ParallelOptions rootWorkers=new() { MaxDegreeOfParallelism=4 };
+
+        void SurveyGrass(int i,int j,double x,double z,float spacing)
+        {
+            for(int a=0;a<wildRoots.Length;a++)
+            {
+                ref var root=ref wildRoots[a];
+                RootOffset(0,3,i,j,a,GrassRows,spacing,out root.state,out float u,out float v);
+                double e=root.east=x+u,b=root.north=z+v;
+                root.accepted=!Scoured(e,b) && Ground(e,b,3,out root.y,out root.normal);
+            }
+            System.Threading.Tasks.Parallel.For(0,GrassRows,rootWorkers,SurveyRow);
+        }
+
+        void SurveyRow(int row)
+        {
+            for(int a=row*GrassRows;a<(row+1)*GrassRows;a++)
+            {
+                ref var root=ref wildRoots[a];
+                if(root.accepted)
+                    root.accepted=Recruit(0,3,root.east,root.north,root.y,root.normal,root.state,lodes,false,
+                        out root.habitat,out root.variant,out root.poison,out _);
+            }
+        }
+
         void Grow(Patch patch,int i,int j,int species,Layer layer,int only=-1,NutStand census=null)
         {
             bool lichen=world==2 && species==2;
@@ -1144,13 +1184,17 @@ namespace Heliopause
             patch.paintFlowers|=patch.flowers;
             patch.shy=patch.flowers=false;
             Strata.Gather(world,x+layer.side*.5,z+layer.side*.5,layer.side*.75f,lodes);
+            // Editor water probes can depend on a temporary survey origin.
+            bool surveyed=world==0 && species==3 && only<0 && meadow && terrain is 2 or 4 && !Application.isEditor;
+            bool groveTrees=species==0 && n!=TreeRows;
+            if(surveyed) SurveyGrass(i,j,x,z,spacing);
             for(int a=Mathf.Max(0,only);a<(only<0?n*n:only+1);a++)
             {
                 int row=a/n,col=a%n;
                 uint lineageSite=RootOffset(world,species,i,j,a,n,spacing,out uint state,out float u,out float v);
                 double e=x+u,b=z+v;
                 float grove=1;
-                if(species==0 && n!=TreeRows && !InGrove(e,b,lineageSite,out grove)) continue;
+                if(groveTrees && !InGrove(e,b,lineageSite,out grove)) continue;
                 if(world==0 && species==1 && shrubBeds.Count!=0)
                 {
                     var site=(i,j,a+CrewPlants.Change.ShrubTag);
@@ -1160,14 +1204,32 @@ namespace Heliopause
                 if(world==0 && species==3 && sedgeBeds.Count!=0 && SedgeSite(patch,a,u,v,e,b)) continue;
                 if(world==2 && species==3 && game?.Fauna?.Hearths?.Worn(e,b)==true) continue;
                 float growth=Habitat.Regrowth(e,b,species);
-                if(growth<=.09f || Scoured(e,b)) continue;
-                if(census!=null ? !NutGround(e,b,out var y,out var normal) : !Ground(e,b,species,out y,out normal)) continue;
-                if(!Recruit(world,species,e,b,y,normal,state,lodes,nuts,out var habitat,out int variant,
-                    out float poison,out bool vacant))
+                if(growth<=.09f) continue;
+                float y,poison;
+                Vector3 normal;
+                Habitat habitat;
+                int variant;
+                bool vacant=false;
+                if(surveyed)
                 {
-                    if(species==2 && world==0 && ReliefMap.Revision==4 && habitat.Clearance<0)
-                        BankReed(patch,e,b,u,v,habitat,state);
-                    continue;
+                    ref readonly var root=ref wildRoots[a];
+                    if(!root.accepted) continue;
+                    y=root.y;
+                    normal=root.normal;
+                    habitat=root.habitat;
+                    variant=root.variant;
+                    poison=root.poison;
+                }
+                else
+                {
+                    if(Scoured(e,b)) continue;
+                    if(census!=null ? !NutGround(e,b,out y,out normal) : !Ground(e,b,species,out y,out normal)) continue;
+                    if(!Recruit(world,species,e,b,y,normal,state,lodes,nuts,out habitat,out variant,out poison,out vacant))
+                    {
+                        if(species==2 && world==0 && ReliefMap.Revision==4 && habitat.Clearance<0)
+                            BankReed(patch,e,b,u,v,habitat,state);
+                        continue;
+                    }
                 }
                 float runner=1;
                 if(Matted(world,species))
@@ -1181,7 +1243,7 @@ namespace Heliopause
                         !Recruit(world,species,e,b,y,normal,state,lodes,nuts,out habitat,out variant,out poison,out vacant)) continue;
                     runner=Mathf.Lerp(1.3f,.75f,edge*edge);
                 }
-                if(species==0 && !VisibleRoot(e,b)) continue;
+                if(species==0 && !groveTrees && !VisibleRoot(e,b)) continue;
                 // The two millimetre sheet needs one unbroken rock face.
                 // Across a crease, a tangent plane could hang in midair.
                 if(lichen && (!Raintripe.Seated(e,b) || !VisibleRoot(e,b,true))) continue;
@@ -1207,8 +1269,7 @@ namespace Heliopause
                     if(vacant && !nuts) continue;
                     scale*=Mathf.Lerp(1,.35f,open*(1-Mathf.InverseLerp(.43f,.78f,pocket)));
                 }
-                if(species==0 && (!RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b))) continue;
-                if(grove<1) scale*=GroveScale(grove);
+                if(species==0 && !groveTrees && (!RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b))) continue;
                 if(cushion)
                 {
                     // Keep the whole crown inside its own four metre seed cell.
@@ -1225,9 +1286,15 @@ namespace Heliopause
                 var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,lean));
                 float yaw=360*Draw(ref state);
                 int line=species==4?LineCount+variant:Line(species,variant,point,Draw(ref state));
-                // Older journeys can have a saved log beyond the new wood edge.
-                if(species==0 && n!=TreeRows && !WoodEdge(point,in habitat,in lines[line],lineageSite)
-                    && !Fallen(patch,layer,a)) continue;
+                if(groveTrees)
+                {
+                    // Reject the wood edge before sampling three triangle vertices
+                    // and eight support points. Saved logs still need their site.
+                    if(!WoodEdge(point,in habitat,in lines[line],lineageSite)
+                        && !Fallen(patch,layer,a)) continue;
+                    if(!VisibleRoot(e,b) || !RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b)) continue;
+                    if(grove<1) scale*=GroveScale(grove);
+                }
                 bool bank=false;
                 if(world==2 && species==3)
                 {

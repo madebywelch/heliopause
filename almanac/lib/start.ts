@@ -108,6 +108,7 @@ const short: Record<string, string> = {
   "foot.pack": "Pack",
   "foot.tools": "Mode",
   "foot.parts": "Parts",
+  "foot.drop": "Drop",
   "foot.next": "Next",
   "foot.takeBack": "Undo",
   "foot.undo": "Remove",

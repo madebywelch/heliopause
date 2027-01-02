@@ -1,3 +1,25 @@
+0543
+- Quest hints match your controls and show where to take the cable
+- Dropped items stay where you leave them. Press E to pick them up
+- Drop a stack, half or one with Q, R3 or a drag out of the pack
+- The shelter socket stays marked until you can stow the cable
+- Copper by air guides you to the slings opposite Swift's door
+- Dig through open doorways without closing the door
+- One can of foam seals Swift's largest gash from either side
+- Swift keeps her course when you step outside alone in space
+- Swift lowers your ore box once you step aside
+- After the lamp, fly Swift to a ridge and look back at Home
+- Swift hits fewer slow frames flying low over Vesper's grass
+- The furnace shows which ore to gather next for Copper by air
+- The Hand lamp quest counts the Copper needed for one Wire
+- Open your inventory to see attributes and spend pilot points
+- Delayed reports send automatically, even after a restart
+- Swift no longer picks you up when you go to let down the ore box
+- Your shelter stays plugged into Swift when your crew returns
+- Distant willows look fuller across Vesper's hillsides
+- Swift stays afloat when you hold C or L2 through a water landing
+- Swift no longer picks you up indoors or far away on clear ground
+
 0542
 - Pilots reconnecting together no longer push each other out of line
 - Pit walls hold broken rock, and the turf at the rim ends in clods

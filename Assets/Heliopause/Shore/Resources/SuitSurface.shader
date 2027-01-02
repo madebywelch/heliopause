@@ -19,7 +19,7 @@ Shader "Heliopause/Suit"
         #ifdef _CROWD_HAND
             #define _CROWD 1
             StructuredBuffer<float4> _HandRows;
-            int _HandStride;
+            int _HandStride, _HandStart;
             float3x4 HandMatrix(uint row)
             {
                 return float3x4(_HandRows[row],_HandRows[row+1],_HandRows[row+2]);
@@ -143,7 +143,7 @@ Shader "Heliopause/Suit"
             #ifdef _CROWD_HAND
                 // Six rows for a rigid grip and its inverse transpose, or
                 // three per joint for a glove closing on a ladder.
-                uint row=v.id*(uint)_HandStride;
+                uint row=(uint)_HandStart+v.id*(uint)_HandStride;
                 float3x4 pose,normalPose;
                 if(_HandStride==6)
                 {
@@ -168,6 +168,10 @@ Shader "Heliopause/Suit"
                 Stand at=Pose(v.tag,v.id);
                 float4 turn=at.turn;
                 crowdWorn=at.worn;
+                // A hood that is down lies in its collar. One that is shut hides the face.
+                float part=_CrowdGloss[at.paint].w;
+                uint up=(at.worn>>16)&255;
+                if(part<-1.5?up==0:part<-.5 && up==255) at.size=0;
                 o.turn=turn;
                 o.who=uint2(at.worn,at.paint);
                 o.tab=at.tab;
@@ -586,7 +590,9 @@ Shader "Heliopause/Suit"
                 float3x3 rest=(float3x3)_Rest;
                 float3 slope=f.slope;
                 bool faceted=worn.suit && (_Kind<.5 || _Kind>3.5 && _Kind<4.5);
-                #if !CROWD
+                #if CROWD
+                    faceted=faceted && !((i.who.x>>28)&1);
+                #else
                     faceted=faceted && i.bent<1.5;
                 #endif
                 #if CROWD_FACE

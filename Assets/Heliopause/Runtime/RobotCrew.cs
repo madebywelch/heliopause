@@ -601,7 +601,12 @@ namespace Heliopause
         internal static bool WiredCharger(HomeSite site,in HomeFitting charger,bool away)
         {
             var power=site.Power;
-            return site.Parts.Count>0 && !power.Dark && (away?power.BankReady:power.Stored>.3 || power.Now.Sun+power.Now.Wind>.5) &&
+            return !power.Dark && (away?power.BankReady:power.Stored>.3 || power.Now.Sun+power.Now.Wind>.5) && Wired(site,charger);
+        }
+
+        internal static bool Wired(HomeSite site,in HomeFitting charger)
+        {
+            return site.Parts.Count>0 &&
                 (site.Find(HomeKind.PowerPost,out var post) && (post.Position-charger.Position).magnitude<HomeLedger.Hose ||
                  site.Lead(charger.Position,out _)<=HomeLedger.Hose);
         }

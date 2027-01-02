@@ -215,12 +215,13 @@ namespace Heliopause
             if(IsHost) Verify(flora.ClipForCrewTest(),"host crops one loaded living root");
             else
             {
-                var tree=Array.Find(FindObjectsByType<FloraTrunk>(),t=>t.field==flora && t.shape.enabled);
-                Verify(tree ? tree.Strike(Vector3.back,20) : flora.CutDistantTreeForCrewTest(),
-                    "guest fells a root in the streamed forest");
+                // A sparse berth may stream just one tree. Restore it after the
+                // local replay check before sending the real cut to the host.
+                yield return Wait("a standing root in the streamed forest",()=>flora.HasStandingRootForCrewTest());
                 Verify(flora.LogBeforeRootForCrewTest(out var late),"a log arrives for a root its grown patch left out");
                 yield return Wait("the patch grows again with that log",()=>flora.HasLogForCrewTest(late));
                 flora.Forget(late);
+                Verify(flora.CutTreeForCrewTest(),"guest fells a root in the streamed forest");
             }
             yield return Wait("shared guest timber and cropped host forage",()=>
                 flora.Felled>0 && flora.HasClippedRootForCrewTest());
@@ -243,46 +244,74 @@ namespace Heliopause
 
         internal bool RejectDamageForTest(string data) => !LoadDamage(data) && Felled==0 && stripped.Count==0;
 
-        // A rocky dock may have no colliders in the 52 m physics ring.
-        // Exercise the same wire path using a loaded distant root instead.
-        internal bool CutDistantTreeForCrewTest()
+        internal bool CutTreeForCrewTest()
         {
-            foreach(var patch in layers[0].patches)
+            // Settled logs and stumps can also have enabled colliders.
+            foreach(var trunk in trunks)
+                if(trunk.gameObject.activeInHierarchy && trunk.shape.enabled &&
+                    !fallen.ContainsKey((world,seed,trunk.x,trunk.z)))
+                    return trunk.Strike(Vector3.back,20);
+
+            // A rocky dock may have no colliders in the 52 m physics ring.
+            var patch=StandingRootForCrewTest(out int index);
+            if(patch==null) return false;
+            var cut=TreeCutForCrewTest(patch,index);
+            game.Crew.Get<CrewPlants>().Fell(world,seed,cut.x,cut.z,cut.log);
+            return fallen.ContainsKey(cut.Key);
+        }
+
+        internal bool HasStandingRootForCrewTest() => StandingRootForCrewTest(out _)!=null;
+
+        Patch StandingRootForCrewTest(out int index)
+        {
+            var layer=layers[0];
+            var frame=game.Crew.Me.Frame;
+            Patch near=null;
+            index=-1;
+            double closest=double.PositiveInfinity;
+            foreach(var patch in layer.patches)
             {
-                if(patch.count==0) continue;
-                ref var tree=ref patch.plants[0];
-                int x=patch.x*TreeRows+tree.site%TreeRows,z=patch.z*TreeRows+tree.site/TreeRows;
-                if(fallen.ContainsKey((world,seed,x,z))) continue;
-                var log=new TreeFall(Vector3.right,tree.rotation,1.5f,Vector3.zero,.3f,1,1){Scale=tree.scale};
-                game.Crew.Get<CrewPlants>().Fell(world,seed,x,z,log);
-                return true;
+                if(patch.x==int.MinValue || patch.count==0) continue;
+                double x=(patch.x+.5)*layer.side-game.Latitude*OceanWorld.Radius;
+                double z=Math.IEEERemainder((patch.z+.5)*layer.side-game.SurfaceAngle*OceanWorld.Radius,2*Math.PI*OceanWorld.Radius);
+                if(x*x+z*z>=closest) continue;
+                for(int i=patch.count-1;i>=0;i--)
+                {
+                    int site=patch.plants[i].site;
+                    if(Fallen(patch,layer,site)) continue;
+                    var address=TreeAddressForCrewTest(patch,site);
+                    if(!address.Near(frame,frame)) continue;
+                    closest=x*x+z*z;
+                    near=patch;
+                    index=i;
+                    break;
+                }
             }
-            return false;
+            return near;
+        }
+
+        CrewPlants.Change TreeAddressForCrewTest(Patch patch,int site)
+        {
+            int rows=layers[0].rows;
+            return new CrewPlants.Change {planet=world,seed=seed,x=patch.x*rows+site%rows,
+                z=patch.z*rows+site/rows,time=1};
+        }
+
+        CrewPlants.Change TreeCutForCrewTest(Patch patch,int index)
+        {
+            ref var tree=ref patch.plants[index];
+            var cut=TreeAddressForCrewTest(patch,tree.site);
+            cut.log=new TreeFall(Vector3.right,tree.rotation,1.5f,Vector3.zero,.3f,1,1){Scale=tree.scale};
+            return cut;
         }
 
         // Joining late: the patch stands without this root when its log arrives.
         internal bool LogBeforeRootForCrewTest(out CrewPlants.Change cut)
         {
-            cut=default;
-            var layer=layers[0];
-            Patch near=null;
-            double closest=double.PositiveInfinity;
-            foreach(var patch in layer.patches)
-            {
-                if(patch.x==int.MinValue || patch.count==0 || Fallen(patch,layer,patch.plants[patch.count-1].site)) continue;
-                double x=(patch.x+.5)*layer.side-game.Latitude*OceanWorld.Radius;
-                double z=Math.IEEERemainder((patch.z+.5)*layer.side-game.SurfaceAngle*OceanWorld.Radius,2*Math.PI*OceanWorld.Radius);
-                if(x*x+z*z>=closest) continue;
-                closest=x*x+z*z;
-                near=patch;
-            }
-            if(near==null) return false;
-            ref var tree=ref near.plants[near.count-1];
-            cut=new CrewPlants.Change {planet=world,seed=seed,x=near.x*layer.rows+tree.site%layer.rows,
-                z=near.z*layer.rows+tree.site/layer.rows,time=1,
-                log=new TreeFall(Vector3.right,tree.rotation,1.5f,Vector3.zero,.3f,1,1){Scale=tree.scale}};
-            Retire(ref tree);
-            near.count--;
+            var near=StandingRootForCrewTest(out int index);
+            cut=TreeCutForCrewTest(near,index);
+            Retire(ref near.plants[index]);
+            near.plants[index]=near.plants[--near.count];
             ShowFall(cut,default,game.EcologyTime,settled:true);
             return !HasLogForCrewTest(cut);
         }

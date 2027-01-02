@@ -64,11 +64,43 @@ namespace Heliopause
         }
         readonly Sorter own=new();
 
+        // While the layout stays the same, a place in the survey means the same
+        // pilot. Who changed planets is noted under the number of the survey
+        // that saw it, and everybody else can only have moved about on theirs.
+        internal int Layout { get; private set; }
+        internal int Number { get; private set; }
+        const int Noted=256;
+        readonly System.Collections.Generic.List<(int peer,int world)> seats=new();
+        readonly System.Collections.Generic.List<(int number,int place)> moves=new();
+
+        void Seat()
+        {
+            Number++;
+            bool same=seats.Count==count;
+            for(int i=0;same && i<count;i++) same=seats[i].peer==people[i].Peer;
+            if(!same)
+            {
+                seats.Clear();
+                for(int i=0;i<count;i++) seats.Add((people[i].Peer,people[i].World));
+            }
+            else for(int i=0;i<count;i++)
+            {
+                if(seats[i].world==people[i].World) continue;
+                seats[i]=(people[i].Peer,people[i].World);
+                moves.Add((Number,i));
+            }
+            // Whoever has not read a full page of notes starts over as well.
+            if(same && moves.Count<=Noted) return;
+            moves.Clear();
+            Layout++;
+        }
+
         static int3 Cell(double3 position) => (int3)math.floor(position/(2*Sight));
 
         internal void Ready()
         {
             if(ready) return;
+            Seat();
             cells.Clear();
             decks.Clear();
             // Zero ends a chain. Positive entries point to feet, negative to hulls.
@@ -278,6 +310,22 @@ namespace Heliopause
             internal CrewInterest Survey;
             internal double3 Eye;
             internal float Speed;
+            // Places in the survey, as its layout was: who is on this list, and
+            // whose hull may soon be seen. The second can repeat the first.
+            // Everybody else keeps their interval from one list to the next.
+            internal int Layout=-1,Number;
+            // Made from the survey as it is now. A link that could take nothing
+            // for a while comes back to an older one.
+            internal bool Current => Survey!=null && Number==Survey.Number;
+            internal readonly System.Collections.Generic.List<int> Here=new(),Coming=new();
+            internal int Others => Survey?.count ?? 0;
+            // And who has changed planets since that survey.
+            internal void Moved(int since,System.Collections.Generic.List<int> places)
+            {
+                var moves=Survey.moves;
+                for(int i=moves.Count-1;i>=0 && moves[i].number>since;i--) places.Add(moves[i].place);
+            }
+            internal int Peer(int i) => Survey.people[i].Peer;
 
             static Ring DistantRing(int world,in Person p) => p.Placed && world==p.World ? Ring.Far : Ring.Away;
 
@@ -292,8 +340,23 @@ namespace Heliopause
             }
 
             // Only for rebuilding a link's delivery records. Distant pilots
+            // Seconds between two poses of somebody who is not on this list,
+            // or less than zero for those who are.
+            internal float Distant(int i)
+            {
+                ref var p=ref Survey.people[i];
+                if(Local.Contains(p.Peer)) return -1;
+                if(!p.Placed || World!=p.World) return Every[(int)Ring.Away];
+                // Allow a list rebuild, one sample and transit before
+                // either ship crosses the draw limit. Leave room for
+                // camera offset and acceleration. Bound warp traffic.
+                double reach=Sight+Math.Min(Sight,50+1.5*(Speed+p.Speed));
+                return math.distancesq(Eye,p.Hull)<=reach*reach ? Flight : Every[(int)Ring.Far];
+            }
+
+            // Only for rebuilding a link's fact records. Distant pilots
             // share roster order and never enter the listener's proximity sort.
-            internal void Gather(System.Collections.Generic.List<CrewSnapshots.Interest> all,bool motion=false)
+            internal void Gather(System.Collections.Generic.List<CrewSnapshots.Interest> all)
             {
                 all.Clear();
                 all.AddRange(Pilots);
@@ -302,17 +365,8 @@ namespace Heliopause
                 {
                     ref var p=ref Survey.people[i];
                     if(Local.Contains(p.Peer)) continue;
-                    var ring=DistantRing(World,p);
-                    float every=Every[(int)ring];
-                    if(motion && ring==Ring.Far)
-                    {
-                        // Allow a list rebuild, one sample and transit before
-                        // either ship crosses the draw limit. Leave room for
-                        // camera offset and acceleration. Bound warp traffic.
-                        double reach=Sight+Math.Min(Sight,50+1.5*(Speed+p.Speed));
-                        if(math.distancesq(Eye,p.Hull)<=reach*reach) every=Flight;
-                    }
-                    all.Add(new() { Pilot=p.Peer,Every=every,Metres=float.PositiveInfinity });
+                    var ring=p.Placed && World==p.World ? Ring.Far : Ring.Away;
+                    all.Add(new() { Pilot=p.Peer,Every=Every[(int)ring],Metres=float.PositiveInfinity });
                 }
             }
         }
@@ -332,7 +386,10 @@ namespace Heliopause
         {
             list.Pilots.Clear();
             list.Local.Clear();
+            list.Here.Clear();
+            list.Coming.Clear();
             list.Survey=null;
+            list.Layout=-1;
             list.Version++;
             if(!index.TryGetValue(reader,out int me)) return;
             ref var eye=ref people[me];
@@ -346,11 +403,15 @@ namespace Heliopause
             list.Eye=eye.Feet;
             list.Speed=eye.DeckSpeed;
             list.Survey=this;
+            list.Layout=Layout;
+            list.Number=Number;
             list.Local.Add(reader);
+            list.Here.Add(me);
             int n=0;
             void Include(int i,float size)
             {
                 if(!list.Local.Add(people[i].Peer)) return;
+                list.Here.Add(i);
                 if(n==sorter.Look.Length) { Array.Resize(ref sorter.Look,2*n); Array.Resize(ref sorter.Who,2*n); }
                 sorter.Look[n]=size;
                 sorter.Who[n++]=i;
@@ -364,12 +425,18 @@ namespace Heliopause
             }
             if(eye.Placed)
             {
-                var low=Cell(eye.Feet-Sight);
-                var high=Cell(eye.Feet+Sight);
+                // Twice as far as one can see, for hulls on their way here. Only
+                // the cells in sight add to the list, in the same order as ever,
+                // which decides between two at the same distance.
+                var first=Cell(eye.Feet-Sight);
+                var last=Cell(eye.Feet+Sight);
+                var low=Cell(eye.Feet-2*Sight);
+                var high=Cell(eye.Feet+2*Sight);
                 for(int x=low.x;x<=high.x;x++)
                 for(int y=low.y;y<=high.y;y++)
                 for(int z=low.z;z<=high.z;z++)
                 {
+                    bool sight=x>=first.x && x<=last.x && y>=first.y && y<=last.y && z>=first.z && z<=last.z;
                     cells.TryGetValue(new int4(x,y,z,eye.World),out int node);
                     while(node!=0)
                     {
@@ -377,7 +444,11 @@ namespace Heliopause
                         ref var p=ref people[i];
                         node=node>0?p.NextFeet:p.NextHull;
                         double hull=math.distancesq(eye.Feet,p.Hull),feet=math.distancesq(eye.Feet,p.Feet);
-                        if(Math.Min(hull,feet)>Sight*Sight) continue;
+                        if(!sight || Math.Min(hull,feet)>Sight*Sight)
+                        {
+                            if(hull<=4d*Sight*Sight) list.Coming.Add(i);
+                            continue;
+                        }
                         float size=(float)Math.Sqrt(hull)/Ship;
                         if(p.Outside) size=Math.Min(size,(float)Math.Sqrt(feet));
                         Include(i,size);

@@ -202,6 +202,7 @@ namespace Heliopause
                 Prompt=$"{cover:0.0} m of {Cover} over the side door{DigHint}";
                 return true;
             }
+            if(open && ObservedHull==ShipType.Swift) return false;
             var frame=steps.HatchBounds;
             frame.Expand(new Vector3(.8f,.1f,.1f));
             float reach=ReachFor(open ? Use.Hatch : Use.Earth);

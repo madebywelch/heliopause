@@ -196,7 +196,7 @@ namespace Heliopause
             if(itemPages.TryGetValue(item,out var page)) return page;
             ref readonly var info=ref Items.Of(item);
             bool stock=item==Tool.Kit, ore=Stuff.IsOre(item);
-            string name=stock?"Building stock":ore?Ore.Of(Stuff.Ore(item)).FullName:info.Name;
+            string name=ore?Ore.Of(Stuff.Ore(item)).FullName:info.Name;
             page=Named(name) ?? Named(info.Name);
             if(page==null)
             {

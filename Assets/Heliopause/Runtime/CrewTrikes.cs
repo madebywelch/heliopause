@@ -514,7 +514,8 @@ namespace Heliopause
                 float range=(game.eyes.transform.position-Root.position).magnitude;
                 bool small=pose.Kind==VehicleKind.Trike && game.Throng?.Ready(Throng.Trikes)==true && !pose.Connected && !pose.Servicing && !pose.Hung &&
                     range>(bed.Kilograms>0?60:simple?14:16);
-                if(small) game.Throng.Trike(owner.Peer,Root,pose.Steer,roll+=travel/TrikeModel.Radius*Mathf.Rad2Deg,pose.Riding,pose.Powered,pose.Headlamp);
+                if(small) game.Throng.Trike(owner.Peer,Root,pose.Steer,roll+=travel/TrikeModel.Radius*Mathf.Rad2Deg,pose.Riding,pose.Powered,pose.Headlamp,
+                    game.Crew.Get<CrewGear>()?.Worn(owner.Peer)??Outfit.Field,game.Crew.Get<CrewGear>()?.Sealed(owner.Peer)==false?0:1);
                 if(small!=simple)
                 {
                     simple=small;

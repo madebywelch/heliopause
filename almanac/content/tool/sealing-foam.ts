@@ -42,7 +42,7 @@ export default {
       heading: "Take the gun and hang it back",
       // Runtime/FoamFiller.cs (Near, AtHolder, Refills).
       keywords: ["foam holder", "foam socket", "empty holder", "where is the foam gun"],
-      body: "Every ship starts with a full foam gun beside its foam socket, even in Creative and older journeys. On Swift, look above the crates on the porch wall facing the helm. Stand within 1.3 m and aim at the gun or the lit socket beside the blue tube. If the socket offers a refill, aim at the gun itself. Press E or Square at “Take foam gun”. You need free hands and a free Quick access slot. Then it’s yours to carry, store or use on another ship. Aim the gun at the empty holder and tap E or Square at “Hang foam gun”. It refills from the ship’s supply. The blue tube shows how much is left.",
+      body: "Every ship starts with a full foam gun beside its foam socket, even in Creative and older journeys. On Swift, look above the crates on the porch wall facing the helm. Stand within 1.3 m and aim at the gun or the lit socket beside the blue tube. If the socket offers a refill, aim at the gun itself. Press E or Square at “Take foam gun”. You need free hands and a free belt slot. Then it’s yours to carry, store or use on another ship. Aim the gun at the empty holder and tap E or Square at “Hang foam gun”. It refills from the ship’s supply. The blue tube shows how much is left.",
       picture: {
         src: "/0384-gun-holder.webp",
         alt: "Two views of Swift’s wall. On the left the foam gun hangs in its holder. On the right the holder is empty.",
@@ -81,7 +81,7 @@ export default {
     {
       // Runtime/FoamFiller.cs and Inventory.cs (Change).
       heading: "Fill the gun and keep it",
-      body: "With the gun in hand, aim at the lit ring of a foam socket aboard ship or at home. Hold E or Square until it’s full, then let go. For a spare, print a full can from 1 steel and 2 carbon and put it in Quick access.",
+      body: "With the gun in hand, aim at the lit ring of a foam socket aboard ship or at home. Hold E or Square until it’s full, then let go. For a spare, print a full can from 1 steel and 2 carbon and put it on your belt.",
       picture: {
         src: "/foam-spray.webp",
         alt: "A pale green ring lights the foam socket beside the blue tube.",

@@ -256,13 +256,14 @@ namespace Heliopause
             Aim("Solar array","E   Unfold solar array     F   Pack onto Dray ramp","E   Unfold solar array");
             Aim("Solar panel","Solar panel    0 kW    Partly shaded","Solar panel · Partly shaded");
             Aim("Wind turbine","Wind turbine    0 kW    Stopped for storm, 108 m/s","Stopped for storm, 108 m/s");
-            Aim("Soil press","Soil press    Waits for spare sun or wind    99,999 kg of stock here","Soil press · Waits for spare sun or wind");
+            Aim("Soil press","Soil press    Waits for spare sun or wind    99,999 blocks here","Soil press · Waits for spare sun or wind");
             Aim("Power post","E   Let the ship charge your home     Your home is charging the ship","E   Let the ship charge your home");
             Aim("Power cable","Bring the power cable from your shelter or power post","Bring the shelter or post power cable");
             Aim("Ship socket occupied","Oil pump connected. Stow the power cable at the shelter socket.","Pump connected. Stow at shelter socket");
             Aim("Ship socket occupied","Oil pump connected. Stow the power cable at the power post.","Pump connected. Stow at power post");
             Aim("Ship socket occupied","Oil pump connected. Use another ship socket","Pump connected. Use another ship socket");
             Aim("Ship socket","E   Connect the power cable");
+            Aim("Locked door losing air","E   Open side door and unlock     Everything loose goes out","E   Unlock and open · Items fly out");
             Aim("Robot","E   Set it on its tracks");
             Aim("Robot dock","E   Add second robot and dock    Free    Robot    Gets up","E   Add second robot and dock");
             Aim("Ship frame","E   Take Dray cable to the aft socket");

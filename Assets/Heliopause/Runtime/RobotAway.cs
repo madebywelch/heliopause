@@ -6,6 +6,39 @@ namespace Heliopause
     {
         internal bool BankReady => Sum(Batteries)>.3;
 
+        // Whether time alone can get a docked robot ready for an order. A bay
+        // without wire, or an empty bank without panel or rotor, never will.
+        internal bool CanReady(HomeSite site)
+        {
+            foreach(var c in site.Crews.Values)
+                foreach(var u in c.Units)
+                {
+                    if(u.Out || !u.Stands || u.Displaced) continue;
+                    if(u.Charging) return true; // Ends full, or with the next power step.
+                    if(u.Charge<RobotUnit.Ready && (Batteries.Count>0 && makers.Count>0 || BankReady) &&
+                        HomeField.Wired(site,site.Fittings[c.Id])) return true;
+                }
+            return false;
+        }
+
+        // On a dedicated server the power clock owns both live and replayed
+        // charging. Movement ticks must never draw from the same interval.
+        internal void ServerChargers(HomeSite site,float dt)
+        {
+            if(site.Crews.Count==0) return;
+            foreach(var c in site.Crews.Values)
+            {
+                int source=HomeField.WiredCharger(site,site.Fittings[c.Id],true)?RobotCrew.Home:RobotCrew.None;
+                if(c.Source!=source) { c.Source=source; c.Revision++; }
+                foreach(var u in c.Units)
+                {
+                    bool charging=!u.Out && source==RobotCrew.Home && u.Charge<(u.Charging?1:.985f);
+                    if(charging!=u.Charging) { u.Charging=charging; c.Revision++; }
+                }
+            }
+            ChargeBuilders(site,dt);
+        }
+
         // An unattended charger has no claim on a ship. Only energy already
         // in the wired bank can move, at the ordinary bank and socket rates.
         internal void ChargeBuilders(HomeSite site,float dt)

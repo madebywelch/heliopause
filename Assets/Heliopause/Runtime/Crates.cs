@@ -172,8 +172,8 @@ namespace Heliopause
         {
             get
             {
-                string Said(CrateShelf shelf) => shelf==null?"":$"    {(shelf.Site==null?"Ship":"Home")} {shelf.Kg:N0} kg";
-                return $"Pack {Store.Holds(Tool.Kit)*Items.KitKg:N0} kg{(Racks?.Site==null?Said(Racks)+Said(Yard):Said(Yard)+Said(Racks))}";
+                string Said(CrateShelf shelf) => shelf==null?"":$"    {(shelf.Site==null?"Ship":"Home")} {shelf.Kg:N0} blocks";
+                return $"Pack {Store.Holds(Tool.Kit)*Items.KitKg:N0} blocks{(Racks?.Site==null?Said(Racks)+Said(Yard):Said(Yard)+Said(Racks))}";
             }
         }
 
@@ -194,9 +194,9 @@ namespace Heliopause
 
         string Place(int slot)
         {
-            if(slot<BeltSize) return $"Quick access {slot+1}";
+            if(slot<BeltSize) return $"Belt {slot+1}";
             if(slot<SlotCount) return $"Pack {slot-BeltSize+1}";
-            if(slot>=StripStart) return YardName+" building stock";
+            if(slot>=StripStart) return YardName+" blocks";
             int index=slot-SlotCount;
             if(index<Beside.Hangers) return $"Hanger {index+1}";
             if(Oven!=null) return index<Furnace.Half?$"Ore in {index+1}":$"Bars out {index-Furnace.Half+1}";
@@ -267,7 +267,7 @@ namespace Heliopause
             if(!StillThere || !Resolve(Dragging,ref to,ref n,out float delta,out bool swap))
                 return label+"     /     Cannot put that here";
             string place=lifted.Item==Tool.Kit && Aft(to,out var shelf,out _)?
-                (shelf.Site==null?"Ship":"Home")+" building stock":Place(to);
+                (shelf.Site==null?"Ship":"Home")+" blocks":Place(to);
             string action=swap?"Swap with":n<Amount?$"{n} fit in":"To";
             return $"{label}     /     {action} {place}     /     {100*new Burden(load.Kg+delta).PaceAt(allowance):0}% pace";
         }
@@ -301,7 +301,7 @@ namespace Heliopause
             if(to<SlotCount)
             {
                 n=Math.Min(n,a.Whole(i));
-                if(n==0) { user.CrewNotice($"This crate holds {a.Rest} of {Items.KitKg} kg"); return false; }
+                if(n==0) { user.CrewNotice($"This crate holds {a.Rest} of {Items.KitKg} blocks"); return false; }
                 if(!Store.Slots[to].Empty && Store.Slots[to].Item!=Tool.Kit) to=Store.Room(Tool.Kit,BeltSize);
                 n=Math.Min(n,Store.Fits(Tool.Kit));
                 if(to<0 || n==0) { user.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack)); return false; }
@@ -555,6 +555,7 @@ namespace Heliopause
             }
             var home=Find(site);
             if(home==null) return HomeRefusal.Changed;
+            if(!world.Ready(home)) return HomeRefusal.CatchingUp;
             if(n>0?peer!=home.Owner:!world.MayBuild(peer,home.Owner)) return HomeRefusal.Owner;
             home.Plan(Vector3.zero,out double e,out double north);
             if(!world.Present(peer,home) && !world.ShipNear(peer,home.Anchor.World,e,north)) return HomeRefusal.Reach;

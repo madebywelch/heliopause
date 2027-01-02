@@ -21,6 +21,7 @@ namespace Heliopause
         // The service refuses more than this for data and picture together.
         internal const int MaxBody=1500000;
         internal enum Outcome { Arrived, Again, Refused }
+        internal const string Queued="Report saved. We’ll send it automatically later.";
         internal const string Unconfirmed="No receipt. It may have arrived. Retrying is safe.";
         static readonly Lazy<HttpClient> service=new(()=>
         {
@@ -30,7 +31,7 @@ namespace Heliopause
         });
         internal static HttpClient Service => service.Value;
 
-        internal static async Task<(Outcome,string)> Send(HttpClient http,byte[] body,CancellationToken token,string address=Endpoint)
+        internal static async Task<(Outcome,string,TimeSpan)> Send(HttpClient http,byte[] body,CancellationToken token,string address=Endpoint)
         {
             try
             {
@@ -45,21 +46,19 @@ namespace Heliopause
                         var reply=JObject.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
                         // The digest covers the Id as well, it is part of the bytes.
                         return reply["receipt"] is JValue { Type:JTokenType.String } receipt && (string)receipt==digest
-                            ? (Outcome.Arrived,"It arrived. Thank you.") : (Outcome.Again,Unconfirmed);
+                            ? (Outcome.Arrived,"It arrived. Thank you.",TimeSpan.Zero) : (Outcome.Again,Unconfirmed,TimeSpan.FromMinutes(1));
                     case 429:
                         var retry=response.Headers.RetryAfter;
                         var wait=retry?.Delta ?? (retry?.Date-DateTimeOffset.UtcNow) ?? TimeSpan.FromMinutes(1);
-                        double seconds=Math.Max(1,Math.Ceiling(wait.TotalSeconds));
-                        string delay=seconds<60 ? $"{seconds} s" : $"{Math.Ceiling(seconds/60)} min";
-                        return (Outcome.Again,$"Too many reports. Try again in {delay}.");
-                    case 503: return (Outcome.Again,"Reports are closed for now. Try again later.");
-                    case 507: return (Outcome.Again,"There is no room for more reports right now. Try again another day.");
-                    case 400 or 409 or 413 or 415: return (Outcome.Refused,"The service did not accept this report. The screenshot stays in Shots.");
-                    default: return (Outcome.Again,Unconfirmed);
+                        return (Outcome.Again,Queued,wait>TimeSpan.Zero?wait:TimeSpan.FromSeconds(1));
+                    case 503: return (Outcome.Again,"Reports are closed for now. Try again later.",TimeSpan.FromMinutes(5));
+                    case 507: return (Outcome.Again,"There is no room for more reports right now. Try again another day.",TimeSpan.FromHours(1));
+                    case 400 or 409 or 413 or 415: return (Outcome.Refused,"The service did not accept this report. The screenshot stays in Shots.",TimeSpan.Zero);
+                    default: return (Outcome.Again,Unconfirmed,TimeSpan.FromMinutes(1));
                 }
             }
-            catch(HttpRequestException error) { return (Outcome.Again,Unreached(error) ? "No connection to the report service." : Unconfirmed); }
-            catch(Exception error) when(error is OperationCanceledException or JsonException) { return (Outcome.Again,Unconfirmed); }
+            catch(HttpRequestException error) { return (Outcome.Again,Unreached(error) ? "No connection to the report service." : Unconfirmed,TimeSpan.FromMinutes(1)); }
+            catch(Exception error) when(error is OperationCanceledException or JsonException) { return (Outcome.Again,Unconfirmed,TimeSpan.FromMinutes(1)); }
         }
 
         // Only what fails before the first byte of the report proves that nothing left.
@@ -77,45 +76,77 @@ namespace Heliopause
     public sealed partial class Snapshots
     {
         const float SendPatience=60;
-        // The first Send freezes the bytes. Every later one repeats them, so the
-        // service knows a report that it already has.
+        // Only Send moves the draft into the outbox. Keep the exact reviewed
+        // bytes and Id until the receiver confirms them, even across restarts.
+        static string Outbox => Path.Combine(Path.GetDirectoryName(Folder),"ReportOutbox");
         byte[] frozen;
-        Task<(ShotDelivery.Outcome how,string said)> delivery;
+        string reviewed,head;
+        bool scanned;
+        DateTime retryAt;
+        Task<(ShotDelivery.Outcome how,string said,TimeSpan delay)> delivery;
         CancellationTokenSource stop;
         double giveUp;
         internal HttpClient Client;
-        internal bool Sending => delivery!=null;
-        internal bool Frozen => frozen!=null || Arrived;
+        internal bool Sending => reviewed!=null && reviewed==head && delivery!=null;
+        internal bool Queued => reviewed!=null && !Sending;
+        internal bool Frozen => frozen!=null || Arrived || reviewed!=null;
         internal bool Arrived { get; private set; }
         internal bool Refused { get; private set; }
         internal string Said { get; private set; }
-        internal bool CanSend => SafeReview && !Sending && !Arrived && !Refused && (Frozen || NoteIssue=="");
+        internal bool CanSend => SafeReview && reviewed==null && !Arrived && !Refused && (Frozen || NoteIssue=="");
+
+        string[] Entries()
+        {
+            if(!Directory.Exists(Outbox)) return Array.Empty<string>();
+            var paths=Directory.GetFiles(Outbox,"*.report");
+            Array.Sort(paths,StringComparer.Ordinal);
+            return paths;
+        }
 
         internal bool Send()
         {
             if(!CanSend) return false;
-            if(frozen==null)
-            {
-                var bytes=Report.Write(Note,Image.Span);
-                if(!Keep(bytes,true)) return false;
-                frozen=bytes;
-            }
-            // A restored pending send may predate local notes.
+            var bytes=frozen??Report.Write(Note,Image.Span);
+            if(!Keep(bytes,true)) return false;
+            frozen=bytes;
             if(!string.IsNullOrWhiteSpace(Note) && !Publish(ShotPath+".txt",writer=>writer.Write(Strict.GetBytes(Note))))
                 return false;
-            Said="Sending. If you stop now, it may arrive all the same.";
-            giveUp=Time.realtimeSinceStartupAsDouble+SendPatience;
-            stop=new CancellationTokenSource();
-            var (http,body,token)=(Client??ShotDelivery.Service,frozen,stop.Token);
-            delivery=Task.Run(()=>ShotDelivery.Send(http,body,token));
-            return true;
+            try
+            {
+                Directory.CreateDirectory(Outbox);
+                var entries=Entries();
+                long next=DateTime.UtcNow.Ticks;
+                if(entries.Length>0) next=Math.Max(next,long.Parse(Path.GetFileNameWithoutExtension(entries[^1]))+1);
+                string path=Path.Combine(Outbox,next.ToString("D19")+".report");
+                File.Move(PendingPath,path);
+                pendingFrame=-1;
+                reviewed=path;
+                Said=ShotDelivery.Queued;
+                scanned=false;
+                PollDelivery();
+                return true;
+            }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or FormatException or OverflowException)
+            {
+                Said="Could not queue the report. Check disk space and try again.";
+                return false;
+            }
         }
 
         internal void StopSending()
         {
             if(!Sending) return;
+            try { File.Move(head,PendingPath); }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+            {
+                Said="Could not stop sending.";
+                return;
+            }
+            pendingFrame=-1;
             stop.Cancel();
             EndSending();
+            reviewed=head=null;
+            scanned=false;
             Said=ShotDelivery.Unconfirmed;
         }
 
@@ -128,25 +159,73 @@ namespace Heliopause
 
         void PollDelivery()
         {
-            if(!Sending) return;
-            if(!delivery.IsCompleted)
+            if(delivery==null && ((scanned && head==null) || DateTime.UtcNow<retryAt)) return;
+            try
             {
-                if(Time.realtimeSinceStartupAsDouble>=giveUp)
+                if(delivery==null)
                 {
-                    StopSending();
-                    Said="No reply after a minute. It may have arrived.";
+                    if(head==null)
+                    {
+                        var entries=Entries();
+                        scanned=true;
+                        if(entries.Length==0) return;
+                        head=entries[0];
+                        // A future modification time records Retry-After across launches.
+                        retryAt=File.GetLastWriteTimeUtc(head);
+                        if(DateTime.UtcNow<retryAt) return;
+                    }
+                    using var reader=new BinaryReader(File.OpenRead(head));
+                    bool valid=reader.BaseStream.Length>5 && reader.BaseStream.Length<=ShotDelivery.MaxBody+5 &&
+                        reader.ReadInt32()>0 && reader.ReadBoolean();
+                    if(!valid)
+                    {
+                        reader.Dispose();
+                        File.Move(head,head+".invalid");
+                        head=null;
+                        scanned=false;
+                        return;
+                    }
+                    byte[] body=reader.ReadBytes(ShotDelivery.MaxBody);
+                    giveUp=Time.realtimeSinceStartupAsDouble+SendPatience;
+                    stop=new CancellationTokenSource();
+                    var (http,token)=(Client??ShotDelivery.Service,stop.Token);
+                    delivery=Task.Run(()=>ShotDelivery.Send(http,body,token));
+                    if(head==reviewed) Said="Sending. If you stop now, it may arrive all the same.";
+                    return;
                 }
-                return;
+                if(!delivery.IsCompleted)
+                {
+                    if(Time.realtimeSinceStartupAsDouble<giveUp) return;
+                    stop.Cancel();
+                }
+                var (how,said,delay)=delivery.IsCompletedSuccessfully ? delivery.Result :
+                    (ShotDelivery.Outcome.Again,ShotDelivery.Queued,TimeSpan.FromMinutes(1));
+                EndSending();
+                if(how==ShotDelivery.Outcome.Again)
+                {
+                    if(head==reviewed) Said=ShotDelivery.Queued;
+                    retryAt=DateTime.UtcNow+delay;
+                    File.SetLastWriteTimeUtc(head,retryAt);
+                    return;
+                }
+                if(how==ShotDelivery.Outcome.Arrived) File.Delete(head);
+                else File.Move(head,head+".refused");
+                if(head==reviewed)
+                {
+                    reviewed=null;
+                    Said=said;
+                    Arrived=how==ShotDelivery.Outcome.Arrived;
+                    Refused=!Arrived;
+                    if(Arrived) { frozen=null; Note=""; }
+                }
+                head=null;
+                scanned=false;
             }
-            var (how,said)=delivery.IsCompletedSuccessfully ? delivery.Result : (ShotDelivery.Outcome.Again,ShotDelivery.Unconfirmed);
-            EndSending();
-            Said=said;
-            Arrived=how==ShotDelivery.Outcome.Arrived;
-            Refused=how==ShotDelivery.Outcome.Refused;
-            if(!Arrived) return;
-            if(!RemovePending()) Said="It arrived. Could not delete the local copy.";
-            frozen=null;
-            Note="";
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+            {
+                if(reviewed!=null) Said=ShotDelivery.Queued;
+                retryAt=DateTime.UtcNow.AddMinutes(1);
+            }
         }
 
         // One slot per local profile, separate from journey saves and numbered shots.
@@ -250,7 +329,7 @@ namespace Heliopause
 
         void ForgetDelivery()
         {
-            StopSending();
+            reviewed=null;
             frozen=null;
             Said=null;
             Arrived=Refused=false;

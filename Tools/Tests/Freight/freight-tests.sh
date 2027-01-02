@@ -26,8 +26,7 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
             export HELIOPAUSE_TRIKE_DRIVE="$PWD/Tools/Tests/Vehicles/$drive"
         fi ;;
     sea) method=Heliopause.HelmChecks.Start
-        [[ "${HELIOPAUSE_SHIP:-Kestrel}" == Kestrel && "${HELIOPAUSE_HEADLESS:-0}" != 1 ]] || { echo "sea requires Kestrel and graphics." >&2; exit 2; }
-        HELIOPAUSE_SHIP=Kestrel ;;
+        [[ "${HELIOPAUSE_SHIP:-Kestrel}" =~ ^(Kestrel|Swift)$ && "${HELIOPAUSE_HEADLESS:-0}" != 1 ]] || { echo "sea requires Kestrel or Swift, and graphics." >&2; exit 2; } ;;
     clumsy|helm|launch) method=Heliopause.HelmChecks.Start ;;
     walk) method=Heliopause.WalkChecks.Start; : "${HELIOPAUSE_SHIP:=Kestrel}" ;;
     climb) method=Heliopause.ClimbChecks.Start ;;
@@ -44,6 +43,8 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}/${HELIOPAUSE_SHIP:-}" in
     walk/*) echo "Unsupported walk hull." >&2; exit 2 ;;
     gear/) ships=(Swift Kestrel Dray Turnstone Heron Surveyor) ;;
     gear/Swift|gear/Heron|gear/Turnstone|gear/Surveyor) ships=("$HELIOPAUSE_SHIP") ;;
+    sea/) ships=(Kestrel Swift) ;;
+    sea/Swift) ships=(Swift) ;;
     exits/) ships=(Swift Kestrel Dray Turnstone) ;;
     */both|*/) ships=(Kestrel Dray) ;;
     */Kestrel|*/Dray|helm/Swift|helm/Surveyor|solid/Surveyor|solid/Swift|solid/Turnstone|solid/Heron|exits/Swift|exits/Turnstone|exits/Heron|exits/Surveyor)

@@ -20,6 +20,8 @@ namespace Heliopause
             Law();
             Climate();
             Absence();
+            ServerHour();
+            WaitingOrders();
             Nights();
             StoredMelt();
             Cable();
@@ -420,6 +422,142 @@ namespace Heliopause
             Check(!book.Sites[0].Nights.Observed,"old homes start without readings");
         }
 
+        static void ServerHour()
+        {
+            using var crew=new CrewSession(null);
+            var suit=Inventory.Tool.FieldSuit;
+            HomeSite Hour(bool watched)
+            {
+                var hill=new Hill();
+                var ledger=Built(hill,out var site);
+                Quiet(Fit(ledger,hill,site,HomeKind.Furnace,Vector3.zero)==HomeRefusal.None &&
+                    Fit(ledger,hill,site,HomeKind.Printer,new Vector3(3,0,0))==HomeRefusal.None &&
+                    Fit(ledger,hill,site,HomeKind.Battery,new Vector3(3,0,3))==HomeRefusal.None,"server workshop");
+                site.Fittings[4]=new HomeFitting { Id=4, Kind=HomeKind.OilTank, OilGrams=750 };
+                site.Fittings[5]=new HomeFitting { Id=5, Kind=HomeKind.AirUnit };
+                site.Fittings[6]=new HomeFitting { Id=6, Kind=HomeKind.Solar, Mount=HomeMount.Ground };
+                site.Fittings[7]=new HomeFitting { Id=7, Kind=HomeKind.Charger, Mount=HomeMount.Ground, State=HomeFitting.OneBay };
+                site.Crews[7]=new RobotCrew(7,true);
+                var builder=site.Crews[7].Units[0];
+                builder.Charge=.75f;
+                HomeLedger.Settle(site);
+                site.Power.Set(3,true,6);
+                Furnaces.Of(site,1).Busy(site.Lockers[1],true); // The pilot fills a previously empty hopper.
+                site.Lockers[1].Add(Stuff.Item(Matter.Quartz));
+                var tray=site.Lockers[2];
+                tray.Put(Inventory.Tool.Steel,2,-1);
+                tray.Put(Inventory.Tool.Wire,2,-1);
+                tray.Put(Inventory.Tool.Carbon,8,-1);
+                tray.Add(Inventory.Tool.Glass);
+                Quiet(ledger.Commit(new HomeEdit { Action=HomeAction.Print, Site=site.Id, Revision=site.Revision,
+                    Fitting=2, State=(byte)Print.Row(suit) },hill,out _,new ItemStore(ItemStore.Pack))==HomeRefusal.None,"order awaits glass");
+                site.Clock(0,120);
+                var server=new CrewHomes.ServerWorld(crew,ledger);
+                var last=new CrewHomes.Told();
+                if(watched)
+                    for(int i=1;i<=14400;i++)
+                    {
+                        server.Builders(ledger,site,.1f);
+                        server.Builders(ledger,site,.1f);
+                        server.Builders(ledger,site,.05f);
+                        server.Advance(site,last,i*.25,120+i*.25,1,0);
+                        if(i==240) Quiet(Close(builder.Charge,.875,1e-4),"one minute of charging billed once");
+                    }
+                else
+                {
+                    server.Advance(site,last,3600,3720,64,0);
+                    Quiet(site.Epoch==16 && Close(builder.Charge,.75+16.0/480,1e-4),"approach charges only the replayed seconds");
+                    const int limit=CrewHomes.ServerWorld.ReplayLimit;
+                    for(int left=14400-64;left>0;left-=limit)
+                        server.Advance(site,last,3600,3720,limit,0);
+                }
+                return site;
+            }
+            var near=Hour(true);
+            var far=Hour(false);
+            Check(far.Epoch==near.Epoch && far.Epoch==3600 && far.Weather==near.Weather &&
+                far.Lockers[1].Empty && near.Lockers[1].Empty && far.Lockers[2].Used==1 && near.Lockers[2].Used==1 &&
+                far.Lockers[2].Holds(suit)==1 && near.Lockers[2].Holds(suit)==1 &&
+                far.Fittings[4].OilGrams==750 && near.Fittings[4].OilGrams==750 && far.Stock==near.Stock &&
+                far.Crews[7].Units[0].Charge==1 && near.Crews[7].Units[0].Charge==1 &&
+                far.Power.Used==near.Power.Used && far.Power.Stored==near.Power.Stored && far.Air.Rooms[0].Celsius==near.Air.Rooms[0].Celsius &&
+                far.Air.Rooms[0].Oxygen==near.Air.Rooms[0].Oxygen,
+                "one server hour watched or away ends with one suit, a full robot and identical stores, air and heat");
+        }
+
+        // Three hundred homes, each with one paid order, nobody near any of them.
+        static void WaitingOrders()
+        {
+            const float Tick=1f/30;
+            (int steps,int searches,int started) Minute(List<HomeSite> sites,Hill hill,bool doze)
+            {
+                int steps=0;
+                hill.Searches=0;
+                for(int tick=1;tick<=1800;tick++)
+                    foreach(var site in sites)
+                    {
+                        HomeLedger.Seek(site,hill,Tick);
+                        if(tick%15!=0) continue;
+                        // Two quarter seconds are due. This is the old rule or the new one.
+                        if(!doze || CrewHomes.ServerWorld.Awake(site,false))
+                            for(int i=0;i<2;i++,steps++)
+                            {
+                                site.Power.Step(.25,0,0,default);
+                                site.Power.ServerChargers(site,.25f);
+                            }
+                    }
+                int started=0;
+                foreach(var site in sites) if(site.WorkingOn(K(0,0,1,1))!=null && !site.Queued.HasValue) started++;
+                return (steps,hill.Searches,started);
+            }
+            List<HomeSite> Homes(float charge)
+            {
+                var sites=new List<HomeSite>();
+                for(ushort n=1;n<=300;n++)
+                {
+                    var site=new HomeSite { Id=n };
+                    var frame=new HomePart(K(0,0,1,1),HomeKind.Wall,HomePart.Frame);
+                    site.Parts[frame.Key]=frame;
+                    site.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.Charger, Mount=HomeMount.Ground, State=HomeFitting.OneBay };
+                    site.Fittings[2]=new HomeFitting { Id=2, Kind=HomeKind.PowerPost, Mount=HomeMount.Ground };
+                    site.Crews[1]=new RobotCrew(1,true);
+                    site.Crews[1].Units[0].Charge=charge;
+                    site.Orders.Add(frame);
+                    sites.Add(site);
+                }
+                return sites;
+            }
+
+            var hill=new Hill { Lane=false };
+            var old=Minute(Homes(1),hill,false);
+            var homes=Homes(1);
+            var now=Minute(homes,hill,true);
+            Check(old.steps==72000 && now.steps==0 && now.searches<=1200 && now.searches*20<old.searches,
+                $"300 homes with a blocked way: {old.steps} power steps and {old.searches} searches a minute before, {now.steps} and {now.searches} now");
+            Check(homes.TrueForAll(s=>s.Dozing && s.Orders.Count==1 && s.Barred[s.Orders[0].Key]==HomeRefusal.Lane),"each keeps its paid order and the reason");
+            hill.Lane=true;
+            CrewHomes.ServerWorld.Awake(homes[0],true);
+            HomeLedger.Seek(homes[0],hill,Tick);
+            Check(!homes[0].Queued.HasValue && homes[0].Crews[1].Units[0].Out && CrewHomes.ServerWorld.Awake(homes[0],false),
+                "a pilot who comes near starts it at once, and the home stays awake while the robot is out");
+            Check(Minute(homes,hill,true).started==300,"a way that clears with nobody near starts every other one within a minute");
+
+            homes=Homes(0);
+            old=Minute(Homes(0),hill,false);
+            now=Minute(homes,hill,true);
+            Check(old.steps==72000 && now.steps==0 && now.started==0,$"300 flat robots without power: {old.steps} power steps a minute before, {now.steps} now");
+            // A battery arrives with a pilot, who leaves again at once.
+            foreach(var site in homes)
+            {
+                site.Fittings[3]=new HomeFitting { Id=3, Kind=HomeKind.Battery };
+                site.Power.Follow(site);
+                site.Power.Set(3,true,6);
+            }
+            int minutes=0;
+            while(minutes<10 && Minute(homes,hill,true).started<300) minutes++;
+            Check(minutes is >=6 and <10,$"with a charged battery every robot fills up and starts its order after {minutes} minutes");
+        }
+
         static void Absence()
         {
             double worst=0, spent=0;
@@ -491,6 +629,24 @@ namespace Heliopause
             Check(site.Cable.Lies && !site.Cable.Plugged && site.Cable.Carrier==-1 && site.Cable.Count==1 && site.Cable.Spot==feet,
                 "a ship leaving before Watch drops the plug where it was carried");
             Check(Ask(CableAsk.Stow)==HomeRefusal.None && site.Cable.Free && Ask(CableAsk.Stow)==HomeRefusal.Changed,"the loose cable reels in once");
+            Check(Ask(CableAsk.Take,1)==HomeRefusal.None && Ask(CableAsk.Connect,1,0,HomeLever.FromShip)==HomeRefusal.None,
+                "a guest plugs into the host ship");
+            var resumed=new HomeLedger();
+            HomeRecord.Restore(Saved(HomeRecord.Capture(ledger,0)),resumed,0,hill);
+            Check(resumed.Find(site.Id).Cable.Ship==0,"the ship stays connected regardless of who carried the cable");
+            Check(Ask(CableAsk.Take,1)==HomeRefusal.None && Ask(CableAsk.Connect,1,1,HomeLever.FromShip)==HomeRefusal.None,
+                "the guest moves the plug to their own ship");
+            site.Cable.GuestPilot="guest";
+            site.Cable.Spot=feet;
+            HomeRecord.Restore(Saved(HomeRecord.Capture(ledger,0)),resumed,0,hill);
+            var home=resumed.Find(site.Id);
+            Check(home.Cable.Lies && !home.Cable.Plugged && home.Cable.GuestPilot=="guest" && home.Cable.Spot==feet,
+                "the absent ship cannot power the home or claim the host socket");
+            resumed.ReturnShip(home,2,feet);
+            Check(home.Cable.Ship==2 && !home.Cable.Lies && home.Cable.Lever==HomeLever.FromShip,
+                "the returning guest feeds the home with the same lever setting");
+            resumed.WaitForShip(home);
+            Check(home.Cable.Lies && home.Cable.GuestPilot=="guest","leaving before the host saves keeps the same connection");
             // Down to a quarter and no further.
             var bank=Bank(2,12);
             var ship=new PowerSupply();

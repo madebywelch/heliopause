@@ -178,10 +178,10 @@ namespace Heliopause
             return (mesh,coat);
         }
 
-        internal IEnumerable<(string part,Mesh mesh,Material[] coat,Matrix4x4 pose)> Clothes()
+        internal IEnumerable<(string part,Mesh mesh,Material[] coat,Matrix4x4 pose)> Rack(Outfit outfit)
         {
             Tailor();
-            foreach(var (name,cut) in racks[(int)Outfit.Clothes])
+            foreach(var (name,cut) in racks[(int)outfit])
                 if(cut.mesh) yield return (name,cut.mesh,cut.coat,finish.Pose);
         }
 

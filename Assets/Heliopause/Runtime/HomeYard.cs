@@ -210,13 +210,13 @@ namespace Heliopause
                 // The air slept since the last visit, not only since the last look.
                 if(gap>5) Refresh(v,Math.Max(gap,v.Asleep),site.Power.Settle(site,now,Weather));
                 HomeLedger.Yield(site);
-                if(back && site.Told>=0 && site.Stock>=site.Told+5) game.CrewNotice($"Soil press made {site.Stock-site.Told:N0} kg of stock");
+                if(back && site.Told>=0 && site.Stock>=site.Told+5) game.CrewNotice($"Soil press made {site.Stock-site.Told:N0} blocks");
                 site.Told=site.Stock;
                 v.Stale|=HomeParts.Heap(site.Stock)!=v.Heap;
                 if(gap>5) return;
             }
             if(v.Sky.Star.Distance==0) return;
-            if(site.Cable.Free==false) Watch(v);
+            if(!site.Cable.Free && game.Crew?.RestoringFlight!=true) Watch(v);
             var load=Loads(v);
             // Chargers share the lighting circuit. Bill only this frame and
             // credit the same docked units before any can leave the yard.
@@ -288,10 +288,7 @@ namespace Heliopause
         internal void Rebase()
         {
             foreach(var site in Ledger.Sites)
-            {
                 site.Clock(BinarySystem.Time,Weather);
-                if(!site.Cable.Lies) site.Cable=HomeCable.Reeled;
-            }
         }
 
         void Wire(HomeSite site) => Wire(site,game.Cells?.Ledger);
@@ -316,9 +313,9 @@ namespace Heliopause
             deck.Frame.World==site.Anchor.World && FreightRoute.Offset(site.Anchor.World,deck.Frame.Latitude,deck.Frame.Longitude,site.Anchor.East,site.Anchor.North).magnitude<range;
 
         // Air units work harder while a room fills. People breathe, suits drink.
-        internal static HomePower.Load Loads(HomeSite site,bool awake)
+        internal static HomePower.Load Loads(HomeSite site,bool awake,double? epoch=null)
         {
-            var load=HomePower.Idle(site);
+            var load=HomePower.Idle(site,epoch);
             foreach(var g in site.Air.Rooms)
                 if(awake && g.Units>0 && !g.Exposed && g.Oxygen<98.5) load.Air+=g.Units*(HomePower.FillKW-HomePower.UnitKW)-HomePower.CellKW*g.Cells;
             return load;
@@ -460,6 +457,12 @@ namespace Heliopause
             if(why==HomeRefusal.ShortCable && PortHull(ship)==ShipType.Swift) return HomeRefusal.SwiftTooFar;
             if(why!=HomeRefusal.None) return why;
             return Beside(peer,site,port,PowerPort.Reach+1.2f)?HomeRefusal.None:HomeRefusal.Reach;
+        }
+
+        internal bool ReturningPort(HomeSite site,int peer,out Vector3 port)
+        {
+            port=default;
+            return Settled(peer,plugged:true) && !PumpAt(peer) && Fed(peer)==null && Port(site,peer,out port);
         }
 
         // The host lets go of the plug before anything pulls on it.

@@ -88,6 +88,23 @@ namespace Heliopause
             public HomeRefusal AtPort(int peer,int ship,HomeSite site) => Port?HomeRefusal.None:HomeRefusal.Reach;
             internal bool Home=true;
             internal Vector3? Boots;
+            internal bool Lane=true;
+            internal int Searches;
+            public HomeRefusal Worker(HomeSite site,ushort key,RobotUnit recall,out RobotCrew crew,out int i,out Vector2[] way)
+            {
+                (crew,i,way)=(null,0,null);
+                foreach(var c in site.Crews.Values)
+                {
+                    var u=c.Units[0];
+                    if(u.Out) return HomeRefusal.Busy;
+                    if(u.Charging || u.Charge<RobotUnit.Ready) return HomeRefusal.Power;
+                    Searches++;
+                    if(!Lane) return HomeRefusal.Lane;
+                    (crew,way)=(c,new[]{ Vector2.zero });
+                    return HomeRefusal.None;
+                }
+                return HomeRefusal.Busy;
+            }
             public bool Trodden(HomeSite site,in HomeFitting spot) => Boots is Vector3 b && (b-spot.Position).magnitude<.6f;
             public bool Present(int peer,HomeSite site) => Home;
         }

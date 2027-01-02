@@ -497,16 +497,126 @@ namespace Heliopause
             field=crew.LocalFlora;
         }
 
+        // A join receives the complete FIFO. After that a guest keeps each
+        // delivered log until the host evicts it, even after flying away.
+        // This also covers the colliders at both the ship and the pilot.
+        sealed class Woods
+        {
+            internal readonly HashSet<(int,uint,int,int)> known=new();
+            internal bool joined=true,missing;
+            internal Place? feet,hull;
+
+            internal static bool Moved(Place? from,Place? to)
+            {
+                if(from is not Place a || to is not Place b) return from.HasValue!=to.HasValue;
+                return a.World!=b.World || Math.Abs(a.East-b.East)>128 || Math.Abs(a.North-b.North)>128;
+            }
+
+            internal static bool InRange(in Change cut,Place? point)
+            {
+                if(point is not Place at || at.World!=cut.planet) return false;
+                // Allow for travel between surveys, the displaced trunk and
+                // the entire visible canopy before the 52 m collision ring.
+                double step=Change.SpacingFor(0,cut.planet);
+                double dx=(cut.x+.5)*step-at.East;
+                if(Math.Abs(dx)>1024) return false;
+                double dz=Math.IEEERemainder((cut.z+.5)*step-at.North,2*Math.PI*RadiusOf(at.World));
+                return dx*dx+dz*dz<1024*1024;
+            }
+        }
+
+        readonly Dictionary<int,Woods> woods=new();
+        readonly List<(Change cut,int source)> falls=new();
+        readonly List<Change> evictions=new(),delivery=new();
+        const byte Evict=255;
+
+        void PublishFalls()
+        {
+            foreach(var (peer,wood) in woods)
+            {
+                // Joined just took the final state, including any re-cut
+                // of a root evicted during this same publication.
+                if(wood.joined) { wood.joined=false; continue; }
+                if(Pilot(peer) is not { Away:false } pilot) continue;
+                foreach(var old in evictions)
+                    if(wood.known.Remove(old.Key)) delivery.Add(old);
+                if(delivery.Count!=0)
+                {
+                    using var stream=new MemoryStream();
+                    using var writer=new BinaryWriter(stream);
+                    writer.Write(Evict);
+                    foreach(var old in delivery)
+                    {
+                        writer.Write((byte)old.planet);
+                        writer.Write(old.seed);
+                        writer.Write(old.x);
+                        writer.Write(old.z);
+                    }
+                    Send(stream.ToArray(),peer);
+                    delivery.Clear();
+                }
+                if(falls.Count==0 && wood.known.Count==history.confirmed.Count)
+                {
+                    wood.missing=false;
+                    continue;
+                }
+                Place? feet=null,hull=null;
+                if(pilot.Heard && Vessel(peer) is {} deck && pilot.Frame.Stands(deck.Frame,out var at))
+                {
+                    feet=at;
+                    if(pilot.Frame.Outside) hull=Place.Of(deck.Frame);
+                }
+                foreach(var (cut,source) in falls)
+                {
+                    if(source!=peer && !Woods.InRange(cut,feet) && !Woods.InRange(cut,hull)) continue;
+                    if(history.confirmed.TryGetValue(cut.Key,out var current) && current.log==cut.log &&
+                        wood.known.Add(cut.Key)) delivery.Add(cut);
+                }
+                // New falls were checked above. Only survey older missing
+                // roots when a listener has moved since the last survey.
+                if(!wood.missing || Woods.Moved(wood.feet,feet) || Woods.Moved(wood.hull,hull))
+                {
+                    wood.feet=feet;
+                    wood.hull=hull;
+                    if(wood.missing && wood.known.Count<history.confirmed.Count)
+                        foreach(var cut in history.Timber)
+                            if((Woods.InRange(cut,feet) || Woods.InRange(cut,hull)) && wood.known.Add(cut.Key))
+                                delivery.Add(cut);
+                }
+                wood.missing=wood.known.Count<history.confirmed.Count;
+                SendChanges(delivery,peer);
+                delivery.Clear();
+            }
+            evictions.Clear();
+            falls.Clear();
+        }
+
+        // A partial FIFO cannot infer which root went out from its own
+        // length. Remove by address before inserting any replacement logs.
+        Verdict EvictLogs(BinaryReader reader)
+        {
+            long bytes=reader.BaseStream.Length-1;
+            if(replay!=null || bytes<=0 || bytes%13!=0 || bytes>13*MaxLogs) return Verdict.Malformed;
+            while(reader.BaseStream.Position<reader.BaseStream.Length)
+            {
+                var key=((int)reader.ReadByte(),reader.ReadUInt32(),reader.ReadInt32(),reader.ReadInt32());
+                if(history.confirmed.Remove(key,out var old)) field.Forget(old);
+            }
+            for(int i=history.Timber.Count;i>0;i--)
+            {
+                var cut=history.Timber.Dequeue();
+                if(history.confirmed.ContainsKey(cut.Key)) history.Timber.Enqueue(cut);
+            }
+            return Verdict.Applied;
+        }
+
         internal void Fell(int planet,uint seed,int x,int z,TreeFall log)
         {
             var cut=new Change {planet=planet,seed=seed,x=x,z=z,log=log,time=Math.Max(double.Epsilon,BinarySystem.Time)};
             if(!cut.Valid() || history.confirmed.ContainsKey(cut.Key)) return;
-            if(crew.IsHost) Remember(cut);
-            else
-            {
-                field.ApplyFall(cut,BinarySystem.Time,true);
-                predicted.Enqueue(cut);
-            }
+            if(crew.IsHost) { Remember(cut); return; }
+            field.ApplyFall(cut,BinarySystem.Time,true);
+            predicted.Enqueue(cut);
             outgoing.Add(cut);
         }
 
@@ -594,6 +704,7 @@ namespace Heliopause
         internal override void Left(int peer)
         {
             if(!crew.IsHost) return;
+            woods.Remove(peer);
             absent.Remove(peer);
             ReturnRunners(history,peer,outgoing);
             var lost=new List<Change>();
@@ -609,9 +720,15 @@ namespace Heliopause
             }
         }
 
-        void Remember(in Change cut)
+        void Remember(in Change cut,int source=0)
         {
-            if(history.Remember(cut,out var expired)) field?.ShowFall(cut,expired,BinarySystem.Time,replaying:replay!=null);
+            if(!history.Remember(cut,out var expired)) return;
+            if(crew.IsHost)
+            {
+                falls.Add((cut,source));
+                if(expired.log!=null) evictions.Add(expired);
+            }
+            field?.ShowFall(cut,expired,BinarySystem.Time,replaying:replay!=null);
         }
 
         bool Strip(ref Change cut)
@@ -673,6 +790,8 @@ namespace Heliopause
 
         internal override void Joined(int peer)
         {
+            var wood=woods[peer]=new Woods();
+            wood.known.UnionWith(history.confirmed.Keys);
             if(joinPackets.Count!=0)
             {
                 foreach(var packet in joinPackets) Send(packet,peer);
@@ -737,6 +856,7 @@ namespace Heliopause
                 predicted.Dequeue();
                 if(!history.confirmed.ContainsKey(cut.Key)) field.Forget(cut);
             }
+            if(crew.IsHost) PublishFalls();
             if(++sample>=3)
             {
                 sample=0;
@@ -835,7 +955,8 @@ namespace Heliopause
                 Send(new byte[]{move.bloom?(byte)2:(byte)0},source);
                 return Verdict.Applied;
             }
-            if(crew.IsHost) reader.BaseStream.Position=0;
+            if(!crew.IsHost && reader.ReadByte()==Evict) return EvictLogs(reader);
+            reader.BaseStream.Position=0;
             if(!crew.IsHost && reader.BaseStream.Length==3)
             {
                 if(reader.ReadByte()!=0) return Verdict.Malformed;
@@ -909,10 +1030,11 @@ namespace Heliopause
                 {
                     if(history.confirmed.TryGetValue(change.Key,out var previous))
                     {
-                        if(crew.IsHost) outgoing.Add(previous);
+                        if(crew.IsHost) falls.Add((previous,source));
                         continue;
                     }
-                    Remember(change);
+                    Remember(change,source);
+                    continue;
                 }
                 else if(change.kind==1)
                 {

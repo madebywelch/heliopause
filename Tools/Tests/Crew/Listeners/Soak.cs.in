@@ -121,8 +121,22 @@ namespace Heliopause
                 host.urgent=true;
             }
             for(int i=1;i<=count;i++) Join(i);
-            CrewFrame Truth(int k,double t) => layout=="square" ? Square(k,t,false) : layout=="mixed" && k%3==0 ? Square(k,t,false) : Spread(k,t,false);
             if(a.Length>4) { Cadence(host,line,guests,(int)seconds); return; }
+            // Tens 3 km apart. One in three flies to and fro past the limit of
+            // sight of several of them, and some of those change planets.
+            CrewFrame Passing(int k,double t)
+            {
+                var f=NetChecks.Parked(k,2000+3000*(k/10)+20*(k%10),-3000);
+                f.Epoch=t;
+                if(k%3!=0) return f;
+                double way=(t-begin)*.05*(1+k%4)+k;
+                f.Landed=false; f.Altitude=150;
+                f.Latitude+=5000*Math.Sin(way)/OceanWorld.Radius;
+                f.Velocity=new((float)(250*(1+k%4)*Math.Cos(way)),0,0);
+                if(k%30==0) f.World=(int)((t-begin+k)/5)%2;
+                return f;
+            }
+            CrewFrame Truth(int k,double t) => layout=="passing" ? Passing(k,t) : layout=="square" ? Square(k,t,false) : layout=="mixed" && k%3==0 ? Square(k,t,false) : Spread(k,t,false);
             var times=new List<double>(); var wire=new CrewWire(); int round=0;
             var sorts=new List<int>();
             var facts=new CrewFacts(new[]{0f,100f});

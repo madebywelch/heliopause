@@ -298,6 +298,65 @@ namespace Heliopause
             capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()
         });
 
+        static IEnumerator PackAttributes()
+        {
+            StartQuestViews();
+            Stand(new Vector3(-.2f,.04f,.24f));
+            face(126,10);
+            yield return Settle(45);
+            var pack=game.Pack;
+            pack.Store.Add(Stuff.Lump(Matter.Iron,.75f),8);
+            game.BeginQuests(new JourneyRecord { PersonalQuests=PilotProgress.Iron, SplitQuests=true });
+            resizeBoard(1920,1080);
+            yield return frames(12);
+            yield return Tap(Key.Tab);
+            yield return frames(10);
+            Require(pack.Open && !game.Outside && pack.Beside!=null,"Tab aboard");
+            keepsake("aboard-1080");
+            yield return Tap(Key.Tab);
+            place(new Vector3(18,0,4),135);
+            yield return Settle(60);
+            keepsake("belt-point");
+            resizeBoard(1280,720);
+            yield return frames(12);
+            yield return Tap(Key.Tab);
+            yield return frames(10);
+            Require(game.Outside && pack.Open && pack.Beside==null && !pack.CraftTab && game.FreePoints==1,"Tab outside");
+            keepsake("pack-720");
+            resizeBoard(2560,1080);
+            yield return frames(10);
+            var pad=DualSense();
+            IEnumerator Button(UnityEngine.InputSystem.Controls.ButtonControl button)
+            {
+                for(float down=1;down>=0;down--)
+                {
+                    using(StateEvent.From(pad,out var ev))
+                    {
+                        button.WriteValueIntoEvent(down,ev);
+                        InputSystem.QueueEvent(ev);
+                    }
+                    InputSystem.Update();
+                    yield return frames(2);
+                }
+                yield return frames(6);
+            }
+            // Triangle has nothing to transfer in a lone pack. A DualSense
+            // D-pad direction cannot be written as an individual button.
+            yield return Button(pad.buttonNorth);
+            float scale=pack.PageScale;
+            game.Hands.Put(new Vector2(Screen.width*.5f+(1090-Inventory.Width*.5f)*scale,
+                Screen.height-Instruments.WindowHeight*.5f-(201-Inventory.Height*.5f)*scale));
+            yield return frames(8);
+            keepsake("pack-pad-wide");
+            yield return Button(pad.buttonSouth);
+            Require(game.Hands.OnPad && game.FreePoints==0 && game.Rank(PilotAttribute.Strength)==1,"Cross spends one point");
+            resizeBoard(1920,1080);
+            yield return frames(12);
+            keepsake("pack-spent-1080");
+            pack.Close(game);
+            InputSystem.RemoveDevice(pad);
+        }
+
         static IEnumerator PrinterOrder()
         {
             Clear();
@@ -313,7 +372,7 @@ namespace Heliopause
             Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
             Fill(site,9);
             yield return Settle(120);
-            if(only is "home-workshop-mark" or "home-quests" or "home-attributes" or "home-oil-plan" or "home-copper-plan")
+            if(only is "home-workshop-mark" or "home-quests" or "home-oil-plan" or "home-copper-plan")
             {
                 var hud=game.GetComponent<Instruments>();
                 hud.enabled=true;
@@ -402,7 +461,7 @@ namespace Heliopause
                     Clear();
                     yield break;
                 }
-                bool attributes=only=="home-attributes",oil=only=="home-oil-plan";
+                bool oil=only=="home-oil-plan";
                 if(oil)
                 {
                     // Free recipes would hide the missing blocks on the furniture card.
@@ -437,23 +496,16 @@ namespace Heliopause
                 else
                 {
                     game.BeginQuests(null);
-                    game.QuestPin=attributes?Quest.Iron:only=="home-quests"?Quest.Furnace:Quest.Steel;
+                    game.QuestPin=only=="home-quests"?Quest.Furnace:Quest.Steel;
                 }
                 if(only!="home-quests") site.Lockers[fire.Id].Add(Stuff.Lump(Matter.Iron,.75f));
                 yield return Settle(40);
                 yield return Aim(World(site,fire.Position+new Vector3(0,.92f,-.35f)));
                 yield return frames(40);
-                if(!attributes && !oil) keepsake("quests-visor");
+                if(!oil) keepsake("quests-visor");
                 yield return Tap(Key.F5);
                 yield return frames(40);
-                if(attributes)
-                {
-                    keepsake("first-iron");
-                    hud.QuestInput(Instruments.MenuStep.LastPage);
-                    yield return frames(12);
-                    keepsake("attributes");
-                }
-                else if(oil)
+                if(oil)
                 {
                     yield return Tap(Key.DownArrow); // Copper by air
                     yield return Tap(Key.DownArrow);
@@ -467,7 +519,6 @@ namespace Heliopause
                 resizeBoard(2560,1080);
                 yield return frames(12);
                 if(!oil && only!="home-quests") yield return Tap(Key.DownArrow);
-                if(attributes) yield return Tap(Key.DownArrow);
                 var pad=DualSense();
                 using(StateEvent.From(pad,out var ev))
                 {
@@ -483,18 +534,6 @@ namespace Heliopause
                 }
                 InputSystem.Update();
                 yield return frames(12);
-                if(attributes)
-                {
-                    keepsake("attributes-pad");
-                    hud.QuestInput(Instruments.MenuStep.Back);
-                    yield return frames(12);
-                    keepsake("first-iron-pad");
-                    game.CloseQuests();
-                    InputSystem.RemoveDevice(pad);
-                    resizeBoard(1920,1080);
-                    Clear();
-                    yield break;
-                }
                 if(oil)
                 {
                     keepsake("oil-at-home-pad");

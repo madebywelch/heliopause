@@ -105,6 +105,8 @@ namespace Heliopause
             return lerp(.42f,1,e)+.07f*sin(PI*t)*t;
         }
 
+        internal float Radius(int i) => Blobs[i].w*Rise(Age-born[i]);
+
         internal void Rest() { for(int i=0;i<born.Count;i++) born[i]=-Swell; until=0; stale=true; }
         internal void Shed() { Blobs.Clear(); born.Clear(); stands.Clear(); on.Clear(); Dents.Clear(); if(coat) coat.enabled=false; if(shell) shell.enabled=false; }
 

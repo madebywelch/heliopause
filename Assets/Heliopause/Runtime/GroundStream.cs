@@ -10,7 +10,7 @@ namespace Heliopause
     // What flies between the ground and the nozzle, what the hose sounds like, and
     // the short way that the surface still has to go to where the record has it.
     // All of it is a picture. Nothing here decides or remembers anything.
-    // Each pilot in sight with a hose has one. That of another pilot borrows the
+    // CrewHose lends one to each of the nearest pilots who dig. It borrows the
     // recordings of the own one, sounds from its nozzle, and leaves the banks and
     // the step of the surface alone, which there is only one of.
     sealed class GroundStream : IDisposable
@@ -87,6 +87,8 @@ namespace Heliopause
         float began, advance, pace=.1f;
 
         internal int Count => count;
+        // Nothing of the last work is left in the air.
+        internal bool Idle => count==0 && clouds==0 && work<=0;
         internal Color Earth { get; private set; }=new(.146f,.112f,.078f);
 
         internal float4 Load => load;
@@ -113,7 +115,6 @@ namespace Heliopause
             var shader=Resources.Load<Shader>("PackedSoil");
             for(int k=0;k<Batches;k++)
             {
-                poses[k]=new Matrix4x4[Most];
                 stuffs[k]=new Material(shader) { enableInstancing=true };
             }
             // The red and grey bands in Lodes.hlsl, lit on both sides as the chips turn.
@@ -248,6 +249,18 @@ namespace Heliopause
         }
 
         internal void Listen(GroundTool tool,float dt) => hiss?.Tick(tool,dt);
+
+        // Another pair of hands takes it over.
+        internal void Clear()
+        {
+            count=clouds=0;
+            work=dusty=fly=gulp=0;
+            due=0;
+            plop=false;
+            if(haze) haze.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            if(sparks) sparks.Clear();
+            Still();
+        }
 
         void Still()
         {
@@ -395,6 +408,9 @@ namespace Heliopause
                     startLifetime=Random.Range(.14f,.5f), startSize=Random.Range(.004f,.011f), startColor=new Color(1,Random.Range(.45f,.7f),.24f) },1);
         }
 
+        // 64 kB for each kind of ground, from the first grain of it.
+        void Pose(int stuff,Matrix4x4 pose) => (poses[stuff]??=new Matrix4x4[Most])[posed[stuff]++]=pose;
+
         void Fly(Vector3 mouth,Vector3 way,float dt)
         {
             for(int i=count-1;i>=0;i--)
@@ -413,7 +429,7 @@ namespace Heliopause
                 {
                     // Off slowly and faster on the way, and gone into the sand at its end.
                     var rolled=Vector3.Lerp(g.ground,g.bend,t*(.4f+.6f*t));
-                    poses[Sand][posed[Sand]++]=Matrix4x4.TRS(rolled,Quaternion.Euler(g.seed*900+g.age*900,g.seed*521,g.age*700*g.swirl),Vector3.one*(g.size*Mathf.Min(1,4*(1-t))));
+                    Pose(Sand,Matrix4x4.TRS(rolled,Quaternion.Euler(g.seed*900+g.age*900,g.seed*521,g.age*700*g.swirl),Vector3.one*(g.size*Mathf.Min(1,4*(1-t)))));
                     continue;
                 }
                 // Accelerate into the mouth. The outgoing jet leaves quickly
@@ -427,15 +443,15 @@ namespace Heliopause
                     // Sand is a streak and clay a rope, both along the way they fly.
                     var ahead=(g.bend-g.ground)*(u*u)+(c-g.bend)*(2*u*t)+(mouth-c)*(t*t);
                     if(ahead.sqrMagnitude<1e-8f) ahead=way;
-                    poses[g.stuff][posed[g.stuff]++]=Matrix4x4.TRS(p,Quaternion.LookRotation(ahead)*Quaternion.Euler(0,0,g.seed*900+g.age*150*g.swirl),
-                        (g.stuff==Sand?new Vector3(.8f,.8f,3.4f):new Vector3(.62f,.5f+.25f*g.seed,2.1f-.7f*g.seed))*(g.size*Mathf.Lerp(1,.55f,t*t)));
+                    Pose(g.stuff,Matrix4x4.TRS(p,Quaternion.LookRotation(ahead)*Quaternion.Euler(0,0,g.seed*900+g.age*150*g.swirl),
+                        (g.stuff==Sand?new Vector3(.8f,.8f,3.4f):new Vector3(.62f,.5f+.25f*g.seed,2.1f-.7f*g.seed))*(g.size*Mathf.Lerp(1,.55f,t*t))));
                     continue;
                 }
                 float size=g.size*Mathf.Lerp(1,.55f,t*t);
                 // Chips are flat and tumble fast.
                 float spin=g.stuff>=Rock?2.2f:1;
                 var shape=g.stuff>=Rock?new Vector3(1.35f,.34f,.75f+.5f*g.seed):new Vector3(1.2f-.4f*g.seed,.8f+.4f*g.seed,1);
-                poses[g.stuff][posed[g.stuff]++]=Matrix4x4.TRS(p,Quaternion.Euler(g.seed*900+g.age*700*spin,g.seed*521,g.age*430*g.swirl*spin),shape*size);
+                Pose(g.stuff,Matrix4x4.TRS(p,Quaternion.Euler(g.seed*900+g.age*700*spin,g.seed*521,g.age*430*g.swirl*spin),shape*size));
             }
         }
 

@@ -13,6 +13,130 @@ namespace Heliopause
         static IEnumerator FixedPrinter(Vector3 spot,Vector3 light) =>
             PlayerViews.FixedPrinter(game,Frames,Lit,Stand,Save,Resize);
 
+        [LookView("pack-drop")]
+        static IEnumerator PackDrop(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            Lit(48,121);
+            Stand(new Vector3(-.31f,.05f,.72f),270,14);
+            Resize(1280,720);
+            yield return Frames(90);
+            var pack=game.Pack;
+            pack.Reset();
+            pack.Fit(Outfit.Field);
+            pack.Store.Add(ItemStack.Of(Tool.Steel,9),Inventory.BeltSize);
+            pack.Store.Add(ItemStack.Of(Tool.Glass,4),Inventory.BeltSize);
+            pack.Store.Add(ItemStack.Of(Tool.Wire,3),Inventory.BeltSize);
+            int steel=Array.FindIndex(pack.Store.Slots,s=>s.Item==Tool.Steel);
+            void Check(bool ok,string what)
+            {
+                if(!ok) throw new InvalidOperationException("Pack drop "+what);
+            }
+            IEnumerator MouseAt(Vector2 point,bool down=false)
+            {
+                var state=new MouseState { position=new Vector2(point.x,Screen.height-point.y) };
+                InputSystem.QueueStateEvent(Mouse.current,down?state.WithButton(MouseButton.Left):state);
+                InputSystem.Update();
+                yield return Frames(5);
+            }
+            Vector2 Center(int i) => pack.ScreenSlot(i).center*pack.PageScale;
+            Call(pack,"Show",game);
+            yield return Frames(8);
+            yield return MouseAt(Center(steel));
+            Check(pack.Hover==steel,"steel under mouse");
+            Save("pack-drop-720");
+            pack.Close(game);
+            Resize(1920,1080);
+            yield return Frames(12);
+            var site=new HomeSite();
+            site.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.Locker };
+            var locker=site.Lockers[1]=new ItemStore(ItemStore.Locker);
+            locker.Add(ItemStack.Of(Tool.Carbon,6));
+            locker.Add(Tool.Lamp);
+            pack.Unlock(game,site,1);
+            yield return Frames(8);
+            yield return MouseAt(Center(steel));
+            Check(pack.Hover==steel,"locker open");
+            Save("pack-drop-1080");
+
+            var pad=InputSystem.AddDevice<Gamepad>();
+            IEnumerator Button(GamepadButton button)
+            {
+                InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(button));
+                InputSystem.Update();
+                yield return Frames(3);
+                InputSystem.QueueStateEvent(pad,new GamepadState());
+                InputSystem.Update();
+                yield return Frames(5);
+            }
+            yield return Button(GamepadButton.DpadRight);
+            Check(game.Hands.OnPad,"controller");
+            Save("pack-drop-pad");
+            var ground=pack.GroundDrop;
+            int calls=0,source=-1,amount=0;
+            pack.GroundDrop=(int slot,int count,out string reason)=>
+            {
+                calls++;
+                source=slot;
+                amount=count;
+                reason="Ground full";
+                return false;
+            };
+            int focus=pack.Hover;
+            Check(!pack.At(focus).Empty,"pad focus "+focus);
+            yield return Button(GamepadButton.RightStick);
+            Check(calls==1 && source==focus && amount==pack.Crates(focus),"R3");
+            // Disconnecting the active controller deliberately pauses a solo game.
+            yield return Tap(Key.LeftShift);
+            InputSystem.RemoveDevice(pad);
+            yield return MouseAt(Center(steel));
+            IEnumerator Request(int n,params Key[] chord)
+            {
+                int before=calls;
+                Press(chord);
+                yield return Frames(2);
+                Press();
+                yield return Frames(2);
+                Check(calls==before+1 && source==steel && amount==n && pack.Crates(steel)==9 &&
+                    game.Answer=="Ground full","refused "+n);
+            }
+            yield return Request(9,Key.Q);
+            yield return Request(4,Key.LeftShift,Key.Q);
+            yield return Request(1,Key.LeftCtrl,Key.Q);
+            int deed=Array.FindIndex(KeyMap.Deeds,d=>d.Id=="foot.drop");
+            Check(KeyMap.Assign(game.Settings,deed,Key.F8)==null,"change key");
+            yield return Tap(Key.Q);
+            Check(calls==4,"old key silent");
+            yield return Request(9,Key.F8);
+            KeyMap.Reset(game.Settings);
+            var outside=new Vector2(Screen.width-5,Screen.height*.5f);
+            yield return MouseAt(Center(steel),true);
+            yield return MouseAt(outside,true);
+            yield return MouseAt(Center(steel));
+            Check(calls==5 && pack.Dragging<0,"return to source");
+            yield return MouseAt(Center(steel),true);
+            yield return MouseAt(outside,true);
+            yield return MouseAt(outside);
+            Check(calls==6 && source==steel && amount==9 && pack.Crates(steel)==9,"outside");
+            yield return MouseAt(Center(steel),true);
+            yield return Tap(Key.Tab);
+            yield return MouseAt(outside);
+            Check(!pack.Open && calls==6 && pack.Dragging<0,"close cancels");
+            pack.Use(game,6);
+            yield return Frames(4);
+            yield return Tap(Key.Q);
+            Check(calls==7 && source==6 && pack.Held==Tool.Grip,"held tool stays on refusal");
+            pack.Use(game,7);
+            yield return Frames(4);
+            yield return Tap(Key.Q);
+            Check(pack.Function==Tool.Builder && calls==7,"builder keeps Q");
+            pack.GroundDrop=ground;
+            Debug.Log("LOOK pack drop inputs passed");
+        }
+
         [LookView("fixed-pack")]
         static IEnumerator FixedPack(Vector3 spot,Vector3 light)
         {
@@ -265,11 +389,11 @@ namespace Heliopause
                 if(slot==4)
                 {
                     yield return Tap(Key.F1);
-                    if(!game.Reading || book.Page?.name!="Building stock") throw new InvalidOperationException("Almanac building stock");
+                    if(!game.Reading || book.Page?.name!="Building crate") throw new InvalidOperationException("Almanac Building crate");
                     yield return Tap(Key.F1);
                     yield return Frames(3);
                     if(game.Reading || !pack.Open || pack.Hover!=slot) throw new InvalidOperationException("Almanac lost pack slot");
-                    Debug.Log("LOOK Almanac F1 building stock and return passed");
+                    Debug.Log("LOOK Almanac F1 Building crate and return passed");
                 }
                 pack.Close(game);
                 yield return Frames(3);

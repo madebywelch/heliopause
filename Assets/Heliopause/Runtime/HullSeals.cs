@@ -166,7 +166,8 @@ namespace Heliopause
                 float flow=VentFlow(m.Hole,out float delta), reach=!inside || delta<0 ? .18f : .27f+.13f*Mathf.Clamp01(flow);
                 for(int i=0;i<m.Cells.Length;i++)
                 {
-                    if(m.Fill[i]>=m.Need) continue;
+                    // Foam spreads along a continuous tear once the nearest section fills.
+                    if(m.Hole.Hatch && m.Fill[i]>=m.Need) continue;
                     var off=at-m.Shift-(inside?m.Inner:m.Hole.Point)-m.Cells[i];
                     // What stops foam and boots can stand well before what is seen.
                     off+=way*Mathf.Clamp(-Vector3.Dot(off,way),0,.9f);
@@ -177,6 +178,20 @@ namespace Heliopause
                     found=m;
                     cell=i;
                 }
+            }
+            if(found!=null && found.Fill[cell]>=found.Need)
+            {
+                int start=cell;
+                cell=-1;
+                nearest=float.PositiveInfinity;
+                for(int i=0;i<found.Cells.Length;i++)
+                {
+                    float d=(found.Cells[i]-found.Cells[start]).sqrMagnitude;
+                    if(found.Fill[i]>=found.Need || d>=nearest) continue;
+                    nearest=d;
+                    cell=i;
+                }
+                if(cell<0) return null;
             }
             return found;
         }
@@ -197,6 +212,11 @@ namespace Heliopause
                     hit=m;
                     cell=i;
                 }
+            Fill(hit,cell,seconds);
+        }
+
+        internal void Fill(Mouth hit,int cell,float seconds)
+        {
             if(hit==null) return;
             hit.Fill[cell]+=seconds;
             if(guestHull || !hit.Full || hit.Told) return;

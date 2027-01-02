@@ -136,7 +136,7 @@ namespace Heliopause
             if(hang==HasGun) return;
             if(!pack.CanDraw(game)) { game.CrewNotice("Free your hands first"); return; }
             int slot=hang ? game.Foam.Slot() : FreeBelt();
-            if(slot<0) { game.CrewNotice("Free a Quick access slot"); return; }
+            if(slot<0) { game.CrewNotice("Free a belt slot"); return; }
             if(pack.Store.Reserved>=0) return;
             double offer=hang ? pack.Store.Slots[slot].Charge : -1;
             if(Guest)
@@ -205,7 +205,7 @@ namespace Heliopause
                 if(slot<0) slot=i;
                 if(pack.Store.Slots[i].Charge<Items.Can) { slot=i; break; }
             }
-            if(slot>=Inventory.BeltSize) return "Tab   Move foam to Quick access";
+            if(slot>=Inventory.BeltSize) return "Tab   Move foam to your belt";
             if(slot>=0) return pack.Store.Slots[slot].Charge>=Items.Can ? $"Equip empty can in slot {slot+1}" : $"Equip Sealing foam in slot {slot+1}";
             if(HasGun) return "Take the foam gun from its holder aboard";
             if(game.Stores.Holds(Tool.Foam)>0) return "Get Sealing foam from your ship stores";

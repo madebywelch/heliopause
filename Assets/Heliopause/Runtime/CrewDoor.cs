@@ -44,13 +44,14 @@ namespace Heliopause
 
     internal struct CrewWelcome
     {
-        internal const int Layout=13;
+        internal const int Layout=14;
         // Six bytes per berth, up to 4095, plus the ground survey and header.
         internal const int Capacity=32*1024;
         internal static Quest StartingQuest(Quest pin) => pin switch
         {
             Quest.Room or Quest.Furnace or Quest.Graphite or Quest.Power or Quest.Steel or Quest.Lamp or
                 Quest.Copper or Quest.Canister or Quest.Oil => pin,
+            _ when pin>Quest.Ridge && QuestBits.Available(pin) => pin,
             _ => Quest.Iron
         };
 
@@ -98,7 +99,7 @@ namespace Heliopause
             }
             for(int i=0;i<m.Berths.Length;i++) CrewSession.CrewSeat.Berth(w,ref m.Berths[i]);
             for(int i=0;i<m.Ground.Length;i++) w.Raw(ref m.Ground[i]);
-            w.Int(ref m.QuestPin,0,(int)Quest.Copper);
+            w.Int(ref m.QuestPin,0,(int)Quest.Breath);
             w.Int(ref m.GravityRevision,0,BinarySystem.CurrentGravity);
         }
     }

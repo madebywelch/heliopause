@@ -848,6 +848,21 @@ namespace Heliopause
         {
             deadline+=1800;
             game.GetComponent<Instruments>().enabled=true;
+            if(Wanted("doors-dig"))
+            {
+                yield return Home();
+                Stand(new Vector3(.76f,.04f,.14f),94.48f,12.18f);
+                game.Feet.Reset();
+                yield return Frames(24);
+                if(!game.HatchRequested) yield return Tap(Key.E);
+                yield return Frames(100);
+                yield return TakeMultiTool();
+                SetMode(HeldTools.ClawMode.Dig);
+                yield return Frames(60);
+                Log($"doors-dig eye {game.eyes.transform.position:F3} open {game.HatchAperture} ready {game.Cutter.Ready} prompt {game.Prompt}");
+                Expect(game.HatchAperture>.98f && !game.PointingAtDoor && game.Cutter.Ready,"aim through Swift's open door with Dig");
+                yield return Still("doors-dig");
+            }
             if(Wanted("doors-return"))
             {
                 yield return CrewReturn(false);

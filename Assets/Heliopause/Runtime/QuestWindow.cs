@@ -15,12 +15,13 @@ namespace Heliopause
         // AimShipPort gives the hands focus only after the port accepts the cable.
         internal HomeSite CableReadyToConnect => focus==Use.Home && portShip>=0 && homeView?.Site is HomeSite site &&
             Home.Carried==site && Home.CableTarget(site,out _,out int ship) && ship==portShip ? site : null;
-        internal bool PointingAtCable(HomeSite site,ushort post)
+        internal bool PointingAtCable(HomeSite site,in HomeFitting post,bool stow)
         {
             if(focus!=Use.Home || homeView?.Site!=site || Prompt.Length==0) return false;
+            if(stow) return post.Kind==HomeKind.FieldDoor?atShelter:homeFitting==post.Id;
             if(Home.Carried==site) return CableReadyToConnect==site;
             if(site.Cable.Lies) return LooseCableInReach==site;
-            return atShelter || homeFitting==post && (!site.Cable.Plugged || atLever);
+            return atShelter || homeFitting==post.Id && (!site.Cable.Plugged || atLever);
         }
 
         // The quest mark on screen that E works on. A press that reaches nothing
@@ -41,7 +42,7 @@ namespace Heliopause
             bool solid=Physics.Raycast(ray,out var hit,MarkNear,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             float clear=solid?hit.distance:MarkNear;
             var view=useMark.view;
-            if(view==null) return MeetsHatch(ray,MarkNear,solid,hit);
+            if(view==null) return MeetsHatch(ray,MarkNear,solid,hit,Outside);
             if(!Outside || !view.Root || !view.Awake) return false;
             if(useMark.name=="power cable")
                 return !Full && Home.AimPlug(ray,Mathf.Min(MarkNear,clear+.25f),out var plug) && plug==view;
@@ -51,12 +52,9 @@ namespace Heliopause
                 return view.Site.CableOutlet(out var post) && !view.Rising.ContainsKey(post.Id) &&
                     PowerPort.Hit(HomeField.DoorPort(post),local,clear,out _);
             }
-            if(useMark.name=="door")
-                foreach(var door in view.Doors)
-                    if(door.Key==useMark.fitting && door.Fitting==0 && InDoorGap(view,door,ray,clear)) return true;
             if(!solid || !Home.Struck(hit,out var found,out var key,out var fitting) || found!=view) return false;
             if(useMark.name=="door")
-                return fitting==0 && key==useMark.fitting && view.Site.Parts.TryGetValue(key,out var part) && HomeShape.Doorway(part.Kind) && !part.Framed;
+                return fitting==0 && key==useMark.fitting && view.Site.Parts.TryGetValue(key,out var part) && DoorContact(view,part,hit);
             return fitting==useMark.fitting && (useMark.name!="furnace" || !HandsFull);
         }
 
@@ -117,8 +115,17 @@ namespace Heliopause
 
     public sealed partial class Instruments
     {
-        bool OfferCopper => game.QuestDone(Quest.Lamp) || game.QuestPin==Quest.Copper;
-        int QuestCount => QuestBits.Order.Length-(OfferCopper?0:1);
+        bool Offered(Quest quest) => (quest!=Quest.Copper && quest<Quest.Ridge) ||
+            game.QuestDone(Quest.Lamp) || game.QuestPin==quest;
+        int QuestCount
+        {
+            get
+            {
+                int count=0;
+                foreach(var quest in QuestBits.Order) if(Offered(quest)) count++;
+                return count;
+            }
+        }
         static Tool QuestPrint(Quest quest) => quest switch
         {
             Quest.Copper=>Tool.Box, Quest.Lamp=>Tool.Lamp, _=>Tool.Canister
@@ -143,7 +150,6 @@ namespace Heliopause
 
         internal void BrowseQuests(HomeSite site)
         {
-            attributesOpen=false;
             questSite=site;
             recipes.Clear();
             preview=game.QuestPin;
@@ -164,18 +170,6 @@ namespace Heliopause
 
         internal bool QuestInput(MenuStep step)
         {
-            if(attributesOpen)
-            {
-                AttributeInput(step);
-                return false;
-            }
-            if(step==MenuStep.LastPage)
-            {
-                attributesOpen=true;
-                attribute=PilotAttribute.Strength;
-                spendFocus=false;
-                return false;
-            }
             if(step==MenuStep.NextPage && IngredientPlan is Quest earlier)
             {
                 recipes.Push(preview);
@@ -205,7 +199,7 @@ namespace Heliopause
                 recipes.Clear();
                 var order=QuestBits.Order;
                 do preview=order[(System.Array.IndexOf(order,preview)+move+order.Length)%order.Length];
-                while(preview==Quest.Copper && !OfferCopper);
+                while(!Offered(preview));
                 firstStep=0;
             }
             return false;
@@ -242,7 +236,7 @@ namespace Heliopause
             {
                 Quest.Iron=>Stuff.Item(Matter.Iron), Quest.Graphite=>Stuff.Item(Matter.Graphite),
                 Quest.Room=>Tool.Kit, Quest.Steel=>Tool.Steel, Quest.Canister=>Tool.Canister,
-                Quest.Lamp=>Tool.Lamp, Quest.Copper=>Tool.Box, _=>Tool.Builder
+                Quest.Lamp=>Tool.Lamp, Quest.Copper=>Tool.Box, Quest.Ridge=>Tool.CabinSuit, _=>Tool.Builder
             },RowIcon(box));
         }
 
@@ -444,23 +438,12 @@ namespace Heliopause
             GUI.BeginGroup(new Rect((w-1256)/2,(WindowHeight/scale-732)/2,1256,732));
             KitFrame(new Rect(0,0,618,732));
             KitFrame(new Rect(638,0,618,732));
-            if(attributesOpen)
-            {
-                DrawAttributes();
-                GUI.EndGroup();
-                return;
-            }
             Text(25,24,"Quests",25,Ivory,150);
-            var attributes=new Rect(280,16,312,48);
-            string key=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Menu,Btn.L1)).ToString():KeyMap.Cap("LeftShift")+" "+KeyMap.Cap("Tab");
-            string points=game.FreePoints>0?$"  (+{game.FreePoints})":"";
-            if(KitButton(attributes,key+"   Attributes"+points,game.FreePoints>0 && !game.Hands.OnPad,game.Hands.On(attributes)))
-                QuestInput(MenuStep.LastPage);
             int count=0,index=0;
             int pitch=566/QuestCount;
             foreach(var quest in QuestBits.Order)
             {
-                if(quest==Quest.Copper && !OfferCopper) continue;
+                if(!Offered(quest)) continue;
                 int i=index++;
                 bool done=game.QuestDone(quest),pinned=game.QuestPin==quest,selected=quest==preview;
                 if(done) count++;
@@ -468,10 +451,11 @@ namespace Heliopause
                 bool hover=!game.Hands.OnPad && row.Contains(Event.current.mousePosition);
                 KitRow(row,selected,hover);
                 QuestImage(quest,new Rect(36,row.y+2,48,pitch-7));
-                Text(96,row.y+14,$"{i+1:00}",14,SteelText,36);
-                QuestLabel(137,row.y+11,QuestBits.Name(quest),18,selected?Brass:Ivory,322);
-                if(done || pinned && !game.QuestsHidden) QuestSign(484,row.y+27,done);
-                Plain(499,row.y+13,done?game.QuestTick(quest):pinned?game.QuestsHidden?"Hidden":"Current":QuestBits.Optional(quest)?"Optional":"Later",
+                float top=row.y+Mathf.Min(0,(pitch-51)*.5f);
+                Text(96,top+14,$"{i+1:00}",14,SteelText,36);
+                QuestLabel(137,top+11,QuestBits.Name(quest),18,selected?Brass:Ivory,322);
+                if(done || pinned && !game.QuestsHidden) QuestSign(484,top+27,done);
+                Plain(499,top+13,done?game.QuestTick(quest):pinned?game.QuestsHidden?"Hidden":"Current":QuestBits.Optional(quest)?"Optional":"Later",
                     15,done?water:pinned || QuestBits.Optional(quest)?Brass:SteelText,77,TextAnchor.MiddleRight);
                 if(GUI.Button(row,GUIContent.none,GUIStyle.none))
                 {
@@ -718,10 +702,12 @@ namespace Heliopause
             var plan=WindowPlan(quest,site);
             // Loading iron or taking bars can send the player away from the furnace.
             // Keep the next step visible in the open tray.
+            bool boxOre=machine==HomeKind.Furnace && quest==Quest.Copper && !finish &&
+                plan.Gather is Matter.Iron or Matter.Graphite;
             bool furnaceFollowUp=machine==HomeKind.Furnace && game.Pack.Oven!=null &&
                 ((game.QuestDone(Quest.Furnace) && quest is Quest.Graphite or Quest.Power) ||
                  (game.QuestDone(Quest.Steel) && quest==Quest.Lamp) ||
-                 (quest==Quest.Copper && plan.Machine==HomeKind.Printer));
+                 boxOre || (quest==Quest.Copper && plan.Machine==HomeKind.Printer));
             if(!finish && plan.Machine!=machine && !furnaceFollowUp) return false;
             var target=!finish && machine==HomeKind.Furnace?TrayTarget(plan):null;
             if(target.HasValue && plan.Stage==QuestStage.Melt && game.Pack.Oven.State.Running)
@@ -732,7 +718,16 @@ namespace Heliopause
             KitCard(box,Lip);
             if(target.HasValue) QuestDiamond(target.Value);
             else QuestSign(box.x+22,box.center.y,finish);
-            if(box.height>60) QuestLabel(box.x+44,box.y+3,plan.Name,15,finish?water:Brass,box.width-56);
+            if(box.height>60)
+            {
+                string title=plan.Name;
+                if(boxOre)
+                {
+                    string lead=OreLead(plan.Gather);
+                    title+="    "+(lead.Length>0?lead:Crafting.Plain(plan.Gather));
+                }
+                QuestLabel(box.x+44,box.y+3,title,15,finish?water:Brass,box.width-56);
+            }
             QuestLines(new Rect(box.x+44,box.y+(box.height>60?29:5),box.width-56,0),
                 finish?QuestResult(quest,plan):plan.Current,16,Ivory);
             return true;
@@ -924,6 +919,28 @@ namespace Heliopause
         // door or seat prompt takes over from the mark on foot.
         bool QuestBoarding(float w,float h,float scale)
         {
+            if(questCard.width>0 && visorQuest==Quest.Ridge && !game.QuestDone(Quest.Ridge) &&
+                !game.InOrbit && !game.Crew.Visiting && CanShowPin(allowBunk:true))
+            {
+                if(visorPlan.Helm) { if(!game.PointingAtHelm) HelmMark(w,h,scale); return true; }
+                if(visorPlan.Stage==QuestStage.Rail && game.RidgeHanger() is int peg)
+                {
+                    var tips=game.Model.Rig.Plan.suits.pegs;
+                    DrawPin(w,h,scale,Vector3.Lerp(tips[0],tips[1],peg*.5f)+Vector3.down*.65f,"Suit rail",Brass);
+                    return true;
+                }
+                if(visorPlan.Stage==QuestStage.Ridge && game.RidgeMark() is Vector3 ridge)
+                {
+                    DrawPin(w,h,scale,ridge,"High ground",Brass);
+                    return true;
+                }
+                if(visorPlan.Stage==QuestStage.LookBack && game.Map.Residence(OceanWorld.World) is Landmark home)
+                {
+                    var point=PlacePoint(home.Latitude,home.Longitude,game.Seat==Expedition.Station.Helm?0:2);
+                    DrawPin(w,h,scale,point,home.Name,Landmark.Tint(PlaceKind.Home),sign:PlaceKind.Home);
+                    return true;
+                }
+            }
             bool bunk=visorQuest==Quest.Iron && game.Seat==Expedition.Station.Berth && !game.Flying &&
                 game.Map.Guidance(OceanWorld.World)==null;
             bool board=visorQuest==Quest.Lamp && visorPlan.Helm;
@@ -1311,8 +1328,11 @@ namespace Heliopause
 
         void WorkshopMark(HomeSite site,float w,float h,float scale)
         {
+            // The carried cable leads back to its reel even while following Swift.
+            bool stow=game.Home.Carried==site && (visorPlan.Stage==QuestStage.Stow ||
+                visorPlan.Stage==QuestStage.Connect && game.Home.HighPort(site));
             if(!Inventory.OnFoot(game) || !CanShowPin() || game.InOrbit ||
-                game.Map.Guidance(OceanWorld.World)!=null ||
+                !stow && game.Map.Guidance(OceanWorld.World)!=null ||
                 game.Home.Of(site) is not { Awake:true } view || !view.Root) return;
             Vector3 at;
             string name,use=null;
@@ -1342,9 +1362,7 @@ namespace Heliopause
             else
             {
                 fitting=post.Id;
-                bool free=visorPlan.Stage==QuestStage.Stow;
-                if(!free && (!HomeField.Cold(site) || game.PointingAtCable(site,post.Id))) return;
-                bool stow=game.Home.Carried==site && (free || game.Home.HighPort(site));
+                if(!stow && !HomeField.Cold(site) || game.PointingAtCable(site,post,stow)) return;
                 if(game.Home.Carried==site && !stow)
                 {
                     if(!game.Home.CableTarget(site,out var port)) return;
@@ -1368,13 +1386,15 @@ namespace Heliopause
                 }
                 else
                 {
-                    at=view.Root.TransformPoint(HomeField.Outlet(post));
+                    // Aim at the socket itself. Outlet is the far end of the fitted plug.
+                    at=view.Root.TransformPoint(stow && post.Kind==HomeKind.FieldDoor?
+                        HomeField.DoorPort(post).Contact:HomeField.Outlet(post));
                     name=post.Kind==HomeKind.FieldDoor?"Shelter socket":"Power post";
                     use=post.Kind==HomeKind.FieldDoor?"shelter socket":"power post";
                 }
             }
             if(use!=null) game.MarkForUse(at,use,view,fitting);
-            var mark=DrawPin(w,h,scale,at,name,Brass,top:178,keepLabel:droppedCable || entrance);
+            var mark=DrawPin(w,h,scale,at,name,Brass,top:178,keepLabel:stow || droppedCable || entrance);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }

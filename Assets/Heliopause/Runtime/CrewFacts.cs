@@ -63,6 +63,8 @@ namespace Heliopause
             {
                 internal Owner Owner;
                 internal double Due;
+                internal int Rank;
+                internal bool Pending;
                 // Everything up to here has been sent, and what beyond it.
                 internal uint All;
                 internal uint[] Stamp;
@@ -72,11 +74,61 @@ namespace Heliopause
             internal readonly List<byte[]> Packets=new();
             internal readonly List<int> Arrivals=new();
             internal int Version=-1;
+            internal uint Seen;
+
+            // As in CrewSnapshots, one bit per rank keeps the nearest first.
+            // Each pending owner is either ready or asleep until its own deadline.
+            internal uint[] Ready=Array.Empty<uint>();
+            readonly List<Given> sleeping=new();
+            double next;
+
+            internal void Reset(int count)
+            {
+                sleeping.Clear();
+                next=double.PositiveInfinity;
+                int words=(count+31)/32;
+                if(Ready.Length<words) Ready=new uint[words];
+                else Array.Clear(Ready,0,Ready.Length);
+            }
+
+            internal void Schedule(Given given,double now)
+            {
+                given.Pending=true;
+                if(given.Due<=now) Ready[given.Rank>>5]|=1u<<(given.Rank&31);
+                else
+                {
+                    next=Math.Min(next,given.Due);
+                    sleeping.Add(given);
+                }
+            }
+
+            internal void Wake(double now)
+            {
+                if(now<next) return;
+                next=double.PositiveInfinity;
+                for(int i=sleeping.Count-1;i>=0;i--)
+                {
+                    var given=sleeping[i];
+                    if(given.Due>now) { next=Math.Min(next,given.Due); continue; }
+                    Ready[given.Rank>>5]|=1u<<(given.Rank&31);
+                    sleeping[i]=sleeping[sleeping.Count-1];
+                    sleeping.RemoveAt(sleeping.Count-1);
+                }
+            }
         }
 
         readonly float[] reach;
         readonly Dictionary<int,Owner> owners=new();
-        uint stamp;
+        // Frozen during dispatch. A link that missed a publication catches
+        // up from its own list, even if its interest ranks have not changed.
+        readonly HashSet<int> changed=new();
+        uint stamp,published;
+
+        internal void Published()
+        {
+            published=stamp;
+            changed.Clear();
+        }
 
         // Metres by channel. Zero is a channel that is not kept here.
         internal CrewFacts(float[] reach) => this.reach=reach;
@@ -86,6 +138,7 @@ namespace Heliopause
             var owner=Of(pilot);
             var entry=owner.Entries[At(owner,channel,slot)];
             entry.Packet=packet;
+            changed.Add(pilot);
             owner.Newest=entry.Stamp=++stamp;
             if(entry.Apart && !apart) entry.Back=stamp;
             entry.Apart=apart;
@@ -118,13 +171,17 @@ namespace Heliopause
         internal void Prepare(int pilot) => Of(pilot);
 
         // Runs on workers, so it only looks up owners and never makes one.
-        void Include(Link link,CrewSnapshots.Interest who)
+        void Include(Link link,CrewSnapshots.Interest who,double now)
         {
             if(!link.Pilots.TryGetValue(who.Pilot,out var given) || given.Owner.Gone)
             {
                 if(!owners.TryGetValue(who.Pilot,out var current)) return; // departed since the list was made
                 link.Pilots[who.Pilot]=given=new() { Owner=current };
             }
+            given.Rank=link.Beside.Count;
+            if(given.Rank>=link.Ready.Length*32) Array.Resize(ref link.Ready,1+(given.Rank>>5));
+            given.Pending=false;
+            if(given.Owner.Newest!=given.All) link.Schedule(given,now);
             link.Beside.Add((given,who));
         }
 
@@ -138,26 +195,49 @@ namespace Heliopause
                 link.Version=near.Version;
                 beside.Clear();
                 near.Gather(everybody);
-                foreach(var who in everybody) Include(link,who);
+                link.Reset(everybody.Count);
+                foreach(var who in everybody) Include(link,who,now);
             }
             else
             {
-                // Places and records apart from their owner reach even distant
-                // listeners before their next scheduled proximity sort.
                 foreach(int peer in link.Arrivals)
                 {
                     if(link.Pilots.TryGetValue(peer,out var known) && !known.Owner.Gone) continue;
-                    if(near.Distant(peer,out var who)) Include(link,who);
+                    if(near.Distant(peer,out var who)) Include(link,who,now);
+                }
+                link.Wake(now);
+                if(link.Seen!=published)
+                {
+                    foreach(var pair in beside)
+                    {
+                        var g=pair.given;
+                        if(!g.Pending && g.Owner.Newest!=g.All) link.Schedule(g,now);
+                    }
+                }
+                // Pilots remembers past ranks too. Only wake a pilot still
+                // present at this rank in the current interest list.
+                else foreach(int pilot in changed)
+                {
+                    if(link.Pilots.TryGetValue(pilot,out var g) && !g.Pending && !g.Owner.Gone &&
+                        g.Rank<beside.Count && beside[g.Rank].given==g)
+                        link.Schedule(g,now);
                 }
             }
             link.Arrivals.Clear();
-            for(int n=0;n<beside.Count;n++)
+            link.Seen=stamp;
+            for(int word=0;word*32<beside.Count;word++)
+            for(uint bits=link.Ready[word];bits!=0;bits&=bits-1)
             {
+#if UNITY_5_3_OR_NEWER
+                int n=word*32+Unity.Mathematics.math.tzcnt(bits);
+#else
+                int n=word*32+System.Numerics.BitOperations.TrailingZeroCount(bits);
+#endif
                 var (given,who)=beside[n];
                 var owner=given.Owner;
                 // Whoever has left is on the list until the next one, but no
                 // longer in the roster, and a guest hangs up on a stranger.
-                if(owner.Gone || owner.Newest==given.All || now<given.Due) continue;
+                if(owner.Gone) { link.Ready[word]&=~(1u<<(n&31)); continue; }
                 float metres=who.Metres;
                 Array.Resize(ref given.Stamp,owner.Entries.Count);
                 bool all=true;
@@ -173,8 +253,11 @@ namespace Heliopause
                     room-=entry.Packet.Length+4; // same prefix as CrewHost.Transmit
                     given.Stamp[i]=entry.Stamp;
                 }
-                if(all) given.All=owner.Newest;
+                // A full line returns above with this and later bits intact.
+                link.Ready[word]&=~(1u<<(n&31));
                 given.Due=now+who.Every-.02;
+                if(all) { given.All=owner.Newest; given.Pending=false; }
+                else link.Schedule(given,now);
             }
         }
     }

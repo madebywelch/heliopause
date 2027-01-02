@@ -524,7 +524,7 @@ namespace Heliopause
             }
             yield return Tap(Key.Tab);
             Require(pack.Open,"open the pack");
-            if(pack.Racks!=null) pack.SwitchStock(game);
+            pack.SelectPackPage(true);
             if(Slot()<0)
             {
                 Require(HomeRecipe.Known(kind),"craftable in pack: "+kind);

@@ -1,0 +1,93 @@
+using System;
+using System.Linq;
+using System.Text.Json;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    static class Logic
+    {
+        internal static void Check(bool ok,string what)
+        {
+            if(!ok) throw new InvalidOperationException(what);
+        }
+
+        public sealed class Save
+        {
+            public ItemStack[] Pack;
+            public DroppedPile Pile;
+        }
+
+        // Unity serializes fields. Accessing Quaternion.eulerAngles needs a running engine.
+        static readonly JsonSerializerOptions fields=new() {
+            IncludeFields=true,
+            TypeInfoResolver=new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver {
+                Modifiers={ info=>{
+                    for(int i=info.Properties.Count-1;i>=0;i--)
+                        if(info.Properties[i].AttributeProvider is System.Reflection.PropertyInfo) info.Properties.RemoveAt(i);
+                } }
+            }
+        };
+
+        static void Main()
+        {
+            for(int seed=0;seed<10000;seed++)
+            {
+                var rand=new Random(seed);
+                var pack=new Inventory();
+                pack.Store.Clear();
+                Tool item=(seed%6) switch { 0=>Tool.Kit, 1=>Tool.Cartridge, 2=>Tool.FieldSuit,
+                    3=>Tool.Grip, 4=>Tool.Canister, _=>Stuff.Item(Matter.Iron) };
+                int limit=Items.Of(item).Limit;
+                for(int i=0;i<5;i++)
+                {
+                    var s=ItemStack.Of(item,rand.Next(1,limit+1));
+                    s.Charge=item switch { Tool.Grip=>2, Tool.Canister=>rand.Next(ItemStack.OilCapacity),
+                        Tool.Kit or Tool.Cartridge or Tool.FieldSuit=>s.Charge*rand.NextDouble(), _=>s.Count*rand.NextDouble() };
+                    if(item==Tool.Grip) { s.Level=true; s.Mode=GripMode.Scan; }
+                    pack.Store.Slots[i]=s;
+                }
+                var pile=new DroppedPile { Stacks=Array.Empty<ItemStack>() };
+                int total=pack.Store.Holds(item);
+                double fill=pack.Store.Slots.Sum(s=>s.Charge);
+                Save saved=new() { Pack=(ItemStack[])pack.Store.Slots.Clone(), Pile=pile };
+                for(int i=0;i<60;i++)
+                {
+                    switch(rand.Next(6))
+                    {
+                        case 0:
+                            saved=new Save { Pack=(ItemStack[])pack.Store.Slots.Clone(),Pile=pile };
+                            break;
+                        case 1:
+                            var read=JsonSerializer.Deserialize<Save>(JsonSerializer.Serialize(saved,fields),fields);
+                            pack.Store.Load(read.Pack);
+                            pile=read.Pile;
+                            break;
+                        case 2:
+                        case 3:
+                            if(pile.Count==0) break;
+                            pack.Store.Open=(1u<<rand.Next(12))-1;
+                            pile.Take(pack.Store);
+                            break;
+                        default:
+                            int slot=rand.Next(12);
+                            var source=pack.Store.Slots[slot];
+                            if(source.Empty) break;
+                            int n=rand.Next(1,source.Count+1);
+                            Check(pack.LiftToGround(null,slot,n,out var stack,out _) && stack.Count==n,"drop");
+                            pile.Append(stack);
+                            break;
+                    }
+                    var all=pack.Store.Slots.Concat(pile.Stacks).Where(s=>!s.Empty).ToArray();
+                    Check(all.All(s=>s.Valid && s.Item==item && (item!=Tool.Grip || s.Level && s.Mode==GripMode.Scan)) &&
+                        all.Sum(s=>s.Count)==total && Math.Abs(all.Sum(s=>s.Charge)-fill)<1e-6,$"seed {seed}, operation {i}");
+                }
+            }
+            var sample=new DroppedPile { Spot=new Perch { Radius=345678.12,East=-456123.1234567,North=987654.123456,
+                Level=1.2356f,Pose=UnityEngine.Quaternion.identity }, Stacks=new[]{Stuff.Lump(Matter.Iron,.8f)} };
+            Console.WriteLine("10000 histories passed. One-stack JSON bytes for 32 and 256 piles:");
+            foreach(int n in new[]{DroppedPile.Nearby,DroppedPile.Capacity})
+                Console.WriteLine(JsonSerializer.SerializeToUtf8Bytes(Enumerable.Repeat(sample,n).ToArray(),fields).Length);
+        }
+    }
+}

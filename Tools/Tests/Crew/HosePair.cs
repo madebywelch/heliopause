@@ -154,7 +154,8 @@ namespace Heliopause
             var hoses=(IDictionary)typeof(CrewHose).GetField("hoses",Inside).GetValue(crew.Get<CrewHose>());
             yield return Wait("his hose is drawn in his hand",()=>hoses.Contains(guest) && Field<int>(hoses[guest],"held")>=Time.frameCount-1);
             var hose=hoses[guest];
-            var stream=Field<GroundStream>(hose,"stream");
+            // Lent with the first stroke, and given back when its last grain has landed.
+            GroundStream stream=null;
             yield return Sync(what+"-ready");
             int most=0, frames=0;
             float peak=0, far=0, pressure=0;
@@ -186,6 +187,8 @@ namespace Heliopause
             {
                 if(now-began>60) throw new TimeoutException($"No guest {what} report after 60 s, saw {frames} active frames and up to {most} grains");
                 yield return new WaitForEndOfFrame();
+                stream=Field<GroundStream>(hose,"stream") ?? stream;
+                if(stream==null) continue;
                 most=Mathf.Max(most,stream.Count);
                 if(!Field<bool>(hose,"on")) continue;
                 frames++;

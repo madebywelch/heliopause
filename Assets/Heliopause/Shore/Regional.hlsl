@@ -289,10 +289,12 @@ static const float WillowHeight = 5.6;
 // Follow the eye ray from the ground up through the canopy. Extrapolating
 // one pixel's slope over tens of metres folds the projection at a ridge.
 // Interpolate the first crossing of the mean crown height above the survey.
+static const int WillowSteps = 10;
+static const float WillowReach = 8.0*WillowSteps;
 float WillowCrossing(float2 xz, float altitude, float3 eye, out float incidence)
 {
     float gap = WillowHeight;
-    [loop] for (int i=1; i<=7; i++)
+    [loop] for (int i=1; i<=WillowSteps; i++)
     {
         float t = 8.0*i;
         float bed = UplandTap(UplandUV(xz+eye.xz*t,0));
@@ -306,8 +308,8 @@ float WillowCrossing(float2 xz, float altitude, float3 eye, out float incidence)
         gap = nextGap;
     }
     // A ray still inside the canopy loses detail as its clearance falls.
-    incidence = (WillowHeight-gap)/56;
-    return 56;
+    incidence = (WillowHeight-gap)/WillowReach;
+    return WillowReach;
 }
 
 void Willow(float3 eye, float3 normal, float2 delta, float2 probe, float4 site, float siteRecord,
@@ -390,6 +392,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     float fidelity = _CanopySpan>0 ? 1-smoothstep(_CanopyPatch.w,_CanopyPatch.w+62,reach) : 0;
     fidelity *= 1-smoothstep(535,636,willow ? abs(ray.y) : _TerrainFocus.z);
     float survey = 0;
+    float raySlope = 0;
     float2 shift = 0;
     float2 delta = 0;
     float3 site = 0;
@@ -403,7 +406,8 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
         float incidence = dot(eye,normal);
         float travel = WillowHeight*normal.y/max(.10,incidence);
         // Leave room for the full ray and outer roots before the atlas wraps.
-        survey = smoothstep(72,144,UplandEdge(xz,0));
+        float margin = WillowReach+4/_CanopyPatch.z;
+        survey = smoothstep(margin,margin+72,UplandEdge(xz,0));
         [branch] if (survey>0)
         {
             // A change of slope behind the fronds must not erase their tips.
@@ -411,6 +415,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
             float crossingIncidence;
             float crossing = WillowCrossing(xz,altitude,eye,crossingIncidence);
             travel = lerp(travel,crossing,survey);
+            raySlope = crossingIncidence;
             incidence = lerp(incidence,crossingIncidence,survey);
         }
         detail *= smoothstep(.035,.14,incidence);
@@ -485,9 +490,16 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
         // shorter or absent and must never clip the first tree's fronds.
         [branch] if (suitable>0 || fidelity>0)
         {
-            [loop] for (int side=-1; side<=1; side++)
+            // On a shallow ray one cell spans only a fraction of a crown
+            // in height. Follow both halves of the fronds, fading extra
+            // probes once their projected rise exceeds the crown radius.
+            float risePerProbe = .76*raySlope/_CanopyPatch.z;
+            [loop] for (int side=-4; side<=4; side++)
             {
-                if (side!=0 && spread<=0) continue;
+                float weight = side==0 ? 1 : spread;
+                if (abs(side)>1)
+                    weight *= survey*(1-smoothstep(2.9,4.5,abs(side)*risePerProbe));
+                if (weight<=0) continue;
                 float2 probe = side*.76*eye.xz/_CanopyPatch.z;
                 CanopySites roots = NearbyRoots(xz+_CanopyPatch.xy+shift+probe,fidelity);
                 [loop] for (int i=0; i<4; i++)
@@ -501,7 +513,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
                     Willow(eye,normal,arm,probe,seed,roots.sites[i],
                            roots.families[i],pointOnGround,ground,terrain,
                            shift,xz,altitude,survey,
-                           growth,suitable,fidelity,stress,pixel,side==0 ? 1 : spread,foliage,opacity,shadow);
+                           growth,suitable,fidelity,stress,pixel,weight,foliage,opacity,shadow);
                 }
             }
         }

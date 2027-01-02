@@ -37,13 +37,14 @@ namespace Heliopause
             new(Place.Foot,"foot.jump","Jump, climb or swim up",Key.Space),
             new(Place.Foot,"foot.use","Use, sit or lie down",Key.E),
             new(Place.Foot,"foot.mount","Ride a vehicle, brace a failed frame at the side door",Key.F),
-            new(Place.Foot,"foot.hose","Charger, air, case or bread, builder: color, soil hose: level",Key.R),
+            new(Place.Foot,"foot.hose","Charger, air, case or bread, Builder: colour, Dig: level",Key.R),
             new(Place.Foot,"foot.plant","Cold sleep, wake or open plant case",Key.N),
             new(Place.Foot,"foot.pair","Name Cellarers",Key.J),
             new(Place.Foot,"foot.lash","Lash down, undo the strap",Key.L),
             new(Place.Foot,"foot.pack","Inventory",Key.Tab),
             new(Place.Foot,"foot.tools","Hold to choose a multi-tool mode",Key.Backquote),
             new(Place.Foot,"foot.parts","Builder: all parts",Key.Q),
+            new(Place.Foot,"foot.drop","Drop",Key.Q),
             new(Place.Foot,"foot.next","Next place, foam colour, transfer stack",Key.T),
             new(Place.Foot,"foot.kind","Transfer all of a kind",Key.G),
             new(Place.Foot,"foot.takeBack","Builder: take back, send the ship on",Key.Z),
@@ -124,9 +125,14 @@ namespace Heliopause
 
         static bool Meet(Place a,Place b) => a==b || a==Place.Everywhere || b==Place.Everywhere;
 
+        static readonly int parts=Array.FindIndex(Deeds,d=>d.Id=="foot.parts");
+        static readonly int drop=Array.FindIndex(Deeds,d=>d.Id=="foot.drop");
+        internal static string DropCap => Hands.Sign(bound[drop]).ToString();
+        static bool Shared(int a,int b) => a==parts && b==drop || a==drop && b==parts;
+
         static int Holder(Key[] keys,Key key,Place place,int except)
         {
-            for(int i=0;i<keys.Length;i++) if(i!=except && keys[i]==key && Meet(Deeds[i].Place,place)) return i;
+            for(int i=0;i<keys.Length;i++) if(i!=except && !Shared(i,except) && keys[i]==key && Meet(Deeds[i].Place,place)) return i;
             return -1;
         }
 
@@ -139,6 +145,7 @@ namespace Heliopause
             if(!Allowed(key)) return $"{Name(key)} cannot be moved.";
             var next=(Key[])bound.Clone();
             var old=next[deed];
+            if(old==key) return null;
             for(int other;(other=Holder(next,key,Deeds[deed].Place,deed))>=0;)
             {
                 if(Holder(next,old,Deeds[other].Place,deed) is var third && third>=0 && third!=other)
@@ -147,6 +154,9 @@ namespace Heliopause
                 swapped=$"{Name(old)} is now {Deeds[other].Title}.";
             }
             next[deed]=key;
+            // Swapping away from a shared key must not leave a third action on it.
+            for(int i=0;i<next.Length;i++)
+                if(Holder(next,next[i],Deeds[i].Place,i)>=0) return "Move one of the shared keys first.";
             Use(next);
             settings.keys=saved;
             settings.Revision++;
@@ -175,7 +185,7 @@ namespace Heliopause
             var keys=Normals();
             // Came later than the list of some pilots, who may have given the key away.
             var late=new[]{ Array.FindIndex(Deeds,d=>d.Id=="ship.scanMode"),Array.FindIndex(Deeds,d=>d.Id=="foot.lash"),Array.FindIndex(Deeds,d=>d.Id=="foot.tools"),
-                Array.FindIndex(Deeds,d=>d.Id=="foot.plant"),Array.FindIndex(Deeds,d=>d.Id=="foot.pair"),Array.FindIndex(Deeds,d=>d.Id=="foot.kind"),Array.FindIndex(Deeds,d=>d.Id=="all.quests") };
+                Array.FindIndex(Deeds,d=>d.Id=="foot.plant"),Array.FindIndex(Deeds,d=>d.Id=="foot.pair"),Array.FindIndex(Deeds,d=>d.Id=="foot.kind"),drop,Array.FindIndex(Deeds,d=>d.Id=="all.quests") };
             foreach(int deed in late) keys[deed]=Key.None;
             foreach(var part in (text??"").Split(';'))
             {
@@ -238,13 +248,17 @@ namespace Heliopause
                 Expedition.Station.Riding => Place.Trike,
                 _ => Place.Foot
             };
+            bool builder=!game.Pack.Open && game.Pack.Function==Inventory.Tool.Builder;
+            bool changed=builder!=building;
+            building=builder;
             Enter(game.Reading || game.QuestsOpen || game.Map.Naming || game.Board?.Typing==true || game.Chat?.Open==true || game.Paused && !game.Pack.Open && game.Crew?.MenuOpen!=true ? Place.Off :
-                game.Map.Open || game.Crew?.MenuOpen==true ? Place.Everywhere : seat);
+                game.Map.Open || game.Crew?.MenuOpen==true ? Place.Everywhere : seat,changed);
         }
 
-        internal static void Enter(Place place)
+        static bool building;
+        internal static void Enter(Place place,bool refresh=false)
         {
-            if(place==here) return;
+            if(place==here && !refresh) return;
             here=place;
             told.Clear();
             caps.Clear();
@@ -291,7 +305,12 @@ namespace Heliopause
             for(int i=0;i<Deeds.Length;i++)
                 if(Deeds[i].Place==here || Deeds[i].Place==Place.Everywhere) goes[(int)Deeds[i].Normal]=Key.None;
             for(int i=0;i<Deeds.Length;i++)
-                if(Deeds[i].Place==here || Deeds[i].Place==Place.Everywhere) goes[(int)bound[i]]=Deeds[i].Normal;
+                if(Deeds[i].Place==here || Deeds[i].Place==Place.Everywhere)
+                {
+                    // Only one action listens to logical Q in each context.
+                    if(i==(building?drop:parts)) continue;
+                    goes[(int)bound[i]]=Deeds[i].Normal;
+                }
         }
 
         static bool toggle;

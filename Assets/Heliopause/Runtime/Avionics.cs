@@ -452,7 +452,7 @@ namespace Heliopause
                 6 => game.EngineOn ? "Cut engine" : "Start engine",
                 7 => "Lower speed limit",
                 8 => "Raise speed limit",
-                9 => game.GearDown ? "Retract gear" : "Deploy gear",
+                9 => game.GearDown ? "Raise landing gear" : "Lower landing gear",
                 11 => "Porch light",
                 _ when command=="Washroom" && game.ObservedHull.UtilityRoom => "Utility lamps",
                 _ => command
@@ -1471,7 +1471,7 @@ namespace Heliopause
             else if(gearRisk && game.FlightRefusal!=Expedition.BrokenLeg)
             {
                 string door=game.DoorLoad(out var bent) ?? bent;
-                cue=door==null ? "LEGS OUT, SLOW DOWN" : door+" / LEGS OUT, SLOW DOWN";
+                cue=door==null ? "GEAR DOWN, SLOW DOWN" : door+" / GEAR DOWN, SLOW DOWN";
                 color=gearColor;
             }
             else if(game.FlightRefusal is string refusal) { cue=refusal; color=Gold; }
@@ -1549,7 +1549,7 @@ namespace Heliopause
             else if(space) { cue="WARP COURSE SET"; color=Cyan; }
             else if(game.Local.Aground) { cue="AGROUND"; color=Gold; }
             else if(game.Afloat) cue=game.Holding?"HOLDING POSITION":"AFLOAT";
-            else if(!flying && game.Jacking) cue=game.GearDown ? "LEGS RUNNING OUT" : "LEGS FOLDING";
+            else if(!flying && game.Jacking) cue=game.GearDown ? "GEAR LOWERING" : "GEAR RAISING";
             else if(!flying) cue=Prone?Lying:game.GearDown?"ENGINE RUNNING":"GEAR RETRACTED";
             else if(flying && game.Local.Sprung && !game.Local.Lifting) cue=game.Holding?"GEAR LOADED":"SETTING DOWN";
             else if(approach && contact>limit)

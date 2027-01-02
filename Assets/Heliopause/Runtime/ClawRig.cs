@@ -120,7 +120,7 @@ namespace Heliopause
             if(tree || ore.Aimed && cutter.Doing!=GroundTool.Work.Give)
             {
                 float progress=tree?cutter.TreeProgress:ore.Progress;
-                p.Text(0,7,tree?"Tree":Ore.Of(ore.Ore).Name,22,White,true,94,true);
+                p.Text(0,7,tree?"Tree":Crafting.Plain(ore.Ore),22,White,true,94,true);
                 p.Bar(-47,-17,94,10,Grid);
                 if(progress>0) p.Bar(-47,-17,94*progress,10,Amber);
                 p.Present();

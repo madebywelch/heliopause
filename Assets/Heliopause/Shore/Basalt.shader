@@ -18,6 +18,11 @@ Shader "Heliopause/Wet Basalt"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma target 4.5
+            // FXC takes minutes for each variant, its time grows with the square of
+            // the size. DXC takes three seconds. Not on Metal, where Unity cannot tell it
+            // to place the vertices of every pass alike, see SAME_PLACE.
+            #pragma use_dxc
+            #pragma never_use_dxc metal
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -45,6 +50,8 @@ Shader "Heliopause/Wet Basalt"
             #pragma fragment Frag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #pragma target 4.5
+            #pragma use_dxc
+            #pragma never_use_dxc metal
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "../Shaders/CloudShadow.hlsl"
             #include "SeaState.hlsl"
@@ -81,6 +88,8 @@ Shader "Heliopause/Wet Basalt"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma target 4.5
+            #pragma use_dxc
+            #pragma never_use_dxc metal
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
             #include "../Shaders/CloudShadow.hlsl"
@@ -91,7 +100,7 @@ Shader "Heliopause/Wet Basalt"
 
             struct Vertex
             {
-                float4 positionCS : SV_POSITION;
+                SAME_PLACE float4 positionCS : SV_POSITION;
                 float3 pos : TEXCOORD0;
                 float3 normal : TEXCOORD1;
                 float2 island : TEXCOORD2; // streamed ground, dry below the sea
@@ -136,6 +145,8 @@ Shader "Heliopause/Wet Basalt"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma target 4.5
+            #pragma use_dxc
+            #pragma never_use_dxc metal
             #define GROUND_PAINT 1
             #include "BasaltFrag.hlsl"
             ENDHLSL

@@ -13,8 +13,8 @@
 StructuredBuffer<float4> _CrowdBodies; // place, turn, (state, last pose, next pose, blend), tab colour
 StructuredBuffer<float4> _CrowdBones;  // turn, shift and how much larger than at rest
 StructuredBuffer<float2> _CrowdDraws;  // body, share of pixels shown, negative while leaving
-float4 _CrowdPaint[128]; // colour, kind
-float4 _CrowdGloss[128]; // smoothness, metallic, glow
+float4 _CrowdPaint[160]; // colour, kind
+float4 _CrowdGloss[160]; // smoothness, metallic, glow, 1 crew colour, -1 hood, -2 face under it
 int _CrowdFirst;
 
 float3 Turn(float4 q,float3 v) { return v+2*cross(q.xyz,cross(q.xyz,v)+q.w*v); }

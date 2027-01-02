@@ -516,7 +516,7 @@ namespace Heliopause
                 return e.avionics.PointAt(eye,(tab-eye).normalized,true,false);
             }
             string Life() => NavTab(.064f);
-            Check(Life()=="Life detector" && detector.Enabled,"LIFE opens from local navigation");
+            Check(Life()=="Wildlife scanner" && detector.Enabled,"LIFE opens from local navigation");
             yield return new WaitForSeconds(.3f);
             CheckPanel(e,"life scan");
             Check(Mathf.Abs(detector.LoadKW-.28f)<.001f && Mathf.Abs(e.PowerDraw-e.systems.LoadKW-detector.LoadKW)<.001f,
@@ -537,11 +537,11 @@ namespace Heliopause
                 "loss of instrument power clears returns, disables scanning and removes its load");
             e.systems.Toggle("Instruments");
             yield return null;
-            Check(Life()=="Life detector" && e.avionics.LifeMap && detector.Enabled,
+            Check(Life()=="Wildlife scanner" && e.avionics.LifeMap && detector.Enabled,
                 "returning to the powered LIFE display enables scanning");
-            Check(NavTab(-.033f)=="Stop life scan" && !detector.Enabled && detector.LoadKW==0,
+            Check(NavTab(-.033f)=="Stop wildlife scan" && !detector.Enabled && detector.LoadKW==0,
                 "scan control stops the detector independently of instrument power");
-            Check(NavTab(-.033f)=="Start life scan" && detector.Enabled,"scan control restarts the detector");
+            Check(NavTab(-.033f)=="Start wildlife scan" && detector.Enabled,"scan control restarts the detector");
             Check(Life()=="Show navigation" && !e.avionics.LifeMap,"LIFE returns to navigation");
             detector.Enabled=false;
         }
@@ -573,7 +573,7 @@ namespace Heliopause
             if(game.AtTitle || game.Paused) throw new InvalidOperationException("Helm session paused during startup");
             Debug.Log("PASS a new session is open");
             SeatPilot();
-            if(game.Hull==ShipType.Kestrel || suite=="clumsy")
+            if(game.Hull==ShipType.Kestrel || suite is "clumsy" or "sea")
             {
                 // Boarding ends before the loading view releases pilot input.
                 for(int i=0;i<600 && game.Hands.Context==Ctx.Entry;i++) yield return null;

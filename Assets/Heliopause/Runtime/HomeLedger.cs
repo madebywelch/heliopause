@@ -10,7 +10,7 @@ namespace Heliopause
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
         Room, PartsFull, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
         BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit, SolarRamp, Paving, Load, BuilderUnavailable,
-        PadOverlap, PadCharger, PadEquipment, PadDeck, PadHome, PadBlocked, SwiftTooFar
+        PadOverlap, PadCharger, PadEquipment, PadDeck, PadHome, PadBlocked, SwiftTooFar, CatchingUp
     }
     internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil, PackArray, DeployArray, TakeBread, Unpack, Repack, Craft } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
@@ -25,6 +25,8 @@ namespace Heliopause
         internal HomeLever Lever;
         internal byte Count; // Rises with every connection.
         internal bool Lies;
+        // Host only. A guest ship can be absent while its pilot rejoins.
+        internal string GuestPilot;
         // In the axes of the home: where the plug lies, or would if it slipped now.
         internal Vector3 Spot;
         internal static readonly HomeCable Reeled=new() { Carrier=-1, Ship=-1 };
@@ -83,6 +85,8 @@ namespace Heliopause
         bool ShipNear(int peer,int world,double east,double north);
         bool ShipAtFeet(int peer) => false;
         bool AtStock(int peer,HomeSite site) => false;
+        // A dedicated server can still be applying production from time away.
+        bool Ready(HomeSite site) => true;
         bool TransferArray(int peer,HomeSite site,in HomeFitting array,bool pack) => false;
         bool MayBuild(int peer,int owner);
         bool HasFounders(ushort site,ushort fitting) => false;
@@ -763,6 +767,7 @@ namespace Heliopause
                 site=Create(edit.Anchor,edit.Peer);
             }
             else if(site==null) return HomeRefusal.Changed;
+            else if(!world.Ready(site)) return HomeRefusal.CatchingUp;
             if(edit.Action is not (HomeAction.SetState or HomeAction.Cable or HomeAction.Lift or HomeAction.Print or HomeAction.ShipOrder or HomeAction.Oil) && !world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
             var change=new HomeChange { Action=edit.Action, Key=edit.Key, Fitting=edit.Fitting, Kind=edit.Kind,
                 State=edit.Action==HomeAction.Bundle?(byte)(edit.Amount&15):edit.State };
@@ -1929,6 +1934,28 @@ namespace Heliopause
             site.Cable=new HomeCable { Carrier=-1, Ship=-1, Count=site.Cable.Count };
         }
 
+        internal void WaitForShip(HomeSite site)
+        {
+            var cable=site.Cable;
+            if(!cable.Plugged || string.IsNullOrEmpty(cable.GuestPilot)) return;
+            Lay(site);
+            site.Cable.GuestPilot=cable.GuestPilot;
+            site.Cable.Lever=cable.Lever;
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.Cable, Key=(ushort)CableAsk.Stow });
+        }
+
+        internal void ReturnShip(HomeSite site,int peer,Vector3 port)
+        {
+            ref var cable=ref site.Cable;
+            cable.Ship=peer;
+            cable.Lies=false;
+            cable.Spot=port;
+            cable.Count++;
+            site.Revision++;
+            Changed?.Invoke(site,new HomeChange { Action=HomeAction.Cable, Key=(ushort)CableAsk.Connect });
+        }
+
         // Asked for instead of stowing: the plug slips from the hand.
         internal const HomeLever LetGo=(HomeLever)1;
         static void Lay(HomeSite site)
@@ -1964,11 +1991,12 @@ namespace Heliopause
             HomeRefusal.Carbon=>"Need carbon in pack or nearby ship",
             HomeRefusal.Alloy=>"Need hard alloy in pack or nearby ship",
             HomeRefusal.Steel=>"Need steel in pack or nearby ship", HomeRefusal.Glass=>"Need glass in pack or nearby ship",
-            HomeRefusal.Stock=>"Not enough stock", HomeRefusal.Reach=>"Out of reach", HomeRefusal.Steep=>"Too steep",
+            HomeRefusal.Stock=>"Not enough blocks", HomeRefusal.Reach=>"Out of reach", HomeRefusal.Steep=>"Too steep",
             HomeRefusal.Water=>"Too close to the water", HomeRefusal.GroundHigh=>"Ground too high here", HomeRefusal.Tree=>"Tree in the way",
             HomeRefusal.Rock=>"Rock in the way", HomeRefusal.Ship=>"Too close to the ship", HomeRefusal.Loose=>"Nothing holds it up",
             HomeRefusal.Bearing=>"Something rests on this", HomeRefusal.Occupied=>"Someone is standing there",
             HomeRefusal.Owner=>"Somebody else's home", HomeRefusal.LockerFull=>"Take everything out first",
+            HomeRefusal.CatchingUp=>"Home catching up. Try again shortly.",
             HomeRefusal.Changed=>"That had already changed", HomeRefusal.Room=>"No room here",
             HomeRefusal.PartsFull=>"Parts full. Start another home",
             HomeRefusal.FittingsFull=>"Fittings full. Remove a lamp",

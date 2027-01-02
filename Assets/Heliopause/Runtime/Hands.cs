@@ -20,7 +20,7 @@ namespace Heliopause
         Reel, Still, SendOff,
         Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal, Distance,
         Dig, Pour, Even, Wider, Narrower,
-        Grab, FoamColour, ScanMode, Lash, Almanac, Tools, PlantCase, NamePair, Quests
+        Grab, FoamColour, ScanMode, Lash, Almanac, Tools, PlantCase, NamePair, Quests, Drop
     }
 
     // Named by the place on a PlayStation controller. PadSigns.cs has the Xbox names.
@@ -100,6 +100,7 @@ namespace Heliopause
             new(Act.Time,Ctx.Map,Btn.Right,"Hold to run the map ahead"),
             new(Act.Equip,Ctx.Pack,Btn.Cross,"Use"),
             new(Act.Lift,Ctx.Pack,Btn.Square,"Pick up, put down"),
+            new(Act.Drop,Ctx.Pack,Btn.R3,"Drop stack or lifted amount"),
             new(Act.Send,Ctx.Pack,Btn.Triangle,"Send the stack across"),
             new(Act.SendKind,Ctx.Pack,Btn.L2,"Send all of a kind"),
             new(Act.SendAll,Ctx.Pack,Btn.R2,"Send everything"),
@@ -136,8 +137,8 @@ namespace Heliopause
             new(Act.Service,Ctx.Foot,Btn.Right,"Charger, winch, move case or take bread",0,g=>!g.Stowing && !g.Lashing),
             new(Act.View,Ctx.Foot|Ctx.Seat|Ctx.Trike,Btn.R3,"Outside camera"),
             // Earth mover
-            new(Act.Dig,Ctx.Earth,Btn.R2,"Take earth"),
-            new(Act.Pour,Ctx.Earth,Btn.L2,"Give earth"),
+            new(Act.Dig,Ctx.Earth,Btn.R2,"Dig"),
+            new(Act.Pour,Ctx.Earth,Btn.L2,"Pour soil"),
             new(Act.Even,Ctx.Earth,Btn.R3,"Level, or dig again"),
             new(Act.Narrower,Ctx.Earth,Btn.Left,"Narrower"),
             new(Act.Wider,Ctx.Earth,Btn.Right,"Wider"),
@@ -168,8 +169,8 @@ namespace Heliopause
             new(Act.Hover,Ctx.Flight,Btn.List,"Lift off and hover",0,g=>!g.Flying),
             new(Act.Cruise,Ctx.Flight,Btn.Cross,"Cruise"),
             // On the ground nothing is lost by getting up or cutting the engines.
-            new(Act.Leave,Ctx.Flight,Btn.Triangle,"Leave the chair",0,g=>!g.Flying),
-            new(Act.Leave,Ctx.Flight,Btn.Triangle,"Leave the chair",.6f,g=>g.Flying),
+            new(Act.Leave,Ctx.Flight,Btn.Triangle,"Leave the helm",0,g=>!g.Flying),
+            new(Act.Leave,Ctx.Flight,Btn.Triangle,"Leave the helm",.6f,g=>g.Flying),
             new(Act.Gear,Ctx.Flight,Btn.Up,"Raise or lower gear"),
             new(Act.Engine,Ctx.Flight,Btn.Left,"Start or stop engines",0,g=>!g.EngineOn || !g.Flying),
             new(Act.Engine,Ctx.Flight,Btn.Left,"Cut the engines",.8f,g=>g.EngineOn && g.Flying),
@@ -216,6 +217,7 @@ namespace Heliopause
             new(Act.Distance,Ctx.Trike,Btn.Square,"Outside camera nearer, farther",0,g=>g.Behind),
             new(Act.Inspect,Ctx.Trike,Btn.R1,"Look closely"),
             // The list
+            new(Act.Drop,Ctx.Feet|Ctx.Space,Btn.List,"Drop held item",0,g=>g.Pack.CanDropHeld),
             new(Act.NamePair,Ctx.Foot,Btn.List,"Name Cellarers",0,g=>g.AtPair && g.CanTag),
             new(Act.FoamColour,Ctx.Foot|Ctx.Space,Btn.List,"Change foam colour",0,g=>g.Foam?.Ready==true),
             new(Act.LimitUp,Ctx.Flight,Btn.List,"Speed limit up"),
@@ -263,7 +265,7 @@ namespace Heliopause
             (Act.Run,new[]{Key.LeftShift,Key.RightShift}), (Act.Jump,new[]{Key.Space}), (Act.Crouch,new[]{Key.LeftCtrl,Key.RightCtrl}),
             (Act.Stir,new[]{Key.W,Key.S,Key.A,Key.D}), (Act.Use,new[]{Key.E}), (Act.Mount,new[]{Key.F}), (Act.Steps,new[]{Key.B}),
             (Act.NamePair,new[]{Key.J}), (Act.PlantCase,new[]{Key.N}), (Act.View,new[]{Key.V}), (Act.Survey,new[]{Key.O}), (Act.Pack,new[]{Key.Tab}), (Act.Service,new[]{Key.R}), (Act.Lash,new[]{Key.L}),
-            (Act.Send,new[]{Key.T}), (Act.SendKind,new[]{Key.G}), (Act.Across,new[]{Key.LeftShift,Key.RightShift}), (Act.TakeDown,new[]{Key.X}), (Act.TakeBack,new[]{Key.Z}), (Act.NextPlace,new[]{Key.T}), (Act.FoamColour,new[]{Key.T}), (Act.Parts,new[]{Key.Q}), (Act.Tools,new[]{Key.Backquote}),
+            (Act.Drop,new[]{Key.Q}), (Act.Send,new[]{Key.T}), (Act.SendKind,new[]{Key.G}), (Act.Across,new[]{Key.LeftShift,Key.RightShift}), (Act.TakeDown,new[]{Key.X}), (Act.TakeBack,new[]{Key.Z}), (Act.NextPlace,new[]{Key.T}), (Act.FoamColour,new[]{Key.T}), (Act.Parts,new[]{Key.Q}), (Act.Tools,new[]{Key.Backquote}),
             (Act.Colour,new[]{Key.R}), (Act.Copy,new[]{Key.C}), (Act.Free,new[]{Key.LeftAlt,Key.RightAlt}),
             (Act.RollLeft,new[]{Key.Q}), (Act.RollRight,new[]{Key.E}), (Act.Rise,new[]{Key.Space}), (Act.Sink,new[]{Key.C,Key.LeftCtrl}),
             (Act.Boost,new[]{Key.LeftShift}), (Act.Brake,new[]{Key.X}), (Act.Hover,new[]{Key.H}), (Act.Cruise,new[]{Key.Z}),

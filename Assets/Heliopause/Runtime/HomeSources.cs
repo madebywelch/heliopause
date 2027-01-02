@@ -167,10 +167,10 @@ namespace Heliopause
 
         // Someone is near and nobody is in. Lamps burn as they were left and the
         // air is held, and kept warm or cool. Wall heaters take over temperature control even while away.
-        internal static Load Idle(HomeSite site)
+        internal static Load Idle(HomeSite site,double? epoch=null)
         {
             var load=new Load { Press=site.Stock<HomeLedger.Heap?site.Power.Presses*PressKW:0, Heat=Furnaces.Load(site) };
-            load.Outside=Outside(site,BinarySystem.Time);
+            load.Outside=Outside(site,epoch??BinarySystem.Time);
             float hold=WorldClimate.Keep(load.Outside);
             foreach(var g in site.Air.Rooms)
             {
@@ -224,7 +224,7 @@ namespace Heliopause
         // looked at four times in each. Lamps go out behind the last to leave and
         // closed rooms hold, so presses, heaters and furnaces work. Returns the part of the
         // time in which there was power to fill a room.
-        internal float Settle(HomeSite site,double epoch,double seconds)
+        internal float Settle(HomeSite site,double epoch,double seconds,bool server=false)
         {
             double gone=epoch-site.Epoch;
             if(!(gone>0) || !double.IsFinite(gone)) { site.Clock(epoch,seconds); return Share; }
@@ -252,6 +252,7 @@ namespace Heliopause
                     load.Heating=site.Air.Heating(gone/count,load.Outside);
                 }
                 Step(gone/count,sun,wind,load);
+                if(server) ServerChargers(site,(float)(gone/count));
                 if(site.Air.Rooms.Count>0) site.Air.Condition(gone/count,load.Outside,0,HeaterShare);
                 double until=from+gone*(i+1)/count;
                 site.Nights.Record(site,from+gone*i/count,until,HomeNights.Dark(at,until),0);

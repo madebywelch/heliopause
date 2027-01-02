@@ -1013,9 +1013,9 @@ namespace Heliopause
                 p.Text(33,-1,build.Kind==HomeKind.Pad?no?"NO":"":build.Aimed?no?"NO":"FITS":"AIM",9,tint,true,28);
             }
             if(game.Creative) { p.Text(-47,-17,"CREATIVE",8,Cyan); p.Present(); return; }
-            p.Text(-47,-17,"STOCK",6.4f,Cyan);
+            p.Text(-47,-17,"BLOCKS",6.4f,Cyan);
             if(!game.Settings.hud || !build.Active)
-                p.Text(-14,-18,$"{build.Stock:0} kg",9,build.Aimed && build.Cost>build.Stock?Amber:White);
+                p.Text(-14,-18,$"{build.Stock:0}",9,build.Aimed && build.Cost>build.Stock?Amber:White);
             p.Bar(-47,-25,94,2,Grid);
             p.Bar(-47,-25,94*Clamp01(build.Stock/(float)HomeLedger.Issued),2,tint);
             p.Present();
@@ -1183,7 +1183,7 @@ namespace Heliopause
             }
             else if(scan.Assay is float grade)
             {
-                Title("MINERAL",grade<.05f?"BARREN":grade<.22f?"TRACE":grade<.42f?"POOR":grade<.68f?"GOOD":"RICH",scan.Name,Amber);
+                Title("MINERAL",grade<.05f?"BARREN":grade<.22f?"TRACE":grade<.42f?"POOR":grade<.68f?"GOOD":"RICH",DepositSigns.Label(scan.Name),Amber);
                 p.Text(-82,-6,scan.Detail,10,Cyan,false,164);
                 p.Bar(-82,-14,164,.7f,Grid);
                 p.Text(-82,-33,"GRADE",9,White,false,40);

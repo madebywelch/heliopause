@@ -15,7 +15,9 @@ namespace Heliopause
         readonly List<Rect> placeTags=new();
 
         // A point over the ground at a place, in the frame the camera uses.
-        Vector3 PlacePoint(double latitude,double longitude,float lift)
+        Vector3 PlacePoint(double latitude,double longitude,float lift) => PlacePoint(game,latitude,longitude,lift);
+
+        internal static Vector3 PlacePoint(Expedition game,double latitude,double longitude,float lift)
         {
             double east=latitude*OceanWorld.Radius,north=longitude*OceanWorld.Radius;
             // Anchor open-water marks at mean sea level, independent of wave phase.
@@ -62,7 +64,7 @@ namespace Heliopause
                 BoxMark(w,h,scale);
             else if(questCard.width>0 && visorPlan.Oil!=OilTarget.None && !game.QuestDone(visorQuest))
                 OilMark(w,h,scale);
-            else if(questWorkshop!=null && near) WorkshopMark(questWorkshop,w,h,scale);
+            else if(questWorkshop!=null && (near || visorPlan.Stage==QuestStage.Stow)) WorkshopMark(questWorkshop,w,h,scale);
             else if(questCard.width>0 && visorPlan.Machine is HomeKind.Printer or HomeKind.Table or HomeKind.Chair or HomeKind.OilTank &&
                 !game.QuestDone(visorQuest)) PrinterOrFurnitureMark(w,h,scale);
             else QuestHelm(w,h,scale);

@@ -4,7 +4,7 @@ namespace Heliopause
 {
     public sealed partial class Instruments
     {
-        const string PilotInput="Crew.Pilot", HostInput="Crew.Host";
+        const string PilotInput="Crew.Pilot", HostInput="Crew.Host", FindInput="Crew.Find";
         static readonly string BoardingHint=$"Land within {CrewParty.BoardingRange:0} m to board";
         GUIStyle crewField,crewNote;
         bool joinFlight,showNameHint,nameHintSeen;
@@ -12,6 +12,9 @@ namespace Heliopause
         string hostAddress,joinAddress;
         float copiedUntil,confirmEndUntil;
         const int CrewRows=4,LinkRows=12;
+        string crewQuery="";
+        char[] crewKeys;
+        int crewKeyPage;
         int crewFirst,crewListed=-1;
         readonly System.Collections.Generic.List<(int place,float metres,CrewPilot pilot)> crewRows=new();
         readonly System.Collections.Generic.Dictionary<int,float> crewNear=new();
@@ -30,6 +33,7 @@ namespace Heliopause
             if(crewNear.Count==0) foreach(var p in crew.Pilots) crewNear[p.Peer]=crew.Metres(p);
             foreach(var p in crew.Pilots)
             {
+                if(crewQuery.Length>0 && p.Name.IndexOf(crewQuery,System.StringComparison.OrdinalIgnoreCase)<0) continue;
                 int place=p.Peer==me.Peer?0:me.InvitedBy==p.Peer?1:p.Leader==me.Leader || p.InvitedBy==me.Peer?2:3;
                 crewRows.Add((place,crewNear.TryGetValue(p.Peer,out float metres)?metres:float.PositiveInfinity,p));
             }
@@ -44,13 +48,16 @@ namespace Heliopause
             {
                 copiedUntil=confirmEndUntil=0;
                 pressedPeer=-1;
+                crewQuery="";
+                crewKeys=null;
                 crewFirst=0;
                 crewNear.Clear();
                 showNameHint=false;
                 GUI.FocusControl(null);
             }
             lastCrewDraw=Time.frameCount;
-            game.Hands.Page(game.AtTitle?5:6);
+            if(!game.Hands.OnPad) crewKeys=null;
+            game.Hands.Page(game.AtTitle?5:crewKeys!=null?16:6);
             // Network names and messages are always plain text.
             bool rich=face.richText;
             face.richText=false;
@@ -243,7 +250,7 @@ namespace Heliopause
             }
             CrewNote(new Rect(34,439,442,54),!string.IsNullOrWhiteSpace(note)?note:
                 pending?"Waiting for a response.":showNameHint && crew.Account.SignedIn && !reserved?
-                "Choose a pilot name at account.playheliopause.com.":"Use F2 for invitations and boarding in flight. Only play with people you trust.",
+                "Choose a pilot name at account.playheliopause.com.":(game.Hands.OnPad?"Open More and choose Crew in flight.":$"Use {KeyMap.Now(KeyMap.Place.Everywhere,"F2")} for invitations and boarding in flight.")+" Only play with people you trust.",
                 pending?water:string.IsNullOrWhiteSpace(note)?muted:amber);
             Fill(34,580,442,1,line);
             if(!pending && Button(new Rect(34,598,442,46),"Join mega server"))
@@ -303,13 +310,73 @@ namespace Heliopause
                 account.Start();
         }
 
+        void FilterCrew(string query)
+        {
+            if(query==crewQuery) return;
+            crewQuery=query;
+            crewFirst=0;
+            crewListed=-1;
+            pressedPeer=-1;
+        }
+
+        void OpenCrewKeys(CrewPilot[] pilots)
+        {
+            // Keep the keys still while people come and go. Include every
+            // script used by the pilots on this flight.
+            var keys=new System.Collections.Generic.SortedSet<char>();
+            foreach(var pilot in pilots)
+                foreach(char c in pilot.Name) keys.Add(char.ToUpperInvariant(c));
+            crewKeys=new char[keys.Count];
+            keys.CopyTo(crewKeys);
+            crewKeyPage=0;
+        }
+
+        void FindCrew(CrewSession crew)
+        {
+            bool clear=crewQuery.Length>0 && crewKeys==null;
+            var field=new Rect(298,62,clear?160:238,38);
+            if(game.Hands.OnPad)
+            {
+                if(crewKeys==null && Button(field,"")) OpenCrewKeys(crew.Pilots);
+                if(crewKeys!=null) Fill(field.x,field.y,field.width,field.height,dim);
+                Plain(field.x+12,field.y+4,crewQuery.Length==0?"Find pilot":crewQuery,
+                    16,frost,field.width-24,TextAnchor.MiddleLeft);
+            }
+            else
+            {
+                FilterCrew(CrewField(field,FindInput,crewQuery,20));
+                if(crewQuery.Length==0 && GUI.GetNameOfFocusedControl()!=FindInput)
+                    Text(field.x+13,field.y+4,"Find pilot",16,muted,field.width-26);
+            }
+            if(clear && Button(new Rect(464,62,72,38),"Clear")) FilterCrew("");
+        }
+
+        void CrewLetters()
+        {
+            const int perPage=36;
+            for(int i=0;i<perPage && crewKeyPage+i<crewKeys.Length;i++)
+            {
+                char key=crewKeys[crewKeyPage+i];
+                var box=new Rect(34+60*(i%12),484+48*(i/12),54,42);
+                if(Button(box,"",i==0) && crewQuery.Length<20)
+                    FilterCrew(crewQuery+key);
+                // "Space" is a character here. Button labels translate it to a pad sign.
+                Plain(box.x,box.y+6,key==' '?"Space":key.ToString(),16,i==0?amber:frost,box.width,TextAnchor.MiddleCenter);
+            }
+            if(Button(new Rect(768,484,174,42),"Backspace") && crewQuery.Length>0)
+                FilterCrew(crewQuery.Substring(0,crewQuery.Length-1));
+            if(crewKeys.Length>perPage && Button(new Rect(768,532,174,42),"More letters"))
+                crewKeyPage=crewKeyPage+perPage<crewKeys.Length?crewKeyPage+perPage:0;
+            if(Button(new Rect(768,580,174,42),"Done")) crewKeys=null;
+        }
+
         void CrewRoster(CrewSession crew)
         {
             Fill(0,0,976,650,ink);
             Fill(0,0,976,2,line);
             Fill(0,0,112,2,water);
             Text(34,23,"Flight crew",29,frost,320);
-            Text(35,65,crew.IsHost?"Private host    /    F2 to resume":"Private session    /    F2 to resume",15,muted,448);
+            Text(35,65,crew.IsHost?"Private host":"Private session",15,muted,448);
             Text(565,23,"Host address",14,muted,205);
             Text(565,50,crew.Address,18,frost,205);
             if(Button(new Rect(786,29,156,45),copiedUntil>Time.unscaledTime?"Copied":"Copy address"))
@@ -322,15 +389,16 @@ namespace Heliopause
             Text(330,121,"Party",14,muted,172);
             Text(513,121,"Distance",14,muted,135);
             Text(675,121,BoardingHint,14,muted,251,true);
-            var pilots=crew.Pilots;
-            int count=pilots?.Length??0;
+
             var me=crew.Me;
             bool enabled=GUI.enabled;
             GUI.enabled=enabled && Time.unscaledTime>=confirmEndUntil;
+            if(me!=null) FindCrew(crew);
             ListCrew(crew,me);
-            crewFirst=Mathf.Clamp(crewFirst,0,Mathf.Max(0,crewRows.Count-CrewRows));
-            for(int i=0;i<CrewRows && crewFirst+i<crewRows.Count;i++) CrewRow(crew,me,crewRows[crewFirst+i].pilot,162+79*i);
-            GUI.enabled=enabled;
+            int count=crewRows.Count;
+            if(crewKeys!=null) GUI.enabled=false;
+            crewFirst=Mathf.Clamp(crewFirst,0,Mathf.Max(0,count-CrewRows));
+            for(int i=0;i<CrewRows && crewFirst+i<count;i++) CrewRow(crew,me,crewRows[crewFirst+i].pilot,162+79*i);
             if(count>CrewRows)
             {
                 var wheel=Event.current;
@@ -338,16 +406,24 @@ namespace Heliopause
                 {
                     // Row by row among friends, a page at a time in a crowd.
                     int step=count>5*CrewRows?CrewRows:1;
-                    crewFirst+=wheel.delta.y>0?step:-step;
+                    crewFirst=Mathf.Clamp(crewFirst+(wheel.delta.y>0?step:-step),0,count-CrewRows);
                     wheel.Use();
                 }
-                Text(180,30,$"{crewFirst+1} to {Mathf.Min(count,crewFirst+CrewRows)} of {count} pilots",15,muted,200);
+                Text(193,30,$"{crewFirst+1} to {Mathf.Min(count,crewFirst+CrewRows)} of {count} pilots",15,muted,188);
                 if(crewFirst>0 && Button(new Rect(384,23,72,32),"Up")) crewFirst-=CrewRows;
                 if(crewFirst+CrewRows<count && Button(new Rect(464,23,72,32),"Down")) crewFirst+=CrewRows;
             }
-            if(count==1)
+            GUI.enabled=enabled;
+            if(count==0 && crewQuery.Length>0)
+                CrewNote(new Rect(53,236,590,55),"No matching pilots.",muted);
+            else if(count==1 && crewQuery.Length==0)
                 CrewNote(new Rect(53,236,590,55),"Share the host address with another pilot to fly together.",muted);
             Fill(34,467,908,1,line);
+            if(crewKeys!=null)
+            {
+                CrewLetters();
+                return;
+            }
             int self=crew.LocalPeer;
             bool ending=confirmEndUntil>Time.unscaledTime;
             var note=crew.Status;

@@ -188,7 +188,7 @@ export default {
       // Expedition.cs (SoftSink, SinkWaits), ProximityFlight.cs.
       heading: "Landing on water and diving",
       keywords: ["ship float", "water landing"],
-      body: "Over open water, stop moving sideways and forward or back. Leave the legs up. Hold C or L2 alone until Swift touches the water, then release to float. Flying solo, close the side door and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks.",
+      body: "Over open water, stop moving sideways and forward or back. Leave the legs up. Hold C or L2 alone until Swift touches the water, then release C or L2. Swift stays afloat. Flying solo, close the side door and skylight before diving. Hold C or L2 again to sink, even with the engines off. Release it to rise, or tap H while diving and release C or L2 to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks.",
       picture: {
         src: "/cabin.webp",
         alt: "A dark cabin suit hangs beside two empty hangers on Swift’s rail.",

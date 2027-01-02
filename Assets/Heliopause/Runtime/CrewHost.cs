@@ -379,6 +379,7 @@ namespace Heliopause
             foreach(var entry in members)
                 if(Serving(entry.Key) && Joined(entry.Value) && entry.Value.Roster.Pending.Count==0) listeners.Add((entry.Key,entry.Value));
             Dispatch(now,facts);
+            facts.Published();
             foreach(var (_,member) in listeners)
             {
                 foreach(var selected in member.Facts.Packets) Transmit(member,selected);

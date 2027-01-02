@@ -79,7 +79,7 @@ namespace Heliopause
                 int before=GroundLog.Order.Count;
                 var corner=GroundJudge.Now(0,Cut(-1.8f,-1.8f,0,.8f));
                 var whole=GroundJudge.Now(0,Cut(1.5f,1.5f,0,5));
-                Check(corner.refusal!=null && corner.refusal.Contains("floor") && whole.refusal==corner.refusal &&
+                Check(corner.refusal==GroundJudge.FloorRefusal && whole.refusal==GroundJudge.FloorRefusal &&
                     corner.Volume==0 && whole.Volume==0 && GroundLog.Order.Count==before &&
                     site.Parts.Count==parts && site.Rooms.Count==1,"corner and whole floor refuse digging under a restored home");
                 Check(!ledger.Undercuts(0,GroundLedger.Shape(0,Cut(-4,0,0,.5f))) &&

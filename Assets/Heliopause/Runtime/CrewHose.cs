@@ -139,10 +139,21 @@ namespace Heliopause
             internal float4 stuff;
             internal bool on;
             internal GroundStream stream;
+            // Among the few that get everything, and his place in that line.
+            internal bool front;
+            internal float rank;
         }
 
         // Six missed records. Then he has let go, or the line is gone.
         const double Stale=.4;
+        // A full beam asks the physics 22 times a frame for its arch alone, and a
+        // stream holds up to a thousand grains. So only this many at work get them,
+        // whatever the crowd. The rest keep the tool, a plain beam and the piece.
+        // Two streams more, for the grains of those who have just stopped.
+        internal const int Front=8, Streams=Front+2;
+        readonly List<Hose> working=new();
+        readonly List<GroundStream> streams=new();
+        readonly Stack<GroundStream> spare=new();
         readonly Dictionary<int,Hose> hoses=new();
         bool told;
         int serial=-1;
@@ -184,7 +195,45 @@ namespace Heliopause
         {
             dt=Mathf.Min(dt,.1f);
             if(publish) Say();
+            Choose();
             foreach(var hose in hoses.Values) Show(hose,dt);
+        }
+
+        bool Fresh(Hose hose) => hose.held==Time.frameCount && Time.unscaledTimeAsDouble-hose.since<Stale &&
+            !game.InOrbit && hose.said.At.World==crew.Berth.World;
+
+        void Choose()
+        {
+            int held=0;
+            var eye=game.eyes.transform;
+            working.Clear();
+            foreach(var hose in hoses.Values)
+            {
+                if(hose.held==Time.frameCount) held++;
+                if(!Fresh(hose) || !hose.said.Mining && hose.said.Doing==GroundTool.Work.None) { hose.front=false; continue; }
+                var way=hose.mouth-eye.position;
+                hose.rank=Rank(way.magnitude,Vector3.Dot(way,eye.forward),hose.front);
+                working.Add(hose);
+            }
+            Lead(working);
+            // Made when somebody takes the tool in hand and not with the first
+            // stroke, one in a frame.
+            if(streams.Count>=Mathf.Min(held,Streams)) return;
+            var made=new GroundStream(game,game.Cutter.Stream);
+            made.Ready();
+            streams.Add(made);
+            spare.Push(made);
+        }
+
+        // Metres. What is behind the back counts double, and whoever has the place
+        // keeps it until somebody is clearly closer.
+        internal static float Rank(float range,float ahead,bool front) =>
+            range*(range>3 && ahead<range*.5f?2:1)*(front?.8f:1);
+
+        static void Lead(List<Hose> working)
+        {
+            if(working.Count>Front) working.Sort((a,b)=>a.rank!=b.rank?a.rank.CompareTo(b.rank):a.peer.CompareTo(b.peer));
+            for(int i=0;i<working.Count;i++) working[i].front=i<Front;
         }
 
         void Say()
@@ -233,20 +282,16 @@ namespace Heliopause
         void Show(Hose hose,float dt)
         {
             bool seen=hose.held==Time.frameCount;
-            // Made when he takes the tool in hand and not with his first stroke.
-            if(hose.stream==null)
-            {
-                if(!seen) { hose.broke=false; return; }
-                hose.stream=new GroundStream(game,game.Cutter.Stream);
-                hose.stream.Ready();
-            }
             ref var said=ref hose.said;
             var source=new GroundStream.Source { Mouth=hose.mouth,Way=hose.way };
-            bool fresh=seen && Time.unscaledTimeAsDouble-hose.since<Stale && !game.InOrbit && said.At.World==crew.Berth.World;
+            bool fresh=Fresh(hose);
             bool digging=fresh && hose.miner?.Digging==true;
             if(!digging || !said.Mining) hose.StopMining();
             if(!seen) hose.miner=null;
-            if(fresh && (hose.miner==null || digging) && said.Doing!=GroundTool.Work.None)
+            var doing=fresh && (hose.miner==null || digging)?said.Doing:GroundTool.Work.None;
+            bool flows=doing!=GroundTool.Work.None && hose.front;
+            if(flows && hose.stream==null && spare.TryPop(out var free)) hose.stream=free;
+            if(flows && hose.stream!=null)
             {
                 var to=new double3(said.At.East,said.At.Level,said.At.North);
                 bool jump=!hose.on || math.distance(hose.at,to)>2.5;
@@ -256,7 +301,7 @@ namespace Heliopause
                 var stuff=GroundLedger.Stuff(said.At.World,hose.at.x,hose.at.y-said.Drop-.1,hose.at.z);
                 hose.stuff=jump?stuff:math.lerp(hose.stuff,stuff,1-Mathf.Exp(-9*dt));
                 hose.on=true;
-                source.Doing=said.Doing;
+                source.Doing=doing;
                 source.Contact=game.Cutter.Seen(hose.at);
                 // A raised contact can be on a tagged block above the sampled soil.
                 if(said.Doing==GroundTool.Work.Take && said.Drop>0)
@@ -270,10 +315,14 @@ namespace Heliopause
                 if(said.Doing==GroundTool.Work.Give) source.Load=said.Load/math.csum(said.Load);
             }
             else hose.on=false;
-            hose.stream.Tick(source,null,!seen,dt);
+            if(hose.stream!=null)
+            {
+                hose.stream.Tick(source,null,!seen,dt);
+                if(!hose.on && hose.stream.Idle) Return(hose);
+            }
             if(seen && hose.miner?.Rig is { } claw)
             {
-                claw.Flow(source.Doing,said.Level,dt);
+                claw.Flow(doing,said.Level,dt);
                 if(digging && said.Mining)
                 {
                     var ore=new OreContact { Aimed=said.Beam,Active=said.Beam,Ore=said.Ore,Progress=said.Progress,
@@ -290,12 +339,20 @@ namespace Heliopause
                         }
                     }
                     if(hose.broke) ore.PiecePoint=Scene(said.Broken);
-                    hose.miner.Mine(game,ore,hose.broke,dt);
+                    hose.miner.Mine(game,ore,hose.broke,!hose.front,dt);
                 }
                 if(hose.on) claw.Tint(CrashPlume.Lit(CrashPlume.Tint(said.At.World,hose.at.x,hose.at.z,0)));
             }
-            else if(seen) hose.rig.Tick(source.Doing,said.Level,GroundTool.Shade(source.Doing),dt);
+            else if(seen) hose.rig.Tick(doing,said.Level,GroundTool.Shade(doing),dt);
             hose.broke=false;
+        }
+
+        void Return(Hose hose)
+        {
+            if(hose.stream==null) return;
+            hose.stream.Clear();
+            spare.Push(hose.stream);
+            hose.stream=null;
         }
 
         Vector3 Scene(Place at) => game.Cutter.Seen(new double3(at.East,at.Level,at.North));
@@ -329,14 +386,16 @@ namespace Heliopause
         {
             if(!hoses.Remove(peer,out var hose)) return;
             hose.StopMining();
-            hose.stream?.Dispose();
+            Return(hose);
         }
 
         public override void Dispose()
         {
             // The display disposes every suit on session exit. Unity may
             // already have destroyed the claw transforms needed by StopMining.
-            foreach(var hose in hoses.Values) hose.stream?.Dispose();
+            foreach(var stream in streams) stream.Dispose();
+            streams.Clear();
+            spare.Clear();
             hoses.Clear();
         }
     }

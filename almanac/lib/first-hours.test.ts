@@ -536,13 +536,21 @@ it("compares first journeys with the game source", () => {
   );
   // Order is deliberately different from the saved enum. Allow explanatory
   // sections between quests, but require each title in sequence.
-  const order = find(cs("JourneyQuests"), /Quest\[\] Order=\{([^}]+)\}/)[0];
+  const order = find(cs("JourneyQuests"), /Quest\[\] Route=\{([^}]+)\}/)[0];
   const names = find(cs("JourneyQuests"), /Name\(Quest quest\) => quest switch\s*\{([^}]+)\}/)[0];
   const titles = new Map(
     [...names.matchAll(/Quest\.(\w+)\s*=>\s*"([^"]+)"/g)].map((m) => [m[1], m[2]]),
   );
   const headings = first.sections.map((s) => s.heading);
-  const route = order.split(",").map((q) => titles.get(q.trim().slice("Quest.".length)));
+  // Reserved outings enter the guide when their cards become available.
+  const hidden = new Set(
+    [...cs("JourneyQuests").matchAll(/Quest\.(\w+)\s*=>\s*false/g)].map((m) => m[1]),
+  );
+  const route = order
+    .split(",")
+    .map((q) => q.trim().slice("Quest.".length))
+    .filter((q) => !hidden.has(q))
+    .map((q) => titles.get(q));
   compare(
     "Getting started / quest order",
     headings.filter((h) => route.includes(h)).join(" → "),

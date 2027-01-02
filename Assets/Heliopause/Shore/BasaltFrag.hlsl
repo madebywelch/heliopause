@@ -61,7 +61,7 @@
 
             struct Vertex
             {
-                float4 positionCS : SV_POSITION;
+                SAME_PLACE float4 positionCS : SV_POSITION;
                 float4 pos : TEXCOORD0; // World position and downward mesh bias
                 float3 normal : TEXCOORD1;
                 float4 weather : TEXCOORD2;

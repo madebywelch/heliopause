@@ -69,6 +69,7 @@ namespace Heliopause
 {
     using System.Collections.Generic;
     using UnityEngine;
+    static class CrewWildlife { internal const float AuthorityRadius=340; }
     static class OceanWorld
     {
         internal const int WorldCount=8;
@@ -106,6 +107,7 @@ namespace Heliopause
     struct CrewWeather {}
     enum CrewRefusal { Timeout }
     enum CrewAnswer { Done,Trike,Unfit }
+    static class CrewWildlife { internal const double AuthorityRadius=340; }
     static class CrewRequest { internal struct Allowance {} }
     static class CrewParty
     {
@@ -116,7 +118,7 @@ namespace Heliopause
     }
     partial class CrewHost
     {
-        internal sealed class RosterLink { internal bool HasRoster; internal readonly Dictionary<int,int> Told=new(); internal readonly List<int> Gone=new(); internal readonly Queue<int> Pending=new(); }
+        internal sealed class RosterLink { internal bool HasRoster=true; internal readonly Dictionary<int,int> Told=new(); internal readonly List<int> Gone=new(); internal readonly Queue<int> Pending=new(); }
         internal struct Wait { internal double Deadline; }
         readonly Dictionary<int,Wait> waiting=new();
         readonly Dictionary<int,double> absent=new();

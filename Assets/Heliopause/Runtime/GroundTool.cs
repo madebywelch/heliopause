@@ -54,8 +54,18 @@ namespace Heliopause
         internal Work Doing { get; private set; }
         internal bool Lit => spot && spot.enabled;
         // Out in the hand, on open ground or at the earth in an open hatch.
-        internal bool Ready => game.Pack.Function==Inventory.Tool.Mover && (game.Outside || game.AtEarth) && Inventory.OnFoot(game) && !game.Pack.Open && !game.InOrbit;
+        internal bool Ready => game.Pack.Function==Inventory.Tool.Mover && (game.Outside || game.AtEarth || ThroughSideDoor()) && Inventory.OnFoot(game) && !game.Pack.Open && !game.InOrbit;
         internal bool Free => Ready && !game.Paused && game.Walk?.Floating!=true;
+
+        // The pilot can still be inside while the tool points out. ToolRay
+        // checks the actual stroke against the steps, the hull and the ground.
+        bool ThroughSideDoor()
+        {
+            if(game.ObservedHull!=ShipType.Swift || game.Hovering || game.HatchAperture<.98f) return false;
+            var eye=game.eyes.transform;
+            return eye.forward.x>0 && game.steps.HatchBounds.IntersectRay(new Ray(eye.position,eye.forward),out float d)
+                && d<=Range;
+        }
 
         internal static uint Clock(Expedition game) => (uint)Math.Max(0,game.EcologyTime);
 
@@ -213,7 +223,7 @@ namespace Heliopause
                 game.Goods.Flight.CatchBlock(lump);
                 if(got.ore>1.5f*IslandStream.OreBlock.Lump) game.Goods.Flight.CatchBlock(lump);
             }
-            else if(got.ore>.01f && !game.Goods.Found(got) && !GroundJudge.Dusty(got)) Said?.Invoke(FormattableString.Invariant($"{Ore.Of(got.best).Name} {got.ore:0.00} m³ · {100*got.grade:0}%"));
+            else if(got.ore>.01f && !game.Goods.Found(got) && !GroundJudge.Dusty(got)) Said?.Invoke(FormattableString.Invariant($"{Crafting.Plain(got.best)} {got.ore:0.00} m³ · {100*got.grade:0}%"));
             if(kind==GroundKind.Dig && got.soil+got.rock+got.spoil>0 && hopper>=Full) Hint("Canister full. Extra earth is lost");
         }
 

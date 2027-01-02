@@ -82,6 +82,7 @@ namespace Heliopause
             home=null;
             if(pack==null || !HomeRecipe.Known(edit.Kind) || edit.Site!=0) return HomeRefusal.Changed;
             var recipe=Recipe(edit.Peer,edit.Kind,world,pack,edit.State,out home);
+            if(home!=null && !world.Ready(home)) return HomeRefusal.CatchingUp;
             if(recipe.Slot!=edit.State) return HomeRefusal.Pack;
             if(recipe.Why!=HomeRefusal.None) return recipe.Why;
 

@@ -323,7 +323,7 @@ namespace Heliopause
             string balance=game.Creative?"Free":site==null?"Aim at a site":$"{stock.Blocks:N0} blocks";
             if(part==HomeKind.None)
             {
-                Text(-100,-34,game.Creative?"Creative":"Building stock",16,SteelText,200,true);
+                Text(-100,-34,game.Creative?"Creative":"Building blocks",16,SteelText,200,true);
                 Text(-100,-6,balance,22,water,200,true);
                 return;
             }
@@ -360,7 +360,7 @@ namespace Heliopause
                 }
             }
             Fill(-68,49,136,1,Lip);
-            Text(-86,53,game.Creative?"Creative":site==null?balance:"Stock   "+balance,14,water,172,true);
+            Text(-86,53,game.Creative?"Creative":site==null?balance:"Available   "+balance,14,water,172,true);
         }
     }
 }

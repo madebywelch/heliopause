@@ -296,7 +296,9 @@ namespace Heliopause
                 {
                     ChatText.Nearby => "Nobody within 100 m. Nearby is suit radio, it also works in a vacuum.",
                     ChatText.Ship => "Nobody else is on this ship.",
-                    ChatText.Party => game.Crew.Me.Leader==game.Crew.Me.Peer?"You are not in a party. Press Esc, then F2 to invite someone.":"Nobody else in your party reads this.",
+                    ChatText.Party => game.Crew.Me.Leader!=game.Crew.Me.Peer?"Nobody else in your party reads this.":
+                        game.Hands.OnPad?"No party. Close chat, then choose Crew in More to invite someone.":
+                        $"No party. Press Esc, then {KeyMap.Now(KeyMap.Place.Everywhere,"F2")} for Crew and choose Invite.",
                     _ => "Nobody else is in this session."
                 } : Described();
         }
@@ -357,7 +359,9 @@ namespace Heliopause
             Fill(Left+Pad,input,3,box,tint);
             Fill(Left+Pad,input+box-1,Inner,1,Rule);
             Write(new Rect(Left+Pad+13,input+9,inside,box-18));
+            string Button(Btn button) => Hands.Word(game.Settings.Physical(Ctx.Typing,button),game.Hands.Sony);
             string note=composer.Note.Length!=0?composer.Note:
+                game.Hands.OnPad?$"{Button(Btn.Cross)}  send      {Button(Btn.Circle)}  close, text stays":
                 "Tab  channel      Enter  send      "+(full?"Page Up Down  scroll":"Page Up  history")+"      Esc  close, text stays";
             Text(Left+Pad,bottom-20,Inner,note,13,composer.Note.Length!=0?Frost:Muted,TextAnchor.UpperLeft,18);
             int left=ChatText.Letters-composer.Text.Length;

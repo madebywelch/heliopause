@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0542";
+        public const string BuildNumber="0543";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -142,6 +142,8 @@ namespace Heliopause
             if(game.Walk?.Left==true) return "The ship has gone on without you. Hold E and she comes back to pick you up.";
             if(game.Fall?.Active==true) return "You have left the ship and she waits for you. Hold E to be picked up, or press E at the steps or the ramp to climb aboard.";
             if(game.Walk?.Floating==true) return "Hold F to haul yourself back to the doorway. The reel brings you in when the air runs low. In fast air the line can break at 22 kN.";
+            if(game.Outside && game.ObservedHull==ShipType.Swift)
+                return game.SideHatchOpen?"Walk up the steps through the open side door.":"Press E at the side door to open it.";
             if(game.Outside) return "Aim at the side door and press E to board. Hold Shift to run or Ctrl to crouch.";
             if(game.Exterior) return "Move the mouse to orbit the ship. Press V to return to first person.";
             if(game.Seat is Expedition.Station.Window or Expedition.Station.Berth)
@@ -156,6 +158,7 @@ namespace Heliopause
                 if(game.steps.CanOpen && game.steps.Fallback) return "The steps end above uneven ground. Check the drop before stepping off.";
                 if(!game.Hovering && !game.InOrbit && !game.Afloat && !game.steps.Requested)
                     return "Press B to deploy the boarding steps. Aim at the side door and press E to open it.";
+                if(game.ObservedHull==ShipType.Swift) return "Press E at the pilot seat to take the helm.";
                 return "Press E at the chair, chart table or berth. The drive isolator is in engineering, aft of the side door.";
             }
             if(game.Manifest.Unsecured) return "A case is still in hand. Set it down on the deck or strap it to the Drover. One that is outside at liftoff stays behind.";
@@ -191,7 +194,7 @@ namespace Heliopause
             if(game.Hovering)
             {
                 if(game.TippedOver) return "The ship is tipped over. Press R to level it. Space still climbs and C still descends.";
-                if(game.GearApproach) return "Press L to lower the legs. Brake with X or H before touchdown.";
+                if(game.GearApproach) return "Press L to lower the landing gear. Brake with X or H before touchdown.";
                 if(game.LimitReached) return "Roll the mouse wheel up to go faster.";
                 if(game.LandingHoldAvailable)
                     return game.SoftSink || game.Holding && game.PilotSpeed<=HullDamage.GearLimit
@@ -205,7 +208,7 @@ namespace Heliopause
             if(game.DoorOpen) return game.ObservedHull==ShipType.Swift
                 ? "Stand clear of the side door, aim through the opening and press E to close it. Check AIR + H2O on the left screen."
                 : "An open door uses suit oxygen. Hold Option and select SEAL + LOCK on Habitat to pressurize.";
-            return "Hold Space to lift off, then W to go. L raises or lowers the legs. Check for GEAR 4/4 before landing.";
+            return "Hold Space to lift off, then W to go. L raises or lowers the landing gear. Check for GEAR 4/4 before landing.";
         }
 
         void NavMarker(float scale)
@@ -336,7 +339,6 @@ namespace Heliopause
             "E   Open side door and unlock" => "E   Unlock and open",
             "E   Lower stern ramp and unlock" => "E   Unlock and lower ramp",
             "E   Take the helm" => "E   Take helm",
-            "E   Deploy ramp" => "E   Lower steps",
             "E   Load sealed Cellarers onto Drover and take tray" => "E   Load Cellarers and take tray",
             "E   Press a refill into the ship's foam" => "E   Refill ship foam",
             "No foam left. It fills at a home or a port" => "Refill foam at home or port",
@@ -413,6 +415,8 @@ namespace Heliopause
             {
                 if(label.Length+3+warning.Length>AimLimit && label.EndsWith(" by hand"))
                     label=label[..^8];
+                if(label.Length+3+warning.Length>AimLimit && warning=="Loose items fly out")
+                    warning="Items fly out";
                 return label+" · "+warning;
             }
             return use && teach && label.Length+Options.Length<=AimLimit ? label+Options : label;

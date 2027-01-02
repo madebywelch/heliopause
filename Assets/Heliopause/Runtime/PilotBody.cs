@@ -318,6 +318,18 @@ namespace Heliopause
             foreach(var hand in HeldHand.All) if(hand.Owner==this && hand.Holds) hand.Hide(bare || Clad || !sleeved[hand.Left?0:1]);
         }
 
+        // The crowd draws his head and his idle hands. A face close by and a hand at work stay here.
+        internal void Lend(bool lent,bool face,bool left,bool right)
+        {
+            if(!root) return;
+            foreach(var skin in head) if(skin.forceRenderingOff!=(lent && !face)) skin.forceRenderingOff=lent && !face;
+            for(int k=0;k<2;k++)
+            {
+                bool away=lent && !(k==0?left:right);
+                if(hands[k].forceRenderingOff!=away) hands[k].forceRenderingOff=away;
+            }
+        }
+
         void Appear(bool bare)
         {
             var view=player?player.eyes:null;

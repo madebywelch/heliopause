@@ -10,7 +10,7 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         // SITE serves the ship. Walking there with the pack does not move the racks.
-        internal string StockOffer()
+        internal string StockOffer(string shortage,int missing,out string[] lines)
         {
             var site=LandingSite.Current;
             string range=site.Valid?StarMap.Range(FreightRoute.Offset(this,site.East,site.North).magnitude):
@@ -19,7 +19,18 @@ namespace Heliopause
             string action=Crew?.Active==true && !Crew.IsHost?"Ask the host to buy at":
                 Manifest.Credits<price?$"Need {price-Manifest.Credits} more cr for":
                 FreightDepot.Attending(this)?"Buy at":$"Land within {CourierManifest.Reach} m of";
-            return $"{action} SITE ({range}). Helm map > Ship    {blocks/Items.KitKg} crates ({blocks} blocks) for {price} cr";
+            string route=$"{action} SITE ({range}). Helm map > Ship";
+            string quote=$"{blocks/Items.KitKg} crates ({blocks} blocks) for {price} cr";
+            lines=null;
+            if(Hull==ShipType.Swift && !Creative && Crew?.Active!=true)
+            {
+                lines=new[] {
+                    shortage.Length<=40?shortage:$"{missing:N0} blocks missing",
+                    "SITE · "+quote,
+                    route.Length<=40?route:$"{action} SITE · Map > Ship"
+                };
+            }
+            return $"{shortage}. {route}    {quote}";
         }
     }
 
@@ -62,7 +73,7 @@ namespace Heliopause
             {
                 bool post=site.CableOutlet(out var at);
                 bool far=post && !Port(site,game.FreightPeer,out _);
-                game.Suggest(!post?"Almost no power. Build a power post":far?$"Almost no power. Park within {HomeCable.Length:0} m":"Almost no power. Plug into Swift",
+                game.Suggest(!post?"Low power. Craft a power post in pack":far?$"Almost no power. Park within {HomeCable.Length:0} m":"Almost no power. Plug into Swift",
                     ()=>!PowerTipInPrompt() && starved==v && hungry>2 && !site.Cable.Plugged && site.Power.Now.Heat<Meagre &&
                         post==site.CableOutlet(out _) && (!post || far==!Port(site,game.FreightPeer,out _)),
                     ()=>v.WarnedFurnace=true,3,furnace:true);

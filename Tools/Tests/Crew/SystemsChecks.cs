@@ -17,19 +17,20 @@ namespace Heliopause
             yield return Wait("both ships have independent switch panels",()=>
                 replica.Revision(host)>=0 && replica.Revision(guest)>=0);
             int revision=replica.Revision(Other);
-            bool Accept(ushort mask,float celsius,byte flags,int extra=0)
+            bool Accept(uint mask,float celsius,byte flags,int extra=0)
             {
                 using var stream=new MemoryStream();
                 using var output=new BinaryWriter(stream);
                 output.Write(mask);
-                output.Write(celsius);
+                for(int i=0;i<4;i++) output.Write(celsius);
                 output.Write(flags);
-                output.Write(new byte[game.joinery.FittingCount+extra]);
+                output.Write((byte)0);
+                output.Write(new byte[(game.joinery.FittingCount+7)/8+extra]);
                 stream.Position=0;
                 using var reader=new BinaryReader(stream);
                 return replica.Receive(Other,reader)!=Verdict.Malformed;
             }
-            Verify(!Accept(0xffff,20,0) && !Accept(0,float.NaN,0) && !Accept(0,20,4) &&
+            Verify(!Accept(uint.MaxValue,20,0) && !Accept(0,float.NaN,0) && !Accept(0,20,8) &&
                 !Accept(0,20,0,-1) && !Accept(0,20,0,1) && revision==replica.Revision(Other),
                 "invalid system snapshots leave ship state unchanged");
             yield return Sync("switches-ready");

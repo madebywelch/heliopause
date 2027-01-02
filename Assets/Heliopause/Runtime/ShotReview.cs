@@ -376,7 +376,7 @@ namespace Heliopause
 
         void DiscardReview()
         {
-            if(shots.Sending || shots.Arrived) return;
+            if(shots.Queued || shots.Sending || shots.Arrived) return;
             if(!confirmDiscard) { confirmDiscard=true; return; }
             confirmDiscard=false;
             // With a refused note Close is no way out, so a file that cannot be deleted must not block this one.
@@ -408,7 +408,7 @@ namespace Heliopause
             else if(step==MenuStep.LastPage) DiscardReview();
             else if(step==MenuStep.Use)
             {
-                if(shots.Arrived || shots.Refused) CloseReview();
+                if(shots.Queued || shots.Arrived || shots.Refused) CloseReview();
                 else if(Settled) shots.Send();
             }
             else if(step==MenuStep.NextPage) ReadEverything();
@@ -495,14 +495,14 @@ namespace Heliopause
             if(closeRefused && issue!="") say=issue+" Or choose Discard report.";
             if(confirmDiscard) say="Discard this report? The screenshot stays in Shots.";
             Plain(0,542,say,16,confirmDiscard?CabinLight.Flare:shots.Arrived || shots.Sending?water:shots.Said!=null || issue!=""?amber:muted,932,TextAnchor.MiddleLeft);
-            if(shots.Frozen && !shots.Arrived && !shots.Sending && !shots.Refused && !confirmDiscard)
+            if(shots.Frozen && !shots.Queued && !shots.Arrived && !shots.Sending && !shots.Refused && !confirmDiscard)
                 Plain(0,568,"Report kept on this device. Press Send again to retry.",15,frost,932,TextAnchor.MiddleLeft);
             else Plain(0,568,"We store your report privately and delete it when we no longer need it. You won't get a reply.",14,frost,932,TextAnchor.MiddleLeft);
             Fill(0,608,932,1,rail);
-            bool pad=game.Hands.OnPad, over=shots.Arrived || shots.Refused;
+            bool pad=game.Hands.OnPad, over=shots.Queued || shots.Arrived || shots.Refused;
             string Signed(Btn button,string label) => pad?$"{Hands.Sign(button)}  {label}":label;
             bool close=KitButton(new Rect(0,626,176,42),Signed(over?Btn.Cross:Btn.Circle,shots.Sending?"Stop":"Close"),over);
-            bool discard=!shots.Arrived && !shots.Sending && KitButton(new Rect(190,626,200,42),
+            bool discard=!shots.Queued && !shots.Arrived && !shots.Sending && KitButton(new Rect(190,626,200,42),
                 Signed(Btn.L1,confirmDiscard?"Confirm discard":"Discard report"));
             if(KitButton(new Rect(404,626,240,42),Signed(Btn.R1,everything!=null?"Show the picture":"Read everything"))) ReadEverything();
             bool send=shots.CanSend && KitButton(new Rect(658,626,274,42),Signed(Btn.Cross,shots.Frozen?"Send again":"Send"),true);

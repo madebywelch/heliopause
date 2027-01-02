@@ -143,8 +143,9 @@ namespace Heliopause
         // 37: a friend host keeps the guest awards with the ground.
         // 38: the next segment of a host ground journal.
         // 39: outstanding printer orders and their receipts.
+        // 40: dropped stacks and their floor positions.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LockerOrders=34, WideHomes=35, MinedOre=36, GroundAwards=37, GroundTrail=38, PrinterOrders=39, LatestSchema=PrinterOrders, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LockerOrders=34, WideHomes=35, MinedOre=36, GroundAwards=37, GroundTrail=38, PrinterOrders=39, DroppedItems=40, LatestSchema=DroppedItems, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -161,6 +162,7 @@ namespace Heliopause
         public Inventory.Tool[] Slots;
         public double Reserve;
         public ItemStack[] Pack;
+        public DroppedPile[] Piles;
         // The last tool of the list that this pilot has been handed.
         public int Issued;
         public bool BuilderIssued;
@@ -657,6 +659,11 @@ namespace Heliopause
                 foreach(var receipt in Stay.PrinterReceipts??Array.Empty<CrewMakers.Receipt>())
                     if(receipt.Pilot is <0 or >65535 || receipt.Number<=0 || !pilots.Add(receipt.Pilot)) return -1;
                 schema=PrinterOrders;
+            }
+            if(Piles is { Length:>0 })
+            {
+                if(!DroppedPile.Valid(Piles)) return -1;
+                schema=DroppedItems;
             }
             schema=Math.Max(schema,CaseSchema(Pack));
             schema=Math.Max(schema,ShipCases(this));
@@ -1211,6 +1218,7 @@ namespace Heliopause
             public double BuilderTime;
             public ChargerRecord[] Chargers;
             public string Power;
+            public string CablePilot;
             // Pads, how far they are, and what the robots are doing. Flights before 11 have none.
             public string Works;
             public LockerRecord[] Lockers;
@@ -1315,7 +1323,7 @@ namespace Heliopause
                     Panels=Convert.ToBase64String(HomeCode.Panels(site,out var conditions)), Conditions=conditions, Fittings=Convert.ToBase64String(HomeCode.Fittings(site)),
                     Air=Convert.ToBase64String(HomeCode.Air(site)), Temperatures=Convert.ToBase64String(HomeCode.Temperatures(site)),
                     Epoch=double.IsNaN(site.Epoch)?BinarySystem.Time:site.Epoch, Weather=site.Weather, Nights=site.Nights,
-                    Power=Convert.ToBase64String(HomeCode.Power(site)),
+                    Power=Convert.ToBase64String(HomeCode.Power(site)), CablePilot=site.Cable.GuestPilot,
                     BuilderTime=field?.BuilderTime(site)??0, Chargers=ChargerRecord.Capture(site),
                     Works=Convert.ToBase64String(RobotCode.Write(site)), Lockers=lockers.ToArray(), Prints=PrintRecord.Capture(site), Ships=HomeShipOrder.Capture(site), Tanks=tanks?.ToArray() });
             }
@@ -1364,6 +1372,8 @@ namespace Heliopause
                 HomeCode.Air(site,Convert.FromBase64String(saved.Air??""));
                 HomeCode.Temperatures(site,Convert.FromBase64String(saved.Temperatures??""));
                 HomeCode.Power(site,Convert.FromBase64String(saved.Power??""),saved.Epoch,saved.Weather);
+                if(site.Cable.Lies && !string.IsNullOrEmpty(saved.CablePilot))
+                    site.Cable.GuestPilot=saved.CablePilot;
                 if(world is HomeField field && site.Crews.Count>0) field.RestoreBuilders(site,saved.BuilderTime);
             }
         }
@@ -1631,9 +1641,10 @@ namespace Heliopause
             var power=site.Power;
             // A plug in somebody's hand lies at their feet after Continue. Its place is a last
             // store without a door, which a reader that does not know it passes over.
-            bool lies=site.Cable.Lies || site.Cable.Carrier>=0;
+            // Guest ships return after the host. Until then the plug is at its last port.
+            bool lies=site.Cable.Lies || site.Cable.Carrier>=0 || !string.IsNullOrEmpty(site.Cable.GuestPilot);
             var bytes=new byte[2+(power.Batteries.Count+power.Reserves.Count+(lies?1:0))*StoreBytes];
-            bytes[0]=(byte)((site.Cable.Plugged?4:0)|(lies?8:0)|(int)site.Cable.Lever);
+            bytes[0]=(byte)((site.Cable.Plugged && !lies?4:0)|(lies?8:0)|(int)site.Cable.Lever);
             // Flags use the low nibble. Older records always have zero high bits.
             bytes[0]|=(byte)((power.Batteries.Count>>8)<<4);
             bytes[1]=(byte)power.Batteries.Count;
@@ -1669,6 +1680,7 @@ namespace Heliopause
                 var place=bytes[^(StoreBytes-2)..];
                 site.Cable=HomeCable.Reeled;
                 site.Cable.Lies=true;
+                if((bytes[0]&3)<=(int)HomeLever.ToShip) site.Cable.Lever=(HomeLever)(bytes[0]&3);
                 for(int k=0;k<3;k++) site.Cable.Spot[k]=BinaryPrimitives.ReadInt16LittleEndian(place[(2*k)..])/100f;
                 bytes=bytes[..^StoreBytes];
             }

@@ -57,7 +57,7 @@ namespace Heliopause
             internal string Name;
             internal float Level, At, Runoff;
             internal int Stock, Owner;
-            internal bool Racked, Extended, Fresh;
+            internal bool Known, Racked, Extended, Fresh, Approaching, Replaying;
             internal readonly List<ushort> Orders=new();
             internal byte[] Waits; // Null while nothing waits.
             internal readonly Dictionary<ushort,int> Crews=new();
@@ -278,29 +278,34 @@ namespace Heliopause
 
             internal void Builders(HomeLedger ledger,HomeSite site,float dt)
             {
-                if(site.Queued.HasValue && (site.Rest-=dt)<=0) HomeLedger.Claim(site,this);
+                HomeLedger.Seek(site,this,dt);
                 foreach(var c in site.Crews.Values)
                 {
                     var bay=site.Fittings[c.Id];
-                    if((c.Asked-=dt)<=0)
-                    {
-                        c.Asked=.5f;
-                        int source=HomeField.WiredCharger(site,bay,true)?RobotCrew.Home:RobotCrew.None;
-                        if(c.Source!=source) { c.Source=source; c.Revision++; }
-                    }
                     for(int i=0;i<c.Units.Length;i++)
                     {
                         var u=c.Units[i];
                         if(u.Out) Step(ledger,site,c,bay,i,u,dt);
-                        else
-                        {
-                            bool charging=c.Source==RobotCrew.Home && u.Charge<(u.Charging?1:.985f);
-                            if(charging!=u.Charging) { u.Charging=charging; c.Revision++; }
-                        }
                         c.Stand(i,bay);
                     }
                 }
-                site.Power.ChargeBuilders(site,dt);
+            }
+
+            // A trip changes who is docked. Keep power current during orders so
+            // a returning builder cannot charge for the time it spent outside.
+            // An order that waits for anything but a charge needs no power steps.
+            internal static bool WorkingBuilders(HomeSite site)
+            {
+                foreach(var c in site.Crews.Values) if(!c.Idle) return true;
+                return site.Queued.HasValue && site.Power.CanReady(site);
+            }
+
+            internal static bool Awake(HomeSite site,bool visited)
+            {
+                bool awake=visited || WorkingBuilders(site);
+                if(awake && site.Dozing) site.Rest=0;
+                site.Dozing=!awake;
+                return awake;
             }
 
             bool FrameClear(HomeSite site,in HomePart part)
@@ -423,50 +428,179 @@ namespace Heliopause
                 foreach(var key in finished) last.Doors.Remove(key);
             }
 
-            bool Attended(HomeSite site)
+            // Feet can be kilometres from the ship. Sort once per publish on the
+            // unwrapped axis of HomeSite.Local, then check the actual 3D distance.
+            readonly List<(double east,CrewPilot pilot)> walkers=new();
+
+            internal void TrackWalkers()
             {
-                const float range=HomeField.Working;
+                walkers.Clear();
                 foreach(var pilot in crew.Pilots)
-                    if(HomeField.Nearby(crew,pilot,site,range) ||
-                        pilot.Frame.Outside && Feet(pilot.Peer,site,out var feet) && feet.sqrMagnitude<range*range) return true;
+                {
+                    if(!pilot.Frame.Outside || pilot.Frame.Lost || crew.Pilot(pilot.Aboard) is not CrewPilot deck ||
+                        (uint)deck.Frame.World>=OceanWorld.WorldCount || !Here(deck.Frame,deck.Frame.World)) continue;
+                    walkers.Add((Place.Of(deck.Frame).East+(deck.Frame.Rotation.normalized*pilot.Frame.Feet).x,pilot));
+                }
+                walkers.Sort((a,b)=>a.east.CompareTo(b.east));
+            }
+
+            bool Attended(HomeSite site,Told last,float range)
+            {
+                foreach(int peer in last.Nearby)
+                    if(crew.Pilot(peer) is CrewPilot pilot && HomeField.Nearby(crew,pilot,site,range)) return true;
+                double east=site.Anchor.East;
+                int lo=0, hi=walkers.Count;
+                while(lo<hi)
+                {
+                    int mid=(lo+hi)/2;
+                    if(walkers[mid].east<east-range) lo=mid+1;
+                    else hi=mid;
+                }
+                for(int i=lo;i<walkers.Count && walkers[i].east<=east+range;i++)
+                    if(Feet(walkers[i].pilot.Peer,site,out var feet) && feet.sqrMagnitude<range*range) return true;
                 return false;
+            }
+
+            const double Interval=.25;
+            const int Batch=64;
+            internal const int ReplayLimit=7*Batch;
+            readonly List<(HomeSite site,Told last,bool live)> approaches=new();
+            readonly List<(HomeSite site,Told last)> sleeping=new();
+            int cursor, sleeper, remaining;
+            double published;
+
+            // Requests can arrive before the first publish after reconnect. Allow
+            // the ordinary fraction of a tick since a completed publish only.
+            public bool Ready(HomeSite site) => double.IsNaN(site.Epoch) ||
+                published-site.Epoch<Interval && BinarySystem.Time-site.Epoch<2*Interval;
+
+            internal void Begin()
+            {
+                TrackWalkers();
+                published=BinarySystem.Time;
+                remaining=ReplayLimit;
+                approaches.Clear();
+                sleeping.Clear();
             }
 
             internal void Run(CrewHomes homes,HomeSite site,Told last)
             {
-                Watch(homes.Ledger,site);
-                double now=BinarySystem.Time, weather=crew.WeatherTime;
-                if(double.IsNaN(site.Epoch) || now<site.Epoch) site.Clock(now,weather);
-                double gap=now-site.Epoch;
-                // Sample the local sky four times a second, as in the yard.
-                if(gap<.25 || !site.Cable.Plugged && !Attended(site)) return;
-                HomeField.Wire(site,crew.Get<CrewCells>().Ledger);
-                // Time away from a sleeping home is not observed clearance.
-                Doors(homes.Ledger,site,last,Mathf.Min((float)gap,.5f));
-                site.Machines(openings);
-                var at=HomePower.Spot(site);
-                var sky=new HomeSky(at,now,(float)weather);
-                var gas=WorldAtmosphere.Sample(at.World,at.Height,sky.PressureSeverity);
-                float ambient=gas.PressureKPa, oxygen=100*gas.OxygenKPa/OutsideAir.SeaLevel;
-                last.Fresh=!sky.Foul && OutsideAir.Ambient(at.World,oxygen,ambient,last.Fresh);
-                float fresh=last.Fresh?Mathf.Min(100,oxygen):0;
-                if(gap>5)
+                Watch(ledger,site);
+                if(double.IsNaN(site.Epoch) || published<site.Epoch) site.Clock(published,crew.WeatherTime);
+                double gap=published-site.Epoch;
+                bool replaying=last.Replaying;
+                last.Replaying=false;
+                if(gap<Interval) return;
+                bool live=site.Cable.Plugged || Attended(site,last,HomeField.Working);
+                if(!Awake(site,live || last.Approaching && last.Nearby.Count>0))
                 {
-                    float share=site.Power.Settle(site,now,weather);
-                    site.Air.CatchUp(gap,ambient,openings,share,fresh);
-                    HomeLedger.Yield(site);
+                    // Keep unattended work in small batches, behind every arrival.
+                    // Leave already ancient gaps to the usual settlement on return.
+                    if(gap>=4 && (replaying || gap<=2*3600+Interval))
+                    {
+                        last.Replaying=true;
+                        sleeping.Add((site,last));
+                    }
                     return;
                 }
-                var load=HomeField.Loads(site,true);
-                foreach(var pilot in crew.Pilots)
+                // Keep regular ticks and connected ships independent of the backlog.
+                // Waiting in line must not push a two-hour return onto coarse settlement.
+                bool settle=site.Cable.Plugged?gap>5:!replaying && gap>2*3600+Interval;
+                if(site.Cable.Plugged || gap<2*Interval || settle)
                 {
-                    if(!pilot.Frame.Outside || !Feet(pilot.Peer,site,out var feet)) continue;
-                    var state=crew.Get<CrewGear>().For(pilot.Peer);
-                    HomeField.Person(ref load,site.Air.At(site.RoomAt(feet+Vector3.up*.35f)),state.OnSuit,state.Refilling);
+                    Produce(site,last,live,settle?0:(int)(gap/Interval),site.Cable.Plugged?homes.RoomOf(site):0);
+                    return;
                 }
-                HomeField.Produce(homes.Ledger,site,sky,load,gap,site.Cable.Plugged?homes.RoomOf(site):0,(float)gap,ref last.Runoff);
-                site.Air.Step(gap,ambient,openings,site.Power.Share,fresh);
-                site.Clock(now,weather);
+                last.Replaying=true;
+                if(live && Attended(site,last,40))
+                    Replay(site,last,true,ReplayLimit);
+                else approaches.Add((site,last,live));
+            }
+
+            // Finish a close arrival first. Rotate the first distant home each
+            // publish so a crowd approaching together shares the remaining steps.
+            internal void Finish()
+            {
+                for(int i=0;i<approaches.Count && remaining>0;i++)
+                {
+                    if(cursor>=approaches.Count) cursor=0;
+                    var (site,last,live)=approaches[cursor++];
+                    Replay(site,last,live,Batch);
+                }
+                // At 15 Hz, 300 sleeping homes accrue 80 steps per publish.
+                // Eight four-second batches cover 128, still inside ReplayLimit.
+                for(int i=0;i<Math.Min(8,sleeping.Count) && remaining>0;i++)
+                {
+                    if(sleeper>=sleeping.Count) sleeper=0;
+                    var (site,last)=sleeping[sleeper++];
+                    Replay(site,last,false,Batch);
+                }
+            }
+
+            void Replay(HomeSite site,Told last,bool live,int limit)
+            {
+                if(remaining==0) return;
+                int steps=Math.Min(Math.Min(limit,remaining),(int)((published-site.Epoch)/Interval));
+                Produce(site,last,live,steps,0);
+                remaining-=steps;
+            }
+
+            void Produce(HomeSite site,Told last,bool live,int steps,double room)
+            {
+                double now=published, weather=crew.WeatherTime, gap=now-site.Epoch;
+                HomeField.Wire(site,crew.Get<CrewCells>().Ledger);
+                // Time away from a sleeping home is not observed clearance.
+                Doors(ledger,site,last,live?Mathf.Min((float)gap,.5f):0);
+                site.Machines(openings);
+                // Bound very long skips and never bill a newly attached ship for time away.
+                if(steps==0)
+                {
+                    var sky=new HomeSky(HomePower.Spot(site),now,(float)weather);
+                    Atmosphere(site,last,sky,out float ambient,out float fresh);
+                    float share=site.Power.Settle(site,now,weather,server:true);
+                    site.Air.CatchUp(gap,ambient,openings,share,fresh);
+                    HomeLedger.Yield(site);
+                    last.Approaching=false;
+                    return;
+                }
+                Advance(site,last,now,weather,steps,room,live);
+                if(now-site.Epoch<Interval) last.Approaching=last.Replaying=false;
+            }
+
+            static void Atmosphere(HomeSite site,Told last,in HomeSky sky,out float ambient,out float fresh)
+            {
+                var at=HomePower.Spot(site);
+                var gas=WorldAtmosphere.Sample(at.World,at.Height,sky.PressureSeverity);
+                ambient=gas.PressureKPa;
+                float oxygen=100*gas.OxygenKPa/OutsideAir.SeaLevel;
+                last.Fresh=!sky.Foul && OutsideAir.Ambient(at.World,oxygen,ambient,last.Fresh);
+                fresh=last.Fresh?Mathf.Min(100,oxygen):0;
+            }
+
+            // Keep the fractional remainder on the site clock. A visit must not
+            // change the sample times, the last part of a smelt or the lamp bill.
+            internal void Advance(HomeSite site,Told last,double now,double weather,int budget,double room,bool live=true)
+            {
+                var at=HomePower.Spot(site);
+                while(now-site.Epoch>=Interval && budget-- > 0)
+                {
+                    double end=site.Epoch+Interval, seconds=weather-(now-end);
+                    bool present=now-end<Interval;
+                    var sky=new HomeSky(at,end,(float)seconds);
+                    Atmosphere(site,last,sky,out float ambient,out float fresh);
+                    foreach(var furnace in site.Furnaces.Values) furnace.ServerTime=end;
+                    var load=HomeField.Loads(site,true,end);
+                    if(live && present) foreach(var pilot in crew.Pilots)
+                    {
+                        if(!pilot.Frame.Outside || !Feet(pilot.Peer,site,out var feet)) continue;
+                        var state=crew.Get<CrewGear>().For(pilot.Peer);
+                        HomeField.Person(ref load,site.Air.At(site.RoomAt(feet+Vector3.up*.35f)),state.OnSuit,state.Refilling);
+                    }
+                    HomeField.Produce(ledger,site,sky,load,Interval,room,(float)Interval,ref last.Runoff);
+                    site.Power.ServerChargers(site,(float)Interval);
+                    site.Air.Step(Interval,ambient,openings,site.Power.Share,fresh);
+                    site.Clock(end,seconds);
+                }
             }
 
             void Watch(HomeLedger ledger,HomeSite site)
@@ -496,7 +630,7 @@ namespace Heliopause
 
         internal CellRefusal Socket(int peer,int slot,float reach)
         {
-            if(!HomeField.Seat(Ledger,slot,out var site,out var seat)) return CellRefusal.Moved;
+            if(!HomeField.Seat(Ledger,slot,out var site,out var seat) || !world.Ready(site)) return CellRefusal.Moved;
             return world.Beside(peer,site,seat.position,reach)?CellRefusal.None:CellRefusal.Reach;
         }
 
@@ -570,7 +704,37 @@ namespace Heliopause
         }
         const float Keep=60;
         float kept;
-        void Note(HomeSite site,HomeLedger.HomeChange change) => dirty[site.Id]=change;
+        void Note(HomeSite site,HomeLedger.HomeChange change)
+        {
+            dirty[site.Id]=change;
+            if(game!=null && change.Action==HomeAction.Cable && site.Cable.Plugged && site.Cable.Ship!=crew.LocalPeer)
+            {
+                site.Cable.GuestPilot=crew.LockerPilot(site.Cable.Ship);
+                if(game.Home.Port(site,site.Cable.Ship,out var port)) site.Cable.Spot=port;
+            }
+        }
+
+        // The first pose is the assigned berth. Allow the guest to load their
+        // saved flight and report the parked ship before testing the old plug.
+        readonly List<(HomeSite site,int peer,string pilot,float until)> returningShips=new();
+        void RestoreCables()
+        {
+            for(int i=returningShips.Count-1;i>=0;i--)
+            {
+                var (site,peer,pilot,until)=returningShips[i];
+                if(site.Cable.Lies && site.Cable.GuestPilot==pilot && Ledger.Find(site.Id)==site)
+                {
+                    if(Time.unscaledTime<until)
+                    {
+                        if(!game.Home.ReturningPort(site,peer,out var port) ||
+                            (port-site.Cable.Spot).sqrMagnitude>4) continue;
+                        Ledger.ReturnShip(site,peer,port);
+                    }
+                    else site.Cable.GuestPilot=null;
+                }
+                returningShips.RemoveAt(i);
+            }
+        }
 
         // A stock change in a builder tick must travel with its racks.
         // A home nobody has seen yet will go out whole.
@@ -760,7 +924,7 @@ namespace Heliopause
             int number=r.ReadInt32();
             var no=(HomeRefusal)r.ReadByte();
             int kits=r.ReadByte(), stock=r.ReadInt32();
-            if(!End(r) || number==0 || no>HomeRefusal.SwiftTooFar || stock is <0 or >1000000) return false;
+            if(!End(r) || number==0 || no>HomeRefusal.CatchingUp || stock is <0 or >1000000) return false;
             if(number!=Building || !BuyingPrint) return true;
             int recipe=printing;
             if(kits*Items.KitKg>=Print.Table[recipe-1].Blocks+Items.KitKg ||
@@ -834,7 +998,7 @@ namespace Heliopause
             int spilled=r.ReadInt32();
             int crates=action==HomeAction.Craft && no==HomeRefusal.None?r.ReadInt32():0;
             int oil=action==HomeAction.Oil && no==HomeRefusal.None?r.ReadInt32():0;
-            if(!End(r) || number==0 || no>HomeRefusal.SwiftTooFar || left>HomeRefusal.SolarRamp) return false;
+            if(!End(r) || number==0 || no>HomeRefusal.CatchingUp || left>HomeRefusal.SolarRamp) return false;
             if(number!=Building || BuyingPrint) return true;
             const int limit=ItemStore.Pack*byte.MaxValue;
             if(delta.Steel is <-limit or >limit || delta.Glass is <-limit or >limit || delta.Aluminium is <-limit or >limit ||
@@ -889,7 +1053,7 @@ namespace Heliopause
             game.Pack.Recount();
             game.Build.Settle(action);
             if(left!=HomeRefusal.None) game.Build.Heard(left,requested.MissingSteel);
-            if(spilled>0) game.CrewNotice($"No room for {spilled} bars. They are building stock now");
+            if(spilled>0) game.CrewNotice($"{spilled} spare bars became blocks");
             return true;
         }
 
@@ -1036,14 +1200,24 @@ namespace Heliopause
                 if(Building!=0 && !crew.Returning && Time.unscaledTime>=retry) SendBuild();
                 return;
             }
+            RestoreCables();
             PublishLockerAnswers();
             TrackDecks();
+            var server=world as ServerWorld;
+            if(server!=null && sites.Count>0) server.Begin();
             for(int i=0;i<sites.Count;i++)
             {
                 var site=sites[i];
-                bool known=told.TryGetValue(site.Id,out var last);
-                if(!known) told[site.Id]=last=new Told();
-                if(world is ServerWorld server) server.Run(this,site,last);
+                if(!told.TryGetValue(site.Id,out var last)) told[site.Id]=last=new Told();
+                Audience(site,last);
+                server?.Run(this,site,last);
+            }
+            if(sites.Count>0) server?.Finish();
+            for(int i=0;i<sites.Count;i++)
+            {
+                var site=sites[i];
+                var last=told[site.Id];
+                bool known=last.Known;
                 // A press fills the yard kilogram by kilogram. Now and then is enough.
                 bool shifted=last.Name!=site.Name || last.Level!=site.Anchor.Level || last.Owner!=site.Owner;
                 bool edited=dirty.TryGetValue(site.Id,out var change);
@@ -1067,7 +1241,6 @@ namespace Heliopause
                 last.Waits=waits;
                 // A robot has begun something else, or has to wait. In between everybody
                 // follows the same timetable, so nothing is sent.
-                Audience(site,last);
                 if(site.Crews.Count>0) foreach(int peer in last.Nearby)
                 {
                     bool arrived=last.RobotListeners.Add(peer);
@@ -1093,7 +1266,10 @@ namespace Heliopause
             }
             Broadcast();
             gone.Clear();
-            foreach(var id in told.Keys) if(Ledger.Find(id)==null) gone.Add(id);
+            // Every live ID was added above, even when a removal and an
+            // addition shared a publish. Only extra entries can be gone.
+            if(told.Count!=sites.Count)
+                foreach(var id in told.Keys) if(Ledger.Find(id)==null) gone.Add(id);
             foreach(var id in gone) { told.Remove(id); razed.Add(id); Send(Gone(id)); }
             if(game!=null && Time.unscaledTime-kept>Keep)
             {
@@ -1192,6 +1368,7 @@ namespace Heliopause
 
         static void Learn(Told last,HomeSite site)
         {
+            last.Known=true;
             last.Extended=RobotCode.Extended(site);
             last.Orders.Clear();
             foreach(var frame in site.Orders) last.Orders.Add(frame.Key);
@@ -1234,8 +1411,12 @@ namespace Heliopause
             Send(WorkshopMessage(Kind.WorkshopHistory,Ledger.Workshop),peer);
             ForgetListener(peer);
             foreach(var old in razed) if(Ledger.Find(old)==null) Send(Gone(old),peer);
+            string pilotId=game==null?null:crew.LockerPilot(peer);
+            returningShips.RemoveAll(entry=>entry.peer==peer);
             foreach(var site in Ledger.Sites)
             {
+                if(pilotId!=null && site.Cable.Lies && site.Cable.GuestPilot==pilotId)
+                    returningShips.Add((site,peer,pilotId,Time.unscaledTime+15));
                 Send(Encode(site,default,null,null,true),peer);
                 if(site.Queued.HasValue) Send(Waits(site),peer);
                 foreach(var pair in site.Lockers) Send(Contents(site,pair.Key,pair.Value),peer);
@@ -1247,6 +1428,9 @@ namespace Heliopause
         {
             stock.Remove(peer);
             if(!crew.IsHost) return;
+            returningShips.RemoveAll(entry=>entry.peer==peer);
+            foreach(var site in Ledger.Sites)
+                if(site.Cable.Ship==peer) Ledger.WaitForShip(site);
             if(awaitingDisk.Count>0) awaitingDisk.Remove(crew.LockerPilot(peer));
             Recall(peer);
             packCredit.Remove(peer);
@@ -1396,6 +1580,7 @@ namespace Heliopause
                 if(!HomeField.Nearby(crew,pilot,site,Range)) last.Leave(peer);
                 else if(last.Nearby.Add(peer))
                 {
+                    last.Approaching=true;
                     last.Power.Pending.Add(peer);
                     foreach(var fire in last.Fires.Values) fire.Pending.Add(peer);
                 }
@@ -1766,7 +1951,7 @@ namespace Heliopause
             var box=Pilot(source)?.Mirror?.CarriedBy(source);
             HomeRecord.LockerReceipt receipt;
             if(box is { Kind:FreightKind.Ore, Filled:>0 } && box.Id==id && box.Revision==revision &&
-                site!=null && site.Fittings.TryGetValue(locker,out var oven) && oven.Kind==HomeKind.Furnace &&
+                site!=null && world.Ready(site) && site.Fittings.TryGetValue(locker,out var oven) && oven.Kind==HomeKind.Furnace &&
                 site.Lockers.TryGetValue(locker,out var store) && world.Reaches(source,site,oven.Position))
             {
                 receipt=Deposit(Ledger,store,box,pilot,number);
@@ -1839,7 +2024,9 @@ namespace Heliopause
 
         // One outstanding move per pilot on the ordered Homes channel. A
         // check after a break never tries the move against a newer tray.
-        bool Grant(int source,HomeRecord.LockerReceipt receipt)
+        enum LockerResult : byte { Refused, Accepted, CatchingUp }
+
+        bool Grant(int source,HomeRecord.LockerReceipt receipt,bool catchingUp=false)
         {
             if(receipt.Accepted && game!=null && crew.SavesHomes)
             {
@@ -1847,11 +2034,11 @@ namespace Heliopause
                 return true;
             }
             awaitingDisk.Remove(receipt.Pilot);
-            SendGrant(source,receipt);
+            SendGrant(source,receipt,catchingUp);
             return true;
         }
 
-        void SendGrant(int source,HomeRecord.LockerReceipt receipt)
+        void SendGrant(int source,HomeRecord.LockerReceipt receipt,bool catchingUp=false)
         {
             Send(Pack(w=>
             {
@@ -1864,7 +2051,7 @@ namespace Heliopause
                     return;
                 }
                 w.Write((byte)Kind.Grant); w.Write(receipt.Order);
-                w.Write(receipt.Accepted);
+                w.Write((byte)(receipt.Accepted?LockerResult.Accepted:catchingUp?LockerResult.CatchingUp:LockerResult.Refused));
                 if(!receipt.Withdrawal.Empty) CrewGear.State.Write(w,receipt.Withdrawal);
             }),source);
         }
@@ -1893,7 +2080,8 @@ namespace Heliopause
             if(last.Order==number) return Grant(source,last);
             var site=Ledger.Find(id);
             ItemStore store=null;
-            bool open=site!=null && site.Lockers.TryGetValue(locker,out store) && site.Fittings.TryGetValue(locker,out var thing) &&
+            bool catchingUp=site!=null && !world.Ready(site);
+            bool open=site!=null && !catchingUp && site.Lockers.TryGetValue(locker,out store) && site.Fittings.TryGetValue(locker,out var thing) &&
                 world.Reaches(source,site,thing.Position);
             bool accepted=open && (!put || !Benches.State(site,locker).Running) && Exchange(store,seen,slot,count,put,ref stack);
             receipt.Accepted=accepted;
@@ -1903,13 +2091,15 @@ namespace Heliopause
             if(accepted) game?.Home.Touch();
             // The next move needs the host's current slots and revision first.
             if(open) Send(Contents(site,locker,store),source);
-            return Grant(source,receipt);
+            return Grant(source,receipt,catchingUp);
         }
 
         bool Granted(BinaryReader r)
         {
             long number=r.ReadInt64();
-            bool accepted=r.ReadBoolean();
+            var result=(LockerResult)r.ReadByte();
+            if(result>LockerResult.CatchingUp) return false;
+            bool accepted=result==LockerResult.Accepted;
             var withdrawal=End(r)?default:CrewGear.State.Stack(r);
             if(!End(r) || !withdrawal.Valid || !accepted && !withdrawal.Empty) return false;
             if(tipping!=null && number==lockerOrder)
@@ -1943,7 +2133,7 @@ namespace Heliopause
             deposit=default;
             crew.LockerSettled(number);
             game.Pack.Recount();
-            if(!accepted) game.CrewNotice(HomeLedger.Explain(HomeRefusal.Changed));
+            if(!accepted) game.CrewNotice(HomeLedger.Explain(result==LockerResult.CatchingUp?HomeRefusal.CatchingUp:HomeRefusal.Changed));
             game.Pack.ContinueBatch(accepted);
             return true;
         }

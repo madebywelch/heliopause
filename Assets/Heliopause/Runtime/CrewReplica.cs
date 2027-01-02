@@ -93,13 +93,13 @@ namespace Heliopause
         internal static readonly Channel[] Contract=
         {
             new("Terrain",Flow.Log,Writer.Host,9,(c,g)=>new CrewTerrain(c,g)),
-            new("Plants",Flow.Log,Writer.Host,8,(c,g)=>new CrewPlants(c,g)),
+            new("Plants",Flow.Log,Writer.Host,9,(c,g)=>new CrewPlants(c,g)),
             new("Mortality",Flow.Log,Writer.Host,5,(c,g)=>new CrewMortality(c,g)),
             new("Wildlife",Flow.Stream,Writer.Owner,16,(c,g)=>new CrewWildlife(c,g)),
             new("Marine",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewMarine(c,g)),
             new("Tracks",Flow.Stream,Writer.Owner,3,(c,g)=>new CrewTracks(c,g),100),
             new("Gear",Flow.State,Writer.Owner,20,(c,g)=>new CrewGear(c,g),250),
-            new("Systems",Flow.State,Writer.Owner,3,(c,g)=>new CrewSystems(c,g),2200),
+            new("Systems",Flow.State,Writer.Owner,4,(c,g)=>new CrewSystems(c,g),2200),
             new("Damage",Flow.State,Writer.Owner,5,(c,g)=>new CrewDamage(c,g),2200),
             new("Trikes",Flow.State,Writer.Owner,7,(c,g)=>new CrewTrikes(c,g),2200),
             new("Contacts",Flow.Log,Writer.Host,3,(c,g)=>new CrewContacts(c,g)),

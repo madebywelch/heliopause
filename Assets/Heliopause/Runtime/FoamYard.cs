@@ -25,7 +25,7 @@ namespace Heliopause
             internal FoamTint Tint;
         }
         struct Bead { internal FoamTint tint; internal Vector3 p, v; internal float age, wide; internal bool gap; internal int number; }
-        struct Blob { internal FoamTint tint; internal Vector3 p, v; internal float r, age, seed; internal bool falls; }
+        struct Blob { internal FoamTint tint; internal Vector3 p, v; internal float r, age, seed, seconds; internal bool falls; }
         struct Flake { internal FoamTint tint; internal Vector3 p, v, axis; internal float turn, spin, size, age, floor; }
 
         const float Rate=75, Gulp=.06f, Reach=9;
@@ -261,7 +261,7 @@ namespace Heliopause
             var eye=game.eyes.transform;
             var from=game.Tools.Spout.position;
             var to=eye.position+eye.forward*6;
-            if(Cast(eye.position,eye.forward,Reach,out var aim)) to=aim.point;
+            if(StreamHit(eye.position,eye.forward,Reach,out _,out var target,out _)) to=target;
             bool loose=Pull(from)==Vector3.zero;
             float speed=loose?3.4f:7.8f, t=Time.time;
             var way=to-from;
@@ -304,6 +304,82 @@ namespace Heliopause
             return true;
         }
 
+        // Only the spray sticks to wet foam and bridges a tear. Leave Cast alone
+        // for boots, falling crumbs and the search for a real supporting surface.
+        bool StreamHit(Vector3 from,Vector3 way,float far,out RaycastHit hit,out Vector3 at,out Vector3 normal)
+        {
+            bool wall=Cast(from,way,far,out hit);
+            at=hit.point;
+            normal=hit.normal;
+            if(wall) far=hit.distance;
+            var damage=game.damage;
+            if(!damage || !damage.LocalHull) return wall;
+            bool inside=!game.Outside;
+            bool caught=false;
+            if(!damage.CanSeal)
+                foreach(var m in damage.Mouths)
+                {
+                    if(m.Hole.Hatch) continue;
+                    var face=inside?m.Into:-m.Hole.Normal;
+                    var centre=m.Shift+(inside?m.Inner:m.Hole.Point);
+                    if(!Cross(from,way,centre,face,m.Along,m.Wide,ref far)) continue;
+                    caught=true;
+                    normal=face;
+                    at=from+way*far;
+                }
+            foreach(var c in clumps)
+            {
+                if(c.Ship!=Deck || c.Outer==inside || c.Loose || c.Riding) continue;
+                var shift=c.Seal.Any ? damage.Carried(c.Seal.Hole) : Vector3.zero;
+                // The cut stays in the mesh until the patch cures.
+                if(c.Seal.Any && !c.Seal.Hole.Hatch)
+                {
+                    var face=inside?c.Seal.Into:-c.Seal.Hole.Normal;
+                    var centre=shift+(inside?c.Seal.Inner:c.Seal.Hole.Point);
+                    if(Cross(from,way,centre,face,c.Seal.Along,c.Seal.Wide,ref far))
+                    {
+                        caught=true;
+                        normal=face;
+                        at=from+way*far;
+                    }
+                }
+                var offset=c.At+shift-from;
+                if((offset-way*Clamp(Vector3.Dot(offset,way),0,far)).sqrMagnitude>.25f) continue;
+                for(int i=0;i<c.Blobs.Count;i++)
+                {
+                    var b=c.Blobs[i];
+                    var centre=offset+c.Lean*new Vector3(b.x,b.y,b.z);
+                    float along=Vector3.Dot(centre,way);
+                    if(along<0 || along>far+b.w) continue;
+                    float radius=c.Radius(i);
+                    float chord=radius*radius-(centre-way*along).sqrMagnitude;
+                    if(chord<=0) continue;
+                    float entry=Max(0,along-Sqrt(chord));
+                    if(entry>far) continue;
+                    far=entry;
+                    caught=true;
+                    normal=c.Lean*c.Up;
+                    // Feed the struck lump at its contact so it swells in place.
+                    at=c.At+shift+c.Lean*c.Foot(i);
+                }
+            }
+            if(caught) hit=default;
+            return wall || caught;
+        }
+
+        static bool Cross(Vector3 from,Vector3 way,Vector3 centre,Vector3 face,Vector3 along,float wide,ref float far)
+        {
+            float speed=-Vector3.Dot(way,face);
+            if(speed<=.001f) return false;
+            float distance=Vector3.Dot(from-centre,face)/speed;
+            if(distance<0 || distance>far) return false;
+            var delta=from+way*distance-centre;
+            delta-=along*Clamp(Vector3.Dot(delta,along)/Max(.0001f,along.sqrMagnitude),-1,1);
+            if(delta.sqrMagnitude>wide*wide) return false;
+            far=distance;
+            return true;
+        }
+
         void Fly(float dt)
         {
             for(int i=0;i<beads.Count;i++)
@@ -313,10 +389,10 @@ namespace Heliopause
                 b.v+=g*dt;
                 var step=b.v*dt;
                 b.age+=dt;
-                if(Cast(b.p,step.normalized,step.magnitude+.004f,out var hit))
+                if(StreamHit(b.p,step.normalized,step.magnitude+.004f,out var hit,out var at,out var normal))
                 {
                     beads.RemoveAt(i--);
-                    Splash(hit,step.normalized,b.gap?.4f/Rate:1/Rate,b.tint);
+                    Splash(hit,step.normalized,b.gap?.4f/Rate:1/Rate,b.tint,at,normal);
                     continue;
                 }
                 b.p+=step;
@@ -332,11 +408,12 @@ namespace Heliopause
         }
 
         // Several gulps make one lump, so that a second of spray is some fifteen.
-        void Splash(in RaycastHit hit,Vector3 way,float seconds,FoamTint tint)
+        void Splash(in RaycastHit hit,Vector3 way,float seconds,FoamTint tint,Vector3 at=default,Vector3 normal=default)
         {
             carry+=seconds;
             if(carry<Gulp) return;
-            Land(hit.collider,Skin(hit,way),way,game.Outside?(hit.normal-way).normalized:hit.normal,carry,tint);
+            if(hit.collider) Land(hit.collider,Skin(hit,way),way,game.Outside?(hit.normal-way).normalized:hit.normal,carry,tint);
+            else Land(null,at,way,normal,carry,tint);
             carry=0;
         }
 
@@ -351,7 +428,7 @@ namespace Heliopause
 
         void Land(Collider what,Vector3 at,Vector3 way,Vector3 normal,float seconds,FoamTint tint,bool quiet=false)
         {
-            int ship=Owner(what,at);
+            int ship=what?Owner(what,at):Deck;
             bool inside=!game.Outside;
             var damage=game.damage;
             if(ship!=Deck || damage==null)
@@ -361,8 +438,7 @@ namespace Heliopause
             }
             var drop=new Drop { Tint=tint, At=at, Normal=normal, Seconds=seconds, Outer=!inside, Cold=!inside && Vacuum };
             var mouth=damage.Draw(at,way,inside,out int cell);
-            // A leaking gasket draws foam behind the door post. At a tear
-            // keep the actual contact, never seed a lump in the empty opening.
+            // A leaking gasket draws foam behind the door post.
             if(mouth!=null && mouth.Hole.Hatch)
             {
                 // Sucked in, and piled up a little beside the place it goes to.
@@ -371,27 +447,35 @@ namespace Heliopause
                 var aside=Vector3.ProjectOnPlane(Ball(),out_)*(.05f+.05f*mouth.Hole.Size);
                 drop.At=spot+aside+out_*(.012f+.03f*mouth.Fill[cell]/mouth.Need);
                 drop.Normal=out_;
-                // What the air has pushed through hangs frozen out of the hull.
-                if(inside && mouth.Fill[cell]>.3f*mouth.Need && random.Next(3)==0)
+            }
+            else if(!what && mouth!=null && !Drawn.Touches(at,.03f,out _))
+            {
+                // A jet through empty space wets the near lip. Find the drawn
+                // edge across the narrow dimension, even at a pane/frame joint.
+                var across=Vector3.Cross(normal,mouth.Along).normalized;
+                for(int i=1;i<=12;i++)
                 {
-                    float far=.02f+.09f*mouth.Choke*(float)random.NextDouble();
-                    Leave(ship,new Drop { Tint=tint, At=mouth.Hole.Point+mouth.Shift+mouth.Cells[cell]*.7f-mouth.Hole.Normal*far+.03f*Ball(),
-                        Normal=-mouth.Hole.Normal, Seconds=seconds*.8f, Outer=true, Cold=Vacuum });
+                    var start=at+normal*.14f+across*((i+1)/2*(i%2==1?.04f:-.04f));
+                    if(!Drawn.Cast(start,-normal,.28f,out var rim) || !Drawn.Aboard(rim.collider)) continue;
+                    what=rim.collider;
+                    drop.At=rim.point;
+                    drop.Normal=rim.normal;
+                    break;
                 }
             }
-            Leave(ship,drop,what,quiet);
+            Leave(ship,drop,what,quiet,mouth,cell);
         }
         bool Vacuum => game.AmbientPressure<25;
 
         // What falls off a door falls on every machine by itself.
-        void Leave(int ship,in Drop drop,Collider what=null,bool quiet=false)
+        void Leave(int ship,in Drop drop,Collider what=null,bool quiet=false,HullDamage.Mouth mouth=null,int section=-1)
         {
             if(!quiet) Wire?.Tell(ship,drop);
-            Take(ship,drop,what);
+            Take(ship,drop,what,mouth,section);
         }
 
         // The same on every machine. Ships in deck metres, the planet in ours.
-        internal void Take(int ship,in Drop d,Collider what=null)
+        internal void Take(int ship,in Drop d,Collider what=null,HullDamage.Mouth mouth=null,int section=-1)
         {
             var hold=default(FoamHold);
             bool held=true;
@@ -451,7 +535,11 @@ namespace Heliopause
             }
             if(!into.Riding && held) into.Stick(count,hold);
             else if(into.Riding) for(int i=count;i<into.Blobs.Count;i++) into.Stick(i,(byte)0);
-            if(ship==Deck && !d.Cold) game.damage.Fill(d.At,d.Seconds);
+            if(ship==Deck && !game.damage.CanSeal)
+            {
+                mouth??=game.damage.Draw(d.At,Vector3.zero,!d.Outer,out section);
+                game.damage.Fill(mouth,section,d.Seconds);
+            }
             if(ship==FoamClump.Planet && d.Outer && (what || !hold.Body))
                 game.Home?.Seal(d.At,d.Normal,d.Seconds,what);
         }
@@ -757,12 +845,13 @@ namespace Heliopause
                     last.v=Vector3.Lerp(last.v,b.v,more/(was+more));
                     last.p=Vector3.Lerp(last.p,b.p,more/(was+more));
                     last.r=Pow(was+more,1/3f);
+                    last.seconds+=b.gap?.4f/Rate:1/Rate;
                     blobs[^1]=last;
                     return;
                 }
             }
             if(blobs.Count>60) blobs.RemoveAt(0);
-            blobs.Add(new Blob { tint=b.tint, p=b.p, v=b.v, r=.0125f, seed=(float)random.NextDouble()*9 });
+            blobs.Add(new Blob { seconds=b.gap?.4f/Rate:1/Rate, tint=b.tint, p=b.p, v=b.v, r=.0125f, seed=(float)random.NextDouble()*9 });
         }
 
         void Drift(float dt)
@@ -776,7 +865,13 @@ namespace Heliopause
                 b.age+=dt;
                 if(b.falls) b.v+=Pull(b.p)*dt;
                 float swollen=b.r*Lerp(1,1.7f,Clamp01(b.age/2)), step=b.v.magnitude*dt;
-                if(step>0 && Cast(b.p,b.v/(step/dt),step+swollen*.6f,out var hit))
+                if(step>0 && !b.falls && StreamHit(b.p,b.v.normalized,step+swollen*.6f,out var contact,out var at,out var normal))
+                {
+                    blobs.RemoveAt(i);
+                    Splash(contact,b.v.normalized,b.seconds,b.tint,at,normal);
+                    continue;
+                }
+                if(step>0 && b.falls && Cast(b.p,b.v/(step/dt),step+swollen*.6f,out var hit))
                 {
                     blobs.RemoveAt(i);
                     Land(hit.collider,Skin(hit,b.v.normalized),b.v.normalized,hit.normal,Pow(b.r*100,3)*4.19f/3900,b.tint,b.falls);

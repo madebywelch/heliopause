@@ -326,18 +326,21 @@ namespace Heliopause
         // after the last thing that moves a limb, and every frame.
         readonly Transform[][] joints=new Transform[3][];
         readonly MeshRenderer[][] cloth=new MeshRenderer[3][];
+        readonly PilotBody[] men=new PilotBody[3];
         readonly Renderer[] grips=new Renderer[4];
         Renderer toolHand;
         int given=-1; // the figure that the crowd draws now: walking, in a seat, at a desk
         float sealing=1;
-        bool exposed;
+        bool exposed, faced;
         internal void Give(Throng crowd,bool wanted)
         {
-            int figure=!Shown || worn!=Outfit.Field?-1:
+            int figure=!Shown || worn==Outfit.None?-1:
                 walking && walking.gameObject.activeSelf?0:
                 seatedPilot && seatedPilot.gameObject.activeSelf?1:desk!=null && desk.body.gameObject.activeSelf?2:-1;
+            // Moved in one piece, so every joint is where the crowd has it.
+            bool kept=eased && wanted && figure>=0 && given==figure;
             uint away=0;
-            if(wanted && figure>=0)
+            if(wanted && figure>=0 && !kept)
             {
                 if(cloth[figure]==null) Sort(figure,figure==0?walking:figure==1?seatedPilot:desk.body);
                 for(int k=SuitPose.Glove;k<SuitPose.Glove+2;k++)
@@ -346,14 +349,27 @@ namespace Heliopause
                     if(glove && (!glove.GetComponent<MeshRenderer>().enabled || Glove.Hand.Busy(glove.parent))) away|=1u<<k;
                 }
             }
-            bool taken=wanted && figure>=0 && System.Array.TrueForAll(joints[figure],j=>j) &&
-                crowd.Rig(peer,body,joints[figure],away,gait,lungs.Swell,sealing,exposed);
+            // The crowd has one plain colour for skin. Keep the painted face as long
+            // as somebody can see its eyes, which is about 14 m without a scope.
+            bool own=worn==Outfit.Clothes;
+            if(!kept) faced=wanted && figure>=0 && (own || sealing<1) &&
+                Throng.Focus(game.eyes)>(body.position+body.up*1.5f-eye.position).magnitude*60*(faced?Throng.Retain:Throng.EnterFine);
+            if(faced) away|=1u<<(own?SuitPose.Helmet:SuitPose.Face);
+            bool taken=wanted && figure>=0 && (kept || System.Array.TrueForAll(joints[figure],j=>j)) &&
+                crowd.Rig(peer,body,joints[figure],away,gait,lungs.Swell,sealing,exposed,worn,kept);
             if(given>=0 && (!taken || given!=figure)) Reclaim();
             if(!taken) return;
             given=figure;
             DrawHands(figure,crowd);
+            if(kept) return;
             // A hand that lets go shows its glove again, so ask each time.
-            foreach(var part in cloth[figure]) if(!part.forceRenderingOff) part.forceRenderingOff=true;
+            foreach(var part in cloth[figure])
+            {
+                bool off=!faced || part.name!=BubbleHelmet.Face;
+                if(part.forceRenderingOff!=off) part.forceRenderingOff=off;
+            }
+            // In everyday clothes the hand at work is his own.
+            Lend(figure,true,faced,(away>>SuitPose.Glove&1)!=0,(away>>SuitPose.Glove&2)!=0);
         }
 
         void Sort(int figure,Transform suit)
@@ -367,6 +383,12 @@ namespace Heliopause
             var on=joints[figure]=new Transform[SuitPose.Bones];
             foreach(var part in cloth[figure])
                 if(part.name!=BubbleHelmet.Ring) on[Throng.Bone(part.name)]=part.transform;
+        }
+
+        void Lend(int figure,bool lent,bool face=false,bool left=false,bool right=false)
+        {
+            if(!men[figure]) men[figure]=(figure==0?walking:figure==1?seatedPilot:desk.body).GetComponentInChildren<PilotBody>(true);
+            if(men[figure]) men[figure].Lend(lent,face,left,right);
         }
 
         void DrawHands(int figure,Throng crowd)
@@ -395,6 +417,7 @@ namespace Heliopause
         void Reclaim()
         {
             if(given<0) return;
+            Lend(given,false);
             foreach(var part in cloth[given])
                 if(part) part.forceRenderingOff=Throng.Bone(part.name)/2==SuitPose.Glove/2 && Glove.Hand.Busy(part.transform.parent);
             DrawHands(given,null);
@@ -430,6 +453,22 @@ namespace Heliopause
             return step==0 ? fold : Max(minimum,MoveTowards(tuck,fold,step*10));
         }
 
+        // Between two solves the body carries its joints, the tool in the hand and
+        // the mouth of that tool along. False when the pose itself has to change:
+        // an arm on its way, a hand on an edge, a can that pours, a turn of the
+        // heels or a tool that swings to another aim.
+        bool eased;
+        float aimed;
+        Quaternion solvedHeading=Quaternion.identity;
+        internal bool Ease(Vector3 feet,Quaternion facing,float pitch)
+        {
+            if(!Shown || !walking || !walking.gameObject.activeSelf || held==Tool.Canister || clasp>0 ||
+                clawLift is >0 and <1 || back.Swing is >0 and <1 ||
+                Abs(pitch-aimed)>3 || Quaternion.Angle(facing,solvedHeading)>3) return false;
+            body.SetPositionAndRotation(feet,facing);
+            return eased=true;
+        }
+
         public void Show(Vector3 feet, Quaternion facing, float pitch, Vector3 velocity,
             bool seated, bool crouched, float dt, Vector3 seat=default, bool externalDeck=false, bool outside=false, float shut=1) =>
             Show(feet,facing,pitch,velocity,seated,crouched,dt,seat,externalDeck,default,outside,shut);
@@ -438,6 +477,7 @@ namespace Heliopause
             bool seated, bool crouched, float dt, Vector3 seat, bool externalDeck, in Tie tie, bool outside, float shut, Quaternion? floorFacing=null, in CrewTouch.Reach touch=default)
         {
             if(!body) return;
+            (eased,aimed,solvedHeading)=(false,pitch,facing);
             var outfit=game.Crew?.Get<CrewGear>()?.Worn(peer)??Outfit.Field;
             if(!dressed || worn!=outfit) Dress(outfit);
             if(tie.Rungs!=null) facing=tie.Turn*tie.Rungs.Facing;

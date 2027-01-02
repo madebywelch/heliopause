@@ -27,10 +27,10 @@ namespace Heliopause
             // A remote claw can move between wearers with its pooled suit.
             internal int Peer;
             internal OrePull Pull;
-            internal void Mine(Expedition game,OreContact ore,bool broke,float dt)
+            internal void Mine(Expedition game,OreContact ore,bool broke,bool plain,float dt)
             {
                 if(broke || ore.Active) Pull??=new OrePull(game,Rig,remote:true);
-                Pull?.Tick(ore,broke,dt);
+                Pull?.Tick(ore,broke,dt,plain);
             }
 
             readonly AudioSource motor, parts;

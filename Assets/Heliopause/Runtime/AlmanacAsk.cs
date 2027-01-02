@@ -167,7 +167,7 @@ namespace Heliopause
         {
             var topic=Page??context;
             string draft=Page==null?query:"";
-            bool stock=topic?.name is "Building stock" or "Soil press" ||
+            bool stock=topic?.name is "Building crate" or "Soil press" ||
                 reader!=null && !reader.AtTitle && reader.Build?.Stock==0;
             bool furnace=topic?.name=="Furnace";
             Depart();
@@ -175,7 +175,7 @@ namespace Heliopause
             talk=new Conversation {
                 Draft=draft,Topic=furnace?topic:(Named(stock?"Soil press":"First home")??entries[0]),
                 Starters=furnace?new[]{"How do I turn ore into bars?","How much power does a furnace need?","How do I send bars to a printer?"}:
-                    stock?new[]{"What is building stock?","Where can I get more blocks?","How do I use a soil press?"}:
+                    stock?new[]{"What are building blocks?","Where can I get more blocks?","How do I use a soil press?"}:
                     new[]{"What should I do after landing?","How do I find ore?","How do I build my first home?"}
             };
             if(replies.Count>0) Answer=replies[^1].Text;

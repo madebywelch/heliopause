@@ -39,6 +39,10 @@ namespace Heliopause
         // The numbers are saved and sent.
         public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Canister=27, HullPlate=28, Tripod=29, Grip=30, Satellite=31, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Dung=40, Cuttings=41, Compost=42, PaneSkin=43, Hay=44, Keepnut=45, Cellarbread=46, LeafturnerShell=47, Thread=48, CoatedThread=49, Fitting=50, OilPump=51, Ore=64 }
         internal string StoredCount { get; private set; }
+        // The world owns placement and removes the source only on success.
+        internal delegate bool DropStack(int slot,int count,out string reason);
+        internal DropStack GroundDrop;
+
         internal readonly ItemStore Store=new(ItemStore.Pack);
         // What lies open beside the pack: ship stores or a locker.
         internal ItemStore Beside { get; private set; }
@@ -201,7 +205,7 @@ namespace Heliopause
             CancelDrag();
             Hover=-1;
             Open=Scoped=ChoosingItems=false;
-            StockTab=false;
+            StockTab=CraftTab=false;
             RecipeKind=HomeKind.Furnace;
             CraftSlot=-1;
             CraftError=null;
@@ -342,8 +346,8 @@ namespace Heliopause
         ItemStack lifted;
         int liftedCount,seenStore,seenBeside;
         bool StillThere => Dragging>=0 && (Beside==null ||
-            Store.Revision==seenStore && Beside.Revision==seenBeside &&
-            lifted.Equals(At(Dragging)) && liftedCount==Crates(Dragging));
+            Store.Revision==seenStore && Beside.Revision==seenBeside) &&
+            lifted.Equals(At(Dragging)) && liftedCount==Crates(Dragging);
 
         public bool BeginDrag(int slot)
         {
@@ -602,6 +606,42 @@ namespace Heliopause
         Rect ScreenSlot(int slot,float scale) =>
             SlotRect(slot,Screen.width/scale,Instruments.WindowHeight/scale,Oven!=null,PageWidth);
 
+        int HeldSlot => equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:equipped==Tool.Lamp?LampSlot:equipped==Tool.Canister?CanisterSlot:equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped);
+        internal bool CanDropHeld => Held!=Tool.None && Held==equipped && Function!=Tool.Builder && HeldSlot>=0;
+
+        internal bool OutsidePack
+        {
+            get
+            {
+                float scale=PageScale;
+                var center=new Vector2(Screen.width,Instruments.WindowHeight)*(.5f/scale);
+                var delta=Pointer-center;
+                return Mathf.Abs(delta.x)>PageWidth*.5f+8/scale || Mathf.Abs(delta.y)>Height*.5f+8/scale;
+            }
+        }
+
+        internal static int DropAmount(int count,bool one,bool half) => one?1:half?Math.Max(1,count/2):count;
+
+        void ReleaseToGround(Expedition game,int slot,int count)
+        {
+            CancelDrag();
+            if(game.Writing || !OnFoot(game) || slot<0 || count<=0 || At(slot).Empty) return;
+            bool inHand=slot==HeldSlot;
+            string reason="No place to drop here";
+            if(GroundDrop==null || !GroundDrop(slot,count,out reason))
+            {
+                game.CrewNotice(reason);
+                return;
+            }
+            if(inHand && At(slot).Empty)
+            {
+                Stow();
+                Scoped=false;
+                Scanner.Reset();
+                game.Hands.StopWork();
+            }
+        }
+
         void ReadPointer(Expedition game,Hands k)
         {
             float scale=PageScale;
@@ -617,6 +657,13 @@ namespace Heliopause
             for(int i=0;i<(Beside!=null?Total:SlotCount);i++)
                 if(Shown(i) && ScreenSlot(i,scale).Contains(Pointer)) { Hover=i; break; }
             if(Dragging>=0 && !StillThere) { CancelDrag(); return; }
+            if(k.Context!=Ctx.Pack) { CancelDrag(); return; }
+            if(k.Down(Act.Drop) && Dragging<0)
+            {
+                if(!At(Hover).Empty)
+                    ReleaseToGround(game,Hover,DropAmount(Crates(Hover),k.Held(Act.Crouch),k.Held(Act.Across)));
+                return;
+            }
             if(k.OnPad && ReadPad(game,k)) return;
             if(k.Down(Act.Inspect)) { CancelDrag(); return; }
             if(!k.OnPad && Dragging<0 && Beside!=null && !At(Hover).Empty && (k.Down(Act.Send) || k.Down(Act.SendKind)))
@@ -636,6 +683,7 @@ namespace Heliopause
             Moving|=(Pointer-pressed).sqrMagnitude>16;
             if(!k.OnPad) Weigh(k);
             if(!k.Up(Act.Click)) return;
+            if(Moving && !k.OnPad && OutsidePack) { ReleaseToGround(game,Dragging,Amount); return; }
             if(Moving || Hover!=Dragging || !SendOne(Hover)) Drop(Hover);
         }
 
@@ -645,6 +693,12 @@ namespace Heliopause
         {
             if(Dragging<0 && !At(Hover).Empty) Selected=Hover;
             Weigh(k);
+            if(Dragging>=0)
+            {
+                if(k.Down(Act.SendKind)) Amount=1;
+                if(k.Down(Act.SendAll)) Amount=DropAmount(Crates(Dragging),false,true);
+                if(k.Down(Act.Drop)) { ReleaseToGround(game,Dragging,Amount); return true; }
+            }
             if(Hover<0) return false;
             if(k.Down(Act.Lift) || k.Down(Act.Equip) && Dragging>=0)
             {
@@ -667,7 +721,7 @@ namespace Heliopause
         internal int Neighbour(int way,bool wheel=false) => Neighbour(way,wheel,out _);
         int Neighbour(int way,bool wheel,out int held)
         {
-            held=equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:equipped==Tool.Lamp?LampSlot:equipped==Tool.Canister?CanisterSlot:equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped);
+            held=HeldSlot;
             int at=held;
             for(int i=0;i<BeltSize;i++)
             {
@@ -780,6 +834,7 @@ namespace Heliopause
         }
 
         internal bool StockTab { get; private set; }
+        internal bool CraftTab { get; private set; }
         internal HomeKind RecipeKind=HomeKind.Furnace;
         internal int CraftSlot=-1;
         internal string CraftError;
@@ -791,18 +846,27 @@ namespace Heliopause
         }
 
         // A hidden rack must not receive a click, drag or controller transfer.
-        internal void SwitchStock(Expedition game)
+        internal void SelectPackPage(bool craft)
         {
             if(Dragging>=0) return;
             Hover=-1;
             if(Selected>=SlotCount) Selected=0;
-            StockTab=Racks!=null;
-            if(StockTab)
+            if(Beside!=null)
             {
+                StockTab=true;
                 Beside=null;
+                Remote=null;
                 DropShelves();
             }
-            else OpenStock(game);
+            CraftTab=craft;
+        }
+
+        internal void ReturnToStock(Expedition game)
+        {
+            if(Dragging>=0 || !StockTab) return;
+            StockTab=CraftTab=false;
+            Hover=-1;
+            OpenStock(game);
         }
 
         void Show(Expedition game)
@@ -861,6 +925,12 @@ namespace Heliopause
                 Show(game);
                 OpenStock(game);
                 return true;
+            }
+            if((k.Context&(Ctx.Feet|Ctx.Space))!=0 && k.Line<0 && k.Down(Act.Drop) && OnFoot(game) && CanDropHeld)
+            {
+                int slot=HeldSlot;
+                ReleaseToGround(game,slot,Crates(slot));
+                return false;
             }
             // The builder's part strip borrows the digits while it is open.
             if(game.Build?.Digits(k)==true) return false;
@@ -1137,13 +1207,20 @@ namespace Heliopause
                 Text(r.x+66,r.y+(mode.Length>0?4:17),name,16,Ivory,192);
                 if(mode.Length>0) Text(r.x+66,r.y+31,mode,15,Brass,150);
             }
-            if(Time.unscaledTime>=beltUntil && !(questCard.width>0 && visorPlan.Stage==QuestStage.Select)) return;
+            if(game.FreePoints==0 && Time.unscaledTime>=beltUntil && !(questCard.width>0 && visorPlan.Stage==QuestStage.Select)) return;
             const float span=91*(Inventory.BeltSize-1)+84;
             float scale=Mathf.Min(65f/84,(w-2*(inset+273))/span);
             if(scale<=0) return;
             var matrix=GUI.matrix;
             GUI.matrix=matrix*Matrix4x4.TRS(new Vector3((w-span*scale)*.5f,h-36-84*scale),Quaternion.identity,new Vector3(scale,scale,1));
             for(int i=0;i<Inventory.BeltSize;i++) KitSlot(kit,i,new Rect(i*91,0,84,84),true);
+            if(game.FreePoints>0)
+            {
+                string key=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Feet,Btn.Up)).ToString():KeyMap.Cap(KeyMap.Place.Foot,"Tab");
+                Plate(new Rect(span-74,-40,74,36),Graphite);
+                Text(span-74,-39,key,18,Ivory,48,true);
+                PointMark(span-15,-22);
+            }
             GUI.matrix=matrix;
         }
 
@@ -1286,6 +1363,9 @@ namespace Heliopause
             }
             var moves=game.Pack.Transfers(game.Pack.Hover);
             int rows=(moves.stack?1:0)+(moves.split?2:0)+(moves.kind?1:0)+(moves.all?1:0);
+            bool drop=game.Pack.Hover>=0 && !game.Pack.At(game.Pack.Hover).Empty;
+            bool splitDrop=drop && card.count>1 && !game.Hands.OnPad;
+            if(drop) rows+=splitDrop?3:1;
             float height=cardHeight+46+rows*29;
             float bottom=game.Pack.Beside==null?h:(h-Inventory.Height)*.5f+649;
             float y=Mathf.Clamp(pointerY-25,gap,bottom-height-gap);
@@ -1297,7 +1377,7 @@ namespace Heliopause
             string weight=StackWeight(card.kg);
             Text(x+16,top+10,$"× {card.count}     /     {weight}"+(card.note==null?"":"     /     "+card.note),16,SteelText,inner);
 
-            if(moves.stack)
+            if(moves.stack || drop)
             {
                 string Cap(string name) => KeyMap.Cap(KeyMap.Place.Foot,name);
                 string shift=Cap("LeftShift")+"+", stack=Cap("T"), kind=Cap("G");
@@ -1314,9 +1394,15 @@ namespace Heliopause
                     Hint(Btn.L1,Cap("LeftCtrl")+"+"+stack,"Send one");
                     Hint(Btn.R1,shift+stack,$"Send half   × {card.count/2}");
                 }
-                Hint(Btn.Triangle,stack,card.count==1?"Send item":"Send stack");
+                if(moves.stack) Hint(Btn.Triangle,stack,card.count==1?"Send item":"Send stack");
                 if(moves.kind) Hint(Btn.L2,kind,"Send all of this kind");
                 if(moves.all) Hint(Btn.R2,shift+kind,"Send everything");
+                if(splitDrop)
+                {
+                    Hint(Btn.R3,Cap("LeftCtrl")+"+"+KeyMap.DropCap,"Drop one");
+                    Hint(Btn.R3,shift+KeyMap.DropCap,$"Drop half   × {card.count/2}");
+                }
+                if(drop) Hint(Btn.R3,KeyMap.DropCap,card.count==1?"Drop item":"Drop stack");
             }
 
             void Wrap(string words,int size,Color color)
@@ -1423,14 +1509,16 @@ namespace Heliopause
             {
                 if(kit.Dragging<0 && KitButton(new Rect(648,14,156,44),"Recipes")) kit.SwitchPrinter(game);
             }
-            else if(kit.Racks!=null && kit.Dragging<0)
+            else if(kit.Printer==null && !kit.ChoosingItems && (!two || kit.Racks!=null))
             {
-                var craft=new Rect(648,14,156,44);
-                if(KitButton(craft,"Craft")) kit.SwitchStock(game);
-                if(packPlan.Stage is QuestStage.Craft or QuestStage.Supplies) MarkQuestControl(craft);
+                if(!two)
+                {
+                    KitFrame(new Rect(628,0,532,Inventory.Height));
+                    if(kit.CraftTab) DrawPackCraft(kit);
+                    else DrawAttributes(kit);
+                }
+                DrawPackTabs(kit,two);
             }
-            else if(!two && !kit.ChoosingItems && kit.Printer==null && game.Build!=null)
-                DrawPackCraft(kit);
             GUI.EndGroup();
             DrawCard(w,h);
             if(kit.Moving)
@@ -1444,21 +1532,34 @@ namespace Heliopause
             }
         }
 
+        void DrawPackTabs(Inventory kit,bool storage)
+        {
+            Fill(648,68,492,1,Lip);
+            bool tab(Rect box,string label,bool active)
+            {
+                if(active || kit.Dragging>=0)
+                {
+                    KitButtonFace(box,label,false,false);
+                    if(active) Fill(box.x,box.yMax-3,box.width,3,Brass);
+                    return false;
+                }
+                return KitButton(box,label);
+            }
+            var attributes=new Rect(648,14,166,44);
+            if(tab(attributes,"Attributes",!storage && !kit.CraftTab)) kit.SelectPackPage(false);
+            if(game.FreePoints>0) PointMark(attributes.xMax-5,attributes.y+5);
+            var craft=new Rect(824,14,150,44);
+            if(game.Build!=null)
+            {
+                if(tab(craft,"Craft",kit.CraftTab)) kit.SelectPackPage(true);
+                if(!kit.CraftTab && packPlan.Stage is QuestStage.Craft or QuestStage.Supplies) MarkQuestControl(craft);
+            }
+            if((storage || kit.StockTab) && tab(new Rect(984,14,156,44),"Storage",storage))
+                kit.ReturnToStock(game);
+        }
+
         void DrawPackCraft(Inventory kit)
         {
-            KitFrame(new Rect(628,0,532,Inventory.Height));
-            Text(648,14,"Craft",25,Ivory,190);
-            if(kit.StockTab)
-            {
-                if(kit.Dragging<0 && KitButton(new Rect(980,14,160,44),"Storage"))
-                {
-                    kit.SwitchStock(game);
-                    return;
-                }
-            }
-            else Text(958,19,"The world goes on",15,SteelText,182,true);
-            Fill(648,68,492,1,Lip);
-
             var choices=HomeRecipe.Choices;
             int columns=choices.Length<=5?choices.Length:(choices.Length+1)/2;
             float pitch=500f/columns;
@@ -1533,7 +1634,7 @@ namespace Heliopause
             else if(pending) destination="Waiting for crew";
             else if(quote.Why==HomeRefusal.Stock)
                 destination=quote.Ship==0 && game.Home.Ledger.Stock(game.FreightPeer)>0?
-                    (game.Build.StopJets(sourceHome)??$"Park within {HomeLedger.Hose} m to use ship stock")+".":"";
+                    (game.Build.StopJets(sourceHome)??$"Park within {HomeLedger.Hose} m to use ship blocks")+".":"";
             if(kit.Dragging<0 && slot>=0 && packPlan.Stage is not (QuestStage.Select or QuestStage.Belt) &&
                 (made || quote.Why==HomeRefusal.None && !pending))
             {
@@ -1581,7 +1682,7 @@ namespace Heliopause
             GUI.DrawTexture(new Rect(22,12,44,44),emblem);
             Text(78,14,"Inventory",25,Ivory,130);
             if(game.Creative && kit.Printer==null && kit.Beside==null &&
-                KitButton(new Rect(210,12,154,42),kit.ChoosingItems?"Craft":"Creative items"))
+                KitButton(new Rect(210,12,154,42),kit.ChoosingItems?(kit.CraftTab?"Craft":"Attributes"):"Creative items"))
                 kit.ToggleItems(game);
             Fill(24,68,563,1,Lip);
             Text(24,79,"Pack",19,Ivory,90);
@@ -1618,17 +1719,23 @@ namespace Heliopause
         {
             char Sign(Btn button) => Hands.Sign(game.Settings.Physical(Ctx.Pack,button));
             bool pad=game.Hands.OnPad;
-            string action=pad?$"{Sign(Btn.Square)} Lift    {Sign(Btn.Cross)} Use"+(two?$"    {Sign(Btn.Triangle)} Send stack":""):
-                two?$"Drag   Move or swap    {Hands.MouseWheel}   Adjust amount":$"{Hands.LeftClick}   Inspect    Drag   Move or swap";
+            string action=pad?$"{Sign(Btn.Square)} Lift   {Sign(Btn.Cross)} Use"+(two?$"   {Sign(Btn.Triangle)} Send":"")+$"   {Sign(Btn.R3)} Drop":
+                "Drag to move   Drag outside to drop";
             string back=pad?$"{Sign(Btn.Circle)} Back":$"{KeyMap.Cap(KeyMap.Place.Foot,"Tab")} or {BackKey}   Close";
-            if(kit.Moving)
+            if(kit.Moving && !pad)
             {
-                action=two?kit.Destination(game.Load,game.AttributeValue(PilotAttribute.Strength)):kit.Hover<0 || kit.Hover==kit.Dragging?"Choose a destination":
-                    (pad?$"{Sign(Btn.Square)} Place":"Release to place")+$" {kit.Amount}   /   "+
+                action=kit.OutsidePack?$"Release to drop {kit.Amount}":two?kit.Destination(game.Load,game.AttributeValue(PilotAttribute.Strength)):kit.Hover<0 || kit.Hover==kit.Dragging?"Choose a destination":
+                     $"Release to place {kit.Amount}   /   "+
                     (kit.Hover>=Inventory.SlotCount?kit.BesideName:kit.Hover<Inventory.BeltSize?"Belt":"Pack");
-                back=pad?$"{Sign(Btn.Circle)} Cancel":$"{Hands.RightClick} or {BackKey}   Cancel";
+                back=$"{Hands.RightClick} or {BackKey}   Cancel";
                 if(kit.Crates(kit.Dragging)>1)
-                    back=(pad?$"{Sign(Btn.L1)} {Sign(Btn.R1)} Adjust":$"{Hands.MouseWheel}   Adjust amount")+"    "+back;
+                    back=$"{Hands.MouseWheel} Adjust amount   "+back;
+            }
+            if(kit.Moving && pad)
+            {
+                action=$"{Sign(Btn.Square)} Place   {Sign(Btn.R3)} Drop {kit.Amount}   {Sign(Btn.Circle)} Cancel";
+                back=kit.Crates(kit.Dragging)>1?
+                    $"{Sign(Btn.L2)} One   {Sign(Btn.R2)} Half   {Sign(Btn.L1)} {Sign(Btn.R1)} Adjust":"";
             }
             Fill(24,644,563,1,Lip);
             Text(24,656,action,15,kit.Moving?Brass:Ivory,433);
@@ -1693,7 +1800,7 @@ namespace Heliopause
             Text(24,500,detail,14,water,563);
             Paragraph(new Rect(24,532,563,two?96:46),kit.Delivery??about.Purpose,15,SteelText);
             if(two) return;
-            string action=Outfits.Is(item)?"Put on":stored?"Add to quick access":oxygen?!Outfits.Suited(game.Outfit)?"No suit":kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
+            string action=Outfits.Is(item)?"Put on":stored?"Move to belt":oxygen?!Outfits.Suited(game.Outfit)?"No suit":kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
             if(kit.Printer==null && (thread || item==Inventory.Tool.Cuttings)) DrawThread(kit,item);
             if(Stuff.Loose(item)) return;
             if(kit.Dragging>=0 || !stored && oxygen && !kit.Ready)
@@ -1710,13 +1817,13 @@ namespace Heliopause
         void DrawBeside(Inventory kit)
         {
             string label=kit.Beside.Hangers>0?"Hangers 1 to "+kit.Beside.Hangers:
-                kit.Racks!=null?"Building stock racks":"";
+                kit.Racks!=null?"Building blocks":"";
             Text(648,99,kit.BesideName,20,Ivory,247);
             Text(896,102,label,15,Brass,194);
             if(kit.Beside.Slots.Length>0) Text(1094,102,$"{kit.Beside.Used+(kit.Racks?.Used??0)} / {kit.Beside.Slots.Length}",15,SteelText,93,true);
             if(kit.Racks is { Site:null } && kit.Beside.Slots.Length==0)
                 Text(648,342,"Personal gear goes in the aft utility drawer.",15,SteelText,530);
-            if(kit.Yard!=null) Text(648,574,kit.YardName+" building stock",17,SteelText,260);
+            if(kit.Yard!=null) Text(648,574,kit.YardName+" blocks",17,SteelText,260);
         }
 
         void Paragraph(Rect r,string text,int size,Color color)

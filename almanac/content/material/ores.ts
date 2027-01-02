@@ -18,7 +18,7 @@ export default {
   name: "Ores",
   since: "0070",
   // Runtime/Items.cs (Field monocular), Substance.cs (Print.Name).
-  changed: "0539",
+  changed: "0541",
   related: [
     "cellarer",
     "soil-hose",
@@ -191,8 +191,8 @@ export default {
       heading: "How much ore did you pick up?",
       // Runtime/Instruments.cs positions pickup messages above walking actions and the belt.
       // Runtime/CrewSession.cs (Visiting), OreBox.cs (Near, Tick, NoRoom, Settle), CrewGear.cs (RestoreOre, Stow).
-      keywords: ["ore pickups", "box full", "belt", "Free a pack slot", "guest"],
-      body: "Look near the bottom centre for the ore name and weight, even when the belt folds away. The kilograms add up while you keep sending the same ore to the same place. The message clears after three seconds. Carrying over 60 kg slows you down.\nVisiting a friend’s Swift? Ore goes into your own pack, even beside an ore box. Make room before you dig. When you see “Free a pack slot and dig again”, you’ve lost the ore that didn’t fit.\nFlying your own ship? Even as a guest, set your own ore box within 10 m of the rock. Watch “→ Pack” change to “→ ore box”. At “Box full”, set down another box or make room in your pack.\nOre still flying to your pack counts when you quit. If you lose the connection as a guest, check your pack when you rejoin. Spare ore goes to your ship stores. If those are full, clear space there for the rest.",
+      keywords: ["ore pickups", "box full", "belt", "Ore lost", "guest"],
+      body: "Look near the bottom centre for the ore name and weight, even when the belt folds away. The kilograms add up while you keep sending the same ore to the same place. The message clears after three seconds. Carrying over 60 kg slows you down.\nVisiting a friend’s Swift? Ore goes into your own pack, even beside an ore box. Make room before you dig. “Ore lost. Free a slot in your pack.” means that lump is gone.\nFlying your own ship? Even as a guest, set your own ore box within 10 m of the rock. Watch “→ Pack” change to “→ ore box”. At “Box full”, set down another box or make room in your pack.\nOre still flying to your pack counts when you quit. If you lose the connection as a guest, check your pack when you rejoin. Spare ore goes to your ship stores. If those are full, clear space there for the rest.",
       picture: {
         src: "/tool-box-ground.webp",
         alt: "Two open ore boxes stand in the grass. Green and brown lumps fill the one on the left.",

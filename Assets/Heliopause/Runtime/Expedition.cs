@@ -209,7 +209,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat;
         float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 90;
-        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray, Keeper, Sleep, Shells }
+        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray, Keeper, Sleep, Shells, Pile }
         Use focus;
         RaycastHit engineeringHit;
 
@@ -295,6 +295,7 @@ namespace Heliopause
             if(suit) StartCloset();
             Lookout=new Lookout(this);
             Tools=new HeldTools(this);
+            Pack.GroundDrop=TryDrop;
             Cutter=new GroundTool(this);
             Cutter.Said+=text=>Notify(text);
             Foam=new FoamYard(this);
@@ -472,6 +473,7 @@ namespace Heliopause
             DrawSatellites();
             if(!AtTitle) Cells?.Draw(Time.deltaTime);
             Home?.Draw();
+            DrawPiles();
             Board?.Draw();
             Build?.Draw();
             Lookout?.Prepare();
@@ -492,6 +494,7 @@ namespace Heliopause
             if(Model) KestrelHelm.Unmount();
             foreach(var relay in Satellites) relay.Hide();
             cases?.Dispose();
+            LoadPiles(null);
             ForgetCrane();
             Cargo.Dispose();
             garage?.Dispose();
@@ -903,6 +906,7 @@ namespace Heliopause
             boxAimed=lashAimed=null;
             strapAimed=null;
             Focus();
+            CatchLatePress(k);
             if(focus==Use.Return && !CallingShip && k.Down(Act.Use)) Alight(boardingDeck,yaw,pitch);
             else Call(CallingShip && k.Held(Act.Use) && (called>0 || k.Down(Act.Use)),dt);
             if(Prompt.Length==0 && !Feet.OnBack && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
@@ -911,13 +915,16 @@ namespace Heliopause
                 weather.TryGetComponent<FloraField>(out var field) && field.PairInHand)
                 Prompt=field.Sleepers.Cargo;
             bool lifting=Uproot(k.Held(Act.Use) || k.Held(Act.Click),dt);
-            // With the builder or a kit in hand a click places. E still uses.
-            Build.Handle(k,dt,!Exterior && !ChangingSeat);
-            bool click=(!Build.Active && !Cutter.Ready && (!Foam.Ready || focus==Use.Foam && Foam.Filler.AtHolder) && Pack.Held!=Inventory.Tool.Canister && k.Down(Act.Click) ||
-                Seat==Station.Walking && k.Down(focus==Use.Vehicle?Act.Mount:Act.Use));
             if(focus==Use.None && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat &&
                 joinery.AimWet(new Ray(eyes.transform.position,eyes.transform.forward)))
                 doorAimed=ShipAir.Control.WetRoom;
+            // A tool stroke never operates a door. Feed Use through the usual tap/hold path.
+            bool door=doorAimed.HasValue || homeDoor || focus is Use.Hatch or Use.Earth or Use.ClimbIn or Use.ClimbOut
+                or Use.Stern or Use.Roof or Use.BayDoor or Use.CargoDoor || focus==Use.Home && promptMachine==HomeKind.Greenhouse;
+            // With the builder or a kit in hand a click places. E still uses.
+            Build.Handle(k,dt,!Exterior && !ChangingSeat);
+            bool click=(!door && !Build.Active && !Cutter.Ready && (!Foam.Ready || focus==Use.Foam && Foam.Filler.AtHolder) && Pack.Held!=Inventory.Tool.Canister && k.Down(Act.Click) ||
+                Seat==Station.Walking && k.Down(focus==Use.Vehicle?Act.Mount:Act.Use));
             click=!lifting && PlantUse(k,click);
             Target=null;
             // The glass answers the finger, whatever the ship makes of it.
@@ -928,7 +935,7 @@ namespace Heliopause
             }
             else if(Crew.Visiting && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat && focus==Use.None)
                 Target=Crew.CabinControl(click);
-            else if (focus is not (Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut or Use.Crane or Use.Printer or Use.Foam or Use.Closet or Use.Roof) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
+            else if (focus is not (Use.Pile or Use.Freight or Use.Stern or Use.BayDoor or Use.CargoDoor or Use.Cell or Use.Vehicle or Use.ClimbOut or Use.Crane or Use.Printer or Use.Foam or Use.Closet or Use.Roof) && !Crew.Visiting && Seat!=Station.Berth && !Outside && !Exterior && !ChangingSeat)
             {
                 if(focus==Use.None && Hull==ShipType.Turnstone)
                     Target=avionics.RigPoint(eyes.transform.position,eyes.transform.forward,click);
@@ -978,7 +985,7 @@ namespace Heliopause
                     Notify("Hull plate fitted");
                 }
             }
-            else if(click && CanSwitchLamp && k.Down(Act.Use)) Pack.SwitchLamp(this);
+            else if(click && focus!=Use.Pile && CanSwitchLamp && k.Down(Act.Use)) Pack.SwitchLamp(this);
             else if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.Down(Act.Use) || k.Down(Act.Mount)))) Interact();
             else if(!Exterior && !ChangingSeat && Seat==Station.Walking && Lashing && k.Down(Act.Lash)) Lash();
@@ -995,7 +1002,7 @@ namespace Heliopause
                 else TendSand(k);
             }
             AnswerMissedUse(k.Down(Act.Use));
-            OfferGroundPickup(k,dt);
+            if(!lateUse || blockedWalk>=2) OfferGroundPickup(k,dt);
             Simulate(k,dt,focus==Use.Sleep && (k.Held(Act.Use) || k.Held(Act.Click)) &&
                 (Fauna.SleepProgress>0 || k.Down(Act.Use) || k.Down(Act.Click)));
         }
@@ -1125,6 +1132,8 @@ namespace Heliopause
             }
             if(Feet.EdgeInReach && Seat==Station.Walking && !ChangingSeat && !Exterior) Prompt="Space   Climb"+(Prompt.Length>0 ? "      "+Prompt : "");
             if(Feet.RungsAhead && Seat==Station.Walking && !ChangingSeat && !Exterior) Prompt="W   Climb"+(Prompt.Length>0 ? "      "+Prompt : "");
+            // Crossing into a home cancels even a pickup already fading out.
+            if(HomeRoom!=null) { called=0; return; }
             if(!ChangingSeat && !Exterior && (called>0 && Outside || Walk.Left || Fall.Loose || (Fall.Afoot || Astray) && focus==Use.None)) OfferReturn();
         }
 
@@ -1133,15 +1142,15 @@ namespace Heliopause
         float blockedWalk;
         void OfferGroundPickup(Hands k,float dt)
         {
-            if(!Inventory.OnFoot(this) || InOrbit || Hovering || WaterSite || !Outside ||
+            if(!Inventory.OnFoot(this) || InOrbit || Hovering || WaterSite || !Outside || HomeRoom!=null ||
                 Walk.Floating || Feet.OnBack || Feet.Climbing || Feet.Swimming || !Feet.Grounded || Feet.Pace>.1f)
             {
                 blockedWalk=0;
                 return;
             }
-            if(k.Walk.sqrMagnitude>.25f) blockedWalk+=dt;
+            blockedWalk=k.Walk.sqrMagnitude>.25f ? blockedWalk+dt : 0;
             bool start=k.Down(Act.Use) && k.Held(Act.Use);
-            if(blockedWalk<2 && !start) return;
+            if(blockedWalk<2 && (!start || transform.position.magnitude>Hull.Reach+HandReach && !InPit())) return;
             if(focus!=Use.None || Prompt.Length!=0 || Target!=null || !BareHands || Build.Active ||
                 CraneInHand || Pack.Open || ActionChoices || k.ActionPending || k.ActionReleased) return;
             // Only start here, after every aimed action has had first refusal.
@@ -1180,14 +1189,24 @@ namespace Heliopause
         Use previousAim;
         float ReachFor(Use target) => HandReach+(previousAim==target ? ReleaseSlack : 0);
 
-        bool MeetsHatch(Ray ray,float arm,bool contact,RaycastHit surface)
+        bool MeetsHatch(Ray ray,float arm,bool contact,RaycastHit surface,bool outside)
         {
-            // Once retracted the door is inside its pocket. Keep the aperture
-            // addressable, but never let the use ray pass through a partition.
+            // Swift's leaf slides outside. From inside, the first 12 cm of either
+            // jamb stays reachable even when the leaf is hidden behind the wall.
+            if(open && ObservedHull==ShipType.Swift)
+            {
+                if(!contact || surface.distance>arm) return false;
+                if(surface.collider==seal || steps.IsSwitch(surface.collider)) return true;
+                var frame=steps.HatchBounds;
+                var offset=surface.point-frame.center;
+                return surface.collider.name=="Side" && Mathf.Abs(offset.x)<.4f &&
+                    Mathf.Abs(offset.y)<=frame.extents.y && Mathf.Abs(offset.z)<=frame.extents.z+.12f;
+            }
+
             bool aperture=open && Mathf.Abs(ray.direction.x)>.35f &&
                 (Model?steps.HatchBounds:new Bounds(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f))).IntersectRay(ray,out float d)
                 && d>0 && d<=arm && (!contact || surface.distance>d);
-            bool recall=Model && steps.ReachShutter(ray,contact?Mathf.Min(surface.distance,arm):arm);
+            bool recall=Model && steps.ReachShutter(ray,contact?Mathf.Min(surface.distance,arm):arm,outside);
             return recall || aperture || contact && surface.distance<=arm && (surface.collider==seal || steps.IsSwitch(surface.collider));
         }
 
@@ -1228,6 +1247,7 @@ namespace Heliopause
                     Prompt="E   Board "+ShipType.Find(ship.Ship).Name;
                     return;
                 }
+                if(AimPile(ray)) return;
                 if(AimRoof(ray)) return;
                 if(AimWreck(ray)) return;
                 // Full hands have prompts of their own, and in the sea they must not hide the way out.
@@ -1246,7 +1266,7 @@ namespace Heliopause
                 bool contact=Physics.Raycast(ray,out var surface,HandReach+ReleaseSlack,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 if(contact && TouchPlate.Passed(ray,surface.collider)) return;
                 bool hit=contact && surface.distance<=HandReach;
-                if(MeetsHatch(ray,arm,contact,surface))
+                if(MeetsHatch(ray,arm,contact,surface,Outside))
                 {
                     focus=Use.Hatch;
                     Prompt=Crew.VisitingHatchLocked?"Locked at helm":
@@ -1378,6 +1398,7 @@ namespace Heliopause
             if(Dressing) return;
             switch (focus)
             {
+                case Use.Pile: TakePile(); break;
                 case Use.Parked: BoardParked(); break;
                 case Use.Closet: UseCloset(); break;
                 case Use.Earth: OpenOntoEarth(); break;
@@ -1565,9 +1586,12 @@ namespace Heliopause
 
         // When the pilot last steered down, until they climb or have been told the height.
         float sankAt=float.NegativeInfinity;
+        // C held since before the touch still means landing. Only a new press dives.
+        bool landingPress;
 
         void NoteDescent(Hands k)
         {
+            landingPress=k.Climb<0 && (landingPress || !Afloat);
             if(k.Climb>0) sankAt=float.NegativeInfinity;
             // A key still held after the answer must not ask for a third press.
             else if(k.Down(Act.Sink) || k.Climb<0 && sankAt>0) sankAt=Time.time;
@@ -2075,12 +2099,12 @@ namespace Heliopause
             else if(InOrbit)
             {
                 Translation=AtLimit ? new(side,lift,0) : input;
-                var coasting=Walk.Left || Minding && Walk.Floating ? Path.Preview() : null;
+                var coasting=Walk.Left || Walk.Floating && (cruise || Holding || input!=Vector3.zero) ? Path.Preview() : null;
                 var start=Path.RelativePosition;
                 double since=Path.Epoch;
                 bool stationed=Debris.Station(this,input,SpeedCap,elapsed,mass,epoch,out float course);
                 if(!stationed) course=ProximityFlight.Fly(Path,Rotation,input,SpeedCap,Holding,elapsed,epoch:epoch,spool:EngineSpool,
-                    accelerationScale:mass.AccelerationScale*BoostGain,dragScale:mass.DragScale,boost:Boosting,lift:mass.Lift,minding:Minding,steady:Steady);
+                    accelerationScale:mass.AccelerationScale*BoostGain,dragScale:mass.DragScale,boost:Boosting,lift:mass.Lift,steady:Steady);
                 if(coasting!=null)
                 {
                     coasting.Propagate(elapsed,.5,epoch);
@@ -2124,7 +2148,7 @@ namespace Heliopause
                 bool active=Hovering;
                 Jack();
                 // Ballast works with the drive off. Keep it out of thrust and cruise.
-                if(Afloat && pilot && k.Climb<0 && !k.Held(Act.Brake))
+                if(Afloat && pilot && k.Climb<0 && !landingPress && !k.Held(Act.Brake))
                     input.y=-1;
                 // The goods of a new flight come aboard while the screen is dark, and the
                 // struts give 3 mm. Long steps finish that before anybody looks: in view

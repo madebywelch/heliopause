@@ -265,12 +265,18 @@ namespace Heliopause
             int n=closing.Waiting(out _);
             var lacks=Missing(closing);
             string hint=ShipHint(closing,lacks);
-            bool siteOffer=hint==null && lacks.Blocks>0;
-            if(siteOffer) hint=game.StockOffer();
             shortHome=closing;
-            closeNotice=$"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}{(hint!=null?". "+hint:"")}";
-            if(siteOffer) game.NotifyVisible(closeNotice,9);
-            else game.CrewNotice(closeNotice);
+            string shortage=$"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}";
+            if(hint==null && lacks.Blocks>0)
+            {
+                closeNotice=game.StockOffer(shortage,lacks.Blocks,out var lines);
+                game.NotifyVisible(closeNotice,9,lines);
+            }
+            else
+            {
+                closeNotice=hint!=null?shortage+". "+hint:shortage;
+                game.CrewNotice(closeNotice);
+            }
         }
         const float Deciding=.6f;
 
@@ -634,19 +640,19 @@ namespace Heliopause
                 Drawing && Why==HomeRefusal.Steel?(detail=Sketch()):
                 Drawing && Why==HomeRefusal.Stock?Sketch():
                 Why==HomeRefusal.Far && Kind==HomeKind.PowerPost?(detail=PostShortfall()):
-                Why==HomeRefusal.Far?(detail=$"Too far from the home. {site.Lead(spot.Position,out _):0} m, cable is {HomeShape.Reach:0} m"):
+                Why==HomeRefusal.Far?(detail=$"Too far from the home. {site.Lead(spot.Position,out _):0} m, range is {HomeShape.Reach:0} m"):
                 Why==HomeRefusal.Hung && Hanging(site,key) is string thing?(detail=$"Take the {thing} down first"):
                 Why!=HomeRefusal.None?RefusalText(Why):
                 Drawing && !rectangle && wait>0?Waiting(near,wait):
                 Drawing?Sketch():
                 Promise.Length>0?Promise:
-                Kind==HomeKind.Press && !Kit?$"Up to {HomePower.PressKW*HomePower.Pressing:0} kg of stock an hour from spare sun and wind":
+                Kind==HomeKind.Press && !Kit?$"Up to {HomePower.PressKW*HomePower.Pressing:0} blocks an hour from spare sun and wind":
                 Kind==HomeKind.Compost?"Mix equal weights of dung and dry cuttings on Vesper":
                 Kind==HomeKind.Printer?game.Creative?"Prints suits and equipment instantly":"Prints suits and equipment with power and local materials":
                 Kind==HomeKind.Furnace && !Kit?$"Melts ore. Needs power (up to {Furnace.KW:0} kW)"+(game.Creative?". Run a power cable to your ship":""):
                 CarryingCase && Kind==HomeKind.PowerPost && Field.CableReach(site,game.FreightPeer,spot,out _)==HomeRefusal.ShortCable?
                     $"Too far to plug in. Place within {HomeCable.Length:0} m of the ship socket":
-                Kind==HomeKind.PowerPost && !Kit?game.Creative?"Plug its cable into your ship to power your home":$"Power cable {HomeCable.Length:0} m. Home cable {HomeShape.Reach:0} m":
+                Kind==HomeKind.PowerPost && !Kit?game.Creative?"Plug its cable into your ship to power your home":$"Power cable {HomeCable.Length:0} m. Home range {HomeShape.Reach:0} m":
                 site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):DeckSpace()):
                 joining?Joined:
                 site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":
@@ -655,7 +661,7 @@ namespace Heliopause
             {
                 Card="Greenhouse    3 x 6 m    "+(game.Creative?"Free":HomeCost.Of(Kind).Words);
                 if(!Aimed) Note="Aim at a finished pad";
-                else if(Why==HomeRefusal.None) Note=site.Crews.Count==0?"Set a builder at this home to finish the frame":"Order one builder to glaze the frame";
+                else if(Why==HomeRefusal.None) Note=site.Crews.Count==0?"Place a robot to finish the frame":"Send a robot to glaze the frame";
             }
             if(Kind==HomeKind.DrayOutline && !Kit && shut==0)
             {
@@ -704,7 +710,7 @@ namespace Heliopause
             if(float.IsInfinity(distance)) return "Needs a home deck";
             // Round up so even a spot just beyond reach gives a usable correction.
             float closer=Ceil((distance-HomeShape.Reach)*10)/10;
-            return $"Home cable {HomeShape.Reach:0} m. Aim {closer:0.#} m closer to home";
+            return $"Home range {HomeShape.Reach:0} m. Aim {closer:0.#} m closer to home";
         }
 
         string Waiting(HomeSite home,int n) => game.Creative?$"{n} frame{(n==1?"":"s")}    Hold E to close": $"{n} frame{(n==1?" waits":"s wait")}    {home.Owed.Words} to close {(n==1?"it":"them")}{(Doorless(home)?"    No door yet":"")}";

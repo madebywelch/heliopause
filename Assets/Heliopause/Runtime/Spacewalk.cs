@@ -466,7 +466,7 @@ namespace Heliopause
         internal bool WindPull => !game.InOrbit && Wind.sqrMagnitude>.25f;
         internal bool ShipBraking => !game.InOrbit && game.Minding &&
             Vector3.Dot(game.Rotation*lag,(game.Local.Velocity-game.weather.Airflow.Wind).normalized)>.5f;
-        internal bool DrivePull => game.InOrbit && game.Minding && lag.sqrMagnitude>.01f;
+        internal bool DrivePull => game.InOrbit && game.Cruising && lag.sqrMagnitude>.01f;
 
         Vector3 Wind => Overboard.Wind(game.Rotation*speed+game.Local.Velocity-game.weather.Airflow.Wind,game.Altitude);
 
@@ -690,6 +690,15 @@ namespace Heliopause
             Tension=0;
             var way=(Line.Last-at).normalized;
             float leaving=-Vector3.Dot(speed,way), begun=leaving;
+            // Under sustained drive, load the drum as soon as line pays out.
+            // Resist only outward travel, easing to a stop before the end.
+            if(DrivePull && leaving>0)
+            {
+                float rate=6/Max(.1f,Clamp01((Reach-Line.Way)/Brake));
+                float drag=leaving*(1-Exp(-rate*h));
+                speed+=way*drag;
+                leaving-=drag;
+            }
             // Cord that runs off fast is braked by the drum, or a gust would end in a blow.
             if(leaving>Easy)
             {

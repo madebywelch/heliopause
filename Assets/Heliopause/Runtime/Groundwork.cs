@@ -244,20 +244,54 @@ namespace Heliopause
             return .005f;
         }
 
+        // Unity world point at the settled seat, footprint radius (m), impact speed (m/s).
+        internal static event Action<Vector3, float, float> BasaltLanded;
+
         // Only the picture trails the new solid floor. Remember the remaining
         // travel when another bite reaches the same stone during its fall.
-        readonly struct RockFall
+        sealed class RockFall
         {
-            public readonly float depth, lift, since, speed;
+            public readonly float depth, lift, since, speed, radius, floor;
+            public bool airborne, finished;
 
-            public RockFall(float depth, RockFall prior, bool fresh)
+            public RockFall(float depth, RockFall prior, bool fresh, float radius, float floor)
             {
                 this.depth = depth;
+                this.radius = radius;
+                this.floor = floor;
                 since = Time.time;
-                float t = since - prior.since;
-                float left = prior.lift - t * (prior.speed + 4.9f * t);
+                float t = prior == null ? 0 : since - prior.since;
+                float left = prior?.Remaining(t) ?? 0;
                 speed = left > 0 ? prior.speed + 9.8f * t : 0;
-                lift = fresh ? 0 : Mathf.Max(0, depth - prior.depth + Mathf.Max(0, left));
+                lift = fresh ? 0 : Mathf.Max(0, depth - (prior?.depth ?? 0) + Mathf.Max(0, left));
+                finished = lift <= 0 || radius <= 0;
+            }
+
+            // ContactSurface.RockLift uses the same clock and acceleration.
+            public float Remaining(float t) => lift - t * (speed + 4.9f * t);
+        }
+
+        // LateUpdate sees only the current mesh. A replacement drops the old
+        // destination, and a mesh first shown at rest never makes an impact.
+        void Landings(Cell cell)
+        {
+            cell.falling = false;
+            foreach (var pair in cell.falls)
+            {
+                var motion = pair.Value;
+                if (motion.finished) continue;
+                if (motion.Remaining(Time.time - motion.since) > 0)
+                {
+                    motion.airborne = true;
+                    cell.falling = true;
+                    continue;
+                }
+                motion.finished = true;
+                if (!motion.airborne) continue;
+                var key = pair.Key;
+                float speed = Mathf.Sqrt(motion.speed * motion.speed + 19.6f * motion.lift);
+                BasaltLanded?.Invoke(cell.rock.transform.TransformPoint(key.x, motion.floor, key.y),
+                    motion.radius, speed);
             }
         }
 
@@ -558,7 +592,7 @@ namespace Heliopause
                         else
                         {
                             fall = GroundLedger.Top(Planet, east+x, north+z, seat) - seat;
-                            if (fall < -threshold) Land(k, fall, orePiece, false);
+                            if (fall < -threshold) Land(k, seat + fall, fall, orePiece, false);
                         }
                         continue;
                     }
@@ -577,7 +611,7 @@ namespace Heliopause
                         continue;
                     }
                     if (fall > -.05f) continue;
-                    Land(k, fall, orePiece, orePiece && fall < -Mined);
+                    Land(k, seat + fall, fall, orePiece, orePiece && fall < -Mined);
                 }
                 if (stream == null) return;
                 PackRocks();
@@ -585,7 +619,7 @@ namespace Heliopause
 
             // Both the five-support and centre-column rules move the solid
             // mesh immediately. Only plain basalt trails it on screen.
-            void Land(int k, float fall, bool orePiece, bool gone)
+            void Land(int k, float floor, float fall, bool orePiece, bool gone)
             {
                 Move(k, fall, gone);
                 if (orePiece || stream == null) return;
@@ -593,10 +627,14 @@ namespace Heliopause
                 var key = new Vector2(seat.x, seat.z);
                 RockFall prior = default;
                 if (!fresh) cell.falls?.TryGetValue(key, out prior);
-                var motion = new RockFall(-fall, prior, fresh);
+                // Keep the same one-shot state across an unchanged rebuild,
+                // even if the old mesh lands while the new one is cooking.
+                float radius = footprint[seat.foot].y;
+                var motion = prior != null && prior.depth == -fall && prior.floor == floor && prior.radius == radius
+                    ? prior : new RockFall(-fall, prior, fresh, radius, floor);
                 falls ??= new();
                 falls[key] = motion;
-                if (motion.lift > 0)
+                if (!motion.finished)
                     fractures.Falling(seat.rock, k+1 < seats.Count ? seats[k+1].rock : fractures.Count,
                         motion.since, motion.lift, motion.speed);
             }
@@ -991,6 +1029,7 @@ namespace Heliopause
                 cell.clearing = clearing;
                 cell.stonesReady = false;
                 (cell.falls, falls) = (falls, cell.falls);
+                cell.falling = cell.falls?.Count > 0;
                 (cell.blocks, blocks) = (blocks, cell.blocks);
                 (cell.footprint, footprint) = (Footprints(), cell.footprint);
                 cell.copper = copper;

@@ -4,13 +4,31 @@ using Tool=Heliopause.Inventory.Tool;
 namespace Heliopause
 {
     // Bit positions in the journey and the crew's home history. Append only.
-    internal enum Quest { Iron, Room, Furnace, Graphite, Power, Steel, Seat, Lamp, Oil, Canister, Copper }
+    internal enum Quest { Iron, Room, Furnace, Graphite, Power, Steel, Seat, Lamp, Oil, Canister, Copper,
+        Ridge, Linger, SuitWorkshop, Vacuum, Orbit, Nose, Horizon, Breath }
 
     internal static class QuestBits
     {
         // The list follows the route, independently of saved bit positions.
-        internal static readonly Quest[] Order={ Quest.Iron, Quest.Room, Quest.Furnace, Quest.Graphite,
-            Quest.Power, Quest.Steel, Quest.Lamp, Quest.Copper, Quest.Canister, Quest.Oil, Quest.Seat };
+        internal static readonly Quest[] Route={ Quest.Iron, Quest.Room, Quest.Furnace, Quest.Graphite,
+            Quest.Power, Quest.Steel, Quest.Lamp, Quest.Copper, Quest.Canister, Quest.Oil, Quest.Seat,
+            Quest.Ridge, Quest.Linger, Quest.SuitWorkshop, Quest.Vacuum, Quest.Orbit, Quest.Nose, Quest.Horizon, Quest.Breath };
+
+        // Enable each outing with its card and completion rule. They can ship in any order.
+        internal static bool Available(Quest quest) => quest switch
+        {
+            Quest.Ridge=>true,
+            Quest.Linger=>false,
+            Quest.SuitWorkshop=>false,
+            Quest.Vacuum=>false,
+            Quest.Orbit=>false,
+            Quest.Nose=>false,
+            Quest.Horizon=>false,
+            Quest.Breath=>false,
+            _=>(uint)quest<=(uint)Quest.Copper
+        };
+        internal static readonly Quest[] Order=Array.FindAll(Route,Available);
+
         // The list needs only titles. Resolving a plan also surveys the workshop and stores.
         internal static string Name(Quest quest) => quest switch
         {
@@ -25,15 +43,27 @@ namespace Heliopause
             Quest.Lamp=>"A light to carry",
             Quest.Copper=>"Copper by air",
             Quest.Oil=>"Oil at home",
+            Quest.Ridge=>"How high can I land?",
+            Quest.Linger=>"Long enough to linger",
+            Quest.SuitWorkshop=>"A workshop for suits",
+            Quest.Vacuum=>"Dressed for vacuum",
+            Quest.Orbit=>"Let go of thrust",
+            Quest.Nose=>"Over the nose",
+            Quest.Horizon=>"A second horizon",
+            Quest.Breath=>"Breath on Lumen",
             _=>throw new ArgumentOutOfRangeException(nameof(quest))
         };
-        internal static bool Optional(Quest q) => q is Quest.Copper or Quest.Seat or Quest.Canister or Quest.Oil;
+        internal static bool Optional(Quest q) => q is Quest.Copper or Quest.Seat or Quest.Canister or Quest.Oil || q>=Quest.Ridge;
         internal const int Canister=1<<(int)Quest.Canister;
         internal const int Seat=1<<(int)Quest.Seat;
-        internal const int Personal=Canister | 1<<(int)Quest.Iron | 1<<(int)Quest.Graphite | 1<<(int)Quest.Lamp;
+        internal const int PackItems=Canister | 1<<(int)Quest.Iron | 1<<(int)Quest.Graphite | 1<<(int)Quest.Lamp;
+        // The haul counts this pilot's pack and hold. The installed printer serves everyone.
+        internal const int Personal=PackItems | 1<<(int)Quest.Ridge | 1<<(int)Quest.Linger | 1<<(int)Quest.Vacuum |
+            1<<(int)Quest.Orbit | 1<<(int)Quest.Nose | 1<<(int)Quest.Horizon | 1<<(int)Quest.Breath;
         internal const int Oil=1<<(int)Quest.Oil;
         internal const int Copper=1<<(int)Quest.Copper;
-        internal const int Workshop=Copper | Seat | Oil | 1<<(int)Quest.Room | 1<<(int)Quest.Furnace | 1<<(int)Quest.Power | 1<<(int)Quest.Steel;
+        internal const int Workshop=Copper | Seat | Oil | 1<<(int)Quest.Room | 1<<(int)Quest.Furnace | 1<<(int)Quest.Power | 1<<(int)Quest.Steel |
+            1<<(int)Quest.SuitWorkshop;
 
         internal static int Acquisition(Tool item)
         {
@@ -61,7 +91,7 @@ namespace Heliopause
 
         void CheckPack()
         {
-            if((personalQuests & QuestBits.Personal)==QuestBits.Personal) return;
+            if((personalQuests & QuestBits.PackItems)==QuestBits.PackItems) return;
             foreach(var slot in Pack.Store.Slots)
             {
                 if(slot.Empty) continue;
@@ -72,7 +102,7 @@ namespace Heliopause
         internal void BeginQuests(JourneyRecord saved)
         {
             questsKept=false;
-            QuestPin=saved!=null && (uint)saved.PinnedQuest<(uint)QuestBits.Order.Length?(Quest)saved.PinnedQuest:Quest.Iron;
+            QuestPin=saved!=null && QuestBits.Available((Quest)saved.PinnedQuest)?(Quest)saved.PinnedQuest:Quest.Iron;
             QuestResultUntil=0;
             QuestsHidden=saved?.QuestsHidden==true;
             personalQuests=(saved?.PersonalQuests??0)&(QuestBits.Personal|QuestBits.Seat);
@@ -155,6 +185,8 @@ namespace Heliopause
         void AnnounceQuests()
         {
             TrackHomeLanding();
+            if(!QuestDone(Quest.Ridge) && AtRidge() && LookingBack())
+                personalQuests|=1<<(int)Quest.Ridge;
             if(Goods.Own.Finished && Goods.Own.Recipe==Print.Row(Tool.Canister))
                 personalQuests|=QuestBits.Canister;
             if(Crew is not { Active:true, IsHost:false } && progress.Earn(CompletedQuests))

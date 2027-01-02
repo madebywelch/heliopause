@@ -102,6 +102,7 @@ namespace Heliopause
             Lists();
             AnimalRoutes();
             Transitions();
+            Kept();
             Shares();
             Spread(9);
             Spread(99);
@@ -420,15 +421,15 @@ namespace Heliopause
                 guest.Seed++;
                 check(CrewSession.GuestFlight(guest,saved,out var fresh) && fresh==null,"another session starts at the guest berth");
             }
-            foreach(var pin in QuestBits.Order)
+            foreach(var pin in QuestBits.Route)
             {
-                welcome.QuestPin=(int)CrewWelcome.StartingQuest(pin);
+                welcome.QuestPin=(int)pin;
                 CrewWelcome.Walk(writer.Write(),ref welcome);
                 var read=new CrewWire().Read(writer.Written.ToArray());
                 var guest=new CrewWelcome();
                 CrewWelcome.Walk(read,ref guest);
-                check(writer.Ok && read.Finished && CrewWelcome.StartingQuest((Quest)guest.QuestPin)==
-                    (pin==Quest.Seat?Quest.Iron:pin),$"fresh Swift guest joining at {pin}");
+                check(writer.Ok && read.Finished && guest.QuestPin==(int)pin && CrewWelcome.StartingQuest((Quest)guest.QuestPin)==
+                    (pin is Quest.Seat or Quest.Ridge || !QuestBits.Available(pin)?Quest.Iron:pin),$"fresh Swift guest joining at {pin}");
             }
             var door=CrewWire.Writer(CrewWelcome.Capacity);
             foreach(int count in new[]{104,304,4095})
@@ -529,7 +530,8 @@ namespace Heliopause
             // Welcome 12 uses a fourth bit in the padding for copper and oil.
             // Frame 11 widens home numbers for seated pilots. These samples are standing.
             // Welcome 13 uses another padding bit for gravity. Zero keeps the same bytes.
-            const string golden="11:066ee86d 12:7cae99f7 13:4f3a3493 head:251fb4aa";
+            // Welcome 14 widens the quest pin to five bits. The sample has zero gravity revision.
+            const string golden="11:066ee86d 12:7cae99f7 14:4f3a3493 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.
@@ -1002,14 +1004,13 @@ namespace Heliopause
             friend.Frame.Velocity=new(0,-100,0);
             Survey();
             interest.Make(near,1,9);
-            near.Gather(all,motion:true);
-            verify(near.Pilots.Count==0 && all.Count==1 && all[0].Every<1 && float.IsPositiveInfinity(all[0].Metres),
+            near.Gather(all);
+            verify(near.Pilots.Count==0 && all.Count==1 && near.Distant(1)<1 && float.IsPositiveInfinity(all[0].Metres),
                 "a ship descending into sight gets poses early without entering the local sort or gaining reach");
             friend.Frame.Velocity=Vector3.zero;
             Survey();
             interest.Make(near,1,9.5);
-            near.Gather(all,motion:true);
-            verify(all[0].Every==5,"a stationary ship beyond sight keeps the map rate");
+            verify(near.Distant(1)==5,"a stationary ship beyond sight keeps the map rate");
             friend.Frame=Parked(2);
             reader.Frame.Longitude=Math.PI-10/OceanWorld.RadiusOf(0);
             friend.Frame.Longitude=-reader.Frame.Longitude;
@@ -1082,6 +1083,61 @@ namespace Heliopause
             survey.Clear();
             foreach(var p in pilots) survey.Add(p,p);
             verify(Matches() && survey.AnimalAudience(5),"a fresh survey hands the audience back");
+        // A link keeps its notes on distant pilots from one list to the next.
+        // They must be what a count of everybody would give, while ships cross
+        // the limit of sight, change planets, leave, and a link falls silent.
+        }
+
+        static void Kept()
+        {
+            const int count=40;
+            var pilots=new List<CrewPilot>();
+            var frames=new CrewSnapshots();
+            var interest=new CrewInterest();
+            var links=new CrewSnapshots.Link[count];
+            var lists=new CrewInterest.List[count];
+            for(int i=0;i<count;i++)
+            {
+                pilots.Add(new CrewPilot { Peer=i,Aboard=i,Heard=true });
+                links[i]=new(true);
+                lists[i]=new();
+            }
+            int wrong=0,soon=0;
+            for(int step=0;step<300;step++)
+            {
+                double t=10+step/15d;
+                if(step==150) { frames.Forget(7); pilots.RemoveAll(p=>p.Peer==7); }
+                interest.Clear();
+                foreach(var p in pilots)
+                {
+                    int i=p.Peer;
+                    double way=(t-10)*.1*(1+i%4)+i;
+                    p.Frame=Parked(i,2000+3000*(i/10)+20*(i%10)+(i%3==0?5000*Math.Sin(way):0));
+                    p.Frame.Epoch=t;
+                    if(i%3==0) { p.Frame.Landed=false; p.Frame.Velocity=new((float)(500*(1+i%4)*Math.Cos(way)),0,0); }
+                    if(i%9==0) p.Frame.World=(step+i)/50%2;
+                    frames.Observe(i,p.Frame,t);
+                }
+                foreach(var p in pilots) interest.Add(p,p);
+                interest.Ready();
+                foreach(var p in pilots)
+                {
+                    int i=p.Peer;
+                    if(interest.Stale(lists[i],i,t)) interest.Make(lists[i],i,t);
+                    if((step+i*7)%90<20) continue;
+                    int version=links[i].Version;
+                    frames.Write(links[i],t,6,i,lists[i]);
+                    links[i].Acknowledge((ushort)(links[i].Next-1));
+                    if(links[i].Version==version) continue;
+                    for(int k=0;k<pilots.Count;k++)
+                    {
+                        float every=lists[i].Distant(k);
+                        if(links[i].Rows[k].Every!=every) wrong++;
+                        if(every>0 && every<1) soon++;
+                    }
+                }
+            }
+            verify(wrong==0 && soon>0,$"what a link keeps about distant pilots is what a new count gives, {wrong} wrong, {soon} on their way into sight");
         }
 
         // Who gets what, without a session around it.

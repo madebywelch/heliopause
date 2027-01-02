@@ -50,6 +50,99 @@ namespace Heliopause
             }
         }
 
+        static IEnumerator Ridge()
+        {
+            game.Equip(true);
+            var site=Cabin(game);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            game.Settings.hud=game.Settings.markers=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            place(World(site,new Vector3(14,0,-32)),0);
+            yield return Settle(150);
+            yield return Aim(World(site,new Vector3(7,2,1)));
+            game.BeginQuests(new JourneyRecord { Learned=new[]{(int)Tool.Lamp}, PinnedQuest=(int)Quest.Lamp,
+                PersonalQuests=1<<(int)Quest.Iron, WorkshopQuests=QuestBits.Workshop & 63 });
+            Require(game.QuestDone(Quest.Lamp) && game.QuestDone(Quest.Iron) && game.QuestPin==Quest.Lamp &&
+                !game.QuestDone(Quest.Copper) && !game.QuestDone(Quest.Oil),"legacy lamp, no automatic outing");
+            QuestPlan Plan() => game.QuestText((int)Quest.Ridge);
+            Require(game.Outside && Plan().Door && !game.AtRidge(),"board Swift at low ground");
+            var pad=typeof(Hands).GetProperty("OnPad");
+            foreach(int height in new[]{720,1080})
+            {
+                resizeBoard(height*16/9,height);
+                pad.SetValue(game.Hands,height==720);
+                game.OpenQuests();
+                for(int i=Array.IndexOf(QuestBits.Order,Quest.Lamp);i<Array.IndexOf(QuestBits.Order,Quest.Ridge);i++)
+                    hud.QuestInput(Instruments.MenuStep.Down);
+                yield return frames(20);
+                keepsake("ridge-start-"+height);
+                hud.QuestInput(Instruments.MenuStep.More);
+                for(int i=0;i<Plan().Steps.Length;i++) hud.QuestInput(Instruments.MenuStep.Down);
+                yield return frames(12);
+                keepsake("ridge-look-"+height);
+                if(height==1080) hud.QuestInput(Instruments.MenuStep.Use);
+                game.CloseQuests();
+            }
+            Require(game.QuestPin==Quest.Ridge && !game.QuestsHidden,"optional card pins on request");
+            var save=new JourneyRecord();
+            game.CaptureQuests(save);
+            game.BeginQuests(save);
+            Require(game.QuestPin==Quest.Ridge && !game.QuestDone(Quest.Ridge),"Continue before climbing");
+
+            // Isolate the height, air and gaze boundaries between frames. Keep
+            // the real ship at its berth and vary only the reference elevation.
+            const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var hatch=typeof(Expedition).GetField("open",flags);
+            var seat=typeof(Expedition).GetProperty("Seat");
+            var air=typeof(Expedition).GetField("hullAir",flags);
+            var active=typeof(ProximityFlight).GetProperty("Active");
+            var field=site.Anchor;
+            var feet=game.transform.position;
+            var eye=game.eyes.transform;
+            var rotation=eye.rotation;
+            bool opened=game.HatchRequested;
+            var fresh=game.HullAir;
+            Stand(new Vector3(-.2f,.04f,.24f));
+            hatch.SetValue(game,true);
+            Require(Plan().Door && Plan().Checked(0) && !Plan().Checked(1),"seal before climbing");
+            hatch.SetValue(game,false);
+            Require(Plan().Helm,"take helm");
+            seat.SetValue(game,Expedition.Station.Helm);
+            active.SetValue(game.Local,true);
+            Require(!Plan().Checked(3),"airborne over low ground");
+            site.Anchor.Level=game.Local.Position.y-120;
+            Require(Plan().Checked(3) && !Plan().Checked(4) && !game.AtRidge(),"hovering over high ground");
+            active.SetValue(game.Local,false);
+            Require(game.AtRidge() && Plan().LeaveHelm,"ridge landing");
+            seat.SetValue(game,Expedition.Station.Walking);
+            game.Wear(Outfit.Clothes);
+            Require(fresh.Good && Plan().Door,"breathable exit");
+            air.SetValue(game,default(OutsideAir));
+            Require(Plan().Stage==QuestStage.Rail && game.RidgeHanger().HasValue,"thin air leads to the rail");
+            game.Wear(Outfit.Cabin);
+            Require(Plan().Door,"suited exit");
+            Stand(feet);
+            var home=Instruments.PlacePoint(game,field.East/OceanWorld.Radius,field.North/OceanWorld.Radius,2);
+            eye.forward=eye.position-home;
+            Require(Plan().Stage==QuestStage.LookBack && !game.LookingBack(),"turned away");
+            game.QuestPin=Quest.Lamp;
+            eye.forward=home-eye.position;
+            typeof(Expedition).GetMethod("AnnounceQuests",flags).Invoke(game,null);
+            CheckFinish(Quest.Ridge);
+            game.CaptureQuests(save);
+            game.BeginQuests(save);
+            CheckFinish(Quest.Ridge);
+            Require(CrewWelcome.StartingQuest(Quest.Ridge)==Quest.Iron,"fresh guest chooses their own outing");
+            game.BeginQuests(new JourneyRecord { HasQuestHistory=true, SplitQuests=true, WorkshopQuests=save.WorkshopQuests });
+            Require(!game.QuestDone(Quest.Ridge),"no guest tick from shared work");
+            site.Anchor=field;
+            air.SetValue(game,fresh);
+            hatch.SetValue(game,opened);
+            eye.rotation=rotation;
+            Debug.Log("LOOK ridge steps, unpinned look, guest, old ticks and Continue passed");
+        }
+
         static IEnumerator GraphiteHelm()
         {
             var hud=game.GetComponent<Instruments>();
@@ -174,7 +267,7 @@ namespace Heliopause
             if(only=="home-crafting")
             {
                 yield return Tap(Key.Tab);
-                if(pack.Racks!=null) pack.SwitchStock(game);
+                pack.SelectPackPage(true);
                 yield return frames(40);
                 keepsake("craft-furnace");
                 yield return Tap(Key.Tab);
@@ -307,8 +400,10 @@ namespace Heliopause
             if(only is "home-quest" or "home-minute-15" or "home-helm-proof" || only is "home-hour-robert" or "home-hour-oil") { yield return QuarterHour(); yield break; }
             if(only=="home-graphite-helm") { yield return GraphiteHelm(); yield break; }
             if(only=="home-quest-keys") { yield return QuestKeys(); yield break; }
+            if(only=="home-attributes") { yield return PackAttributes(); yield break; }
             if(only=="home-first-iron") { yield return FirstIronViews(); yield break; }
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
+            if(only=="home-ridge") { yield return Ridge(); yield break; }
             if(only=="home-way-back") { yield return WayBack(); yield break; }
             if(only=="home-greenhouse") { yield return Glasshouse(); yield break; }
             if(only.StartsWith("home-electric")) { yield return ElectricFurnace(); yield break; }
@@ -364,7 +459,7 @@ namespace Heliopause
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
-            if(Wanted("home-order") || only is "home-furnace" or "home-workshop-mark" or "home-quests" or "home-attributes" or "home-oil-plan" or "home-copper-plan") yield return PrinterOrder();
+            if(Wanted("home-order") || only is "home-furnace" or "home-workshop-mark" or "home-quests" or "home-oil-plan" or "home-copper-plan") yield return PrinterOrder();
             if(Wanted("home-lived") || only=="home-chair") yield return Lived();
             if(Wanted("home-printer") || only is "home-printer-door" or "home-printer-dead") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();

@@ -44,14 +44,14 @@ namespace Heliopause
             hit.collider && (hit.collider==deck || hit.collider==toe || hit.collider==flight.Surface || visiting.ContainsKey(hit.collider)) &&
             Vector3.Dot(hit.normal,hit.transform.up)>.995f;
         bool Grounded => !game.Hovering && !game.InOrbit && !game.WaterSite;
-        public string HatchHint => !Grounded ? game.Local.Sprung ? "Hold C at the helm to set down" : "Land before deploying ramp" :
-            Overturned ? CanOpen ? "Door clear above the lintel" : "Clearing the side door" :
-            game.SideHatchOpen ? "Seal side door before moving ramp" : pathBlocked ? "Ramp path obstructed" :
-            Folding && game.Outside && !CanOpen && InStairSweep ? "Stand clear of stairs" :
-            Occupied && Ready ? "Stand clear of ramp" :
+        public string HatchHint => !Grounded ? game.Local.Sprung ? "Hold C at the helm to set down" : "Land before lowering the steps" :
+            Overturned ? CanOpen ? "Top of the door is clear" : "Clearing the side door" :
+            game.SideHatchOpen ? "Close side door before moving steps" : pathBlocked ? "Steps blocked" :
+            Folding && game.Outside && !CanOpen && InStairSweep ? "Stand clear of steps" :
+            Occupied && Ready ? "Stand clear of steps" :
             game.ManualDoors && !CanOpen ? handSteps ? "Lowering steps by hand" : "E   Lower steps by hand" :
-            !Requested ? Stowed ? "E   Deploy ramp" : "Retracting ramp" :
-            !Ready ? "Deploying ramp" : Fallback ? "Check drop at ramp" : "Ramp deployed";
+            !Requested ? Stowed ? "E   Lower steps" : "Raising steps" :
+            !Ready ? "Lowering steps" : Fallback ? "Check drop at steps" : "Steps down";
 
         public void Initialize(Expedition owner)
         {

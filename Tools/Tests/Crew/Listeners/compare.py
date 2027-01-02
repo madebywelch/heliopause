@@ -87,7 +87,7 @@ def main():
         return subprocess.check_output([sdk / 'dotnet', program, *args, seconds], text=True)
 
     bad = 0
-    for layout, count in [('square', '100'), ('square', '300'), ('mixed', '300')]:
+    for layout, count in [('square', '100'), ('square', '300'), ('mixed', '300'), ('passing', '100'), ('passing', '300')]:
         want = run(old, layout, count, '1')
         for threads in '148':
             same = run(new, layout, count, threads) == want

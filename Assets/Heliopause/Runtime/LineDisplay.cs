@@ -34,6 +34,7 @@ namespace Heliopause
             if(walk.State==Spacewalk.Phase.Boarding || game.Danger!=null) return;
 
             string help=walk.Returning || walk.Hauling ? null :
+                outside<4 && walk.DrivePull && !game.Path.OrbitSafe ? "Cruise pulling   No stable orbit" :
                 !tied ? "Use the air jets to reach the side door" :
                 walk.Gripping ? "W A S D   Climb        Space   Push off" :
                 outside<14 ? "Hold F   Haul in   Shift   Brake" :

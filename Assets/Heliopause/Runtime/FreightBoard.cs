@@ -220,7 +220,7 @@ namespace Heliopause
             int blocks=game.Home.Ledger.Stock(game.FreightPeer);
             const int delivery=CourierManifest.StockKg, crates=delivery/Items.KitKg, price=CourierManifest.StockPrice;
             int after=blocks+delivery, balance=manifest.Credits-price;
-            Pair(680,118,"Building stock",$"{blocks:N0} blocks aboard",aqua,21);
+            Pair(680,118,"Building blocks",$"{blocks:N0} blocks aboard",aqua,21);
             Fill(new Rect(680,162,544,1),rule);
             Fill(new Rect(680,182,544,132),CabinLight.Recess);
             Instruments.StockSign(new Rect(714,213,36,36),ref stockSign);

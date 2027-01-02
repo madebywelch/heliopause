@@ -202,7 +202,7 @@ export default {
       // Runtime/Burial.cs (ImpactLoad).
       heading: "Repair a broken landing leg",
       keywords: ["hull survey", "landing gear", "no landing legs left", "crash"],
-      body: "After a crash, check the end of the ship that hit first. It takes the worst damage. A loud crash and LANDING LEG BROKEN mean a leg has torn off. With the gear down, GEAR 3/4 means three legs remain. At GEAR 0/4 the gear controls stop working. Hold O to see the broken mount and repair instructions in the hull survey.\nLand on dry ground. At the helm, press M, open Ship and choose Repair ship. Check the price and select Confirm. Each missing leg adds 110 credits to the bill.\nShort of credits? Plug the ship into your home’s power post. On the home panel, open Ship and choose Mend the ship to spend the weight of building stock shown. In a crew, the captain handles repairs.",
+      body: "After a crash, check the end of the ship that hit first. It takes the worst damage. A loud crash and LANDING LEG BROKEN mean a leg has torn off. With the gear down, GEAR 3/4 means three legs remain. At GEAR 0/4 the gear controls stop working. Hold O to see the broken mount and repair instructions in the hull survey.\nLand on dry ground. At the helm, press M, open Ship and choose Repair ship. Check the price and select Confirm. Each missing leg adds 110 credits to the bill.\nShort of credits? Plug the ship into your home’s power post. On the home panel, open Ship and choose Mend the ship to spend the number of blocks shown. In a crew, the captain handles repairs.",
       picture: photos.port,
     },
     {
@@ -231,7 +231,7 @@ export default {
       heading: "Check your pack and belt",
       // Runtime/Burden.cs (Groan).
       keywords: ["low air warning", "inventory", "stack weight", "quick access", "walking pace"],
-      body: "When your load first slows you down, a message shows your weight and pace. Press Tab on foot to see your pack above the eight belt slots. Watch the top of the screen for warnings such as low air, even with the pack, printer, map or Almanac open. Below 100% pace, the pack shows your full-speed weight limit and what to set down, place or store. Click a stack to see its weight below the belt. Drag a tool to the belt or select it and choose Add to quick access. Close the pack with Tab or Esc, then press the matching number key to equip it.",
+      body: "When your load first slows you down, a message shows your weight and pace. Press Tab on foot to see your pack above the eight belt slots. Watch the top of the screen for warnings such as low air, even with the pack, printer, map or Almanac open. Below 100% pace, the pack shows your full-speed weight limit and what to set down, place or store. Click a stack to see its weight below the belt. Drag a tool to the belt or select it and choose Move to belt. Close the pack with Tab or Esc, then press the matching number key to equip it.",
       picture: {
         src: "/0417-pack.webp",
         alt: "The multi-tool in belt slot 1 weighs 9.7 kg. The pack shows 100% pace.",
@@ -277,7 +277,7 @@ export default {
     {
       heading: "Reopen a saved report",
       keywords: ["Send again", "screenshot", "no reply", "saved on this device"],
-      body: "To finish later, add a note and choose Close. The game keeps one draft on this device. Pause and choose Review saved report to edit it before sending.\n“No reply after a minute” means delivery is uncertain. Choose Send again to retry. Even if delivery fails, your note stays beside the screenshot as a text file with the same number. To remove the local report, choose Discard report and confirm. The picture stays in Shots.",
+      body: "To finish later, add a note and choose Close. The game keeps one draft on this device. Pause and choose Review saved report to edit it before sending.\nAfter you choose Send, delayed reports go out in order while the game is open, even if you quit and come back. If you choose Stop, choose Send again to retry. Even if delivery fails, your note stays beside the screenshot as a text file with the same number. To remove a draft, choose Discard report and confirm. The picture stays in Shots.",
       picture: {
         src: "/0379-report.webp",
         alt: "The gold Send again button is to the right of Read everything.",
@@ -369,7 +369,7 @@ export default {
       // JourneyTimes.cs (FirstHour), AlmanacBrowse.cs (Catalogue), Almanac.cs (Item, Scan, Follow, Input, Rank), Hands.cs.
       heading: "Open the Almanac",
       keywords: ["main menu", "pause", "building crate", "item cards", "look up what you see"],
-      body: "Point at a ship, shelter or machine and press F1 or hold the touchpad to open its entry. A live scan takes priority. With nothing in sight, the shortcut opens your last matching scan. In your pack, try it on a building crate to read Building stock. Use the shortcut again to return to your pack. To browse, choose Almanac on the title screen or beside Quests in the pause menu. In your first hour, if you haven’t read an entry yet, browsing starts with Getting started. Matching titles come first, then other names for the same thing, then mentions in the text.",
+      body: "Point at a ship, shelter or machine and press F1 or hold the touchpad to open its entry. A live scan takes priority. With nothing in sight, the shortcut opens your last matching scan. In your pack, try it on a building crate to read Building crate. Use the shortcut again to return to your pack. To browse, choose Almanac on the title screen or beside Quests in the pause menu. In your first hour, if you haven’t read an entry yet, browsing starts with Getting started. Matching titles come first, then other names for the same thing, then mentions in the text.",
       picture: {
         src: "/0418-touchpad.webp",
         alt: "The pause menu shows Triangle for Quests and Hold Touchpad for the Almanac.",
@@ -420,20 +420,20 @@ export default {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
       heading: "Pin a quest to your visor",
       keywords: ["Quests", "F5", "quest costs", "hide from visor", "pickup messages"],
-      body: "From First iron through A light to carry, your visor moves to the next unfinished quest in the list. The hint stays in view while you aim the scanner. “Oil canister”, “Oil at home” and “Table and chair” are optional. Taking the Hand lamp reveals another optional quest, “Copper by air”.\nOpen Quests from Pause even during a graphics check. You can also press F5 or choose More > Quests on a controller. Under “What it takes”, a tick marks each finished step. Your visor shows the first unchecked step.\nSelect First steel and compare its cost with the numbers under Have. While you’re away on the same planet, Have includes ore in your furnace at home. If you’ve already built the furnace, the quest points you back to the workshop. Press Tab or R1 to open “Power the furnace”.\nSelect a quest marked Later or Optional, then choose Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from crafting the furnace to placing it on the floor. Choose Hide from visor to pause automatic tracking. Your journey remembers which quest you pinned and whether to show it.\nSelect a quest marked Done to review the steps under “What it takes”. You can still see the costs and Have counts, but there’s no shortage warning for materials you’ve used.\nIf you pick up ore while Quests or Attributes is open, close the window to see how much went into your pack or a box.",
+      body: "From First iron through A light to carry, your visor moves to the next unfinished quest in the list. The hint stays in view while you aim the scanner. “Oil canister”, “Oil at home” and “Table and chair” are optional. Taking the Hand lamp reveals “Copper by air” and “How high can I land?”. Both are optional.\nOpen Quests from Pause even during a graphics check. You can also press F5 or choose More > Quests on a controller. Under “What it takes”, a tick marks each finished step. Your visor shows the first unchecked step.\nSelect First steel and compare its cost with the numbers under Have. While you’re away on the same planet, Have includes ore in your furnace at home. If you’ve already built the furnace, the quest points you back to the workshop. Press Tab or R1 to open “Power the furnace”.\nSelect a quest marked Later or Optional, then choose Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from crafting the furnace to placing it on the floor. Choose Hide from visor to pause automatic tracking. Your journey remembers which quest you pinned and whether to show it.\nSelect a quest marked Done to review the steps under “What it takes”. You can still see the costs and Have counts, but there’s no shortage warning for materials you’ve used.\nIf you pick up ore while Quests or Attributes is open, close the window to see how much went into your pack or a box.",
       picture: {
         src: "/0456-quests.webp",
         alt: "Five quests have ticks. A gold diamond marks First steel as the current quest.",
       },
     },
     {
-      // QuestWindow.cs, AttributeWindow.cs (AttributeInput, DrawAttributes), PilotAttributes.cs (Spend, Value).
+      // Inventory.cs (DrawPackTabs), AttributeWindow.cs (DrawAttributes), PilotAttributes.cs (Spend, Value).
       heading: "Spend a pilot point or keep it",
       keywords: ["Attributes", "Strength", "Running", "Fortitude", "Breathing", "Reach"],
-      body: "In Quests, press Shift+Tab or L1 for Attributes. Select an attribute to preview the change. Each rank of Strength lets you carry another 30 kg at full pace. If you’re already walking at full speed, both bars read 100%.\nRunning speeds up outdoor sprints. Fortitude delays slowing down in heat or cold. Breathing stretches your suit air. Reach lets you handle fuel cells from farther away.\nYou can put both points into one attribute or split them. Spending is permanent. Choose Later to keep the point. For Strength, click “Add to Strength”. With the keyboard or controller, press Enter or Cross once to review and again to confirm.",
+      body: "Open your pack with Tab or D-pad up. If you see storage, choose Attributes. A plus on your belt means you have a point to spend. Each rank of Strength lets you carry another 30 kg at full pace.\nRunning speeds up outdoor sprints. Fortitude delays slowing down in heat or cold. Breathing stretches your suit air. Reach lets you handle fuel cells from farther away.\nYou can put both points into one attribute or split them. Spending is permanent. Click +1 beside the attribute or select it with Cross. Close your pack to save the point for later.",
       picture: {
-        src: "/0414-attributes.webp",
-        alt: "One point in Strength raises the full walking pace limit from 60 to 90 kg. At 46.8 kg both bars show 100%.",
+        src: "/pack-attributes.webp",
+        alt: "One free point in the pack. The +1 beside Strength raises the full walking pace limit from 60 to 90 kg.",
       },
     },
     {
@@ -542,10 +542,10 @@ export default {
       },
     },
     {
-      // Runtime/Expedition.cs (OfferReturn), OpenDoor.cs (CallHold, Call, Rescue), Hands.cs (Use).
+      // Runtime/Expedition.cs (OfferGroundPickup, OfferReturn), JourneyNext.cs (InPit), OpenDoor.cs (CallHold, Call, Rescue), Hands.cs (Use).
       heading: "Call the ship to pick you up",
       keywords: ["stranded", "rescue", "call Swift", "climb aboard"],
-      body: "On the ground or adrift in space away from Swift, look for “Call the ship to pick you up”. Hold E or Square for one second. Watch the percentage rise. Let go when you see “The ship is coming for you”. If you let go early, start the hold again.\nThe screen fades to black and you’re back aboard. Boarding drops any power plug you’re carrying. If you’re already at the door and see “Climb aboard”, just tap E or Square.",
+      body: "Stuck outside with Swift landed? Empty your hands and look away from anything you can use. Under the hull or in a deep pit, stand still and hold E or Square for one second. Elsewhere outside, keep walking against the obstacle for two seconds without moving, then hold E or Square while still pushing. You can’t call from inside a home.\nIf you’re adrift in space, hold E or Square for one second at “Call the ship to pick you up”. Let go when you see “The ship is coming for you”. If you let go early, start the hold again.\nThe screen fades to black and you’re back aboard. Boarding drops any power plug you’re carrying. If you’re already at the door and see “Climb aboard”, just tap E or Square.",
       picture: {
         src: "/drawing-0514-call.webp",
         alt: "Hold E or Square for one second, release when the ship is coming and wait for “The ship picked you up.”",

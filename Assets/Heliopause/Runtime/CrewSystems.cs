@@ -9,8 +9,9 @@ namespace Heliopause
     // owner's state onto the common walking deck without replaying inputs.
     internal sealed class CrewSystems : CrewReplica
     {
-        const int Header=sizeof(uint)+6*sizeof(float)+2*sizeof(byte);
-        const byte AlertsOff=4, PullUp=8, Water=16, GearRisk=32, GearWarm=64;
+        const int Header=sizeof(uint)+4*sizeof(float)+2*sizeof(byte);
+        const byte AlertsOff=4, PullUp=8, Water=16, GearRisk=32, GearWarm=64, HasContact=128;
+        static int MaskBytes(int count) => (count+7)/8;
         sealed class State
         {
             internal uint Switches;
@@ -50,18 +51,30 @@ namespace Heliopause
 
             internal byte[] Encode()
             {
-                using var stream=new MemoryStream(Header+Fittings.Length);
+                // Every kept record stands alone. An absent slot is closed, even
+                // if the listener missed the update that closed it.
+                int masks=MaskBytes(Fittings.Length);
+                ulong present=0;
+                int size=Header+masks;
+                for(int i=0;i<Fittings.Length;i++)
+                    if(Fittings[i]!=0) { present|=1UL<<i; size++; }
+                bool contact=Contact.x!=0 || Contact.y!=0;
+                using var stream=new MemoryStream(size+(contact?2*sizeof(float):0));
                 using var output=new BinaryWriter(stream);
                 output.Write(Switches);
                 output.Write(Heat.Cabin);
                 output.Write(Heat.Engineering);
                 output.Write(Heat.Cargo);
                 output.Write(Heat.Wet);
-                output.Write(Flags);
+                output.Write((byte)(Flags|(contact?HasContact:0)));
                 output.Write(Tenths);
-                output.Write(Contact.x);
-                output.Write(Contact.y);
-                output.Write(Fittings);
+                if(contact)
+                {
+                    output.Write(Contact.x);
+                    output.Write(Contact.y);
+                }
+                for(int i=0;i<masks;i++) output.Write((byte)(present>>(8*i)));
+                foreach(byte value in Fittings) if(value!=0) output.Write(value);
                 return stream.ToArray();
             }
 
@@ -110,7 +123,9 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             int count=game==null ? Joinery.CrewFittings : game.joinery.FittingCount;
-            if(reader.BaseStream.Length-reader.BaseStream.Position!=Header+count) return Verdict.Malformed;
+            int masks=MaskBytes(count);
+            var stream=reader.BaseStream;
+            if(stream.Length-stream.Position<Header+masks) return Verdict.Malformed;
             uint switches=reader.ReadUInt32();
             var heat=new ShipAir.Temperatures
             {
@@ -119,18 +134,31 @@ namespace Heliopause
             };
             byte flags=reader.ReadByte();
             byte tenths=reader.ReadByte();
-            var contact=new Vector2(reader.ReadSingle(),reader.ReadSingle());
+            var contact=Vector2.zero;
+            if((flags&HasContact)!=0)
+            {
+                flags&=127;
+                if(stream.Length-stream.Position<2*sizeof(float)+masks) return Verdict.Malformed;
+                contact=new Vector2(reader.ReadSingle(),reader.ReadSingle());
+            }
             if((switches&~(uint)CabinSystems.SwitchMask(Pilot(source)?.Hull))!=0 || !heat.Valid ||
-                flags>127 || (flags&(GearRisk|GearWarm))==(GearRisk|GearWarm) || tenths>100 || !float.IsFinite(contact.sqrMagnitude) ||
+                (flags&(GearRisk|GearWarm))==(GearRisk|GearWarm) || tenths>100 || !float.IsFinite(contact.sqrMagnitude) ||
                 tenths==0 && (flags&(PullUp|Water))!=0 || tenths>0 && (flags&AlertsOff)!=0) return Verdict.Malformed;
+            ulong present=0;
+            for(int i=0;i<masks;i++) present|=(ulong)reader.ReadByte()<<(8*i);
+            if((present>>count)!=0) return Verdict.Malformed;
+            Span<byte> fittings=stackalloc byte[count];
+            for(int i=0;i<count;i++)
+            {
+                if((present&(1UL<<i))==0) { fittings[i]=0; continue; }
+                if(stream.Position==stream.Length || (fittings[i]=reader.ReadByte())==0) return Verdict.Malformed;
+            }
+            if(stream.Position!=stream.Length) return Verdict.Malformed;
             // A visiting player cannot publish the borrowed deck. The host
             // passes on only what it accepted, perhaps long after they left.
             bool known=ships.TryGetValue(source,out var ship);
             if(source==crew.LocalPeer || crew.IsHost && Pilot(source)?.Aboard!=source)
-            {
-                reader.BaseStream.Position+=count;
                 return Verdict.Ignored;
-            }
             if(!known) ships[source]=ship=new State(count);
             ship.Switches=switches;
             ship.Heat=heat;
@@ -138,7 +166,8 @@ namespace Heliopause
             ship.Tenths=tenths;
             ship.Contact=contact;
             ship.Revision++;
-            return reader.Read(ship.Fittings,0,count)==count ? Verdict.Applied : Verdict.Malformed;
+            fittings.CopyTo(ship.Fittings);
+            return Verdict.Applied;
         }
 
         internal void Follow(bool changed,bool powerChanged)

@@ -25,7 +25,7 @@ export default {
     },
     {
       heading: "Ship and repairs",
-      body: "Connect your ship at the power post. Open Ship to check the cable, battery, reactor and hull. If the hull is damaged, aim at Mend the ship. Press E or Square to spend the shown amount of building stock.",
+      body: "Connect your ship at the power post. Open Ship to check the cable, battery, reactor and hull. If the hull is damaged, aim at Mend the ship. Press E or Square to spend the number of blocks shown.",
       picture: photos.post,
     },
     {

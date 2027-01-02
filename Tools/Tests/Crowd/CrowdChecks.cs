@@ -381,6 +381,13 @@ namespace Heliopause
                 }
                 save("crowd-turn");
             }
+            if(Wanted("crowd-outfits"))
+            {
+                yield return Dressed(side);
+                crowd.Dispose();
+                game.Throng=null;
+                yield break;
+            }
             if(Wanted("crowd-busy"))
             {
                 yield return Busy(side);
@@ -499,6 +506,105 @@ namespace Heliopause
             w.ladder.transform.SetPositionAndRotation(w.spot,turn);
             UnityEngine.Object.Destroy(cube);
             return way;
+        }
+
+        // The same eight friends as complete suits and in the crowd. What they
+        // wear, the hood, the face and the hands at work have to match.
+        static IEnumerator Dressed(float side)
+        {
+            using var channel=new CrewGear(game.Crew,game);
+            const System.Reflection.BindingFlags fields=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var channels=typeof(CrewSession).GetField("channels",fields);
+            var saved=channels.GetValue(game.Crew);
+            var active=(IDictionary)typeof(CrewGear).GetField("active",fields).GetValue(channel);
+            const float Back=16, Away=6.5f;
+            Vector3 eye=default, ahead=default;
+            var spots=new Vector3[8];
+            // Level ground for all of them, in plain sight from both places of the
+            // camera. Begin with the sun on their faces.
+            bool Stage(Vector3 from,Vector3 way)
+            {
+                if(!Floor(from,out eye)) return false;
+                eye.y+=1.6f;
+                ahead=way;
+                var behind=eye-way*Back;
+                if(!Floor(behind,out var ground)) return false;
+                behind.y=Mathf.Max(behind.y,ground.y+1.6f);
+                for(int i=0;i<spots.Length;i++)
+                {
+                    if(!Floor(eye+way*Away+Vector3.Cross(Vector3.up,way)*((i-3.5f)*1.05f),out spots[i]) || Mathf.Abs(spots[i].y+1.6f-eye.y)>.8f) return false;
+                    foreach(var lens in new[]{eye,behind})
+                    foreach(float high in new[]{.4f,1.4f})
+                        if(Physics.Linecast(lens,spots[i]+Vector3.up*high,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
+                }
+                return true;
+            }
+            bool found=false;
+            for(int k=0;k<24*25 && !found;k++)
+            {
+                int bend=k%24, place=k/24;
+                var way=Quaternion.Euler(0,(bend%2==0?1:-1)*((bend+1)/2)*15,0)*new Vector3(side,0,-.5f).normalized;
+                found=Stage(new Vector3(side*(13+6*(place%5)),0,-8-6*(place/5)),way);
+            }
+            if(!found) throw new InvalidOperationException("No level ground for the friends");
+            var turn=Quaternion.LookRotation(-ahead);
+            var team=new List<(Worker on,float shut,float yaw)>();
+            channels.SetValue(game.Crew,new CrewReplica[]{channel});
+            try
+            {
+                foreach(var (outfit,kind,shut,yaw) in new[]{(Outfit.Clothes,1,0f,35f),(Outfit.Clothes,0,0f,-20f),(Outfit.Clothes,3,0f,30f),(Outfit.Clothes,2,0f,150f),
+                    (Outfit.Cabin,1,1f,30f),(Outfit.Cabin,0,0f,-25f),(Outfit.Cold,1,1f,25f),(Outfit.Cold,0,0f,-30f)})
+                {
+                    int i=team.Count;
+                    team.Add((new Worker{spot=spots[i],kind=kind,suit=new CrewSuit(game,i+1)},shut,yaw));
+                    active[i+1]=new CrewGear.State{Outfit=outfit};
+                }
+                void Tell()
+                {
+                    foreach(var (w,shut,yaw) in team)
+                    {
+                        var facing=turn*Quaternion.Euler(0,yaw,0);
+                        var tie=new CrewSuit.Tie{Ship=ShipType.Swift,Turn=Quaternion.identity};
+                        w.feet=w.spot;
+                        if(w.kind==2)
+                        {
+                            w.way??=Ladder(w,facing);
+                            (tie.Rungs,tie.Deck,tie.Turn)=(w.way,w.spot,facing);
+                            w.feet=w.spot+facing*w.way.Root(1);
+                        }
+                        w.suit.Show(w.feet,facing,w.kind==1?12:0,Vector3.zero,w.kind==3,false,0,default,w.kind==3,tie,true,shut);
+                        w.suit.Hold(w.kind==1?Inventory.Tool.Grip:Inventory.Tool.None,false,GripMode.Dig);
+                        w.suit.Give(crowd,true);
+                    }
+                    crowd.Draw(game.eyes,0);
+                }
+                foreach(var (name,back,fov) in new[]{("near",0f,40f),("far",Back,13f)})
+                {
+                    var from=eye-ahead*back;
+                    if(back>0) from.y=Mathf.Max(from.y,Floor(from,out var ground)?ground.y+1.6f:from.y);
+                    Look(from,eye+ahead*Away-Vector3.up*.55f,fov);
+                    foreach(bool takes in new[]{false,true})
+                    {
+                        crowd.Takes=takes;
+                        int settled=0;
+                        for(int i=0;i<1500 && settled<30;i++)
+                        {
+                            Tell();
+                            bool ready=crowd.ReadyToWalk(Outfit.Clothes) & crowd.ReadyToWalk(Outfit.Cabin) & crowd.ReadyToWalk(Outfit.Cold);
+                            if(ready && !Compiling) settled++;
+                            yield return frames(1);
+                        }
+                        if(settled<30) throw new InvalidOperationException("The outfits did not reach the crowd");
+                        Debug.Log($"LOOK outfits {name} {(takes?"crowd":"whole")} draws {crowd.Submitted} triangles {crowd.Triangles}");
+                        save($"outfits-{name}-{(takes?"crowd":"whole")}");
+                    }
+                }
+            }
+            finally
+            {
+                channels.SetValue(game.Crew,saved);
+                foreach(var (w,_,_) in team) { w.suit.Dispose(); if(w.ladder) UnityEngine.Object.Destroy(w.ladder); }
+            }
         }
 
         static IEnumerator Busy(float side)

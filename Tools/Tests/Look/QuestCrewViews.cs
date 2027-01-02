@@ -58,12 +58,14 @@ namespace Heliopause
         sealed class PaintedGuest : MonoBehaviour
         {
             internal CrewSession Crew;
+            internal CrewPilot[] Roster;
             readonly CrewPilot host=new() { Name="Anna" },me=new() { Peer=1,Aboard=1,Leader=1,Dock=1,Name="Robin" };
             readonly WaitForEndOfFrame painted=new();
 
             void LateUpdate()
             {
-                Set(me,new[]{host,me});
+                if(Roster!=null) Set(Roster[1],Roster);
+                else Set(me,new[]{host,me});
                 StartCoroutine(Leave());
             }
 
@@ -78,6 +80,51 @@ namespace Heliopause
                 typeof(CrewSession).GetProperty("Me").SetValue(Crew,self);
                 typeof(CrewSession).GetProperty("Pilots").SetValue(Crew,all);
             }
+        }
+
+        [LookView("crew-search")]
+        static IEnumerator CrewSearch(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Place(game.Hull.Side.Sill+game.Hull.Side.Out*7,135);
+            yield return Frames(75);
+            var guest=game.gameObject.AddComponent<PaintedGuest>();
+            guest.Crew=game.Crew;
+            var pilots=guest.Roster=new CrewPilot[300];
+            string[] friends={"Juniper","Robin","Ada","Finn","Kai","Jules"};
+            for(int i=0;i<pilots.Length;i++)
+            {
+                string name=i<friends.Length?friends[i]:i switch
+                {
+                    210=>"Mira",253=>"Amir",299=>"Miranda",_=>"Pilot "+i
+                };
+                var pilot=pilots[i]=new CrewPilot { Peer=i,Leader=i,Aboard=i,Dock=i,Name=name,
+                    Ship=game.Hull.Id,Heard=true,Frame=game.CaptureShip() };
+                pilot.Frame.Latitude+=i*37/OceanWorld.Radius;
+            }
+            game.Crew.Address="192.168.1.24";
+            typeof(CrewSession).GetProperty("MenuOpen").SetValue(game.Crew,true);
+            foreach(int width in new[]{1920,2560})
+            {
+                Resize(width,1080);
+                var pad=typeof(Hands).GetProperty("OnPad");
+                pad.SetValue(game.Hands,false);
+                yield return Frames(15);
+                Call(hud,"FilterCrew","mir");
+                yield return Frames(5);
+                Save("crew-search-"+width);
+                pad.SetValue(game.Hands,true);
+                Call(hud,"OpenCrewKeys",(object)pilots);
+                yield return Frames(5);
+                Save("crew-search-pad-"+width);
+                pad.SetValue(game.Hands,false);
+            }
+            game.Crew.CloseMenu();
+            UnityEngine.Object.Destroy(guest);
+            Resize(1920,1080);
         }
 
         // Joining after a friend made steel: before the own iron, and after it.

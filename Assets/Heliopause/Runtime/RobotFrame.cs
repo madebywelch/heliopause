@@ -21,6 +21,7 @@ namespace Heliopause
         internal readonly Dictionary<ushort,HomeRefusal> Barred=new();
         internal int Trying;
         internal float Rest;
+        internal bool Dozing; // Server only. Nobody is near and no time spent here could start an order.
         internal bool Reserved(ushort key) => OrderIndex(key)>=0 || WorkingOn(key)!=null;
 
         internal RobotUnit WorkingOn(ushort key)
@@ -122,6 +123,17 @@ namespace Heliopause
             if(why!=HomeRefusal.None) { site.Trying=0; return; }
             Withdraw(site,order);
             Dispatch(site,frame,crew,i,route,false);
+        }
+
+        // Edits, deliveries and digging need a pilot, who wakes the home. The slow
+        // look finds what changes without one, like a parked ship that is gone.
+        internal const float Doze=30;
+        internal static void Seek(HomeSite site,IHomeWorld world,float dt)
+        {
+            if(!site.Queued.HasValue || (site.Rest-=dt)>0) return;
+            Claim(site,world);
+            // Every face gets its turn before the next pause.
+            if(site.Dozing && site.Trying==0) site.Rest=Doze;
         }
 
         internal static void Dispatch(HomeSite site,HomePart frame,RobotCrew crew,int i,Vector2[] route,bool recall)

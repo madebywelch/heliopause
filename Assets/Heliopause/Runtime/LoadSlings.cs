@@ -311,7 +311,8 @@ namespace Heliopause
             Lay(row,number,full,z);
         }
 
-        bool Near => (root.TransformPoint(bay.tray.center)-game.eyes.transform.position).sqrMagnitude<400;
+        bool Near => Nearby(game.eyes.transform.position);
+        internal bool Nearby(Vector3 position) => (root.TransformPoint(bay.tray.center)-position).sqrMagnitude<400;
 
         void Put(View view,Pose at,float dt)
         {
@@ -614,16 +615,17 @@ namespace Heliopause
                 return;
             }
             bool left=false, tried=false;
+            string blocked=null;
             for(int r=0;r<rows.Length;r++)
             {
                 if(Outer(r) is not Shipment job) continue;
                 left=true;
                 if(Active(r)!=null) continue;
                 tried=true;
-                if(Release(job,game.FreightPeer)) return;
+                if(Release(job,game.FreightPeer,out blocked)) return;
             }
             if(!left) Working=0;
-            else if(tried && !Moving) { Working=0; game.Tell("No room beside her     Take a box away"); }
+            else if(tried && !Moving) { Working=0; game.Tell(blocked ?? "No room beside her"); }
         }
 
         // From below, each case presents its own patch of webbing. Stop at the
@@ -683,47 +685,44 @@ namespace Heliopause
         }
 
         // Where a case stands beside this row, the number of places away from the hull.
-        bool Spot(int row,int away,out Pose at)
+        string Spot(int row,int away,bool lowering,out Pose at)
         {
             at=new Pose(new Vector3(bay.Side*(bay.Flank+Beside+Next*away),bay.Ground,bay.Row(row)),Quaternion.Euler(0,90,0));
-            if(!game.Ashore(at).Locate(game,out var ground)) return false;
+            if(!game.Ashore(at).Locate(game,out var ground) || Abs(ground.position.y-Feet-bay.Ground)>.7f)
+                return "Settle on level ground";
             at=ground;
-            if(Abs(at.position.y-Feet-bay.Ground)>.7f || Occupied(at.position)) return false;
-            foreach(var (_,other) in Waiting()) if(Abs(other.position.x-at.position.x)<.31f && Abs(other.position.z-at.position.z)<.5f) return false;
-            foreach(var job in hung) if((job.Haul<=Lifted || job.Leaving) && Abs(job.Rest.x-at.position.x)<.31f && Abs(job.Rest.z-at.position.z)<.5f) return false;
+            // The pilot can stand in the first spot to operate the sling.
+            // Let the winch start there. Crowded holds it until the way is clear.
+            if((!lowering || away>0) && Occupied(at.position)) return "Step aside from the slings";
+            foreach(var (_,other) in Waiting())
+                if(Abs(other.position.x-at.position.x)<.31f && Abs(other.position.z-at.position.z)<.5f) return "No room beside her     Take a box away";
+            foreach(var job in hung)
+                if((job.Haul<=Lifted || job.Leaving) && Abs(job.Rest.x-at.position.x)<.31f && Abs(job.Rest.z-at.position.z)<.5f) return "Wait for the slings";
             int n=Physics.OverlapBoxNonAlloc(root.TransformPoint(at.position+Vector3.up*.06f),Size*.5f,solids,root.rotation*at.rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<n;i++) if(solids[i].name!="Ocean island" && solids[i].transform!=game.transform) return false;
-            return true;
+            for(int i=0;i<n;i++)
+                if(solids[i].name!="Ocean island" && solids[i].transform!=game.transform) return "Land with clear ground beside the slings";
+            return null;
         }
         readonly Collider[] solids=new Collider[16];
-
-        // As far out as the way there is free.
-        bool Room(int row,out Pose at)
-        {
-            at=default;
-            bool found=false;
-            for(int k=0;k<Lane;k++)
-            {
-                if(!Spot(row,k,out var there)) break;
-                (at,found)=(there,true);
-            }
-            return found;
-        }
 
         // --- Hands ---
 
         Vector3? from;
 
         // Out of a pair of hands. It is set down beside the row, and she takes it from there.
-        internal bool Hand(Shipment job,int peer,int row)
+        bool Hand(Shipment job,int peer,int row,out string blocked)
         {
+            blocked=null;
             if(!Powered) return false;
             if(Place(row)<0) row=Free(bay.Row(row));
             if(row<0) return false;
             var at=default(Pose);
-            bool room=false;
-            for(int k=0;k<Lane && !room;k++) room=Spot(row,k,out at);
-            if(!room) return false;
+            for(int k=0;k<Lane;k++)
+            {
+                blocked=Spot(row,k,false,out at);
+                if(blocked==null) break;
+            }
+            if(blocked!=null) return false;
             if(peer==game.FreightPeer) from=root.InverseTransformPoint(game.eyes.transform.position+game.eyes.transform.forward*.55f+Vector3.down*.35f);
             return Hook(job,peer,row,at);
         }
@@ -740,10 +739,20 @@ namespace Heliopause
             return true;
         }
 
-        internal bool Release(Shipment job,int peer)
+        bool Release(Shipment job,int peer,out string blocked)
         {
+            blocked=null;
             if(!Powered) return false;
-            return Room(job.Bed/ShipPlan.Slings.Abreast,out var at) && game.Manifest.Act(game,job.Slot,FreightAction.Unsling,peer,job.Bed,default,at);
+            int row=job.Bed/ShipPlan.Slings.Abreast;
+            blocked=Spot(row,0,true,out var at);
+            if(blocked!=null) return false;
+            // As far out as the way there is free.
+            for(int k=1;k<Lane;k++)
+            {
+                if(Spot(row,k,true,out var there)!=null) break;
+                at=there;
+            }
+            return game.Manifest.Act(game,job.Slot,FreightAction.Unsling,peer,job.Bed,default,at);
         }
 
         // Everything in or everything out. The same again stops after the cases that are on their way.
@@ -758,13 +767,23 @@ namespace Heliopause
         }
         internal bool Any() { foreach(var _ in Waiting()) return true; return false; }
 
-        internal bool Ask(Shipment job,int peer,FreightAction action,int row) => action switch
+        internal bool Ask(Shipment job,int peer,FreightAction action,int row) => Ask(job,peer,action,row,out _);
+
+        internal bool Ask(Shipment job,int peer,FreightAction action,int row,out string blocked)
         {
-            FreightAction.Sling=>Hand(job,peer,Clamp(row,0,rows.Length-1)),
-            FreightAction.Unsling=>job==Outer(job.Bed/ShipPlan.Slings.Abreast) && Release(job,peer),
-            FreightAction.SlingAll=>All(1),
-            FreightAction.UnslingAll=>All(-1), _=>false
-        };
+            blocked=null;
+            return action switch
+            {
+                FreightAction.Sling=>Hand(job,peer,Clamp(row,0,rows.Length-1),out blocked),
+                FreightAction.Unsling=>job==Outer(job.Bed/ShipPlan.Slings.Abreast) && Release(job,peer,out blocked),
+                FreightAction.SlingAll=>All(1),
+                FreightAction.UnslingAll=>All(-1), _=>false
+            };
+        }
+
+        bool LoadingSide(Vector3 local) => local.x*bay.Side>bay.Flank-.1f;
+
+        internal bool OnLoadingSide(Vector3 eyes) => LoadingSide(root.InverseTransformPoint(eyes));
 
         // The row that the sight line meets, from the ground up to the lower flank.
         internal bool Aim(Ray ray,out int row,float near=Expedition.HandReach)
@@ -780,7 +799,7 @@ namespace Heliopause
                 if(!box.IntersectRay(local,out float d) || d>=near) continue;
                 (near,row)=(d,r);
             }
-            return row>=0 && local.origin.x*bay.Side>bay.Flank-.1f;
+            return row>=0 && LoadingSide(local.origin);
         }
 
         // --- What gives ---
@@ -958,13 +977,14 @@ namespace Heliopause
             Shipment job=slinging==Slinging.Hang ? Freight.CarriedBy(FreightPeer) : slinging==Slinging.Drop ? slings.Outer(slingRow) : null;
             if(job==null) for(int i=0;i<Freight.Capacity && job==null;i++) job=Freight[i];
             var action=slinging switch { Slinging.Hang=>FreightAction.Sling, Slinging.Drop=>FreightAction.Unsling, Slinging.TakeIn=>FreightAction.SlingAll, _=>FreightAction.UnslingAll };
-            bool done=job!=null && (guest ? Crew.RequestFreight(job.Slot,action,slingRow) : FreightLanded && slings.Ask(job,FreightPeer,action,slingRow));
+            string blocked=null;
+            bool done=job!=null && (guest ? Crew.RequestFreight(job.Slot,action,slingRow) : FreightLanded && slings.Ask(job,FreightPeer,action,slingRow,out blocked));
             if(done) { if(sounds && action is FreightAction.Sling) sounds.Cargo(false); return true; }
             Refused();
             Notify(!FreightLanded ? "Land on firm ground first" : slinging switch
             {
                 Slinging.LetDown=>"Nothing hangs in the slings", Slinging.TakeIn=>slings.Free(0)<0 ? "The slings are full" : "Set boxes opposite the door side",
-                _=>"No room beside her     Take a box away"
+                _=>blocked ?? "No room beside her"
             },2.4f);
             return true;
         }

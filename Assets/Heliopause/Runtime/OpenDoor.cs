@@ -39,14 +39,14 @@ namespace Heliopause
         // it has closed again.
         internal bool SpaceSteps => Aloft && spaceSteps;
 
-        // Somebody is outside in orbit. The drives must not touch them. One who chose
+        // Somebody is outside in orbit. Lock the helm. One who chose
         // to be left behind no longer counts.
         public bool CrewOutside => InOrbit && (Outside && Seat==Station.Walking && !Walk.Left || Crew?.Overside==true);
 
         // Seconds until the ship meets the air on the way it is falling now. Between two
         // worlds, or on a path that never closes, there is none.
         // The line holds in thin air as well, so only a fierce entry counts.
-        internal float UntilAir => !InOrbit ? float.PositiveInfinity : Path.OrbitSafe || Minding || VerticalSpeed>=0 || PilotSpeed<Fierce ? float.PositiveInfinity :
+        internal float UntilAir => !InOrbit ? float.PositiveInfinity : Path.OrbitSafe || VerticalSpeed>=0 || PilotSpeed<Fierce ? float.PositiveInfinity :
             Mathf.Max(0,(Altitude-Squall.TopFor(Path.World))/-VerticalSpeed);
         internal const float Fetched=60, Fierce=1000;
 
@@ -58,14 +58,15 @@ namespace Heliopause
 
         // Nobody is left aboard to fly her. She stays where her pilot can reach her.
         internal bool Unmanned => Crew?.Visiting!=true && Seat==Station.Walking && Outside && Aloft && !WaterSite && !Route.Active && !Walk.Left;
-        // Until somebody takes the helm again she holds her height and slows gently.
-        internal bool Minding => minding && DriveReady && (InOrbit ? !Path.OrbitSafe : Hovering && Squall.DensityAt(Altitude)<Spacewalk.Carries);
+        // Only in air. Above it, arresting a climb or dive as the pilot crosses
+        // the sill would fire the drive under somebody already in free fall.
+        internal bool Minding => minding && DriveReady && !InOrbit && Hovering && Squall.DensityAt(Altitude)<Spacewalk.Carries;
         bool minding;
 
         void Mind()
         {
             if(Seat==Station.Helm || Route.Active || !Aloft || WaterSite || Crew?.Visiting==true) { minding=false; return; }
-            if(!Unmanned || minding) return;
+            if(InOrbit || !Unmanned || minding) return;
             minding=true;
             if(Route.Assisting) Route.CancelAssist(this);
             Cruising=Leveling=false;
@@ -157,12 +158,16 @@ namespace Heliopause
         // The flight row, for as long as it is so.
         internal string DoorCaution => OpenDoors is string doors ? doors+(Thin ? " / AIR GOES OUT" : "") : null;
 
-        // Cut anything that could leave a person behind.
+        // A solo pilot can leave an established cruise running on the line.
+        // Still lock out new commands, time warp and flight with guests outside.
+        bool KeepCruise => Steady && Unmanned && Crew?.Active!=true && !Holding && !Route.Assisting;
+
         void Safe()
         {
+            if(!KeepCruise) Cruising=false;
             if(Route.Assisting) Route.CancelAssist(this);
             Warp=1;
-            Holding=Leveling=Cruising=false;
+            Holding=Leveling=false;
         }
 
         const string DrivesLocked="DRIVES LOCKED   CREW OUTSIDE";
@@ -177,7 +182,7 @@ namespace Heliopause
         // The lock also applies while the pilot reads the map or leaves the chair.
         void Guard()
         {
-            if(CrewOutside && (Cruising || Warp!=1 || Holding || Leveling || Route.Assisting)) Safe();
+            if(CrewOutside && (Cruising && !KeepCruise || Warp!=1 || Holding || Leveling || Route.Assisting)) Safe();
         }
 
         // Nobody but the pilot themselves is out there, so it is theirs to decide.

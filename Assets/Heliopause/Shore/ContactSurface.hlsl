@@ -62,6 +62,16 @@ float ContourRidgeOffset(float2 arc)
 
 // The colour, depth and normal passes must place every vertex and clip every
 // pixel alike, or occlusion flickers wherever the two surfaces disagree.
+// Colour is drawn only where it lies exactly on the depth laid before. DXC rounds
+// each pass in its own way unless told not to, and the whole ground is gone. FXC
+// does this by itself. Write SAME_PLACE before the position that Vert returns.
+#if !defined(UNITY_COMPILER_DXC)
+#define SAME_PLACE
+#elif defined(SHADER_STAGE_VERTEX) && defined(SHADER_API_VULKAN)
+#define SAME_PLACE [[vk::ext_decorate(18)]] precise // Invariant, which precise alone does not say there
+#else
+#define SAME_PLACE precise
+#endif
 float4 ContactVertex(float3 position, float4 weather, float4 ground)
 {
     float3 world = TransformObjectToWorld(position);

@@ -688,7 +688,7 @@ namespace Heliopause
             {
                 riding=next;
                 if(MenuOpen) CloseMenu();
-                game.CrewNotice(Visiting?"Aboard "+Find(next).Name+"'s ship.    F2   Return":"Back on your ship.");
+                game.CrewNotice(Visiting?"Aboard "+Find(next).Name+"'s ship.    F2   Crew > Return to my ship":"Back on your ship.");
             }
         }
 

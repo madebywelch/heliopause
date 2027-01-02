@@ -119,6 +119,7 @@ namespace Heliopause
             public List<Vector3>[] stoneBeds;
             public int stonePaving;
             public Dictionary<Vector2, RockFall> falls;
+            public bool falling;
             public List<Vector3> footprint = new();
             public List<OreBlock> blocks = new();
             public readonly List<Vector2> lumps = new();    // Where each clod lies, in the order of their mesh
@@ -1398,6 +1399,9 @@ namespace Heliopause
 
         void DrawDesert()
         {
+            foreach (var cell in cells)
+                if (cell.falling && cell.Current && cell.rock && cell.rock.gameObject.activeInHierarchy)
+                    Landings(cell);
             if (Highland(World))
             {
                 var camera = Camera.main;

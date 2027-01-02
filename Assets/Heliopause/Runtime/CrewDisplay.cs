@@ -98,6 +98,12 @@ namespace Heliopause
         // on a line or adrift. The crowd solves walking and ordinary loads.
         // Seats, ladders and special grips still need a rig.
         const float Complete=14, Holding=45;
+        // One solve of a rig asks the physics about 14 times, standing on flat
+        // ground. Only the closest few get one in every frame. The others solve
+        // less often and move in one piece in between, tool and all.
+        internal const int Solved=8;
+        readonly float[] closest=new float[Solved];
+        float solving=float.PositiveInfinity;
         readonly Stack<CrewSuit> wardrobe=new();
         readonly Throng crowd;
         View first,second;
@@ -153,7 +159,27 @@ namespace Heliopause
             }
             first=a;
             second=b;
+            Array.Fill(closest,float.PositiveInfinity);
+            foreach(var view in views) if(view.Rigged) Near(closest,view.Range);
+            solving=closest[^1];
         }
+
+        // Keep the smallest ranges in order.
+        static void Near(float[] closest,float range)
+        {
+            if(!(range<closest[^1])) return;
+            int i=closest.Length-1;
+            for(;i>0 && closest[i-1]>range;i--) closest[i]=closest[i-1];
+            closest[i]=range;
+        }
+
+        // Solves per second, zero for every frame. A planted boot slides along with
+        // the body until the next one, so whoever walks nearby is never left out.
+        internal static float Rate(float range,float solving,float pace) =>
+            range<=solving || range<1.5f ? 0 : !(pace>.1f) ? 15 : range<Complete ? 0 : 30;
+
+        // Spread over the frames by the number of the pilot.
+        internal static long Turn(double now,float rate,int peer) => (long)Math.Floor(now*rate+peer*.618);
 
         // Names follow the drawn body even when a crowd mesh replaces the suit.
         internal struct NameTag
@@ -320,6 +346,10 @@ namespace Heliopause
             internal Vector3 Head => drawn+heading*Vector3.up*(seated?1.32f:Pilot.Frame.Crouched?1.11f:1.60f);
             VisorHinge glass;
             internal float Range { get; private set; }=float.PositiveInfinity;
+            internal bool Rigged => suit!=null;
+            // The turn of the last solve, and the time since then.
+            long solve;
+            float owed;
             readonly CrewMotion replay=new();
             internal Vector3 position;
             internal Quaternion rotation;
@@ -524,8 +554,19 @@ namespace Heliopause
                 // A line has hands and a hull of its own. At home in the cabin the
                 // dome shows the room, which only a complete suit does.
                 shared=!line && this!=display.first && this!=display.second && (!seated || deck.external);
+                // Hands on an edge, a rung, a line or a plate stay where those are.
+                float rate=seated || line || rungs!=null || hands.Clasp!=0 || touch.Raised>0 ? 0 : Rate(Range,display.solving,pace.magnitude);
+                long turned=Turn(Time.unscaledTimeAsDouble,rate,Peer);
+                owed+=dt;
+                if(rate>0 && turned==solve && suit.Ease(drawn,heading,frame.Pitch))
+                {
+                    if(frame.Outside) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
+                    Hold(game,dt);
+                    return;
+                }
+                solve=turned;
                 ref var ship=ref deck.Pilot.Frame;
-                suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external,new CrewSuit.Tie {
+                suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,owed,feet,deck.external,new CrewSuit.Tie {
                     Hands=hands, Behind=behind,
                     HomeChair=home, Floating=frame.Floating, Hauling=frame.Hauling && carried==null && cell==null, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
                     Ship=deck.Pilot.Hull, Gate=ship.RampProgress, Tower=TurnstonePlan.Raised(game.Crew,deck.Pilot), Deck=deck.position, Turn=deck.rotation,
@@ -533,6 +574,12 @@ namespace Heliopause
                     Rungs=rungs, Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut,facing,touch);
                 if(frame.Outside && !seated) game.Crew.Get<CrewTracks>()?.Walker(Peer,suit,frame.Crouched);
                 suit.CarryLoad(seated?null:carried,cell,!seated && (gear.OnBack || rungs!=null),gear.Equipped,plant);
+                owed=0;
+                Hold(game,dt);
+            }
+
+            void Hold(Expedition game,float dt)
+            {
                 if(suit.Can is { } can) game.Crew.Get<CrewHose>()?.Fill(Peer,can,dt);
                 if(suit.Hose is { } hose) game.Crew.Get<CrewHose>()?.Hold(Peer,hose);
                 else if(suit.Miner is { } miner) game.Crew.Get<CrewHose>()?.Hold(Peer,miner);
@@ -549,6 +596,7 @@ namespace Heliopause
             {
                 if(suit==null) return;
                 suit.Hide();
+                owed=0;
                 display.wardrobe.Push(suit);
                 suit=null;
             }

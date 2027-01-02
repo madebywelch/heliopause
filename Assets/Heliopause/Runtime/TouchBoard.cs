@@ -86,7 +86,7 @@ namespace Heliopause
                 Room=>(game.Hull.Air.Airy || game.Hull==ShipType.Heron ? "Cab lamps    " : game.Hull.Plan!=null ? "Cell lamps    " : "Cabin lamps    ")+(On(act) ? "FULL" : game.systems.IsOn("Night") ? "NIGHT" : "OFF"),
                 "Drive"=>"Drive circuit    "+(On(act) ? "CLOSED" : "OPEN"),
                 "Reactor"=>"Reactor    "+state, "Engine"=>game.EngineOn ? "Cut engines" : "Start engines",
-                "Gear"=>game.GearDown ? "Raise the legs" : "Lower the legs", "Ramp"=>On(act) ? "Raise the stern ramp" : "Lower the stern ramp",
+                "Gear"=>game.GearDown ? "Raise landing gear" : "Lower landing gear", "Ramp"=>On(act) ? "Raise the stern ramp" : "Lower the stern ramp",
                 "Wipers"=>"Wipers    "+state,
                 "Slings in"=>On(act) ? "E   Stop" : "E   Take in cargo beside her", "Slings out"=>On(act) ? "E   Stop" : "E   Lower the cargo",
                 "Landing"=>"Head lamps    "+state, "Work"=>"Work lamps    "+state, "Hold"=>"Hold lamps    "+state,

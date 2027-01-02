@@ -100,7 +100,7 @@ namespace Heliopause
             string hint;
             if(focus==LifeFocus)
             {
-                hint=!LifeMap?(OreMode?"Ore scanner":"Life detector"):WorldSurvey?"World survey":WeatherChart?"Show surface weather":"Show navigation";
+                hint=!LifeMap?(OreMode?"Ore scanner":"Wildlife scanner"):WorldSurvey?"World survey":WeatherChart?"Show surface weather":"Show navigation";
                 if(click)
                 {
                     LifeMap=!LifeMap;
@@ -110,7 +110,7 @@ namespace Heliopause
             }
             else if(focus==WorldFocus)
             {
-                hint=sensor.Enabled?"Stop life scan":"Start life scan";
+                hint=sensor.Enabled?"Stop wildlife scan":"Start wildlife scan";
                 if(click)
                 {
                     sensor.Enabled=!sensor.Enabled;
